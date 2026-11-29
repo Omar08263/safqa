@@ -18,7 +18,7 @@
     "bcryptjs": "^3.0.2",
     "dotenv": "^17.2.3",
     "drizzle-orm": "^0.45.1",
-    "postgres": "^4.1.0"
+    "postgres": "^4.1.1"
   },
   "devDependencies": {
     "@types/bcryptjs": "^2.4.6",
