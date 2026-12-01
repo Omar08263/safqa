@@ -3,14 +3,14 @@
 //   so every page — including the 400-tool toolbox — opens with no connection.
 // - Hashed build assets & product photos: cache-first (they never change).
 // - Pages, demo snapshot and GET API calls: network-first, falling back to the last synced copy.
-const VERSION = 'safqa-v10';
+const VERSION = 'safqa-v11';
 const MEDIA = 'safqa-media-v1';
 // #24 offline: public (no auth) edge API reads — product pages, deals, meta, reports — network-first with the
 // last copy kept, so favourites/collections you opened before still show prices with no connection.
 const API_CACHE = 'safqa-api-v1';
 const API_HOST = 'safqa-api.safqaeg.workers.dev';
 const API_OK = /^\/api\/(v5\/(product\/|meta|deals|feed|search|coupons)|v6\/(report\/|leaderboard|stores\/ratings))/;
-const SHELL = ['/', '/privacy.html', '/terms.html', '/manifest.webmanifest', '/favicon.svg', '/brand/safqa-mark.svg', '/brand/icon-192.png', '/brand/icon-512.png', '/demo/snapshot.json', '/fonts.css', '/appearance.js', '/fonts/ibm-plex-sans-arabic/ibm-plex-sans-arabic-400.woff2', '/fonts/ibm-plex-sans-arabic/ibm-plex-sans-arabic-700.woff2'];
+const SHELL = ['/', '/privacy.html', '/terms.html', '/manifest.webmanifest', '/favicon.svg', '/brand/safqa-mark-512.webp', '/brand/safqa-mark-small-128.webp', '/brand/icon-192.png', '/brand/icon-512.png', '/demo/snapshot.json', '/fonts.css', '/appearance.js', '/fonts/ibm-plex-sans-arabic/ibm-plex-sans-arabic-400.woff2', '/fonts/ibm-plex-sans-arabic/ibm-plex-sans-arabic-700.woff2'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(

@@ -20,11 +20,12 @@
     },
     "android": {
       "package": "app.safqa.mobile",
-      "versionCode": 53,
+      "versionCode": 54,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-foreground.png",
         "monochromeImage": "./assets/adaptive-monochrome.png",
-        "backgroundColor": "#0A5240"
+        "backgroundImage": "./assets/adaptive-background.png",
+        "backgroundColor": "#0A0908"
       },
       "permissions": [
         "POST_NOTIFICATIONS",
@@ -64,8 +65,8 @@
         "expo-splash-screen",
         {
           "image": "./assets/splash-icon.png",
-          "imageWidth": 180,
-          "backgroundColor": "#0A5240",
+          "imageWidth": 200,
+          "backgroundColor": "#0A0908",
           "dark": {
             "backgroundColor": "#0A0908"
           }
@@ -75,7 +76,7 @@
         "expo-notifications",
         {
           "icon": "./assets/notification-icon.png",
-          "color": "#0E6B52"
+          "color": "#C9840A"
         }
       ],
       [

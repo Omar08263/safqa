@@ -93,7 +93,7 @@ export function WelcomeTour() {
             {slide ? (
               <span className="grid h-24 w-24 place-items-center rounded-[1.75rem] bg-white/20 text-5xl shadow-xl ring-1 ring-white/40 backdrop-blur" aria-hidden="true">{slide.emoji}</span>
             ) : (
-              <img src="/brand/safqa-mark.svg" alt="" className="float h-24 w-24 drop-shadow-2xl" />
+              <img src="/brand/safqa-mark-512.webp" alt="" className="float h-24 w-24 drop-shadow-2xl" />
             )}
           </div>
           <div className="absolute end-3 top-3 flex gap-2">
