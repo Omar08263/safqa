@@ -4,6 +4,7 @@ import { type Authed, memberCard, type UserRow } from './auth';
 import { defaultGroups, defaultRooms, XP, ranks, rankOf } from '../../web/src/lib/community';
 import { RULES_VERSION } from '../../web/src/lib/rules';
 import { tierById } from './tiers';
+import { MAX_AUTO_MINUTES, propose } from './moderation';
 import { type Env, fail, nowIso, parseJ, rateLimit, str, uid } from './util';
 
 export { RULES_VERSION, XP, ranks, rankOf };
@@ -69,18 +70,28 @@ export async function enforce(env: Env, a: Authed, text: string, where: string, 
   findings.sort((x, y) => (ruleById(y.rule)?.severity ?? 0) - (ruleById(x.rule)?.severity ?? 0));
   const lead = ruleById(findings[0]!.rule);
   const agentId = lead?.agent ?? 'nabil';
-  const until = step.minutes ? new Date(Date.now() + step.minutes * 60_000).toISOString() : null;
+  // Agents may act alone only up to a 24h mute. Longer suspensions / bans become an owner proposal (src/moderation.ts).
+  const wantMin = step.minutes;
+  const autoAction = step.action === 'ban' ? 'mute' : step.action;
+  const autoMin = Math.min(wantMin, MAX_AUTO_MINUTES);
+  const until = autoMin ? new Date(Date.now() + autoMin * 60_000).toISOString() : null;
   const id = uid('pen_');
   const rules = findings.map((f) => f.rule);
   const reasons = findings.map((f) => `${f.reason}${f.evidence ? ` («${String(f.evidence).slice(0, 40)}»)` : ''}${f.source === 'ai' ? ' [AI]' : ''}`);
   const source = [...new Set(findings.map((f) => f.source))].join('+');
   await env.DB.prepare('INSERT INTO penalties (id,user_id,rules,action,until,points,reason,evidence,agent_id,where_,content_id,source,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)')
-    .bind(id, a.user.id, JSON.stringify(rules), step.action, until, points, reasons.join(' | '), text.slice(0, 200), agentId, where, contentId, source, nowIso()).run();
+    .bind(id, a.user.id, JSON.stringify(rules), autoAction, until, points, reasons.join(' | '), text.slice(0, 200), agentId, where, contentId, source, nowIso()).run();
+  await env.DB.prepare('INSERT INTO mod_log (id,at,agent,user_id,action,minutes,reason,evidence,where_,ref,penalty_id,by_) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)')
+    .bind(uid('ml_'), nowIso(), agentId, a.user.id, autoAction === 'warning' ? 'warn' : autoAction, autoMin, reasons.join(' | ').slice(0, 400), text.slice(0, 200), where, contentId, id, 'auto').run().catch(() => undefined);
+  if (wantMin > MAX_AUTO_MINUTES || (step.action === 'ban' && severe)) {
+    await propose(env, { userId: a.user.id, action: 'suspend', minutes: Math.max(wantMin, 1441), reason: `${reasons.join(' | ').slice(0, 300)} — الوكيل كتم ${Math.round(autoMin / 60)} ساعة بس، الإيقاف الأطول محتاج موافقتك`, evidence: text.slice(0, 300), ref: contentId, agent: agentId }).catch(() => undefined);
+  }
   await grantXp(env, a.user.id, step.action === 'ban' ? XP.ban : step.action === 'mute' ? XP.mute : XP.warning, `penalty:${rules.join(',')}`);
   const ag = agentById(agentId);
-  const messageAr = `${ag?.emoji[0] ?? '⚖️'} ${ag?.name ?? 'الوكيل'} (🤖 وكيل ذكي): ${step.ar} — مخالفة ${rules.map((r) => `المادة ${r} «${ruleById(r)?.ar}»`).join('، ')}.${blocked ? ' المحتوى اتمنع من النشر.' : ''} لو شايف إن ده غلط قدّم تظلم.`;
+  const stepAr = autoAction === step.action ? step.ar : `كتم ${Math.round(autoMin / 60)} ساعة (والإيقاف الأطول مستني مراجعة الإدارة)`;
+  const messageAr = `${ag?.emoji[0] ?? '⚖️'} ${ag?.name ?? 'الوكيل'} (🤖 وكيل ذكي): ${stepAr} — مخالفة ${rules.map((r) => `المادة ${r} «${ruleById(r)?.ar}»`).join('، ')}.${blocked ? ' المحتوى اتمنع من النشر.' : ''} لو شايف إن ده غلط قدّم تظلم.`;
   await logAgent(env, agentId, 'moderation', text, messageAr, source, 0, false);
-  return { blocked, penalty: { id, action: step.action, until, rules, reasons, points, totalPoints: total, agentId, source, messageAr } };
+  return { blocked, penalty: { id, action: autoAction, until, rules, reasons, points, totalPoints: total, agentId, source, messageAr } };
 }
 
 /** Judge Salma decides pending appeals: AI reasoning + the published policy as guard rails. */

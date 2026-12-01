@@ -53,6 +53,15 @@ class_name = "RateLimiterDO"
 tag = "sec-v1"
 new_sqlite_classes = ["RateLimiterDO"]
 
+# 🔒 E2E chat: one SQLite-backed Durable Object per conversation (ciphertext only, websockets with hibernation).
+[[durable_objects.bindings]]
+name = "CHAT_DO"
+class_name = "ChatDO"
+
+[[migrations]]
+tag = "chat-v1"
+new_sqlite_classes = ["ChatDO"]
+
 [observability]
 enabled = true
 head_sampling_rate = 1

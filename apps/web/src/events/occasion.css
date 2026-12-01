@@ -1,0 +1,29 @@
+/* Occasion layer. Only the decorative SVG pieces move; text layers never get transform / letter-spacing / blur. */
+.event-tint body { background-image: radial-gradient(1200px 380px at 50% -160px, color-mix(in oklab, var(--event-a) 18%, transparent), transparent 70%); background-attachment: fixed; }
+.ev-fx { position: fixed; inset: 0; pointer-events: none; z-index: 5; overflow: hidden; contain: strict; }
+.ev-piece { position: absolute; display: block; will-change: transform; opacity: .85; scale: var(--s, 1); }
+.ev-fall .ev-piece { top: -60px; animation: ev-fall linear infinite; }
+.ev-rise .ev-piece { bottom: -70px; animation: ev-rise linear infinite; }
+.ev-hang .ev-piece { top: 0; transform-origin: 50% 0; animation: ev-sway ease-in-out infinite alternate; }
+.ev-hang .ev-piece:nth-child(n+9) { display: none; }
+.ev-twinkle .ev-piece { animation: ev-twinkle ease-in-out infinite; }
+.ev-still .ev-piece { animation: none !important; opacity: .55; }
+.ev-still.ev-fall .ev-piece, .ev-still.ev-rise .ev-piece { top: auto; bottom: auto; }
+@keyframes ev-fall { from { transform: translate3d(0, -10vh, 0) rotate(0deg); } to { transform: translate3d(3vw, 110vh, 0) rotate(540deg); } }
+@keyframes ev-rise { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(-2vw, -115vh, 0); } }
+@keyframes ev-sway { from { transform: rotate(-6deg); } to { transform: rotate(6deg); } }
+@keyframes ev-twinkle { 0%, 100% { opacity: .15; } 50% { opacity: .95; } }
+@media (prefers-reduced-motion: reduce) { .ev-piece { animation: none !important; } }
+@media (max-width: 640px) { .ev-hang .ev-piece:nth-child(n+5) { display: none; } .ev-piece { opacity: .6; } }
+
+.ev-card { background: linear-gradient(120deg, color-mix(in oklab, var(--event-b) 22%, var(--card, #fff)), color-mix(in oklab, var(--event-a) 16%, var(--card, #fff))); }
+.ev-glow { position: absolute; inset: -40% -10% auto auto; width: 60%; height: 180%; background: radial-gradient(closest-side, color-mix(in oklab, var(--event-a) 35%, transparent), transparent); opacity: .6; pointer-events: none; }
+.ev-art svg { filter: drop-shadow(0 6px 14px color-mix(in oklab, var(--event-a) 45%, transparent)); }
+.ev-cta { background: var(--event-a); color: var(--event-b); box-shadow: 0 6px 18px color-mix(in oklab, var(--event-a) 40%, transparent); transition: box-shadow .2s ease, filter .2s ease; }
+.ev-cta:hover { filter: brightness(1.06); box-shadow: 0 8px 24px color-mix(in oklab, var(--event-a) 55%, transparent); }
+[data-event="black_friday"] .ev-cta { background: #111; color: #fff; }
+.ev-chip { background: color-mix(in oklab, var(--event-a) 30%, transparent); }
+.ev-x { background: color-mix(in oklab, var(--card, #fff) 70%, transparent); }
+.ev-deals { scrollbar-width: thin; }
+.ev-deal { transition: border-color .2s ease, box-shadow .2s ease; }
+.ev-deal:hover { border-color: var(--event-a); box-shadow: 0 6px 18px color-mix(in oklab, var(--event-a) 25%, transparent); }

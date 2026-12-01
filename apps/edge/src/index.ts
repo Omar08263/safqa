@@ -21,6 +21,11 @@ import { ensureState } from './infra/state';
 import * as Smart from './catalog/smart';
 import { registerSystems } from './systems/api';
 import { registerConnections } from './connections-api';
+import { registerE2E } from './chat/e2e';
+import { registerChatAdmin } from './chat/reports';
+import { eventsTick, registerEvents } from './events/events';
+import * as Mod from './moderation';
+export { ChatDO } from './chat/e2e';
 import { uptimeTick } from './systems/uptime';
 import * as Sec from './security/audit';
 export { RateLimiterDO } from './security/limiter-do';
@@ -66,6 +71,9 @@ registerHub(on, { need, needAdmin, body });
 registerOwnerTools(on, { needAdmin, body });
 registerBrain(on, { needAdmin, body });
 registerConnections(on, { needAdmin, body });
+registerE2E(on, { need, needAdmin, body });
+registerChatAdmin(on, { need, needAdmin, body });
+registerEvents(on, { needAdmin, body });
 
 // ---------------- meta ----------------
 on('GET', '/api/health', async (c) => ({ ok: true, db: 'd1', edge: true, at: nowIso(), ai: (await aiBudgetLeft(c.env)) > 0 }));
@@ -460,6 +468,16 @@ on('POST', '/api/v2/chat/rooms/:id/messages', async (c) => {
   const text = str(b.text, 2000);
   const attachments = C.cleanAttachments(b.attachments);
   if (!text && !attachments.length) fail(400, 'empty', 'اكتب رسالة');
+  const slow = await Mod.slowUntil(c.env, a.user.id);
+  if (slow && !(await rateLimit(c.env, `chatslow:${a.user.id}`, 1, 60))) fail(429, 'slow', 'عليك تبطيء مؤقت: رسالة واحدة في الدقيقة');
+  if (!room.startsWith('dm:')) {
+    // 🛡️ حارس: spam/scam links are removed before anything is published (public rooms are AI-moderated, not E2E).
+    const scan = Mod.scanLinks(text);
+    if (scan.spam || scan.scam) {
+      const out = await Mod.applyAuto(c.env, { userId: a.user.id, action: scan.scam ? 'mute' : 'remove_link', minutes: scan.scam ? 60 : 0, reason: scan.reasons.join('، ') || 'رابط سبام', evidence: text.slice(0, 200), where: 'chat', agent: 'hares' });
+      return json({ ok: false, blocked: true, penalty: { id: out.penaltyId, action: out.action, until: out.until, rules: ['2.3'], reasons: scan.reasons, points: 1, totalPoints: 0, agentId: 'hares', source: 'heuristic', messageAr: out.messageAr, appeal: out.appeal } }, 422);
+    }
+  }
   const verdict = await C.enforce(c.env, a, text, 'chat', attachments, 'msg');
   if (verdict?.blocked) {
     if (!room.startsWith('dm:') && verdict.penalty.points > 0) await C.insertMessage(c.env, room, `agent:${verdict.penalty.agentId}`, `${verdict.penalty.messageAr.split(':')[0]}: عضو اتعاقب — ${verdict.penalty.rules.map((r) => `المادة ${r}`).join('، ')} ⚖️`, [], null, verdict.penalty.agentId);
@@ -807,6 +825,7 @@ export default {
           out = await h({ req, env, url, p: match.slice(1), exec });
           if (req.method !== 'GET' && /^\/api\/v2\/(hub|admin|owner)/.test(url.pathname)) bustMicro(); // admin read caches never outlive a write
         }
+        if (out instanceof Response && out.status === 101) return out; // websocket upgrade (E2E chat) passes through untouched
         if (Budget.hasPending()) exec.waitUntil(Budget.flush(env).catch(() => undefined));
         const res = out instanceof Response ? out : json(out);
         if (lgKey && res.status === 200) { const copy = res.clone(); exec.waitUntil(copy.text().then((t) => D1G.saveLastGood(env, lgKey, t)).catch(() => undefined)); }
@@ -877,6 +896,7 @@ export default {
         await env.DB.prepare('DELETE FROM sec_events WHERE at < ?').bind(Date.now() - 30 * 86400_000).run().catch(() => undefined);
       }
       if (T.tgEnabled(env) && cairoH === 9 && d.getUTCMinutes() >= 30 && d.getUTCMinutes() < 40) await T.queueDigests(env);
+      await eventsTick(env, d.getTime()).catch((e) => console.log('events', String(e)));
       const bgOk = await D1G.backgroundAllowed(env);
       await D1G.alertIfNeeded(env, notifyOwner).catch((e) => console.log('d1guard alert', String(e)));
       if (bgOk) await autopilotTick(env, d).catch((e) => console.log('autopilot', String(e)));

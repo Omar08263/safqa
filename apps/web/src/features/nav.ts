@@ -33,6 +33,7 @@ export const bottomNav: NavItem[] = [
 
 export const allNav: NavItem[] = [
   ...primaryNav,
+  { to: '/messages', ar: 'الرسائل المشفّرة 🔒', en: 'Encrypted messages', icon: MessagesSquare },
   { to: '/whats-new', ar: 'الجديد في صفقة ✨', en: "What's new", icon: PartyPopper },
   { to: '/ai', ar: 'عقل صفقة الأوفلاين 🧠', en: 'Offline AI', icon: Brain },
   { to: '/lens', ar: 'عدسة الأسعار 📸', en: 'Price lens', icon: ScanLine },

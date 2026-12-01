@@ -12,7 +12,7 @@ import { useBottomBarMode } from './bottom-nav';
 const groups: { ar: string; en: string; paths: string[] }[] = [
   { ar: 'تسوّق بذكاء', en: 'Shop smart', paths: ['/', '/search', '/radar', '/compare', '/categories', '/stores', '/calendar', '/insights'] },
   { ar: 'حسابي', en: 'My stuff', paths: ['/dashboard', '/watchlist', '/alerts', '/collections', '/savings', '/achievements', '/profile', '/plans'] },
-  { ar: 'المجتمع والوكلاء', en: 'Community & agents', paths: ['/community', '/chat', '/agents', '/rules', '/assistant', '/referral'] },
+  { ar: 'المجتمع والوكلاء', en: 'Community & agents', paths: ['/community', '/chat', '/messages', '/agents', '/rules', '/assistant', '/referral'] },
   { ar: 'أدوات وتطبيقات', en: 'Tools & apps', paths: ['/toolbox', '/tools', '/app', '/channels', '/features'] },
   { ar: 'صفقة', en: 'Safqa', paths: ['/settings', '/help', '/about'] },
 ];

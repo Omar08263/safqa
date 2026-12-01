@@ -68,6 +68,7 @@ const TimeMachinePage = lz(() => import('./future/time-machine'), 'TimeMachinePa
 const GlobePage = lz(() => import('./future/globe'), 'GlobePage');
 const WhatsNewPage = lz(() => import('./components/whats-new'), 'WhatsNewPage');
 const SmartPage = lz(() => import('./pages/smart'), 'SmartPage') as unknown as React.ComponentType<{ tab?: string }>;
+const MessagesPage = lz(() => import('./pages/messages'), 'MessagesPage') as unknown as React.ComponentType<{ tab?: string; appeal?: string }>;
 const ToolsPage = lz(() => import('./pages/tools'), 'ToolsPage') as unknown as React.ComponentType<{ price?: number }>;
 
 const rootRoute = createRootRoute({
@@ -151,6 +152,12 @@ const smartRoute = createRoute({
   path: '/smart',
   validateSearch: (s: Record<string, unknown>): { tab?: string } => ({ tab: typeof s.tab === 'string' ? s.tab : undefined }),
   component: function SmartRoute() { const s = smartRoute.useSearch(); return <SmartPage key={s.tab} tab={s.tab} />; },
+});
+const messagesRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/messages',
+  validateSearch: (s: Record<string, unknown>): { tab?: string; appeal?: string } => ({ tab: typeof s.tab === 'string' ? s.tab : undefined, appeal: typeof s.appeal === 'string' ? s.appeal : undefined }),
+  component: function MessagesRoute() { const s = messagesRoute.useSearch(); return <MessagesPage tab={s.tab} appeal={s.appeal} />; },
 });
 const sourcesRoute = createRoute({ getParentRoute: () => rootRoute, path: '/sources', component: SourcesPage });
 
@@ -299,6 +306,7 @@ function numberOrUndefined(value: unknown): number | undefined {
 }
 
 const routeTree = rootRoute.addChildren([
+  messagesRoute,
   indexRoute,
   searchRoute,
   productRoute,

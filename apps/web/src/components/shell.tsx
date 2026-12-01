@@ -20,6 +20,7 @@ import { AppearanceMenu } from './appearance-picker';
 import { WelcomeTour } from './welcome';
 import { WhatsNew } from './whats-new';
 import { RemoteBanner } from './remote-banner';
+import { OccasionLayer } from '../events/occasion';
 import { AgentsRuntime } from './agents-runtime';
 import { SmartInstallBanner } from './install-banner';
 import { CommandPalette, ShortcutsDialog } from './palette';
@@ -183,6 +184,7 @@ export function Shell({ children }: { children: ReactNode }) {
       <MenuSheet open={menu} onClose={() => setMenu(false)} />
       <NavRail />
       <main id="main" className="rail-pad mx-auto min-h-[100svh] max-w-7xl px-4 py-6 sm:py-8">
+        <OccasionLayer />
         <div key={path} className="page-enter">{children}</div>
       </main>
 
