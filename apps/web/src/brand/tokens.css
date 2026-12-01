@@ -3,7 +3,7 @@
   --bg: #F3EEE4;
   --elev: #FFFAF3;
   --ink: #1C1915;
-  --muted: #6E665B;
+  --muted: #665E53; /* ≥4.5:1 on --accent #EFE4D2 (was 4.49) */
   --line: #E4D8C6;
   --chip: #EFE4D2;
   --saffron: #C9840A;

@@ -281,7 +281,7 @@ export function ReviewsSection({ item, media }: { item: ProductDetail; media: Pr
             </div>
             <div className="mt-3 space-y-1">
               {hist.map((c, k) => (
-                <button key={5 - k} type="button" onClick={() => setFilter((5 - k) as 1)} className="flex w-full items-center gap-2 text-xs">
+                <button key={5 - k} type="button" onClick={() => setFilter((5 - k) as 1)} className="flex min-h-6 w-full items-center gap-2 text-xs">
                   <span className="w-8 text-start">{5 - k}★</span>
                   <span className="h-2 flex-1 overflow-hidden rounded-full bg-accent"><span className="bar-grow block h-full rounded-full bg-[var(--saffron)]" style={{ width: `${reviews.length ? (c / reviews.length) * 100 : 0}%` }} /></span>
                   <span className="num w-6">{c}</span>
@@ -306,7 +306,7 @@ export function ReviewsSection({ item, media }: { item: ProductDetail; media: Pr
           )}
           <div className="mt-4 flex flex-wrap items-center gap-1.5 text-xs">
             {(['all', 'media', 5, 4, 3, 2, 1] as const).map((f) => <button key={String(f)} type="button" onClick={() => setFilter(f)} className={`rounded-full px-2.5 py-1 ${filter === f ? 'bg-primary text-primary-foreground' : 'bg-accent'}`}>{f === 'all' ? tr('الكل', 'All') : f === 'media' ? tr('بصور/فيديو', 'With media') : `${f}★`}</button>)}
-            <select value={sort} onChange={(e) => setSort(e.target.value as 'new')} className="ms-auto h-7 rounded-full border border-border bg-card px-2">
+            <select aria-label={tr('ترتيب التقييمات', 'Sort reviews')} value={sort} onChange={(e) => setSort(e.target.value as 'new')} className="ms-auto h-7 rounded-full border border-border bg-card px-2">
               <option value="helpful">{tr('الأكثر إفادة', 'Most helpful')}</option>
               <option value="new">{tr('الأحدث', 'Newest')}</option>
               <option value="high">{tr('الأعلى', 'Highest')}</option>
@@ -337,7 +337,7 @@ export function ReviewsSection({ item, media }: { item: ProductDetail; media: Pr
 
 export function Stars({ value }: { value: number }) {
   return (
-    <span className="inline-flex" aria-label={`${value.toFixed(1)}/5`}>
+    <span className="inline-flex" role="img" aria-label={`${value.toFixed(1)}/5`}>
       {[1, 2, 3, 4, 5].map((s) => <Star key={s} className={`h-4 w-4 ${value >= s - 0.25 ? 'fill-[var(--saffron)] text-[var(--saffron)]' : value >= s - 0.75 ? 'fill-[var(--saffron)]/50 text-[var(--saffron)]' : 'text-muted'}`} />)}
     </span>
   );
@@ -472,7 +472,7 @@ export function SpecDiff({ item, media, rivals, loadMedia }: { item: ProductDeta
     <Card>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-lg font-bold">{tr('فرق المواصفات', 'Spec diff')}</h2>
-        <select value={rid} onChange={(e) => setRid(e.target.value)} className="h-9 max-w-xs rounded-full border border-border bg-card px-3 text-sm">
+        <select aria-label={tr('قارن مع منتج تاني', 'Compare with another product')} value={rid} onChange={(e) => setRid(e.target.value)} className="h-9 max-w-xs rounded-full border border-border bg-card px-3 text-sm">
           {rivals.map((r) => <option key={r.id} value={r.id}>{localized(locale, { ar: r.titleAr, en: r.titleEn })}</option>)}
         </select>
       </div>
