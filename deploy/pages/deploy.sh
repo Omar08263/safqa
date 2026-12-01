@@ -35,6 +35,11 @@ if [ -f "$ASSETS_DIR/ai/index.json" ]; then python3 deploy/ai/twins.py "$ASSETS_
 if [ -d "$ASSETS_DIR/ai/twins" ]; then mkdir -p "$OUT/ai/twins" && cp "$ASSETS_DIR/ai/twins/"*.json "$OUT/ai/twins/"; fi
 # 📦 OTA updates for the Android app (deploy/mobile/publish-ota.mjs stages them; served by functions/ota/manifest.ts).
 if [ -d "$ASSETS_DIR/ota" ]; then mkdir -p "$OUT/ota" && cp -r "$ASSETS_DIR/ota/." "$OUT/ota/" && rm -f "$OUT/ota/history.jsonl"; fi
+# Keep hashed assets of recent builds (7 days): a tab or cached index.html from before this deploy still gets
+# its CSS/JS instead of the SPA fallback (index.html served as text/html → unstyled page, SRI/MIME errors).
+mkdir -p "$ASSETS_DIR/assets-keep" && find "$ASSETS_DIR/assets-keep" -type f -mtime +7 -delete
+cp -n "$ASSETS_DIR/assets-keep/"* "$OUT/assets/" 2>/dev/null || true
+cp "$OUT/assets/"* "$ASSETS_DIR/assets-keep/" 2>/dev/null || true
 # Keep a copy for the next deploy.
 mkdir -p "$ASSETS_DIR" && cp -r "$OUT/demo" "$ASSETS_DIR/" && { [ -d "$OUT/media" ] && cp -r "$OUT/media" "$ASSETS_DIR/" || true; }
 # Run from apps/web so wrangler bundles apps/web/functions (v6 share cards on /p/:id).
