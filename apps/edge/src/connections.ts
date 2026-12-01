@@ -132,16 +132,25 @@ const USE_KEY = 'conn:use';
 let cache: { at: number; doc: Doc } | null = null;
 const TTL = 30_000;
 
-export async function readDoc(env: Env, fresh = false): Promise<Doc> {
+/**
+ * Config reader. Runtime callers (AI/notify/call paths) are tolerant: on a D1 read failure they keep serving the
+ * last good copy (kill switch and limits stay effective) and only fall back to "no connections" when never loaded.
+ * Management callers pass strict=true: a failed read must NEVER look like an empty config (a write would wipe it).
+ */
+export async function readDoc(env: Env, fresh = false, strict = false): Promise<Doc> {
   if (!fresh && cache && Date.now() - cache.at < TTL) return cache.doc;
-  let doc = emptyDoc();
   try {
-    await ensureState(env);
+    await ensureState(env).catch(() => undefined);
     const r = await env.DB.prepare('SELECT value FROM kstate WHERE key=?').bind(CFG_KEY).first<{ value: string }>();
+    let doc = emptyDoc();
     if (r?.value) { const p = JSON.parse(r.value) as Doc; if (p && Array.isArray(p.items)) doc = { v: 1, kill: Boolean(p.kill), wai: p.wai !== false, items: p.items }; }
-  } catch { /* not migrated / D1 down → no connections: callers fall back to the built-in behaviour */ }
-  cache = { at: Date.now(), doc };
-  return doc;
+    cache = { at: Date.now(), doc };
+    return doc;
+  } catch (e) {
+    if (strict) fail(503, 'read_cap', /limit|exceeded/i.test(String(e)) ? 'قاعدة البيانات وصلت حد القراءة اليومي المجاني — هترجع الساعة 2 بالليل بتوقيت القاهرة' : 'مقدرتش أقرا الإعدادات دلوقتي — جرّب تاني');
+    if (cache) { cache = { at: Date.now() - TTL + 10_000, doc: cache.doc }; return cache.doc; } // stale-if-error, retry in 10 s
+    return emptyDoc();
+  }
 }
 /** Throws when D1 refuses the write (free daily write cap) — the API turns that into a clear 503. */
 export async function writeDoc(env: Env, doc: Doc) {
@@ -158,12 +167,12 @@ const merge = (a: Rec | undefined, b: Rec | undefined): Rec => {
   const newer = (y.lastAt ?? 0) >= (x.lastAt ?? 0) && y.lastAt != null ? y : x;
   return { calls: x.calls + y.calls, errors: x.errors + y.errors, lastAt: newer.lastAt, lastMs: newer.lastMs, lastStatus: newer.lastStatus, lastErr: newer.lastErr };
 };
-async function readUse(env: Env): Promise<Record<string, Rec>> {
+async function readUse(env: Env, strict = false): Promise<Record<string, Rec>> {
   try {
     const r = await env.DB.prepare('SELECT value FROM kstate WHERE key=?').bind(USE_KEY).first<{ value: string }>();
     const p = r?.value ? (JSON.parse(r.value) as { day: string; c: Record<string, Rec> }) : null;
     return p && p.day === cairoDay() ? p.c : {};
-  } catch { return {}; }
+  } catch (e) { if (strict) throw e; return {}; }
 }
 async function loadUsage(env: Env) {
   const day = cairoDay();
@@ -184,7 +193,7 @@ export async function flushUsage(env: Env, force = false) {
   const d = U.delta; U.delta = {}; U.inflight = d;
   try {
     await ensureState(env);
-    const cur = await readUse(env);
+    const cur = await readUse(env, true); // a failed read must not overwrite today's totals
     const out: Record<string, Rec> = { ...cur };
     for (const [id, r] of Object.entries(d)) out[id] = merge(cur[id], r);
     await env.DB.prepare('INSERT INTO kstate (key,value,exp) VALUES (?,?,NULL) ON CONFLICT(key) DO UPDATE SET value=excluded.value').bind(USE_KEY, JSON.stringify({ day: cairoDay(), c: out })).run();

@@ -17,8 +17,8 @@ const brief = (c: Conn) => ({ id: c.id, name: c.name, provider: c.provider, enab
 const changed = (a: Conn, b: Conn, keyChanged: boolean) => [...(Object.keys(b) as (keyof Conn)[]).filter((k) => !['keySealed', 'headersSealed', 'updatedAt', 'keyLast4'].includes(k) && JSON.stringify(a[k]) !== JSON.stringify(b[k])), ...(keyChanged ? ['apiKey'] : []), ...(a.headersSealed !== b.headersSealed ? ['headers'] : [])];
 
 export function registerConnections(on: On, d: { needAdmin: (c: any) => Promise<string>; body: (c: any, max?: number) => Promise<Record<string, any>> }) {
-  const view = async (env: Env) => {
-    const doc = await readDoc(env, true);
+  const view = async (env: Env, strict = false) => {
+    const doc = await readDoc(env, strict, strict); // after a write the cache already holds the new doc
     return {
       kill: doc.kill, workersAiFallback: doc.wai, encryption: Boolean(env.FIELD_KEYS), max: MAX,
       items: doc.items.slice().sort((a, b) => a.priority - b.priority).map(publicConn),
@@ -28,12 +28,12 @@ export function registerConnections(on: On, d: { needAdmin: (c: any) => Promise<
   };
   const guardWrite = async (c: any, who: string) => { if (!(await allow(c.env, 'RL_WRITE', `conn:${who}`))) fail(429, 'slow_down', 'استنى شوية — طلبات كتير'); };
 
-  on('GET', '/api/v2/hub/connections', async (c) => { await d.needAdmin(c); await flushUsage(c.env, true).catch(() => undefined); return view(c.env); });
+  on('GET', '/api/v2/hub/connections', async (c) => { await d.needAdmin(c); await flushUsage(c.env, true).catch(() => undefined); return view(c.env, true); });
 
   on('POST', '/api/v2/hub/connections', async (c) => {
     const who = await d.needAdmin(c); await guardWrite(c, who);
     const input = (await d.body(c, 32_000)) as ConnInput;
-    const doc = await readDoc(c.env, true);
+    const doc = await readDoc(c.env, true, true);
     if (doc.items.length >= MAX) fail(400, 'too_many', `الحد الأقصى ${MAX} ربط`);
     const conn = await buildConn(c.env, null, input);
     try { await writeDoc(c.env, { ...doc, items: [...doc.items, conn] }); } catch (e) { capMsg(e); }
@@ -44,7 +44,7 @@ export function registerConnections(on: On, d: { needAdmin: (c: any) => Promise<
   on('PUT', '/api/v2/hub/connections/:id', async (c) => {
     const who = await d.needAdmin(c); await guardWrite(c, who);
     const input = (await d.body(c, 32_000)) as ConnInput;
-    const doc = await readDoc(c.env, true);
+    const doc = await readDoc(c.env, true, true);
     const old = doc.items.find((x) => x.id === c.p[0]);
     if (!old) fail(404, 'not_found', 'الربط مش موجود');
     const conn = await buildConn(c.env, old!, input);
@@ -56,7 +56,7 @@ export function registerConnections(on: On, d: { needAdmin: (c: any) => Promise<
 
   on('DELETE', '/api/v2/hub/connections/:id', async (c) => {
     const who = await d.needAdmin(c); await guardWrite(c, who);
-    const doc = await readDoc(c.env, true);
+    const doc = await readDoc(c.env, true, true);
     const old = doc.items.find((x) => x.id === c.p[0]);
     if (!old) fail(404, 'not_found', 'الربط مش موجود');
     try { await writeDoc(c.env, { ...doc, items: doc.items.filter((x) => x.id !== old!.id) }); } catch (e) { capMsg(e); }
@@ -67,7 +67,7 @@ export function registerConnections(on: On, d: { needAdmin: (c: any) => Promise<
   on('POST', '/api/v2/hub/connections/:id/test', async (c) => {
     const who = await d.needAdmin(c);
     if (!(await allow(c.env, 'RL_OTP', `conntest:${who}`))) fail(429, 'slow_down', 'استنى دقيقة قبل تجربة تانية');
-    const doc = await readDoc(c.env, true);
+    const doc = await readDoc(c.env, true, true);
     const conn = doc.items.find((x) => x.id === c.p[0]);
     if (!conn) fail(404, 'not_found', 'الربط مش موجود');
     const r = await testConn(c.env, conn!);
@@ -80,7 +80,7 @@ export function registerConnections(on: On, d: { needAdmin: (c: any) => Promise<
   on('POST', '/api/v2/hub/connections/kill', async (c) => {
     const who = await d.needAdmin(c); await guardWrite(c, who);
     const b = await d.body(c, 2000);
-    const doc = await readDoc(c.env, true);
+    const doc = await readDoc(c.env, true, true);
     const next = { ...doc, kill: b.kill === undefined ? doc.kill : b.kill === true, wai: b.workersAiFallback === undefined ? doc.wai : b.workersAiFallback === true };
     try { await writeDoc(c.env, next); } catch (e) { capMsg(e); }
     await audit(c.env, who, 'connection.kill', { kill: next.kill, workersAiFallback: next.wai }).catch(() => undefined);

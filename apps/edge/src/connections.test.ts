@@ -214,6 +214,17 @@ describe('wiring', () => {
     expect(urls.some((u) => u.includes('/sendMessage'))).toBe(true);
     expect(urls.some((u) => u === 'https://ntfy.sh/')).toBe(true);
   });
+  it('a failed D1 read never looks like an empty config (strict) and keeps the last good copy (runtime)', async () => {
+    const { env, kv } = fakeEnv();
+    const c = await mk(env);
+    await writeDoc(env, { v: 1, kill: true, wai: true, items: [c] });
+    const broken = { DB: { prepare: () => { throw new Error("exceeded D1's free tier daily row read limit"); } }, FIELD_KEYS: ring } as never;
+    await expect(readDoc(broken, true, true)).rejects.toMatchObject({ code: 'read_cap', status: 503 });
+    const stale = await readDoc(broken, true, false); // runtime: serves the cached doc, kill switch still on
+    expect(stale.kill).toBe(true);
+    expect(stale.items).toHaveLength(1);
+    expect(kv.get('conn:v1')).toContain(c.id);
+  });
   it('no connections → helpers are inert', async () => {
     const { env } = fakeEnv();
     expect((await readDoc(env, true)).items).toEqual([]);
