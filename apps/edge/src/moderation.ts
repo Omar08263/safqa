@@ -85,9 +85,10 @@ export async function applyAuto(env: Env, x: AutoIn): Promise<AutoOut> {
   }
   const id = uid('ml_');
   await env.DB.prepare('INSERT INTO mod_log (id,at,agent,user_id,action,minutes,reason,evidence,where_,ref,penalty_id,by_) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)')
-    .bind(id, at, agent, x.userId, x.action, minutes, reason, evidence, x.where ?? 'chat', x.ref ?? null, penaltyId, x.by ?? 'auto').run();
+    .bind(id, at, agent, x.userId, x.action, minutes, reason, evidence, x.where ?? 'chat', x.ref ?? null, penaltyId, x.by ?? 'auto').run()
+    .catch((e) => console.error('mod_log insert failed (penalty row still written)', String(e)));
   let proposalId: string | null = null;
-  if (capped) proposalId = await propose(env, { userId: x.userId, action: 'suspend', minutes: want, reason: `${reason} (طلب ${Math.round(want / 60)} ساعة — الوكيل نفّذ 24 ساعة بس والباقي محتاج موافقتك)`, evidence, ref: x.ref ?? null, agent });
+  if (capped) proposalId = await propose(env, { userId: x.userId, action: 'suspend', minutes: want, reason: `${reason} (طلب ${Math.round(want / 60)} ساعة — الوكيل نفّذ 24 ساعة بس والباقي محتاج موافقتك)`, evidence, ref: x.ref ?? null, agent }).catch((e) => { console.error('proposal insert failed', String(e)); return null; });
   const ag = MOD_AGENTS.find((a) => a.id === agent);
   const dur = minutes ? ` لمدة ${minutes >= 60 ? `${Math.round(minutes / 60)} ساعة` : `${minutes} دقيقة`}` : '';
   const messageAr = `${ag?.emoji ?? '⚖️'} ${ag?.name ?? 'وكيل الإشراف'} (🤖 وكيل ذكي): ${ACTION_AR[x.action]}${dur}. السبب: ${reason}. لو شايف إن ده غلط تقدر تتظلم.`;
