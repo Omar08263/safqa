@@ -24,6 +24,7 @@ import { registerConnections } from './connections-api';
 import { registerE2E } from './chat/e2e';
 import { registerChatAdmin } from './chat/reports';
 import { eventsTick, registerEvents } from './events/events';
+import { registerNews } from './news/news';
 import * as Mod from './moderation';
 export { ChatDO } from './chat/e2e';
 import { registerTrust } from './trust/api';
@@ -81,6 +82,7 @@ registerConnections(on, { needAdmin, body });
 registerE2E(on, { need, needAdmin, body });
 registerChatAdmin(on, { need, needAdmin, body });
 registerEvents(on, { needAdmin, body });
+registerNews(on, { need, needAdmin, body });
 registerTrust(on, { need, needAdmin, body, auth: auth.authenticate });
 registerOrg(on as never, { needAdmin: needAdmin as never, body: body as never }); // «🤖 فريق الذكاء الاصطناعي» (src/org)
 registerFeatures30(on, { need, body });

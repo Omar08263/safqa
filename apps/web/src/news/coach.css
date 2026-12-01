@@ -1,0 +1,15 @@
+.cm-root { position: fixed; inset: 0; z-index: 95; font-family: "IBM Plex Sans Arabic", system-ui, sans-serif; }
+.cm-shield { position: absolute; inset: 0; border: 0; background: transparent; cursor: default; }
+.cm-spot { position: absolute; border-radius: 18px; pointer-events: none; box-shadow: 0 0 0 100vmax rgb(5 6 10 / .78), 0 0 0 2px var(--gold-2, #f6d77a), 0 0 34px 2px var(--gold-glow, rgb(240 194 74 / .55)); transition: left .4s var(--m-ease, ease), top .4s var(--m-ease, ease), width .4s var(--m-ease, ease), height .4s var(--m-ease, ease); }
+.cm-spot i { position: absolute; inset: -6px; border-radius: 22px; border: 2px solid var(--gold-1, #fff3c4); opacity: 0; animation: cm-ring 2s ease-out infinite; }
+@keyframes cm-ring { 0% { opacity: .9; transform: scale(.96); } 100% { opacity: 0; transform: scale(1.12); } }
+.cm-tip { position: absolute; width: min(340px, calc(100vw - 24px)); padding: 16px 18px 14px; border-radius: 20px; color: #f5ecd7; animation: cm-pop .35s var(--m-spring, cubic-bezier(.34, 1.56, .64, 1)) backwards;
+  background: linear-gradient(180deg, rgb(255 255 255 / .06), transparent), #0f121b; box-shadow: 0 0 0 1px rgb(232 176 74 / .55), 0 24px 60px -16px #000, 0 0 50px -20px var(--gold-glow); }
+@keyframes cm-pop { from { opacity: 0; transform: translateY(8px) scale(.97); } }
+.cm-tip h3 { margin: 8px 0 4px; font-size: 17px; font-weight: 600; color: #fff6dc; } .cm-tip p { margin: 0; font-size: 14px; line-height: 1.85; font-weight: 300; color: #d6cab0; }
+.cm-step { display: flex; gap: 5px; } .cm-step i { height: 4px; flex: 1; max-width: 34px; border-radius: 4px; background: rgb(255 255 255 / .16); } .cm-step i[data-on="true"] { background: linear-gradient(90deg, var(--gold-3), var(--gold-1)); }
+.cm-act { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 12px; }
+.cm-skip { border: 0; background: none; color: #b9ad93; font: 300 13px/1 "IBM Plex Sans Arabic", system-ui, sans-serif; cursor: pointer; padding: 10px 6px; }
+.cm-skip:hover { color: #fff; }
+.cm-tip :focus-visible, .cm-skip:focus-visible { outline: 2px solid var(--gold-1); outline-offset: 3px; border-radius: 10px; }
+@media (prefers-reduced-motion: reduce) { .cm-spot { transition: none; } .cm-spot i { animation: none; opacity: .5; } .cm-tip { animation: none; } }

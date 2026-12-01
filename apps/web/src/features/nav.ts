@@ -2,7 +2,7 @@ import {
   BadgeCheck,
   Upload,
   Award, BarChart3, Bell, Bot, CalendarDays, Calculator, Gift, GitCompare, HeartHandshake, HelpCircle, Home, LayoutDashboard,
-  LayoutGrid, Layers, Map, Brain, ScanLine, Mic, Hourglass, Globe2, PartyPopper, Crown, Flame, Tag, TrendingDown, Link2, Database, Lightbulb, Send, MessagesSquare, Users, Radar, Wrench, Smartphone, ShieldCheck, Cpu, PiggyBank, Search, Settings, Sparkles, Store, UserCircle, Eye, Trophy, CalendarRange, Heart,
+  LayoutGrid, Layers, Map, Brain, ScanLine, Mic, Hourglass, Globe2, PartyPopper, Crown, Flame, Tag, TrendingDown, Link2, Database, Lightbulb, Send, MessagesSquare, Users, Radar, Wrench, Smartphone, ShieldCheck, Cpu, PiggyBank, Search, Settings, Sparkles, Store, UserCircle, Eye, Trophy, CalendarRange, Heart, Newspaper,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 
@@ -40,7 +40,8 @@ export const allNav: NavItem[] = [
   { to: '/report', ar: 'تقرير الشهر 📅', en: 'Monthly report', icon: CalendarRange },
   { to: '/following', ar: 'متابعاتي', en: 'Following', icon: Heart },
   { to: '/nearby', ar: 'فروع قريبة مني 🗺️', en: 'Nearby branches', icon: Map },
-  { to: '/whats-new', ar: 'الجديد في صفقة ✨', en: "What's new", icon: PartyPopper },
+  { to: '/news', ar: 'نشرة صفقة 📰', en: 'Safqa bulletin', icon: Newspaper },
+  { to: '/whats-new', ar: 'سجل الإصدارات ✨', en: 'Release notes', icon: PartyPopper },
   { to: '/ai', ar: 'عقل صفقة الأوفلاين 🧠', en: 'Offline AI', icon: Brain },
   { to: '/lens', ar: 'عدسة الأسعار 📸', en: 'Price lens', icon: ScanLine },
   { to: '/voice', ar: 'كلّم صفقة 🎙️', en: 'Voice shopping', icon: Mic },

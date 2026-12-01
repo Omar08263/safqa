@@ -8,6 +8,8 @@ import { useLocal } from '../lib/local';
 import { usePrefs } from '../lib/prefs';
 import { feedback } from '../lib/sound';
 import { useTr } from '../lib/tr';
+import { NewBadge } from '../design/new-badge';
+import { useAnyNew } from '../lib/news';
 
 export type BottomBarMode = 'auto' | 'always' | 'hidden';
 export const BOTTOM_BAR_KEY = 'safqa.bottomBar.v1';
@@ -25,6 +27,7 @@ export function BottomNav({ onMore, moreOpen }: { onMore: () => void; moreOpen: 
   const [mode] = useBottomBarMode();
   const down = useScrollingDown();
   const path = useRouterState({ select: (s) => s.location.pathname });
+  const anyNew = useAnyNew();
   const shown = device === 'phone' && mode !== 'hidden' && (mode === 'always' || !down || moreOpen);
 
   useEffect(() => {
@@ -68,7 +71,7 @@ export function BottomNav({ onMore, moreOpen }: { onMore: () => void; moreOpen: 
             aria-expanded={moreOpen}
             tabIndex={shown ? 0 : -1}
           >
-            <LayoutGrid className="h-[22px] w-[22px]" strokeWidth={1.8} />
+            <span className="relative"><LayoutGrid className="h-[22px] w-[22px]" strokeWidth={1.8} />{anyNew && !moreOpen ? <NewBadge variant="dot" className="nb-dot--abs" /> : null}</span>
             <span>{tr('المزيد', 'More')}</span>
           </button>
         </li>

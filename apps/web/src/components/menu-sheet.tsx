@@ -8,13 +8,15 @@ import { feedback, setSoundEnabled, useSound } from '../lib/sound';
 import { useTr } from '../lib/tr';
 import { AppearancePicker } from './appearance-picker';
 import { useBottomBarMode } from './bottom-nav';
+import { NewFor, NewBadge } from '../design/new-badge';
+import { useUnread } from '../lib/news';
 
 const groups: { ar: string; en: string; paths: string[] }[] = [
   { ar: 'تسوّق بذكاء', en: 'Shop smart', paths: ['/', '/search', '/radar', '/compare', '/categories', '/stores', '/calendar', '/insights'] },
   { ar: 'حسابي', en: 'My stuff', paths: ['/dashboard', '/watchlist', '/alerts', '/collections', '/savings', '/achievements', '/profile', '/plans'] },
   { ar: 'المجتمع والوكلاء', en: 'Community & agents', paths: ['/community', '/chat', '/messages', '/agents', '/rules', '/upload', '/verify', '/assistant', '/referral'] },
   { ar: 'أدوات وتطبيقات', en: 'Tools & apps', paths: ['/toolbox', '/tools', '/app', '/channels', '/features'] },
-  { ar: 'صفقة', en: 'Safqa', paths: ['/settings', '/help', '/about'] },
+  { ar: 'صفقة', en: 'Safqa', paths: ['/news', '/settings', '/help', '/about'] },
 ];
 
 /** Full menu: a bottom sheet on phones, a side panel on tablets. */
@@ -26,6 +28,7 @@ export function MenuSheet({ open, onClose }: { open: boolean; onClose: () => voi
   const [bar, setBar] = useBottomBarMode();
   const path = useRouterState({ select: (s) => s.location.pathname });
   const panel = useRef<HTMLDivElement | null>(null);
+  const unread = useUnread();
 
   useEffect(() => {
     if (!open) return;
@@ -71,6 +74,7 @@ export function MenuSheet({ open, onClose }: { open: boolean; onClose: () => voi
                   <Link to={n.to as '/'} onClick={() => { feedback('tap'); onClose(); }} className={`flex min-h-11 items-center gap-2.5 rounded-2xl border px-3 py-2 text-sm transition ${path === n.to ? 'border-primary/40 bg-primary/10 font-semibold' : 'border-border/60 bg-card hover:bg-accent'}`}>
                     <n.icon className="h-4 w-4 flex-none text-primary" />
                     <span className="min-w-0 truncate">{label(n)}</span>
+                    {n.to === '/news' ? (unread.count ? <span className="ms-auto"><NewBadge variant="count" count={unread.count} /></span> : null) : <NewFor to={n.to} variant="inline" className="ms-auto" />}
                   </Link>
                 </li>
               ))}

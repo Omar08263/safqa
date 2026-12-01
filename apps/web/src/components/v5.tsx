@@ -1,4 +1,5 @@
 // Safqa v5 UI kit: deal cards with heat + votes, live drops ticker, prediction gauge, real price chart.
+import { NewBadge } from '../design/new-badge';
 import { formatEGP, localized } from '@safqa/shared';
 import { Link } from '@tanstack/react-router';
 import { ArrowDownRight, Flame, GitCompare, Radio, Snowflake, Sparkles, TrendingDown } from 'lucide-react';
@@ -88,6 +89,7 @@ export function V5DealCard({ product, index = 0, showVotes = true }: { product: 
   const freshDrop = x?.dropAt && Date.now() - Date.parse(x.dropAt) < 72 * 3600_000 && (x.dropPct ?? 0) > 0;
   const claimed = offer.discountPct && offer.discountPct >= 5 ? offer.discountPct : 0;
   const inCompare = compare.has(product.id);
+  const justDropped = Boolean(x?.dropAt && Date.now() - Date.parse(x.dropAt) < 6 * 3600_000 && (x.dropPct ?? 0) > 0);
   const hasBadges = Boolean(freshDrop || atLow || claimed || (product.condition && product.condition !== 'new'));
   return (
     <article className={`ds-deal v5-card spotlight lift group relative flex h-full flex-col rounded-3xl border border-border bg-card p-2.5 [content-visibility:auto] sm:p-3 ${(x?.heat ?? 0) >= 60 ? 'is-hot' : ''}`} style={{ ['--i' as string]: index % 12 }}>
@@ -95,6 +97,7 @@ export function V5DealCard({ product, index = 0, showVotes = true }: { product: 
       <div className="relative">
         <RemoteThumb src={product.image} alt={title} slug={product.category?.slug} className={`w-full ${hasBadges ? 'has-badges' : ''}`} />
         <div className="badge-stack pointer-events-none absolute start-2 top-2 flex max-w-[calc(100%-3.5rem)] flex-wrap items-start gap-1">
+          {justDropped ? <NewBadge label="جديد" /> : null}
           {freshDrop ? <span className="num inline-flex items-center gap-0.5 rounded-full bg-palm px-2 py-0.5 text-[11px] font-bold leading-4 text-white"><ArrowDownRight className="h-3 w-3" />{x!.dropPct}%</span> : null}
           {atLow ? <span className="low-badge rounded-full px-2 py-0.5 text-[11px] font-bold leading-4">{tr('أقل سعر', 'Lowest')}</span> : null}
           {!freshDrop && claimed ? <span className="num rounded-full bg-black/60 px-2 py-0.5 text-[11px] font-bold leading-4 text-white" title={tr('خصم معلن من المتجر', 'Store-claimed discount')}>-{claimed}%</span> : null}

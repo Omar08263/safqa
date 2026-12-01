@@ -73,6 +73,7 @@ const VoicePage = lz(() => import('./future/voice'), 'VoicePage');
 const TimeMachinePage = lz(() => import('./future/time-machine'), 'TimeMachinePage');
 const GlobePage = lz(() => import('./future/globe'), 'GlobePage');
 const WhatsNewPage = lz(() => import('./components/whats-new'), 'WhatsNewPage');
+const NewsPage = lz(() => import('./news/news-page'), 'NewsPage');
 const SmartPage = lz(() => import('./pages/smart'), 'SmartPage') as unknown as React.ComponentType<{ tab?: string }>;
 const MessagesPage = lz(() => import('./pages/messages'), 'MessagesPage') as unknown as React.ComponentType<{ tab?: string; appeal?: string }>;
 const LeaderboardPage = lz(() => import('./f30/pages'), 'LeaderboardPage');
@@ -274,6 +275,7 @@ const extraRoutes = [
   simple('/time-machine', () => <TimeMachinePage />),
   simple('/globe', () => <GlobePage />),
   simple('/whats-new', () => <WhatsNewPage />),
+  simple('/news', () => <NewsPage />),
   toolboxRoute,
   chatRoute,
   memberRoute,

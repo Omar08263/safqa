@@ -19,6 +19,9 @@ import { MenuSheet } from './menu-sheet';
 import { AppearanceMenu } from './appearance-picker';
 import { WelcomeTour } from './welcome';
 import { WhatsNew } from './whats-new';
+import { NewsButton, NewsHost } from '../news/host';
+import { NewBadge } from '../design/new-badge';
+import { useAnyNew } from '../lib/news';
 import { RemoteBanner } from './remote-banner';
 import { OccasionLayer } from '../events/occasion';
 import { AgentsRuntime } from './agents-runtime';
@@ -53,6 +56,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const [menu, setMenu] = useState(false);
   const [userMenu, setUserMenu] = useState(false);
   const searchRef = useRef<HTMLInputElement | null>(null);
+  const anyNew = useAnyNew();
   const alerts = useQuery({ queryKey: ['alerts'], queryFn: () => client.alerts(), enabled: Boolean(user) });
   const unread = (alerts.data?.items ?? []).filter((a) => !a.read).length;
 
@@ -149,6 +153,7 @@ export function Shell({ children }: { children: ReactNode }) {
             <button type="button" onClick={toggleTheme} className="hidden h-9 w-9 place-items-center rounded-full hover:bg-accent min-[400px]:grid" aria-label={theme === 'dark' ? tr('الوضع النهاري', 'Light mode') : tr('الوضع الليلي', 'Dark mode')}>
               {theme === 'dark' ? <Sun className="h-4 w-4" /> : <MoonStar className="h-4 w-4" />}
             </button>
+            <NewsButton />
             {user ? (
               <Link to="/alerts" className="relative grid h-9 w-9 place-items-center rounded-full hover:bg-accent" aria-label={tr('التنبيهات', 'Alerts')}>
                 <Bell className="h-4 w-4" />
@@ -176,8 +181,9 @@ export function Shell({ children }: { children: ReactNode }) {
                 </div>
               ) : null}
             </div>
-            <button type="button" className="not-desktop h-9 w-9 place-items-center rounded-full hover:bg-accent" onClick={() => setMenu(!menu)} aria-label={tr('القائمة', 'Menu')} aria-expanded={menu}>
+            <button type="button" className="not-desktop h-9 w-9 place-items-center rounded-full hover:bg-accent" onClick={() => setMenu(!menu)} aria-label={tr('القائمة', 'Menu')} aria-expanded={menu} style={{ position: 'relative' }}>
               {menu ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+              {anyNew && !menu ? <NewBadge variant="dot" className="nb-dot--abs" /> : null}
             </button>
           </div>
         </div>
@@ -227,6 +233,7 @@ export function Shell({ children }: { children: ReactNode }) {
       <ShortcutsDialog open={shortcuts} onOpenChange={setShortcuts} />
       <WelcomeTour />
       <WhatsNew />
+      <NewsHost />
       <AgentsRuntime />
       <SmartInstallBanner />
     </div>

@@ -84,6 +84,21 @@
   --layout-gutterTablet: 24px;
   --layout-gutterDesktop: 32px;
   --layout-rail: 84px;
+  --gold-1: #FFF3C4;
+  --gold-2: #F6D77A;
+  --gold-3: #D9A621;
+  --gold-4: #9C6B0A;
+  --gold-5: #F0C24A;
+  --gold-ink: #2A1A00;
+  --gold-glow: rgba(240,194,74,.55);
+  --gold-line: #E8B04A;
+  --emerald: #0E8A6A;
+  --obs-1: #05060A;
+  --obs-2: #0B0D14;
+  --obs-3: #141824;
+  --badge-weight: 300;
+  --badge-size: 11px;
+  --badge-track: 0.14em;
 }
 .dark {
   --bg: #12110E;

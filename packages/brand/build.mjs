@@ -27,6 +27,10 @@ export function css() {
     Object.entries(T.control).filter(([k]) => k[0] !== '$').map(([k, x]) => `  --ctl-${k}: ${x}px;`).join('\n'),
     cta(m),
     Object.entries(T.layout).filter(([k]) => k[0] !== '$').map(([k, x]) => `  --layout-${k}: ${x}px;`).join('\n'),
+    T.gold.foil.map((x, i) => `  --gold-${i + 1}: ${x};`).join('\n'),
+    `  --gold-ink: ${T.gold.ink};\n  --gold-glow: ${T.gold.glow};\n  --gold-line: ${T.gold.line};\n  --emerald: ${T.gold.emerald};`,
+    T.gold.obsidian.map((x, i) => `  --obs-${i + 1}: ${x};`).join('\n'),
+    `  --badge-weight: ${T.gold.badge.weight};\n  --badge-size: ${T.gold.badge.size}px;\n  --badge-track: ${T.gold.badge.track}em;`,
   ].join('\n');
   let out = HEAD;
   out += `:root {\n${core('light')}\n${sec('deals', 'light')}\n  --font-base: ${T.font.stack};
@@ -43,7 +47,7 @@ export function css() {
 
 export function rn() {
   const sections = Object.fromEntries(Object.entries(T.sections).map(([k, s]) => [k, { ar: s.ar, emoji: s.emoji, light: s.light, dark: s.dark }]));
-  return `${HEAD}export const brand = ${JSON.stringify({ font: T.font, type: T.type, radius: T.radius, motion: T.motion, space: T.space, control: T.control, cta: T.cta, layout: T.layout, core: T.core, sections, tiers: T.tiers, heat: T.heat, state: T.state }, null, 2)} as const;
+  return `${HEAD}export const brand = ${JSON.stringify({ font: T.font, type: T.type, radius: T.radius, motion: T.motion, space: T.space, control: T.control, cta: T.cta, layout: T.layout, gold: T.gold, core: T.core, sections, tiers: T.tiers, heat: T.heat, state: T.state }, null, 2)} as const;
 export type SectionId = keyof typeof brand.sections;
 export type TierId = keyof typeof brand.tiers;
 /** Deal heat 0..4 from a 0..100 deal score. */

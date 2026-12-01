@@ -105,6 +105,32 @@ export const brand = {
     "gutterDesktop": 32,
     "rail": 84
   },
+  "gold": {
+    "$comment": "Gold-on-obsidian luxury palette (bulletin, «جديد/حصري/تحديث» badges). Foil = 5 stops for the 3D gold look; text on foil is always ink (≥7:1).",
+    "foil": [
+      "#FFF3C4",
+      "#F6D77A",
+      "#D9A621",
+      "#9C6B0A",
+      "#F0C24A"
+    ],
+    "ink": "#2A1A00",
+    "glow": "rgba(240,194,74,.55)",
+    "line": "#E8B04A",
+    "obsidian": [
+      "#05060A",
+      "#0B0D14",
+      "#141824"
+    ],
+    "emerald": "#0E8A6A",
+    "badge": {
+      "weight": 300,
+      "size": 11,
+      "track": 0.14,
+      "pulse": 2.4,
+      "sweep": 6.5
+    }
+  },
   "core": {
     "light": {
       "bg": "#F3EEE4",

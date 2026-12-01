@@ -1,4 +1,6 @@
 import { formatEGP, localized } from '@safqa/shared';
+import { NewBadge } from '../design/new-badge';
+import { newStoreSlugs, useNews } from '../lib/news';
 import { useQueries, useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { BarChart3, CalendarDays, CalendarPlus, LayoutGrid, Lightbulb, ShieldAlert, Store, TrendingDown, Trophy } from 'lucide-react';
@@ -121,6 +123,8 @@ export function StoresPage() {
   const { locale } = usePrefs();
   const meta = useV5Meta();
   const ar = locale === 'ar';
+  const news = useNews();
+  const newStores = newStoreSlugs(news.items, news.badgeDays);
   const rows = [...(meta.data?.stores ?? [])].sort((a, b) => b.products - a.products);
   const total = rows.reduce((n, s) => n + s.products, 0);
   return (
@@ -133,7 +137,7 @@ export function StoresPage() {
             <tbody>
               {rows.map((s, i) => (
                 <Fragment key={s.slug}><tr className="border-t border-border">
-                  <td className="p-3 font-semibold">{i === 0 && s.products ? <Trophy className="me-1 inline h-4 w-4 text-primary" /> : null}<Link to="/search" search={{ store: s.slug } as never} className="hover:text-primary">{ar ? s.nameAr : s.nameEn}</Link> <span className="t-meta">· {s.domain}</span><div className="mt-1"><FollowButton kind="store" target={s.slug} label={s.nameAr} compact /></div></td>
+                  <td className="p-3 font-semibold">{i === 0 && s.products ? <Trophy className="me-1 inline h-4 w-4 text-primary" /> : null}<Link to="/search" search={{ store: s.slug } as never} className="hover:text-primary">{ar ? s.nameAr : s.nameEn}</Link>{newStores.get(s.slug) ? <NewBadge variant="inline" label={newStores.get(s.slug)!.badge} /> : null} <span className="t-meta">· {s.domain}</span><div className="mt-1"><FollowButton kind="store" target={s.slug} label={s.nameAr} compact /></div></td>
                   <td className="p-3">{s.products > 0 ? <span className="num font-bold">{s.products.toLocaleString('en')}</span> : <span className="text-muted">{s.slug === 'elaraby' ? tr('⏸️ متوقف (رافض البوتات)', '⏸️ Paused (refuses bots)') : tr('⏳ بيتجهز', '⏳ Getting ready')}</span>}</td>
                   <td className="p-3"><StoreRatingCell store={s.slug} /><button type="button" onClick={() => setRate(rate === s.slug ? null : s.slug)} className="press mt-1 text-xs font-bold text-primary underline-offset-2 hover:underline">{tr('قيّم المتجر', 'Rate store')}</button></td>
                   <td className="p-3">{s.products > 0 && total ? <div className="flex items-center gap-2"><div className="h-2 w-20 overflow-hidden rounded-full bg-accent"><div className="h-full rounded-full bg-[var(--palm)]" style={{ width: `${Math.max(3, Math.round((s.products / total) * 100))}%` }} /></div><span className="num">{Math.round((s.products / total) * 100)}%</span></div> : <span className="text-muted">—</span>}</td>
