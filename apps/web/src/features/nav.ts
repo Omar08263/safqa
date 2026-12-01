@@ -1,6 +1,6 @@
 import {
   Award, BarChart3, Bell, Bot, CalendarDays, Calculator, Gift, GitCompare, HeartHandshake, HelpCircle, Home, LayoutDashboard,
-  LayoutGrid, Layers, Brain, ScanLine, Mic, Hourglass, Globe2, PartyPopper, Crown, Flame, Tag, TrendingDown, Link2, Database, Lightbulb, Send, MessagesSquare, Users, Radar, Wrench, Smartphone, ShieldCheck, Cpu, PiggyBank, Search, Settings, Sparkles, Store, UserCircle, Eye,
+  LayoutGrid, Layers, Map, Brain, ScanLine, Mic, Hourglass, Globe2, PartyPopper, Crown, Flame, Tag, TrendingDown, Link2, Database, Lightbulb, Send, MessagesSquare, Users, Radar, Wrench, Smartphone, ShieldCheck, Cpu, PiggyBank, Search, Settings, Sparkles, Store, UserCircle, Eye,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 
@@ -48,6 +48,7 @@ export const allNav: NavItem[] = [
   { to: '/systems', ar: 'أنظمة صفقة 🧩', en: 'Safqa systems', icon: Cpu },
   { to: '/status', ar: 'نبض صفقة 🟢', en: 'Status', icon: Radar },
   { to: '/features', ar: 'كل المميزات', en: 'All features', icon: Sparkles, key: 'f' },
+  { to: '/roadmap', ar: 'خارطة صفقة', en: 'Roadmap', icon: Map },
   { to: '/channels', ar: 'واتساب وتيليجرام', en: 'WhatsApp & Telegram', icon: Send },
   { to: '/agents', ar: 'مقر الوكلاء', en: 'Agents HQ', icon: Cpu, key: 'j' },
   { to: '/rules', ar: 'القواعد والإشراف', en: 'Rules & moderation', icon: ShieldCheck },

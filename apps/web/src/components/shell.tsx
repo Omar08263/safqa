@@ -208,6 +208,7 @@ export function Shell({ children }: { children: ReactNode }) {
           <Link to="/live" className="hover:text-foreground">{tr('المجتمع المباشر', 'Live community')}</Link>
           <Link to="/pay" className="hover:text-foreground">{tr('الباقات والدفع', 'Plans & payment')}</Link>
           <Link to="/status" className="hover:text-foreground">{tr('🟢 حالة الأنظمة', '🟢 Status')}</Link>
+          <Link to="/roadmap" className="hover:text-foreground">{tr('خارطة صفقة', 'Roadmap')}</Link>
           <Link to="/systems" className="hover:text-foreground">{tr('أنظمة مفتوحة المصدر', 'Open-source systems')}</Link>
           <a href="mailto:rxcc@agentmail.to" className="hover:text-foreground">rxcc@agentmail.to</a>
         </p>
