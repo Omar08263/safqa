@@ -10,14 +10,9 @@ import {
   useNavigate,
 } from '@tanstack/react-router';
 import { Shell } from './components/shell';
-import { AdminPage } from './pages/admin';
-import { AlertsPage } from './pages/alerts';
-import { AssistantPage } from './pages/assistant';
 import { HomePage } from './pages/home';
 import { LoginPage } from './pages/login';
-import { ProductPage } from './pages/product';
 import { SearchFilters, SearchPage } from './pages/search';
-import { WatchlistPage } from './pages/watchlist';
 import { lazy, Suspense } from 'react';
 import { ReferralClaimer } from './f30/referral';
 
@@ -25,6 +20,14 @@ import { ReferralClaimer } from './f30/referral';
 // biome-ignore lint/suspicious/noExplicitAny: lazy pages have varied props.
 const lz = <M extends Record<string, unknown>>(load: () => Promise<M>, name: keyof M) =>
   lazy(async () => ({ default: (await load())[name] as React.ComponentType<any> }));
+// Product/admin/alerts/assistant/watchlist were eager: the product page pulls recharts (~96 KB gz) into every first load.
+const loadProduct = () => import('./pages/product');
+if (typeof location !== 'undefined' && location.pathname.startsWith('/product/')) void loadProduct(); // deep link: start now
+const ProductPage = lz(loadProduct, 'ProductPage') as unknown as React.ComponentType<{ id: string }>;
+const AdminPage = lz(() => import('./pages/admin'), 'AdminPage');
+const AlertsPage = lz(() => import('./pages/alerts'), 'AlertsPage');
+const AssistantPage = lz(() => import('./pages/assistant'), 'AssistantPage');
+const WatchlistPage = lz(() => import('./pages/watchlist'), 'WatchlistPage');
 const HelpPage = lz(() => import('./pages/help'), 'HelpPage');
 const AboutPage = lz(() => import('./pages/help'), 'AboutPage');
 const PlansPage = lz(() => import('./pages/plans'), 'PlansPage');
