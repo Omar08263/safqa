@@ -38,6 +38,9 @@ export interface Env {
   OWNER_TG_CHAT?: string;
   /** Shared secret the site's Pages Function traps use to report a honeypot hit. Secret. */
   TRAP_SECRET?: string;
+  /** Optional read-only Cloudflare token (Account Analytics: Read) + account id: the D1 guard then uses account-wide truth. Secret. */
+  CF_ANALYTICS_TOKEN?: string;
+  CF_ACCOUNT_ID?: string;
 }
 interface RateLimiter { limit(o: { key: string }): Promise<{ success: boolean }> }
 

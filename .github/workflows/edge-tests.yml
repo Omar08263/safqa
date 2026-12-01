@@ -1,0 +1,22 @@
+# Edge API tests on every push/PR, including the D1 guards:
+# - d1-scans.test.ts: EXPLAIN QUERY PLAN for every SQL literal in the cron paths; a new full scan of a big table fails
+#   (add an index/LIMIT/memo, or justify it in apps/edge/src/infra/scan-baseline.json).
+# - d1guard.test.ts: usage levels (60/80/95 %), read metering, last-good cache keys.
+name: edge-tests
+on:
+  push:
+    branches: [main]
+    paths: ['apps/edge/**', 'apps/web/src/lib/**', 'packages/shared/**', '.github/workflows/edge-tests.yml']
+  pull_request:
+    paths: ['apps/edge/**', 'apps/web/src/lib/**', 'packages/shared/**', '.github/workflows/edge-tests.yml']
+permissions: { contents: read }
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - run: npx -y pnpm@10.33.4 install --frozen-lockfile --ignore-scripts
+      - run: npx vitest run apps/edge

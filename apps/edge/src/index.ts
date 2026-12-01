@@ -11,7 +11,7 @@ import { registerHub, statsCached } from './hub';
 import { bustMicro, d1QuotaMessage, isD1Quota, jobKind, startJob } from './jobs';
 import { registerOwnerTools } from './owner-tools';
 import { brainTick, registerBrain } from './brain';
-import { autopilotTick } from './autopilot';
+import { autopilotTick, notifyOwner } from './autopilot';
 import { tierById } from './tiers';
 import * as V5 from './catalog/api';
 import * as Ingest from './catalog/ingest';
@@ -29,6 +29,7 @@ import * as TwoFA from './security/owner2fa';
 import * as Def from './security/defense';
 import { API_ROBOTS, _tarpitActive } from './security/threat';
 import * as SecAgents from './security/agents';
+import * as D1G from './infra/d1guard';
 import { open as openField } from './security/crypto';
 import { cairoDay, type Env, fail, HttpError, json, nowIso, parseJ, rateLimit, readJson, str, timingSafeEqual, uid, b64 } from './util';
 
@@ -772,6 +773,12 @@ export default {
     if (url.pathname === '/' ) return json({ name: 'Safqa edge API', ok: true, docs: 'https://github.com/Omar08263/safqa/blob/main/docs/backend.md' }, 200, { ...ch, ...securityHeaders('/') });
     const flush = () => { if (Sec.shouldFlush()) exec.waitUntil(Sec.flushSec(env).catch(() => 0)); };
     const sh = securityHeaders(url.pathname);
+    const lgKey = req.method === 'GET' ? D1G.lastGoodKey(url) : null;
+    const lastGood = async (why: string) => {
+      if (!lgKey) return null;
+      const lg = await D1G.readLastGood(env, lgKey);
+      return lg ? new Response(lg.body, { status: 200, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-safqa-cache': `last-good; ${why}; at=${new Date(lg.at).toISOString()}`, ...ch, ...sh } }) : null;
+    };
     try {
       const blocked = await guard(env, req, url, ch);
       if (blocked) { flush(); return blocked; }
@@ -789,17 +796,20 @@ export default {
           const job = startJob(env, exec, jk[1], jk[2], url.pathname, async (progress) => {
             const jr = new Request(req.url, { method: req.method, headers: req.headers, body: text || undefined });
             const r = await h({ req: jr, env, url, p: match.slice(1), exec, progress } as Ctx);
-            if (Budget.pending()) await Budget.flush(env).catch(() => undefined);
+            if (Budget.hasPending()) await Budget.flush(env).catch(() => undefined);
             return r instanceof Response ? await r.json().catch(() => null) : r;
           });
           bustMicro();
           out = json({ accepted: true, jobId: job.id, kind: job.kind, label: job.label, status: job.status, poll: `/api/v2/hub/jobs/${job.id}` }, 202);
         } else {
+          // 🛡️ D1 guard: at ≥95% of the daily quota, public lists come from the last-good copy (no D1 rows read).
+          if (lgKey && (await D1G.usage(env)).level === 'critical') { const lg = await lastGood('d1-budget'); if (lg) { flush(); return lg; } }
           out = await h({ req, env, url, p: match.slice(1), exec });
           if (req.method !== 'GET' && /^\/api\/v2\/(hub|admin|owner)/.test(url.pathname)) bustMicro(); // admin read caches never outlive a write
         }
-        if (Budget.pending()) exec.waitUntil(Budget.flush(env).catch(() => undefined));
+        if (Budget.hasPending()) exec.waitUntil(Budget.flush(env).catch(() => undefined));
         const res = out instanceof Response ? out : json(out);
+        if (lgKey && res.status === 200) { const copy = res.clone(); exec.waitUntil(copy.text().then((t) => D1G.saveLastGood(env, lgKey, t)).catch(() => undefined)); }
         const headers = new Headers(res.headers);
         headers.set('server-timing', `app;dur=${Date.now() - t0}`);
         for (const [k, v] of Object.entries(sh)) if (!headers.has(k)) headers.set(k, v);
@@ -822,6 +832,7 @@ export default {
         flush();
         return json({ error: { code: e.code, message: e.message } }, e.status, { ...ch, ...sh });
       }
+      if (lgKey) { const lg = await lastGood(isD1Quota(e) ? 'd1-quota' : 'error').catch(() => null); if (lg) { console.log('served last-good', url.pathname, String(e).slice(0, 200)); flush(); return lg; } }
       if (isD1Quota(e)) {
         // The free D1 daily row quota ran out: say so (and when it resets) instead of a generic 500 that looks like a frozen Hub.
         flush();
@@ -837,13 +848,14 @@ export default {
     const cairoH = (d.getUTCHours() + 2) % 24;
     if (ev.cron === '2,17,32,47 * * * *') {
       // العقل الرئيسي: sense → diagnose → safe fixes → verify → proposals/issue drafts (own invocation budget).
-      exec.waitUntil((async () => { Budget.setJob('brain'); await brainTick(env).catch((e) => console.log('brain', String(e))); await Budget.flush(env, true); })());
+      exec.waitUntil((async () => { if (!(await D1G.backgroundAllowed(env))) { console.log('d1guard: brain skipped'); return; } Budget.setJob('brain'); await brainTick(env).catch((e) => console.log('brain', String(e))); await Budget.flush(env, true); })());
       return;
     }
     if (ev.cron === '5-55/10 * * * *') {
       // v5 ingestion agents: new arrivals + rotating price sweep, then adaptive recrawl, then smart notifications.
       exec.waitUntil((async () => {
         await ensureState(env);
+        if (!(await D1G.backgroundAllowed(env))) { console.log('d1guard: ingest/recrawl/smart skipped'); await Budget.flush(env, true); return; }
         Budget.setJob('ingest'); await Ingest.ingestTick(env).catch((e) => console.log('ingest', String(e)));
         Budget.setJob('recrawl'); await Ingest.adaptiveRecrawl(env, 3).catch((e) => console.log('recrawl', String(e)));
         Budget.setJob('smart'); await Smart.smartTick(env, d).catch((e) => console.log('smart', String(e)));
@@ -865,11 +877,13 @@ export default {
         await env.DB.prepare('DELETE FROM sec_events WHERE at < ?').bind(Date.now() - 30 * 86400_000).run().catch(() => undefined);
       }
       if (T.tgEnabled(env) && cairoH === 9 && d.getUTCMinutes() >= 30 && d.getUTCMinutes() < 40) await T.queueDigests(env);
-      await autopilotTick(env, d).catch((e) => console.log('autopilot', String(e)));
+      const bgOk = await D1G.backgroundAllowed(env);
+      await D1G.alertIfNeeded(env, notifyOwner).catch((e) => console.log('d1guard alert', String(e)));
+      if (bgOk) await autopilotTick(env, d).catch((e) => console.log('autopilot', String(e)));
       await uptimeTick(env, d).catch((e) => console.log('uptime', String(e)));
       await T.drainOutbox(env);
       // Last: priority recrawl of hot/watched products uses the remaining subrequest budget of this invocation.
-      await Ingest.adaptiveRecrawl(env, 3).catch((e) => console.log('recrawl', String(e)));
+      if (bgOk) await Ingest.adaptiveRecrawl(env, 3).catch((e) => console.log('recrawl', String(e)));
       await Budget.flush(env, true);
     })());
   },

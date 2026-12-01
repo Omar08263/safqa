@@ -8,7 +8,8 @@ import { usePrefs } from '../lib/prefs';
 
 export const STATUS_URL = 'https://raw.githubusercontent.com/Omar08263/safqa/status-data/status/summary.json';
 export interface StatusCheck { id: string; name: string; nameEn: string; url: string; ok: boolean; ms: number; code: number; uptime24: number | null; uptime7d: number | null; p50: number | null; last: [string, number, 0 | 1][] }
-export interface StatusSummary { at: string; ok: boolean; checks: StatusCheck[]; incidents: { id: string; at: string; until: string | null; note: string }[] }
+export interface D1Budget { reads: number; readCap: number; readPct: number; writes: number; writeCap: number; writePct: number; level: 'ok' | 'warn' | 'throttle' | 'critical'; source: string; day: string }
+export interface StatusSummary { at: string; ok: boolean; checks: StatusCheck[]; incidents: { id: string; at: string; until: string | null; note: string }[]; d1?: D1Budget | null }
 /** GitHub Actions data first (when the pulse workflow runs), else the Worker-cron monitor. */
 /** Newest of the GitHub Actions data (status-data branch) and the Worker-cron monitor. */
 // The APK monitor hit api.github.com (403 for shared CI/Worker IPs) until 07:16 Cairo; the real download worked.
@@ -34,7 +35,7 @@ export const fetchStatus = async (): Promise<StatusSummary> => {
   ]);
   const ok = [gh, wk].filter((x): x is StatusSummary => Boolean(x?.at && x.checks?.length)).map(cleanFalseApk);
   if (!ok.length) throw new Error('no data');
-  return ok.sort((a, b) => Date.parse(b.at) - Date.parse(a.at))[0]!;
+  return { ...ok.sort((a, b) => Date.parse(b.at) - Date.parse(a.at))[0]!, d1: wk?.d1 ?? null };
 };
 
 function Bars({ last }: { last: StatusCheck['last'] }) {
@@ -77,6 +78,18 @@ export function StatusPage() {
               </li>
             ))}
           </ul>
+          {d.d1 ? (
+            <section className="rounded-3xl border border-border bg-card p-4" aria-label={tr('ميزانية قاعدة البيانات', 'Database budget')}>
+              <h2 className="font-bold">{d.d1.level === 'ok' ? '🟢' : d.d1.level === 'warn' ? '🟡' : d.d1.level === 'throttle' ? '🟠' : '🔴'} {tr('ميزانية قاعدة البيانات النهارده', 'Database budget today')}</h2>
+              <p className="t-meta mt-1">{tr('الباقة المجانية بتتجدد الساعة 2:00 بالليل (القاهرة). عند 80% المهام الخلفية بتقف، وعند 95% الموقع بيرد من آخر نسخة محفوظة.', 'Free tier resets at 02:00 Cairo. At 80% background jobs pause; at 95% the site answers from the last saved copy.')}</p>
+              {([['قراءة', 'Reads', d.d1.reads, d.d1.readCap, d.d1.readPct], ['كتابة', 'Writes', d.d1.writes, d.d1.writeCap, d.d1.writePct]] as const).map(([ar, en, n, cap, pct]) => (
+                <div key={en} className="mt-3">
+                  <div className="t-meta flex justify-between"><span>{tr(ar, en)}</span><bdi className="num">{n.toLocaleString('en-US')} / {cap.toLocaleString('en-US')} ({pct}%)</bdi></div>
+                  <div className="mt-1 h-2 overflow-hidden rounded-full bg-accent"><div className={`h-full rounded-full ${pct >= 80 ? 'bg-destructive' : pct >= 60 ? 'bg-primary' : 'bg-palm'}`} style={{ width: `${Math.min(100, pct)}%` }} /></div>
+                </div>
+              ))}
+            </section>
+          ) : null}
           {d.incidents?.length ? (
             <section className="rounded-3xl border border-border bg-card p-4">
               <h2 className="font-bold">{tr('آخر الأعطال', 'Recent incidents')}</h2>

@@ -53,6 +53,11 @@ export function registerSystems(on: On, d: { needAdmin: (c: any) => Promise<stri
     return { found: true, id: r.id, title: r.title_ar || r.title, titleEn: r.title, brand: r.brand, image: r.image, price: r.price, listPrice: r.list_price, low: r.low, category: r.category, inStock: Boolean(r.in_stock),
       checkedAt: r.checked_at ?? r.updated_at, offers: offers.slice(0, 8).map((o) => ({ store: storeInfo(o.s).nameEn, storeAr: storeInfo(o.s).nameAr, price: o.p, inStock: Boolean(o.k), url: o.u })) };
   }, c.exec));
-  on('GET', '/api/v6/status', async (c) => (await uptimeSummary(c.env)) ?? { at: null, ok: true, checks: [], incidents: [], source: 'none' });
+  on('GET', '/api/v6/status', async (c) => {
+    const base = (await uptimeSummary(c.env)) ?? { at: null, ok: true, checks: [], incidents: [], source: 'none' };
+    const { usage, READ_CAP, WRITE_CAP } = await import('../infra/d1guard');
+    const u = await usage(c.env).catch(() => null);
+    return { ...base, d1: u ? { reads: u.reads, readCap: READ_CAP, readPct: u.readPct, writes: u.writes, writeCap: WRITE_CAP, writePct: u.writePct, level: u.level, source: u.source, day: u.day } : null };
+  });
   registerNtfy(on, d.me);
 }

@@ -19,12 +19,19 @@ export const setJob = (j: string) => { current = j; };
 export const day = (d = new Date()) => d.toISOString().slice(0, 10); // UTC day = D1's reset boundary
 
 export function meter(job: string, res: unknown) {
-  const m = (res as { meta?: { rows_written?: number; changes?: number } } | null)?.meta;
+  const m = (res as { meta?: { rows_written?: number; rows_read?: number; changes?: number } } | null)?.meta;
+  const read = Number(m?.rows_read ?? 0);
+  if (read) { const r = racc.get(job) ?? { rows: 0, ops: 0 }; r.rows += read; r.ops += 1; racc.set(job, r); }
   const rows = Number(m?.rows_written ?? 0);
   if (!rows) return;
   const a = acc.get(job) ?? { rows: 0, ops: 0 };
   a.rows += rows; a.ops += 1; acc.set(job, a);
 }
+/** Rows READ per job (D1 free tier: 5,000,000/day per account). Persisted as wbudget jobs named `read:<job>`. */
+const racc = new Map<string, { rows: number; ops: number }>();
+export const pendingReads = () => [...racc.values()].reduce((s, a) => s + a.rows, 0);
+/** Anything (writes or reads) waiting to be persisted. */
+export const hasPending = () => acc.size > 0 || racc.size > 0;
 export const pending = () => [...acc.values()].reduce((s, a) => s + a.rows, 0);
 
 const RAW = Symbol('raw');
@@ -34,6 +41,7 @@ function wrapStmt(s: D1PreparedStatement): D1PreparedStatement {
     get(t, k) {
       if (k === RAW) return t;
       if (k === 'bind') return (...a: unknown[]) => wrapStmt(t.bind(...a));
+      if (k === 'first') return async (col?: string) => { const job = current; try { const r = await t.all(); meter(job, r); const row = (r.results?.[0] ?? null) as Record<string, unknown> | null; return col ? (row ? (row[col] ?? null) : null) : row; } catch (e) { noteLimit(e); throw e; } };
       if (k === 'run' || k === 'all') return async (...a: unknown[]) => { const job = current; try { const r = await (t[k] as (...x: unknown[]) => Promise<unknown>).apply(t, a); meter(job, r); return r; } catch (e) { noteLimit(e); throw e; } };
       const v = (t as unknown as Record<string | symbol, unknown>)[k];
       return typeof v === 'function' ? (v as (...x: unknown[]) => unknown).bind(t) : v;
@@ -56,17 +64,30 @@ export function metered(db: D1Database): D1Database {
 
 /** Set when D1 itself says the account's daily write limit is exhausted: everything background stops until 00:00 UTC. */
 let exhaustedDay: string | null = null;
-function noteLimit(e: unknown) { if (/row write limit|exceeded D1's free tier/i.test(String(e))) exhaustedDay = day(); }
+function noteLimit(e: unknown) {
+  const m = String(e);
+  if (/row read limit|daily row read/i.test(m)) readsExhaustedDay = day();
+  else if (/row write limit|exceeded D1's free tier/i.test(m)) exhaustedDay = day();
+}
+let readsExhaustedDay: string | null = null;
+export const readsExhausted = () => readsExhaustedDay === day();
 export const exhausted = () => exhaustedDay === day();
 
 let usedCache: { at: number; day: string; rows: number } | null = null;
+let readCache: { day: string; rows: number } | null = null;
+/** Metered rows READ today (same 60 s cache as usedToday). */
+export async function readsToday(env: Env): Promise<number> {
+  await usedToday(env);
+  return (readCache?.day === day() ? readCache.rows : 0) + pendingReads();
+}
 /** Metered rows written today (Worker + box/hunter pushes that report in). Cached 60 s per isolate. */
 export async function usedToday(env: Env): Promise<number> {
   const d = day();
   if (usedCache && usedCache.day === d && Date.now() - usedCache.at < 60_000) return usedCache.rows + pending();
   try {
-    const r = await env.DB.prepare('SELECT COALESCE(SUM(rows),0) AS n FROM wbudget WHERE day=?').bind(d).first<{ n: number }>();
+    const r = await env.DB.prepare("SELECT COALESCE(SUM(CASE WHEN job NOT LIKE 'read:%' THEN rows END),0) AS n, COALESCE(SUM(CASE WHEN job LIKE 'read:%' THEN rows END),0) AS r FROM wbudget WHERE day=?").bind(d).first<{ n: number; r: number }>();
     usedCache = { at: Date.now(), day: d, rows: Number(r?.n ?? 0) };
+    readCache = { day: d, rows: Number(r?.r ?? 0) };
   } catch { usedCache = { at: Date.now(), day: d, rows: 0 }; }
   return usedCache.rows + pending();
 }
@@ -78,15 +99,19 @@ export async function allow(env: Env, need = 50, cap = BG_CAP): Promise<boolean>
 
 /** Persist metered counts (one upsert per job) and mirror them to Analytics Engine (free, separate quota). */
 export async function flush(env: Env, force = false) {
-  if (!acc.size) return;
-  if (!force && pending() < 25 && Date.now() - lastFlush < 120_000) return; // batch HTTP-side counts
+  if (!acc.size && !racc.size) return;
+  if (!force && pending() < 25 && pendingReads() < 20_000 && Date.now() - lastFlush < 120_000) return; // batch HTTP-side counts
   const d = day(); const items = [...acc.entries()]; acc.clear(); lastFlush = Date.now();
+  const reads = [...racc.entries()].map(([j, a]) => [`read:${j}`, a] as const); racc.clear();
   try {
     const raw = (env.DB as unknown as { [RAW]?: D1Database })[RAW] ?? env.DB;
-    await raw.batch(items.map(([job, a]) => raw.prepare('INSERT INTO wbudget (day,job,rows,ops) VALUES (?,?,?,?) ON CONFLICT(day,job) DO UPDATE SET rows=rows+excluded.rows, ops=ops+excluded.ops').bind(d, job, a.rows + 1, a.ops)));
+    const up = 'INSERT INTO wbudget (day,job,rows,ops) VALUES (?,?,?,?) ON CONFLICT(day,job) DO UPDATE SET rows=rows+excluded.rows, ops=ops+excluded.ops';
+    await raw.batch([...items.map(([job, a]) => raw.prepare(up).bind(d, job, a.rows + 1, a.ops)), ...reads.map(([job, a]) => raw.prepare(up).bind(d, job, a.rows, a.ops))]);
     if (usedCache?.day === d) usedCache.rows += items.reduce((s, [, a]) => s + a.rows + 1, 0);
+    if (readCache?.day === d) readCache.rows += reads.reduce((s, [, a]) => s + a.rows, 0);
   } catch { /* table not created yet or limit hit: telemetry is best-effort */ }
   for (const [job, a] of items) aePoint(env, 'writes', [job], [a.rows, a.ops]);
+  for (const [job, a] of reads) aePoint(env, 'reads', [job], [a.rows, a.ops]);
 }
 
 /** Workers Analytics Engine data point (free: 100k points/day, 3-month retention). No-op without the binding. */
@@ -100,8 +125,10 @@ export async function report(env: Env) {
   let week: { day: string; rows: number }[] = [];
   try {
     jobs = (await env.DB.prepare('SELECT job, rows, ops FROM wbudget WHERE day=? ORDER BY rows DESC').bind(d).all<{ job: string; rows: number; ops: number }>()).results;
-    week = (await env.DB.prepare('SELECT day, SUM(rows) AS rows FROM wbudget GROUP BY day ORDER BY day DESC LIMIT 7').all<{ day: string; rows: number }>()).results;
+    week = (await env.DB.prepare("SELECT day, SUM(rows) AS rows FROM wbudget WHERE job NOT LIKE 'read:%' GROUP BY day ORDER BY day DESC LIMIT 7").all<{ day: string; rows: number }>()).results;
   } catch { /* not migrated yet */ }
+  const readJobs = jobs.filter((j) => j.job.startsWith('read:'));
+  jobs = jobs.filter((j) => !j.job.startsWith('read:'));
   const used = jobs.reduce((s, j) => s + j.rows, 0);
   const resetsAt = new Date(`${d}T00:00:00Z`); resetsAt.setUTCDate(resetsAt.getUTCDate() + 1);
   return {
@@ -109,6 +136,7 @@ export async function report(env: Env) {
     exhausted: exhausted(),
     state: exhausted() || used >= SOFT_CAP ? 'red' : used >= BG_CAP ? 'amber' : 'green',
     jobs, week, resetsAt: resetsAt.toISOString(),
+    reads: { used: readJobs.reduce((s, j) => s + j.rows, 0), cap: 5_000_000, jobs: readJobs.map((j) => ({ ...j, job: j.job.slice(5) })) },
     note: 'Metered by the Worker from D1 meta.rows_written plus pushes that report in; the account-wide truth is in Cloudflare analytics (cli.ts budget).',
   };
 }

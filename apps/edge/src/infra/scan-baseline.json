@@ -1,0 +1,59 @@
+{
+ "note": "Accepted full scans in cron paths. New entries need a real reason (or add an index/LIMIT/memo instead). Checked by d1-scans.test.ts.",
+ "accepted": [
+  {
+   "sql": "SELECT store, COUNT(*) n, MAX(checked_at) newest, MIN(checked_at) oldest, SUM(CASE WHEN checked_at > ? THEN 1 ELSE 0 END) fresh24, SUM(CASE WHEN first_seen > ? ",
+   "file": "catalog/ingest.ts",
+   "plan": "SCAN catalog USING INDEX catalog_store_heat",
+   "why": "memoised in kstate (1 h) since 2026-12-01 (health:stores): one scan per hour, not per cron tick"
+  },
+  {
+   "sql": "SELECT COUNT(*) AS n, SUM(CASE WHEN image IS NULL OR image='' THEN 1 ELSE 0 END) AS ni FROM catalog",
+   "file": "brain/index.ts",
+   "plan": "SCAN catalog",
+   "why": "memoised in kstate (1 h / 3 h) since 2026-12-01: one scan per TTL, not per cron tick"
+  },
+  {
+   "sql": "SELECT id FROM users WHERE lower(email) IN (?)",
+   "file": "autopilot.ts",
+   "plan": "SCAN users",
+   "why": "owner lookup by ADMIN_EMAILS, users table is small; runs on owner actions only"
+  },
+  {
+   "sql": "SELECT user_id, COUNT(*) AS n, SUM(points) AS pts FROM penalties WHERE created_at>? GROUP BY user_id HAVING n>=4",
+   "file": "autopilot.ts",
+   "plan": "SCAN penalties USING INDEX penalties_user",
+   "why": "penalties is tiny (moderation log); daily autopilot pass"
+  },
+  {
+   "sql": "SELECT store, COUNT(*) AS n FROM products WHERE store IS NOT NULL GROUP BY store",
+   "file": "autopilot.ts",
+   "plan": "SCAN products",
+   "why": "legacy products table (~230 rows, box daily refresh)"
+  },
+  {
+   "sql": "SELECT id, title_ar, price, median30, min90, discount FROM products WHERE price IS NOT NULL",
+   "file": "autopilot.ts",
+   "plan": "SCAN products",
+   "why": "legacy products table (~230 rows, box daily refresh)"
+  },
+  {
+   "sql": "SELECT id, title_ar, price, store, deal_score, discount FROM products WHERE price IS NOT NULL ORDER BY deal_score DESC LIMIT 20",
+   "file": "autopilot.ts",
+   "plan": "SCAN products",
+   "why": "legacy products table (~230 rows, box daily refresh)"
+  },
+  {
+   "sql": "SELECT text, created_at FROM messages WHERE author_id=? AND created_at > ? UNION ALL SELECT text, created_at FROM posts WHERE author_id=? AND created_at > ? UNI",
+   "file": "community.ts",
+   "plan": "SCAN comments",
+   "why": "appeal judging reads one author history; comments table small, appeals are rare"
+  },
+  {
+   "sql": "SELECT id,title_ar,title_en,brand,category,price,store,deal_score,discount FROM products ORDER BY deal_score DESC LIMIT ?",
+   "file": "telegram.ts",
+   "plan": "SCAN products",
+   "why": "legacy products table (~230 rows, box daily refresh)"
+  }
+ ]
+}
