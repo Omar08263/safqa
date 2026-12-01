@@ -45,6 +45,7 @@ const CUES = {
 };
 export function play(cue) {
   if (!sound.on || !CUES[cue]) return;
+  sound.last = performance.now();
   try { if (!ac()) return; if (ctx.state === 'suspended') ctx.resume(); CUES[cue](ctx.currentTime + 0.01); } catch {}
 }
 export function installTaps() {

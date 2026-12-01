@@ -31,3 +31,7 @@
   Cache-Control: no-cache
 /cmd.css
   Cache-Control: no-cache
+/fx.js
+  Cache-Control: no-cache
+/fx.css
+  Cache-Control: no-cache
