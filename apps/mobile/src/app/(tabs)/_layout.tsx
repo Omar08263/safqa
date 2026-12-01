@@ -2,7 +2,7 @@ import { Tabs } from 'expo-router';
 import { useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BellIcon, FlameIcon, HomeIcon, MenuIcon, SearchIcon } from '../../components/icons';
-import { tap } from '../../lib/feedback';
+import { nav } from '../../lib/feedback';
 import { brand } from '../../lib/brand';
 import { useColors, useMode } from '../../lib/theme';
 
@@ -16,7 +16,7 @@ export default function TabsLayout() {
   const tablet = width >= 700;
   return (
     <Tabs
-      screenListeners={{ tabPress: () => tap() }}
+      screenListeners={{ tabPress: () => nav() }}
       screenOptions={{
         headerShown: false,
         tabBarActiveTintColor: c.palm,

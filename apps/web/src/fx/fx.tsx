@@ -1,4 +1,4 @@
-import { feedback } from '../lib/sound';
+import { type Cue, feedback } from '../lib/sound';
 import { ArrowUp, CheckCircle2, Info, TriangleAlert, X } from 'lucide-react';
 import {
   createContext,
@@ -182,6 +182,10 @@ interface ToastOptions {
   /** e.g. { label: 'تراجع', onClick: restore } for undo toasts. */
   action?: ToastAction;
   duration?: number;
+  /** Own sound for this toast (default: pop / tap / error by kind). */
+  cue?: Cue;
+  /** Small confetti burst — for real wins like a saved alert. */
+  celebrate?: boolean;
 }
 interface Toast {
   id: number;
@@ -197,7 +201,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const push = useCallback<PushToast>((text, kind = 'success', options) => {
     const id = Date.now() + Math.random();
     setItems((list) => [...list, { id, kind, text, action: options?.action }].slice(-3));
-    feedback(kind === 'error' ? 'error' : kind === 'success' ? 'pop' : 'tap', kind === 'error' ? 'warning' : 'light');
+    feedback(options?.cue ?? (kind === 'error' ? 'error' : kind === 'success' ? 'pop' : 'tap'), kind === 'error' ? 'warning' : options?.celebrate ? 'success' : 'light');
+    if (options?.celebrate) confetti({ y: window.innerHeight * 0.7, count: 70 });
     setTimeout(() => setItems((list) => list.filter((t) => t.id !== id)), options?.duration ?? (options?.action ? 6000 : 3800));
   }, []);
   return (

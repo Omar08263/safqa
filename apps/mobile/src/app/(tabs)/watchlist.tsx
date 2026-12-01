@@ -4,7 +4,7 @@ import { Header } from '../../components/screen';
 import { useToast } from '../../components/toast';
 import { Button, Card, StateMessage, Tile } from '../../components/ui';
 import { imageOf } from '../../lib/data';
-import { success, tap, warn } from '../../lib/feedback';
+import { alertSet, success, tap, warn } from '../../lib/feedback';
 import { egp, pct } from '../../lib/format';
 import { useGrid } from '../../lib/layout';
 import { checkWatchlist, ensurePermission } from '../../lib/notify';
@@ -27,7 +27,7 @@ export default function Watchlist() {
   const enable = async () => {
     const ok = await ensurePermission();
     update({ notifications: ok });
-    if (ok) { success(); toast({ text: 'تمام! هنبعتلك أول ما السعر ينزل 🔔' }); }
+    if (ok) { alertSet(); toast({ text: 'تمام! هنبعتلك أول ما السعر ينزل 🔔' }); }
     else { warn(); toast({ text: 'التنبيهات مقفولة من إعدادات الموبايل. افتحها من هناك وارجع.' }); }
   };
   const checkNow = async () => {

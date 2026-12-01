@@ -2,7 +2,7 @@ import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, Pressable, Text, View } from 'react-native';
 import { getAuth } from '../lib/api';
-import { success, tap, warn } from '../lib/feedback';
+import { fav, success, tap, warn } from '../lib/feedback';
 import { egp, pct } from '../lib/format';
 import { radius, type as t, useColors } from '../lib/theme';
 import { heatLevel, shopifyThumb, v5, type V5Card } from '../lib/v5';
@@ -48,7 +48,7 @@ export function VoteBar({ id, hot, cold, heat }: { id: string; hot: number; cold
     try {
       const r = await v5.vote(id, next as 1 | -1 | 0);
       setS({ hot: r.hot, cold: r.cold, heat: r.heat, mine: r.mine });
-      if (next === 1) success();
+      if (next === 1) fav();
     } catch (e) {
       setS(prev); warn();
       toast({ text: (e as Error).message || 'التصويت مش متاح دلوقتي', action: getAuth().user ? undefined : { label: 'سجّل دخول', onPress: () => router.push('/account') } });

@@ -1,5 +1,10 @@
-// Generates the Hub's UI sounds as small WAV files — synthesised from scratch (no samples), released CC0.
-import { writeFileSync, mkdirSync } from 'node:fs';
+// Generates the app's UI sounds — synthesised from scratch (no samples, no third-party audio), released CC0-1.0.
+// Each cue is rendered to a temporary WAV and encoded to a tiny mono AAC .m4a (< 10 KB each) with ffmpeg.
+// Run: node scripts/make-sfx.mjs   (needs ffmpeg on PATH). The .m4a files in assets/sfx are what ships.
+import { writeFileSync, mkdirSync, mkdtempSync, rmSync, statSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 const SR = 44100;
 function wav(samples) {
   const b = Buffer.alloc(44 + samples.length * 2);
@@ -15,12 +20,30 @@ const note = (f, t, t0, dur, g = 0.3, tone = 0) => (t < t0 ? 0 : g * env(t - t0,
 const SFX = {
   tap: [0.12, (t) => note(1320 - 3000 * t, t, 0, 0.025, 0.22) + (Math.random() * 2 - 1) * 0.04 * env(t, 0.001, 0.008)],
   nav: [0.25, (t) => note(660 + 900 * t, t, 0, 0.06, 0.2, 1)],
-  ok: [0.8, (t) => [784, 988, 1319].reduce((s, f, i) => s + note(f, t, i * 0.07, 0.18, 0.18), 0)],
-  no: [0.4, (t) => note(330 - 150 * t, t, 0, 0.12, 0.3, 1)],
-  alert: [0.7, (t) => note(880, t, 0, 0.08, 0.25) + note(1175, t, 0.16, 0.12, 0.25)],
-  coin: [0.6, (t) => note(1568, t, 0, 0.04, 0.2, 1) + note(2093, t, 0.07, 0.15, 0.18, 1)],
-  chime: [1.6, (t) => [523, 659, 784, 1047].reduce((s, f, i) => s + note(f, t, i * 0.09, 0.45, 0.14), 0)],
+  ok: [0.6, (t) => [784, 988, 1319].reduce((s, f, i) => s + note(f, t, i * 0.07, 0.18, 0.18), 0)],
+  no: [0.32, (t) => note(330 - 150 * t, t, 0, 0.12, 0.3, 1)],
+  alert: [0.55, (t) => note(880, t, 0, 0.08, 0.25) + note(1175, t, 0.16, 0.12, 0.25)],
+  coin: [0.45, (t) => note(1568, t, 0, 0.04, 0.2, 1) + note(2093, t, 0.07, 0.15, 0.18, 1)],
+  chime: [1.1, (t) => [523, 659, 784, 1047].reduce((s, f, i) => s + note(f, t, i * 0.09, 0.3, 0.14), 0)],
+  // Favourite: warm two-note pluck.
+  fav: [0.55, (t) => note(659, t, 0, 0.07, 0.22, 1) + note(880, t, 0.07, 0.16, 0.2) + note(1319, t, 0.13, 0.12, 0.1)],
+  // Alert saved: a little bell that rings twice and settles upward.
+  bell: [0.9, (t) => note(880, t, 0, 0.14, 0.2, 1) + note(880, t, 0.12, 0.16, 0.16, 1) + note(1319, t, 0.26, 0.2, 0.14)],
+  // Toggle: two quick wooden ticks.
+  toggle: [0.2, (t) => note(1100, t, 0, 0.02, 0.18, 1) + note(1480, t, 0.045, 0.025, 0.16, 1)],
+  // Delete: a soft falling blip.
+  del: [0.3, (t) => note(660 - 700 * t, t, 0, 0.08, 0.22, 1)],
 };
-mkdirSync(new URL('../assets/sfx/', import.meta.url), { recursive: true });
-for (const [k, [d, fn]] of Object.entries(SFX)) writeFileSync(new URL(`../assets/sfx/${k}.wav`, import.meta.url), wav(render(d, fn)));
-console.log('sfx:', Object.keys(SFX).join(', '));
+const outDir = new URL('../assets/sfx/', import.meta.url).pathname;
+mkdirSync(outDir, { recursive: true });
+const tmp = mkdtempSync(join(tmpdir(), 'safqa-sfx-'));
+for (const [k, [d, fn]] of Object.entries(SFX)) {
+  const w = join(tmp, `${k}.wav`);
+  writeFileSync(w, wav(render(d, fn)));
+  const out = join(outDir, `${k}.m4a`);
+  execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', w, '-ac', '1', '-ar', '24000', '-c:a', 'aac', '-b:a', '36k', '-movflags', '+faststart', out]);
+  const kb = statSync(out).size / 1024;
+  console.log(`${k}.m4a ${kb.toFixed(1)} KB`);
+  if (kb >= 10) throw new Error(`${k}.m4a is ${kb.toFixed(1)} KB (limit 10 KB)`);
+}
+rmSync(tmp, { recursive: true, force: true });

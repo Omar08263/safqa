@@ -1,4 +1,5 @@
 import { useTr } from './lib/tr';
+import { Illustration } from './components/illustrations';
 import { useEffect, useState } from 'react';
 import {
   createRootRoute,
@@ -345,7 +346,7 @@ function NotFound() {
   const [pick] = useState(() => LOST[Math.floor(Math.random() * LOST.length)] ?? LOST[0]!);
   return (
     <div className="mx-auto max-w-lg py-16 text-center" role="alert">
-      <p className="text-6xl" aria-hidden="true">{pick.emoji}</p>
+      <Illustration kind="lost" title="" size={170} />
       <p className="text-gradient mt-2 text-7xl font-bold">404</p>
       <h1 className="mt-3 text-xl font-bold">{tr(pick.ar, pick.en)}</h1>
       <p className="mt-4 text-[15px] text-muted">{tr('يمكن اللينك قديم أو فيه حرف ناقص. جرّب واحدة من دول:', 'The link may be old or have a typo. Try one of these:')}</p>
@@ -363,6 +364,8 @@ export const router = createRouter({
   // Clean history URLs (/login, /product/x). Cloudflare Pages serves index.html for
   // every path via public/_redirects, so deep links survive reloads.
   defaultNotFoundComponent: NotFound,
+  // Opacity-only cross-fade between pages (styles-fx.css); off for reduced motion.
+  defaultViewTransition: typeof window !== 'undefined' && !window.matchMedia('(prefers-reduced-motion: reduce)').matches && !document.documentElement.classList.contains('calm'),
 });
 
 declare module '@tanstack/react-router' {

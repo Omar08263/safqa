@@ -4,6 +4,7 @@ import { Link } from '@tanstack/react-router';
 import { GitCompare, ShieldAlert, Star } from 'lucide-react';
 import { ProductThumb } from '../features/visuals';
 import { Skeleton, useToast } from '../fx/fx';
+import { Illustration } from './illustrations';
 import { useCompare } from '../lib/compare';
 import { usePrefs } from '../lib/prefs';
 import { useTr } from '../lib/tr';
@@ -119,10 +120,9 @@ export function StateMessage({ kind, onRetry }: { kind: 'loading' | 'error' | 'e
       </div>
     );
   }
-  const emoji = kind === 'error' ? '🛠️' : '🧺';
   return (
     <div role={kind === 'error' ? 'alert' : 'status'} className="rounded-3xl border border-dashed border-border bg-card px-6 py-10 text-center">
-      <p className="text-4xl" aria-hidden="true">{emoji}</p>
+      <Illustration kind={kind === 'error' ? 'tools' : 'basket'} title="" size={150} />
       <p className="mx-auto mt-3 max-w-md text-[15px] leading-relaxed">{kind === 'error' ? t('common.error') : t('home.empty')}</p>
       {kind === 'error' && onRetry ? (
         <button type="button" className="press mt-4 inline-flex h-10 items-center rounded-full bg-primary px-5 text-sm font-semibold text-primary-foreground" onClick={onRetry}>{t('action.retry')}</button>

@@ -6,7 +6,7 @@ import { useToast } from '../../components/toast';
 import { Badge, Button, Card, Loading, SectionTitle, StateMessage, Tile } from '../../components/ui';
 import { V5Card, VoteBar } from '../../components/v5';
 import { SITE_URL } from '../../lib/data';
-import { success, tap, warn } from '../../lib/feedback';
+import { fav, remove, success, tap, warn } from '../../lib/feedback';
 import { ago, egp, pct } from '../../lib/format';
 import { useGrid } from '../../lib/layout';
 import { useWatch } from '../../lib/store';
@@ -31,10 +31,10 @@ export default function ItemScreen() {
   const chartW = tablet ? width - gutter * 2 - imgW - 56 : width - gutter * 2 - 32;
   const series = [{ storeSlug: 'best', storeNameAr: 'أقل سعر', points: p.series.map((s) => ({ t: s.at, priceEgp: s.price })) }];
   const toggleWatch = () => {
-    if (watching) { watch.remove(p.id); toast({ text: 'بطّلنا نراقبه' }); return; }
+    if (watching) { remove(); watch.remove(p.id); toast({ text: 'بطّلنا نراقبه' }); return; }
     const r = watch.add(p.id, o?.priceEgp ?? null, null, { title: p.titleAr || p.titleEn, image: p.image ?? undefined });
     if (r === 'full') { warn(); toast({ text: `باقتك بتسمح بـ ${watch.limit} منتج في المراقبة.`, action: { label: 'الباقات', onPress: () => router.push('/account') } }); return; }
-    success(); toast({ text: 'هنراقبه وهنقولك لو نزل 🔔' });
+    fav(); toast({ text: 'هنراقبه وهنقولك لو نزل 🔔' });
   };
   return (
     <ScrollView style={{ backgroundColor: c.bg }} contentContainerStyle={{ padding: gutter, paddingBottom: 40, gap: 14 }}>

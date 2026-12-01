@@ -6,7 +6,7 @@ import { PriceChart } from '../../components/chart';
 import { useToast } from '../../components/toast';
 import { Badge, Button, Card, Loading, ScorePill, SectionTitle, StateMessage, Tile } from '../../components/ui';
 import { mediaUrl, SITE_URL } from '../../lib/data';
-import { success, tap, warn } from '../../lib/feedback';
+import { alertSet, fav, remove, success, tap, warn } from '../../lib/feedback';
 import { ago, egp, num, pct } from '../../lib/format';
 import { useGrid } from '../../lib/layout';
 import { ensurePermission } from '../../lib/notify';
@@ -47,6 +47,7 @@ export default function ProductScreen() {
 
   const toggleWatch = async () => {
     if (watching) {
+      remove();
       const prev = watch.remove(p.id);
       toast({ text: 'بطّلنا نراقبه', action: prev ? { label: 'تراجع', onPress: () => watch.restore(prev) } : undefined });
       return;
@@ -54,7 +55,7 @@ export default function ProductScreen() {
     const tgt = Number(target.replace(/[^\d.]/g, '')) || null;
     const r = watch.add(p.id, o?.priceEgp ?? null, tgt);
     if (r === 'full') { warn(); toast({ text: `باقتك بتسمح بـ ${watch.limit} منتج في المراقبة. رقّي باقتك أو شيل حاجة الأول.`, action: { label: 'الباقات', onPress: () => router.push('/account') } }); return; }
-    success();
+    if (tgt) alertSet(); else fav();
     toast({ text: tgt ? `هنقولك أول ما يوصل ${egp(tgt)} 🎯` : 'تمام، هنراقبه وهنقولك لو نزل 🔔', action: { label: 'تراجع', onPress: () => watch.remove(p.id) } });
     if (!settings.notifications) {
       const ok = await ensurePermission();

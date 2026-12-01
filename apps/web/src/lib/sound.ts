@@ -10,7 +10,7 @@ import { readLocal, useLocal, writeLocal } from './local';
 
 export type Cue =
   | 'tap' | 'nav' | 'soft' | 'toggle-on' | 'toggle-off' | 'success' | 'pop' | 'bubble' | 'whoosh' | 'error' | 'coin'
-  | 'welcome' | 'swell' | 'magic' | 'chime' | 'sparkle' | 'shutter' | 'deal'
+  | 'welcome' | 'swell' | 'magic' | 'chime' | 'sparkle' | 'shutter' | 'deal' | 'fav' | 'unfav' | 'alert-set' | 'delete'
   | 'tier-free' | 'tier-silver' | 'tier-gold' | 'tier-diamond';
 
 const SOUND_KEY = 'safqa.sound.v1';
@@ -37,6 +37,8 @@ function audio(): AudioContext | null {
   const Ctor = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
   if (!Ctor) return null;
   if (!ctx) {
+    // iOS/Safari: an «ambient» audio session obeys the hardware silent switch (and mixes with the user's music).
+    try { const session = (navigator as Navigator & { audioSession?: { type: string } }).audioSession; if (session) session.type = 'ambient'; } catch { /* unsupported */ }
     ctx = new Ctor();
     master = ctx.createGain();
     master.gain.value = volume();
@@ -132,6 +134,12 @@ const recipes: Record<Cue, (ac: AudioContext) => void> = {
   // Prestige swell: a slow, warm pad that blooms then a high bell crowns it.
   swell: (ac) => { [N.A3, N.E4, N.A4, N.C5].forEach((f) => tone(ac, f, 0, 1.6, { gain: 0.03, attack: 0.5, reverb: 0.9, type: 'sine' })); bell(ac, N.A5, 0.55, 1.4, 0.04); },
   welcome: (ac) => { noise(ac, 0, 0.5, 0.02, 400, 3000); [N.A4, N.C5, N.E5, N.A5].forEach((f, i) => bell(ac, f, 0.12 + i * 0.12, 1.2, 0.04, (i - 1.5) * 0.3)); tone(ac, N.A3, 0.1, 1.4, { gain: 0.035, attack: 0.3, reverb: 0.8 }); },
+  // Favourite: a warm two-note "heart" pluck, cute and short.
+  fav: (ac) => { wood(ac, N.E5, 0, 0.06); bell(ac, N.A5, 0.07, 0.6, 0.04, 0.15); bell(ac, N.E6, 0.14, 0.5, 0.022, -0.15); },
+  unfav: (ac) => { wood(ac, N.A5, 0, 0.045); tone(ac, N.E5, 0.05, 0.16, { gain: 0.04, glide: N.C5, reverb: 0.25 }); },
+  // Alert saved: a small bell that rings twice and settles upward.
+  'alert-set': (ac) => { bell(ac, N.A5, 0, 0.7, 0.045, -0.15); bell(ac, N.A5, 0.12, 0.8, 0.035, 0.15); bell(ac, N.E6, 0.26, 0.9, 0.03); },
+  delete: (ac) => { tone(ac, N.E5, 0, 0.14, { gain: 0.05, glide: N.A3, type: 'triangle', reverb: 0.15 }); noise(ac, 0, 0.09, 0.02, 1800, 600, 1); },
   'tier-free': (ac) => bell(ac, N.E5, 0, 0.8, 0.05),
   'tier-silver': (ac) => { bell(ac, N.E5, 0, 0.9, 0.045); bell(ac, N.A5, 0.1, 1.1, 0.04); },
   'tier-gold': (ac) => { [N.A4, N.C5, N.E5, N.A5].forEach((f, i) => bell(ac, f, i * 0.09, 1.2, 0.04)); tone(ac, N.A3, 0, 1.4, { gain: 0.03, attack: 0.25, reverb: 0.9 }); },
@@ -151,15 +159,16 @@ export function useSound() {
   return useLocal<boolean>(SOUND_KEY, true);
 }
 export function volume(): number {
-  return Math.max(0, Math.min(1, readLocal<number>(VOL_KEY, 0.55)));
+  return Math.max(0, Math.min(1, readLocal<number>(VOL_KEY, 0.4)));
 }
 export function setVolume(v: number) {
   writeLocal(VOL_KEY, Math.max(0, Math.min(1, v)));
   if (master && ctx) master.gain.setTargetAtTime(volume(), ctx.currentTime, 0.05);
 }
 export function useVolume() {
-  return useLocal<number>(VOL_KEY, 0.55);
+  return useLocal<number>(VOL_KEY, 0.4);
 }
+/** Sound design is original (synthesised), no samples: every cue is code in this file, 0 bytes of audio, CC0-1.0. */
 /** Tap sounds on every button/link (separate from event cues). */
 export function useTapSounds() {
   return useLocal<boolean>(TAPS_KEY, true);
@@ -177,6 +186,8 @@ const reduceMotion = () => typeof window !== 'undefined' && window.matchMedia?.(
 /** Plays a cue if the user opted in (force skips the check for previews). */
 export function play(cue: Cue, force = false) {
   if (!force && !soundEnabled()) return;
+  // Never chirp from a background tab.
+  if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
   const ac = audio();
   if (!ac) return;
   try { recipes[cue](ac); } catch { /* audio is a nicety */ }

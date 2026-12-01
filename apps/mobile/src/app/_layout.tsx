@@ -6,6 +6,7 @@ import { useFonts } from 'expo-font';
 import { useEffect } from 'react';
 import { I18nManager, Text, TextInput } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { FxLayer } from '../components/fx';
 import { ToastProvider } from '../components/toast';
 import { SnapshotProvider } from '../lib/snapshot';
 import { hydrate, setSyncErrorHandler, syncWatchlist, useSettings } from '../lib/store';
@@ -101,6 +102,7 @@ export default function RootLayout() {
             <Stack.Screen name="settings" options={{ title: 'الإعدادات' }} />
             <Stack.Screen name="account" options={{ title: 'حسابي وباقتي' }} />
           </Stack>
+          <FxLayer />
         </ToastProvider>
       </SnapshotProvider>
     </SafeAreaProvider>

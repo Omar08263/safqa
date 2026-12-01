@@ -5,13 +5,13 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useToast } from '../components/toast';
 import { Card, Chip, SectionTitle } from '../components/ui';
 import { SNAPSHOT_URL } from '../lib/data';
-import { tap } from '../lib/feedback';
+import { tap, toggle } from '../lib/feedback';
 import { cairoTime } from '../lib/format';
 import { useGrid } from '../lib/layout';
 import { ensurePermission } from '../lib/notify';
 import { useSnapshot } from '../lib/snapshot';
 import { useSettings } from '../lib/store';
-import { onSound, setSound, soundOn } from '../lib/sfx';
+import { onSound, onVolume, setSound, setSoundVolume, soundOn, soundVolume } from '../lib/sfx';
 import { useEffect, useState } from 'react';
 import { type as t, useColors } from '../lib/theme';
 
@@ -23,7 +23,7 @@ function Row({ title, hint, value, onChange }: { title: string; hint: string; va
         <Text style={[t.title, { color: c.ink }]}>{title}</Text>
         <Text style={[t.meta, { color: c.muted }]}>{hint}</Text>
       </View>
-      <Switch value={value} onValueChange={(v) => { tap(); onChange(v); }} accessibilityLabel={title} trackColor={{ true: c.palm, false: c.line }} thumbColor="#fff" />
+      <Switch value={value} onValueChange={(v) => { toggle(); onChange(v); }} accessibilityLabel={title} trackColor={{ true: c.palm, false: c.line }} thumbColor="#fff" />
     </View>
   );
 }
@@ -49,6 +49,8 @@ export default function Settings() {
       <Card>
         <SectionTitle title="الإحساس والتنبيهات" />
         <SoundRow />
+        <VolumeRow />
+        <Row title="حركات وتأثيرات" hint="أنيميشن وكونفيتي وقلوب عند الحفظ. بتقف تلقائي لو «تقليل الحركة» شغّال في الموبايل" value={settings.animations} onChange={(v) => update({ animations: v })} />
         <Row title="اهتزاز خفيف" hint="لمسة صغيرة لما تضغط أو تضيف للمراقبة" value={settings.haptics} onChange={(v) => update({ haptics: v })} />
         <Row
           title="تنبيهات نزول السعر"
@@ -93,6 +95,26 @@ function SoundRow() {
   const [on, setOn] = useState(soundOn());
   useEffect(() => onSound(setOn), []);
   return <Row title="أصوات الواجهة" hint="أصوات هادية وفخمة مع كل ضغطة (متولّدة بالكود، CC0)" value={on} onChange={(v) => setSound(v)} />;
+}
+
+/** Master volume in 5 calm steps (default 45 %) — chips instead of a slider so it works the same on every phone. */
+function VolumeRow() {
+  const c = useColors();
+  const [on, setOn] = useState(soundOn());
+  const [vol, setVol] = useState(soundVolume());
+  useEffect(() => { const a = onSound(setOn); const b = onVolume(setVol); return () => { a(); b(); }; }, []);
+  if (!on) return null;
+  const steps: [string, number][] = [['١٥٪', 0.15], ['٣٠٪', 0.3], ['٤٥٪', 0.45], ['٧٠٪', 0.7], ['١٠٠٪', 1]];
+  const near = steps.reduce((best, s) => (Math.abs(s[1] - vol) < Math.abs(best[1] - vol) ? s : best), steps[0]!);
+  return (
+    <View style={{ paddingVertical: 8, gap: 8 }}>
+      <Text style={[t.title, { color: c.ink }]}>مستوى الصوت</Text>
+      <Text style={[t.meta, { color: c.muted }]}>الصوت هادي افتراضيًا. على آيفون بيسكت لوحده لما الموبايل على الصامت</Text>
+      <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+        {steps.map(([label, v]) => <Chip key={label} label={label} active={near[1] === v} onPress={() => setSoundVolume(v)} />)}
+      </View>
+    </View>
+  );
 }
 
 /** Over-the-air updates: which code is running and a manual «check now». */

@@ -15,6 +15,7 @@ import { PrefsProvider } from './lib/prefs';
 import { SessionProvider } from './lib/session';
 import './styles.css';
 import './styles-v5.css';
+import './styles-fx.css';
 import { installPremiumFx } from './fx/premium';
 import { installRemote } from './lib/remote';
 import { installTapSounds } from './lib/sound';
@@ -52,6 +53,7 @@ if (import.meta.env.VITE_DEMO_MODE === 'static') {
 installRemote();
 installTapSounds();
 installPremiumFx();
+void import('./fx/ambient').then((m) => m.installAmbient());
 const { router } = await routerModule;
 if (afterBoot) router.history.replace(afterBoot);
 

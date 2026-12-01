@@ -1,12 +1,13 @@
 // Safqa v5 pages: 🔥 hot deals, product (offers + real history + forecast), live drops,
 // coupons hub, paste-a-link, and the price-sources transparency page.
+import { Illustration } from '../components/illustrations';
 import { formatEGP, localized } from '@safqa/shared';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { Bell, CheckCircle2, Copy, ExternalLink, Flame, Link2, Puzzle, Radio, Share2, ShieldCheck, Sparkles, Tag, ThumbsDown, ThumbsUp, TrendingDown, XCircle } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { CardGrid, CAT_EMOJI, LivePill, PredictionCard, RemoteThumb, SeriesChart, VoteBar } from '../components/v5';
-import { CountUp, PageHeader, Skeleton, useToast } from '../fx/fx';
+import { CountUp, PageHeader, Skeleton, confetti, useToast } from '../fx/fx';
 import { signedInToBackend } from '../lib/edge';
 import { usePrefs } from '../lib/prefs';
 import { useSession } from '../lib/session';
@@ -29,7 +30,7 @@ function Offline({ onRetry }: { onRetry?: () => void }) {
   const tr = useTr();
   return (
     <div className="rounded-3xl border border-dashed border-border p-8 text-center">
-      <p className="text-4xl" aria-hidden="true">📡</p>
+      <Illustration kind="offline" title="" size={150} />
       <p className="mt-2 font-bold">{tr('مش قادرين نوصل لسيرفر الأسعار دلوقتي', "Can't reach the price server right now")}</p>
       <p className="t-meta mt-1">{tr('اتأكد من النت — العروض المحفوظة لسه شغالة في الرئيسية.', 'Check your connection; saved deals still work on Home.')}</p>
       {onRetry ? <button type="button" onClick={onRetry} className="press mt-3 rounded-full bg-primary px-4 py-2 text-sm font-bold text-primary-foreground">{tr('جرّب تاني', 'Try again')}</button> : null}
@@ -69,7 +70,7 @@ export function HotPage({ cat, sort = 'heat' }: { cat?: string; sort?: string })
         {sorts.map(([id, a, e]) => <button key={id} type="button" role="tab" aria-selected={sort === id} onClick={() => set({ sort: id })} className={`press rounded-full px-3.5 py-1.5 text-sm font-bold ${sort === id ? 'bg-primary text-primary-foreground' : 'bg-accent'}`}>{tr(a, e)}</button>)}
       </div>
       <CategoryChips value={cat} onChange={(c) => set({ cat: c })} />
-      {q.isPending ? <GridSkeleton /> : q.isError ? <Offline onRetry={() => q.refetch()} /> : items.length ? <CardGrid items={items} /> : <p className="py-10 text-center text-muted">{tr('مفيش صفقات هنا لسه — جرّب قسم تاني 🧺', 'Nothing here yet')}</p>}
+      {q.isPending ? <GridSkeleton /> : q.isError ? <Offline onRetry={() => q.refetch()} /> : items.length ? <CardGrid items={items} /> : <div className="py-6 text-center text-muted"><Illustration kind="search" title="" size={150} /><p className="mt-2">{tr('مفيش صفقات هنا لسه — جرّب قسم تاني 🧺', 'Nothing here yet')}</p></div>}
       {q.hasNextPage ? <div className="text-center"><button type="button" disabled={q.isFetchingNextPage} onClick={() => q.fetchNextPage()} className="press rounded-full border border-border bg-card px-5 py-2.5 text-sm font-bold">{q.isFetchingNextPage ? tr('بنحمّل…', 'Loading…') : tr('هات كمان', 'Load more')}</button></div> : null}
     </div>
   );
@@ -94,9 +95,20 @@ export function V5ProductPage({ id }: { id: string }) {
   const p = q.data;
   const ar = locale === 'ar';
   useEffect(() => { if (p) { noteInterest(p, 2); noteView(p.id, p.bestOffer?.priceEgp); document.title = `${p.titleAr} · صفقة`; } }, [p]);
+  // Great deal (≥20% under its recent price and at its lowest ever): one quiet confetti burst per product per session.
+  useEffect(() => {
+    if (!p) return undefined;
+    const price = p.bestOffer?.priceEgp;
+    const atLow = p.v5?.low != null && price != null && price <= p.v5.low;
+    const key = `safqa.celebrated.${p.id}`;
+    if ((p.v5?.dropPct ?? 0) < 20 || !atLow || sessionStorage.getItem(key)) return undefined;
+    sessionStorage.setItem(key, '1');
+    const t = setTimeout(() => confetti({ y: window.innerHeight * 0.3, count: 90 }), 700);
+    return () => clearTimeout(t);
+  }, [p]);
   const watch = useMutation({
     mutationFn: async () => client.addWatch(id),
-    onSuccess: () => toast(tr('اتضاف للمراقبة 👀 — هنبلغك لما السعر ينزل', 'Watching 👀 — we will tell you when it drops'), 'success'),
+    onSuccess: () => toast(tr('اتضاف للمراقبة 👀 — هنبلغك لما السعر ينزل', 'Watching 👀 — we will tell you when it drops'), 'success', { cue: 'alert-set', celebrate: true }),
     onError: (e: Error) => toast(/402|tier/.test(e.message) ? tr('وصلت لحد باقتك في المراقبة — رقّي باقتك من صفحة الباقات', 'Watchlist limit reached for your plan') : tr('سجّل دخول الأول عشان تراقب المنتج', 'Sign in to watch this product'), 'error'),
   });
   // Same outer structure as the loaded page (breadcrumb row + grid), so nothing jumps when data lands (CLS).

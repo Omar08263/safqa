@@ -5,6 +5,7 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, View, type ViewStyle } 
 import Svg, { Circle, Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import { imageOf, type Product, type Snapshot } from '../lib/data';
 import { tap } from '../lib/feedback';
+import { EmptyArt } from './fx';
 import { egp, pct } from '../lib/format';
 import { LinearGradient as Gradient } from 'expo-linear-gradient';
 import type { SectionId } from '../lib/brand';
@@ -158,11 +159,13 @@ export function SectionTitle({ title, hint }: { title: string; hint?: string }) 
   );
 }
 
+/** Original Safqa art for the common empty / error states (falls back to the emoji). */
+const ART: Record<string, 'basket' | 'bell' | 'search' | 'offline' | 'tools'> = { '📡': 'offline', '🛎️': 'bell', '🧺': 'basket', '🌙': 'basket', '⏱️': 'basket', '🔍': 'search', '🧐': 'search', '🛠️': 'tools' };
 export function StateMessage({ emoji, title, body, action }: { emoji: string; title: string; body?: string; action?: { label: string; onPress: () => void } }) {
   const c = useColors();
   return (
     <View style={{ alignItems: 'center', paddingVertical: 48, paddingHorizontal: 24, gap: 8 }}>
-      <Text style={{ fontSize: 44 }}>{emoji}</Text>
+      {ART[emoji] ? <EmptyArt kind={ART[emoji]!} /> : <Text style={{ fontSize: 44 }}>{emoji}</Text>}
       <Text style={[t.h3, { color: c.ink, textAlign: 'center' }]}>{title}</Text>
       {body ? <Text style={[t.body, { color: c.muted, textAlign: 'center' }]}>{body}</Text> : null}
       {action ? <View style={{ marginTop: 10 }}><Button label={action.label} onPress={action.onPress} /></View> : null}

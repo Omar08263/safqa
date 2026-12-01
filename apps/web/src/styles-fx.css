@@ -1,0 +1,108 @@
+/* Safqa FX layer (loaded last). Rules for Arabic text — never break them here:
+   1. no persistent transform / filter on any element that contains Arabic text (or on its ancestors);
+   2. press / entrance effects are one-shot keyframes that END on `transform: none`;
+   3. depth on hover = box-shadow / border-color only;
+   4. no letter-spacing or font-feature-settings anywhere on Arabic.
+   Decorative motion lives on separate sibling layers (ambient background, SVG shapes, confetti canvas). */
+
+/* ---------- Press: one brief dip that clears itself (was: scale held for as long as the finger stays down) ---------- */
+@keyframes fx-dip { 0% { transform: scale(1); } 35% { transform: scale(.965); } 100% { transform: none; } }
+:where(button:not(:disabled), [role='button'], [role='switch'], [role='tab'], a.press, summary):active { transform: none; animation: fx-dip .24s var(--m-ease, ease-out); }
+.press:active, button.press:active, a.press:active { transform: none; animation: fx-dip .24s var(--m-ease, ease-out); }
+.fx-dip-icon:active { animation: none; }
+
+/* ---------- Hover depth without transforms ---------- */
+.lift:hover { transform: none; box-shadow: 0 22px 44px -26px var(--glow, var(--accent-glow)), 0 2px 0 0 color-mix(in srgb, var(--saffron) 35%, transparent); border-color: color-mix(in srgb, var(--saffron) 50%, var(--line)); }
+.lift { transition: box-shadow .35s var(--ease, ease), border-color .35s; }
+.magnetic.is-mag { transform: none !important; box-shadow: 0 16px 34px -20px var(--accent-glow); }
+.magnetic { will-change: auto; transform-style: flat; }
+a:hover .logo-mark { transform: none; }
+@media (hover: hover) {
+  a.press:hover, button.press:hover { box-shadow: 0 8px 22px -14px var(--accent-glow); }
+}
+:focus-visible { outline-offset: 3px; }
+
+/* ---------- Decorative floating on text cards → breathing glow (no transform) ---------- */
+@keyframes fx-breathe { 0%, 100% { box-shadow: 0 18px 40px -26px var(--accent-glow); } 50% { box-shadow: 0 28px 54px -24px var(--accent-glow); } }
+.float:not(svg):not(img):not(.float-y), .float-slow:not(svg):not(img) { animation: fx-breathe 7s ease-in-out infinite; }
+.float-slow img { animation: none; }
+.float-y { animation-name: fx-float-y; }
+@keyframes fx-float-y { 50% { transform: translateY(-6px); } }
+
+/* ---------- Page transitions: opacity-only cross-fade (View Transitions API) + the existing gentle page-enter ---------- */
+@media (prefers-reduced-motion: no-preference) {
+  ::view-transition-old(root) { animation: fx-vt-out .14s ease both; }
+  ::view-transition-new(root) { animation: fx-vt-in .26s ease both; }
+}
+@keyframes fx-vt-out { to { opacity: 0; } }
+@keyframes fx-vt-in { from { opacity: 0; } }
+html.calm::view-transition-group(*), html.calm::view-transition-old(*), html.calm::view-transition-new(*) { animation: none !important; }
+.page-enter { animation-name: fx-page-in; animation-duration: .38s; }
+@keyframes fx-page-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+
+/* ---------- Ambient background: three soft colour pools drifting behind everything (compositor-only) ---------- */
+.fx-ambient { position: fixed; inset: 0; z-index: -1; pointer-events: none; overflow: hidden; contain: strict; opacity: 0; transition: opacity 1.2s ease; }
+.fx-ambient.on { opacity: 1; }
+.fx-ambient i { position: absolute; width: 70vmax; height: 70vmax; border-radius: 50%; background: radial-gradient(closest-side, var(--fx-c) 0%, transparent 100%); opacity: var(--fx-o, .16); will-change: transform; animation: fx-drift 34s ease-in-out infinite alternate; }
+.fx-ambient i:nth-child(1) { --fx-c: var(--fx-a); inset-block-start: -30vmax; inset-inline-start: -20vmax; }
+.fx-ambient i:nth-child(2) { --fx-c: var(--fx-b); inset-block-end: -34vmax; inset-inline-end: -24vmax; animation-duration: 42s; animation-delay: -12s; }
+.fx-ambient i:nth-child(3) { --fx-c: var(--fx-d); inset-block-start: 30vh; inset-inline-start: 35vw; width: 46vmax; height: 46vmax; --fx-o: .09; animation-duration: 50s; animation-delay: -22s; }
+@keyframes fx-drift { from { transform: translate3d(0, 0, 0) scale(1); } to { transform: translate3d(6vmax, 4vmax, 0) scale(1.12); } }
+html { --fx-a: #e4a52a; --fx-b: #0e6b52; --fx-d: #e4572e; }
+html[data-theme='white'] { --fx-a: #f0b429; --fx-b: #6ea8d8; --fx-d: #3dbe9a; }
+html[data-theme='navy'], html.dark { --fx-a: #3b6fd6; --fx-b: #f0b429; --fx-d: #3dbe9a; }
+html.dark:not([data-theme]) { --fx-a: #f0b429; --fx-b: #3dbe9a; --fx-d: #8b5cf6; }
+html.dark .fx-ambient i { --fx-o: .2; }
+html.dark .fx-ambient i:nth-child(3) { --fx-o: .12; }
+html.calm .fx-ambient i, .fx-ambient.paused i { animation: none; }
+@media (prefers-reduced-motion: reduce) { .fx-ambient i { animation: none; } }
+@media print { .fx-ambient { display: none; } }
+
+/* ---------- Skeletons: tinted shimmer that stops under calm ---------- */
+.skeleton { background: linear-gradient(100deg, var(--chip) 30%, color-mix(in srgb, var(--saffron) 14%, var(--elev)) 50%, var(--chip) 70%); background-size: 220% 100%; animation: shimmer 1.5s linear infinite; }
+html.calm .skeleton { animation: none; }
+
+/* ---------- Illustrations ---------- */
+.il { display: block; margin-inline: auto; overflow: visible; }
+.il * { transform-box: fill-box; transform-origin: center; }
+.il-bob { animation: il-bob 4.5s ease-in-out infinite; }
+.il-ring { transform-origin: 50% 10%; animation: il-ring 3.2s ease-in-out infinite; }
+.il-wave { animation: il-wave 3.2s ease-in-out infinite; }
+.il-pop { animation: il-pop .7s var(--spring, cubic-bezier(.34,1.56,.64,1)) both; }
+.il-spark { animation: il-spark 2.6s ease-in-out infinite; }
+.il-blink { animation: il-blink 1.6s steps(2, jump-none) infinite; }
+.il-needle { transform-origin: 0% 100%; animation: il-needle 5s ease-in-out infinite; }
+@keyframes il-bob { 50% { transform: translateY(-4px); } }
+@keyframes il-ring { 0%, 55%, 100% { transform: rotate(0); } 62% { transform: rotate(9deg); } 70% { transform: rotate(-8deg); } 78% { transform: rotate(5deg); } 86% { transform: rotate(-3deg); } }
+@keyframes il-wave { 0%, 55%, 100% { opacity: 0; } 70% { opacity: .7; } }
+@keyframes il-pop { from { transform: scale(.4); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes il-spark { 0%, 100% { transform: scale(.4); opacity: .2; } 50% { transform: scale(1); opacity: 1; } }
+@keyframes il-blink { 50% { opacity: .25; } }
+@keyframes il-needle { 0%, 100% { transform: rotate(-6deg); } 50% { transform: rotate(14deg); } }
+html.calm .il *, html.calm .il { animation: none !important; }
+@media (prefers-reduced-motion: reduce) { .il * { animation: none !important; } }
+.il-pop { opacity: 1; }
+
+/* ---------- Toasts: a calm slide + a coloured edge ---------- */
+.toast { animation-name: fx-toast-in; }
+@keyframes fx-toast-in { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+
+/* ---------- Switch + chip micro-interactions (colour/shadow only) ---------- */
+[role='switch'] { transition: background-color .25s ease, box-shadow .25s ease; }
+[role='switch'][aria-checked='true'] { box-shadow: 0 0 0 4px color-mix(in srgb, var(--saffron) 18%, transparent); }
+[role='tab'][aria-selected='true'], [role='tab'][aria-checked='true'] { box-shadow: 0 6px 16px -10px var(--accent-glow); }
+
+/* ---------- Heart / bell icon "pulse" helper: put .fx-pulse on a wrapper that contains NO text ---------- */
+.fx-pulse { animation: fx-pulse .5s var(--spring, ease-out); }
+@keyframes fx-pulse { 0% { transform: scale(.7); } 60% { transform: scale(1.18); } 100% { transform: none; } }
+
+/* ---------- Calm switch: kills everything above that is purely decorative ---------- */
+html.calm .page-enter, html.calm .toast, html.calm .fx-pulse { animation: none; }
+html.calm :where(button, [role='button'], a.press):active { animation: none; }
+@media (prefers-reduced-motion: reduce) { :where(button, [role='button'], a.press, summary):active { animation: none !important; } .page-enter { animation: none; } }
+
+/* Readable mode adds letter-spacing for Latin only: Arabic letters must stay joined. */
+html[lang='ar'].readable body { letter-spacing: 0; }
+
+/* One-shot entrances must not keep a forwards-filled transform layer on Arabic text once finished. */
+.spring-in, .wn-stagger > *, .wn-card, .wn-emoji, .toast, .page-enter, .reveal.is-in { animation-fill-mode: backwards; }

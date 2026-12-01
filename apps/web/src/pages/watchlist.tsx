@@ -1,4 +1,5 @@
 import { Download, Eye } from 'lucide-react';
+import { Illustration } from '../components/illustrations';
 import { PageHeader, useToast } from '../fx/fx';
 import { StateMessage } from '../components/bits';
 import { SignInGate } from '../components/sign-in-gate';
@@ -28,6 +29,7 @@ export function WatchlistPage() {
     onSuccess: async (_r, item) => {
       await queryClient.invalidateQueries({ queryKey: ['watchlist'] });
       toast(locale === 'ar' ? 'شلناه من المراقبة' : 'Removed from your watchlist', 'info', {
+        cue: 'delete',
         action: {
           label: locale === 'ar' ? 'رجّعه' : 'Undo',
           onClick: () => void client.addWatch(item.productId, item.target).then(() => queryClient.invalidateQueries({ queryKey: ['watchlist'] })),
@@ -41,7 +43,7 @@ export function WatchlistPage() {
     mutationFn: (input: { id: string; target: number | null }) => client.updateWatch(input.id, input.target),
     onSuccess: async (_r, input) => {
       await queryClient.invalidateQueries({ queryKey: ['watchlist'] });
-      toast(input.target ? (locale === 'ar' ? `اتحفظ 🎯 هنقولك أول ما يوصل ${formatEGP(input.target, locale)}` : `Saved 🎯 we'll ping you at ${formatEGP(input.target, locale)}`) : locale === 'ar' ? 'شلنا السعر المستهدف' : 'Target cleared', 'success');
+      toast(input.target ? (locale === 'ar' ? `اتحفظ 🎯 هنقولك أول ما يوصل ${formatEGP(input.target, locale)}` : `Saved 🎯 we'll ping you at ${formatEGP(input.target, locale)}`) : locale === 'ar' ? 'شلنا السعر المستهدف' : 'Target cleared', 'success', input.target ? { cue: 'alert-set', celebrate: true } : { cue: 'unfav' });
     },
   });
 
@@ -74,7 +76,7 @@ export function WatchlistPage() {
       {list.isError ? <StateMessage kind="error" onRetry={() => void list.refetch()} /> : null}
       {list.data && list.data.items.length === 0 ? (
         <div className="rounded-3xl border border-dashed border-border bg-card px-6 py-10 text-center" role="status">
-          <p className="text-4xl" aria-hidden="true">🛎️</p>
+          <Illustration kind="bell" title="" size={150} />
           <p className="mx-auto mt-3 max-w-md text-[15px]">{t('watch.empty')}</p>
           <Link to="/radar" className="press mt-4 inline-flex h-10 items-center rounded-full bg-primary px-5 text-sm font-semibold text-primary-foreground">{locale === 'ar' ? 'شوف أحسن العروض' : 'See the best deals'}</Link>
         </div>

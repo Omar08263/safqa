@@ -61,7 +61,7 @@ export function ProductPage({ id }: { id: string }) {
   const watch = useMutation({
     mutationFn: () => client.addWatch(id, target ? Number(target) : null),
     onSuccess: async () => {
-      toast(t('watch.synced'));
+      toast(t('watch.synced'), 'success', { cue: 'alert-set', celebrate: true });
       await queryClient.invalidateQueries({ queryKey: ['watchlist'] });
     },
     onError: (error: unknown) => {
