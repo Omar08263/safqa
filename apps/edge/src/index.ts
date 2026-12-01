@@ -86,7 +86,7 @@ registerOrg(on as never, { needAdmin: needAdmin as never, body: body as never })
 registerFeatures30(on, { need, body });
 
 // ---------------- meta ----------------
-on('GET', '/api/health', async (c) => ({ ok: true, db: 'd1', edge: true, at: nowIso(), ai: (await aiBudgetLeft(c.env)) > 0 }));
+on('GET', '/api/health', async (c) => { const u = await D1G.usage(c.env).catch(() => null); const down = u?.level === 'critical'; return { ok: !down, db: down ? 'd1_quota' : 'd1', edge: true, at: nowIso(), ai: (await aiBudgetLeft(c.env)) > 0, d1: u ? { readPct: u.readPct, writePct: u.writePct, level: u.level } : null }; });
 on('GET', '/api/v2/status', async (c) => ({
   ok: true, snapshot: parseJ((await c.env.DB.prepare("SELECT value FROM settings WHERE key='snapshot_meta'").first<{ value: string }>())?.value, null),
   aiAvailable: (await aiBudgetLeft(c.env)) > 0, telegram: T.tgEnabled(c.env) ? `https://t.me/${T.BOT_USERNAME}` : null, models: { chat: c.env.CHAT_MODEL, vision: c.env.VISION_MODEL },

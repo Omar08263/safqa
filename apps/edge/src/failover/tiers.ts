@@ -89,6 +89,8 @@ async function tierStatic(env: Env, url: URL): Promise<Served | null> {
   const origin = (env.SITE_URL || STATIC_ORIGIN).replace(/\/$/, '');
   const r = await within(fetch(`${origin}${s.file}`, { cf: { cacheTtl: 600, cacheEverything: true } } as RequestInit), TIER_DEADLINE_MS * 2);
   if (!r.ok) return null;
+  // Pages `_redirects` serves index.html (200 text/html) for missing paths — that is not a snapshot.
+  if (!/json/i.test(r.headers.get('content-type') ?? '')) return null;
   const v = s.pick(await r.json());
   return v ? { res: jsonRes(JSON.stringify(v), 200, 'static', { 'x-safqa-data-at': r.headers.get('last-modified') ?? '' }), tier: 'static' } : null;
 }
