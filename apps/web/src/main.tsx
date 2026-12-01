@@ -20,6 +20,7 @@ import { SessionProvider } from './lib/session';
 import './styles.css';
 import './styles-v5.css';
 import './styles-fx.css';
+import './design/ds.css';
 import { installPremiumFx } from './fx/premium';
 import { installRemote } from './lib/remote';
 import { installTapSounds } from './lib/sound';

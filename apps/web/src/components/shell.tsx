@@ -120,8 +120,8 @@ export function Shell({ children }: { children: ReactNode }) {
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:start-3 focus:top-3 focus:z-[100] focus:rounded-full focus:bg-primary focus:px-4 focus:py-2 focus:text-primary-foreground">{tr('تخطّى للمحتوى', 'Skip to content')}</a>
       <RemoteBanner />
       <OfflineBanner />
-      <header className="no-print sticky top-0 z-30 border-b border-border/70 bg-background/75 backdrop-blur-xl">
-        <div className="mx-auto flex max-w-7xl items-center gap-3 px-4 py-3">
+      <header className="ds-brand no-print sticky top-0 z-30 border-b border-border/70 bg-background/75 backdrop-blur-xl">
+        <div className="ds-container flex items-center gap-3 py-3">
           <Link to="/" className="flex-none" data-tour="logo" aria-label="Safqa">
             <Logo size={38} sub={tr('ذكاء الأسعار في مصر', 'Price intelligence for Egypt')} />
           </Link>
@@ -185,13 +185,13 @@ export function Shell({ children }: { children: ReactNode }) {
 
       <MenuSheet open={menu} onClose={() => setMenu(false)} />
       <NavRail />
-      <main id="main" className="rail-pad mx-auto min-h-[100svh] max-w-7xl px-4 py-6 sm:py-8">
+      <main id="main" className="rail-pad ds-container min-h-[100svh] py-6 sm:py-8">
         <OccasionLayer />
         <div key={path} className="page-enter">{children}</div>
       </main>
 
       <footer className="rail-pad no-print mt-16 border-t border-border/70 bg-card/40">
-        <div className="mx-auto grid max-w-7xl gap-8 px-4 py-10 md:grid-cols-[1.2fr_2fr]">
+        <div className="ds-container grid gap-8 py-10 md:grid-cols-[1.2fr_2fr]">
           <div>
             <Logo size={44} />
             <p className="mt-3 max-w-sm text-sm leading-6 text-muted">{tr('صفقة بتتابع أسعار المتاجر المصرية، بتكشف الخصومات المضخّمة، وبتقولك إمتى تشتري.', 'Safqa tracks Egyptian store prices, exposes inflated discounts, and tells you when to buy.')}</p>

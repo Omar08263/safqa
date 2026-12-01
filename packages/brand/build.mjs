@@ -20,10 +20,18 @@ export function css() {
     const c = T.sections[s][m];
     return `  --accent: ${c.from};\n  --accent-2: ${c.to};\n  --accent-ink: ${c.ink};\n  --accent-text: ${c.text};\n  --accent-soft: color-mix(in srgb, ${c.from} 14%, transparent);\n  --accent-glow: color-mix(in srgb, ${c.from} 45%, transparent);`;
   };
+  const cta = (m) => { const c = T.cta[m]; return `  --cta: ${c.from};\n  --cta-2: ${c.to};\n  --cta-ink: ${c.ink};\n  --cta-text: ${c.text};\n  --cta-glow: color-mix(in srgb, ${c.from} 45%, transparent);`; };
+  // Design system v2 (one set for site, Hub, app): spacing, control sizes, brand CTA, layout.
+  const ds = (m) => [
+    Object.entries(T.space).map(([k, x]) => `  --s-${k}: ${x}px;`).join('\n'),
+    Object.entries(T.control).filter(([k]) => k[0] !== '$').map(([k, x]) => `  --ctl-${k}: ${x}px;`).join('\n'),
+    cta(m),
+    Object.entries(T.layout).filter(([k]) => k[0] !== '$').map(([k, x]) => `  --layout-${k}: ${x}px;`).join('\n'),
+  ].join('\n');
   let out = HEAD;
   out += `:root {\n${core('light')}\n${sec('deals', 'light')}\n  --font-base: ${T.font.stack};
-  --font-stack: var(--font-base);\n${Object.entries(T.radius).map(([k, x]) => `  --r-${k}: ${x}px;`).join('\n')}\n${Object.entries(T.shadow).map(([k, x]) => `  --sh-${k}: ${x};`).join('\n')}\n${Object.entries(T.motion).map(([k, x]) => `  --m-${k}: ${x};`).join('\n')}\n${Object.entries(T.type).map(([k, [s, l]]) => `  --t-${k}: ${s}px;\n  --lh-${k}: ${l}px;`).join('\n')}\n${Object.entries(T.state).map(([k, x]) => `  --st-${k}: ${x};`).join('\n')}\n}\n`;
-  out += `.dark {\n${core('dark')}\n${sec('deals', 'dark')}\n}\n`;
+  --font-stack: var(--font-base);\n${Object.entries(T.radius).map(([k, x]) => `  --r-${k}: ${x}px;`).join('\n')}\n${Object.entries(T.shadow).map(([k, x]) => `  --sh-${k}: ${x};`).join('\n')}\n${Object.entries(T.motion).map(([k, x]) => `  --m-${k}: ${x};`).join('\n')}\n${Object.entries(T.type).map(([k, [s, l]]) => `  --t-${k}: ${s}px;\n  --lh-${k}: ${l}px;`).join('\n')}\n${Object.entries(T.state).map(([k, x]) => `  --st-${k}: ${x};`).join('\n')}\n${ds('light')}\n}\n`;
+  out += `.dark {\n${core('dark')}\n${sec('deals', 'dark')}\n${cta('dark')}\n  --sh-card: ${T.shadow.cardDark};\n}\n`;
   for (const s of Object.keys(T.sections)) {
     out += `[data-section="${s}"] {\n${sec(s, 'light')}\n}\n.dark [data-section="${s}"], .dark[data-section="${s}"] {\n${sec(s, 'dark')}\n}\n`;
   }
@@ -35,7 +43,7 @@ export function css() {
 
 export function rn() {
   const sections = Object.fromEntries(Object.entries(T.sections).map(([k, s]) => [k, { ar: s.ar, emoji: s.emoji, light: s.light, dark: s.dark }]));
-  return `${HEAD}export const brand = ${JSON.stringify({ font: T.font, type: T.type, radius: T.radius, motion: T.motion, core: T.core, sections, tiers: T.tiers, heat: T.heat, state: T.state }, null, 2)} as const;
+  return `${HEAD}export const brand = ${JSON.stringify({ font: T.font, type: T.type, radius: T.radius, motion: T.motion, space: T.space, control: T.control, cta: T.cta, layout: T.layout, core: T.core, sections, tiers: T.tiers, heat: T.heat, state: T.state }, null, 2)} as const;
 export type SectionId = keyof typeof brand.sections;
 export type TierId = keyof typeof brand.tiers;
 /** Deal heat 0..4 from a 0..100 deal score. */

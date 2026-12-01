@@ -1,0 +1,142 @@
+/* Safqa design system v2 — the shared component layer (site). Values come from tokens.css
+   (packages/brand/tokens.json), the same file the Hub and the app use.
+   Arabic rules: no transform / filter / letter-spacing / font-feature-settings on text layers. */
+
+/* ---------- 1. One brand CTA everywhere (section hues tint accents only) ---------- */
+.btn-primary, .btn-fab, .ds-cta {
+  color: var(--cta-ink);
+  background: linear-gradient(135deg, var(--cta), var(--cta-2));
+  box-shadow: 0 10px 28px -12px var(--cta-glow), inset 0 1px 0 rgb(255 255 255 / .28);
+}
+.btn-primary:hover, .ds-cta:hover { filter: none; box-shadow: 0 16px 36px -14px var(--cta-glow), inset 0 1px 0 rgb(255 255 255 / .34); }
+.btn-primary { height: var(--ctl-md); border-radius: var(--r-chip); }
+.btn-secondary, .btn-ghost, .btn-danger { border-radius: var(--r-chip); height: var(--ctl-md); }
+.btn-chip { height: var(--ctl-sm); }
+.btn:focus-visible, .ds-field:focus-visible, a:focus-visible { outline: none; box-shadow: var(--sh-focus); }
+.btn:active { transform: none; }
+.btn, .btn-primary, .btn-chip, .t-price, .ds-cta { letter-spacing: 0; }
+/* Header, bottom bar and rail always wear the brand colour (no blue «دخول» on Radar pages). */
+.ds-brand { --accent: var(--cta); --accent-2: var(--cta-2); --accent-ink: var(--cta-ink); --accent-text: var(--cta-text); --accent-soft: color-mix(in srgb, var(--cta) 14%, transparent); --accent-glow: var(--cta-glow); }
+
+/* ---------- 2. Inputs: one height, one radius, one focus ring ---------- */
+.ds-field { height: var(--ctl-md); border-radius: var(--r-chip); border: 1px solid var(--line); background: var(--elev); color: var(--ink); transition: border-color var(--m-base), box-shadow var(--m-base); }
+.ds-field:hover { border-color: color-mix(in srgb, var(--cta) 35%, var(--line)); }
+.ds-field:focus { border-color: var(--cta); box-shadow: var(--sh-focus); }
+textarea.ds-field { height: auto; border-radius: var(--r-control); }
+
+/* Coarse pointers (tablets/phones): 44–48px targets. */
+[data-pointer='coarse'] .btn-primary, [data-pointer='coarse'] .btn-secondary, [data-pointer='coarse'] .ds-field { height: var(--ctl-lg); }
+[data-pointer='coarse'] .btn-icon { width: var(--ctl-md); height: var(--ctl-md); }
+[data-pointer='coarse'] .btn-chip { min-height: var(--ctl-sm); }
+
+/* ---------- 3. Surfaces & depth ---------- */
+.glass { box-shadow: var(--sh-card); }
+.ds-card { background: var(--elev); border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: var(--sh-card); }
+.ds-deal { box-shadow: var(--sh-card); background: linear-gradient(180deg, var(--elev), color-mix(in srgb, var(--elev) 92%, var(--chip))); }
+.ds-deal::before { content: ''; position: absolute; inset: -1px; border-radius: inherit; padding: 1px; background: linear-gradient(140deg, color-mix(in srgb, var(--cta) 70%, transparent), transparent 40%, transparent 60%, color-mix(in srgb, var(--palm) 55%, transparent)); -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; opacity: 0; transition: opacity var(--m-slow) var(--m-ease); pointer-events: none; }
+@media (hover: hover) { .ds-deal:hover::before { opacity: 1; } }
+.ds-deal .media-tile { border-radius: calc(var(--r-lg) - 8px); }
+.ds-deal .media-tile::after { content: ''; position: absolute; inset: 0; background: linear-gradient(115deg, transparent 35%, rgb(255 255 255 / .45) 50%, transparent 65%); background-size: 250% 100%; background-position: 120% 0; pointer-events: none; transition: background-position .9s var(--m-ease); }
+@media (hover: hover) { .ds-deal:hover .media-tile::after { background-position: -40% 0; } }
+.ds-deal .t-price { color: var(--ink); }
+.ds-store-line { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.ds-store-mark { display: inline-grid; place-items: center; flex: none; border-radius: 6px; color: #fff; font-weight: 700; line-height: 1; background: linear-gradient(135deg, var(--sm), color-mix(in srgb, var(--sm) 60%, #000)); box-shadow: inset 0 1px 0 rgb(255 255 255 / .3); }
+
+/* ---------- 4. Section titles with the khatam ornament ---------- */
+.ds-orn { color: var(--cta); flex: none; }
+.ds-title { display: flex; align-items: center; gap: .5rem; }
+.ds-title::after { content: ''; flex: 1; height: 1px; min-width: 24px; margin-inline-start: .5rem; background: linear-gradient(90deg, color-mix(in srgb, var(--cta) 40%, var(--line)), transparent); }
+[dir='rtl'] .ds-title::after { background: linear-gradient(270deg, color-mix(in srgb, var(--cta) 40%, var(--line)), transparent); }
+
+/* ---------- 5. Lattice (mashrabiya) background, theme-coloured via mask ---------- */
+.ds-lattice { position: absolute; inset: 0; pointer-events: none; background: var(--cta); opacity: .09;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='56' viewBox='0 0 56 56'%3E%3Cpath d='M28 3 35 18 51 13 45 28 51 43 35 38 28 53 21 38 5 43 11 28 5 13 21 18Z' fill='none' stroke='%23000' stroke-width='1.6'/%3E%3Ccircle cx='28' cy='28' r='5' fill='none' stroke='%23000' stroke-width='1.6'/%3E%3C/svg%3E") 0 0 / 56px 56px repeat;
+          mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='56' viewBox='0 0 56 56'%3E%3Cpath d='M28 3 35 18 51 13 45 28 51 43 35 38 28 53 21 38 5 43 11 28 5 13 21 18Z' fill='none' stroke='%23000' stroke-width='1.6'/%3E%3Ccircle cx='28' cy='28' r='5' fill='none' stroke='%23000' stroke-width='1.6'/%3E%3C/svg%3E") 0 0 / 56px 56px repeat; }
+.dark .ds-lattice { opacity: .12; }
+
+/* ---------- 6. Hero ---------- */
+.ds-hero-art { width: 100%; height: auto; display: block; overflow: visible; filter: drop-shadow(0 30px 40px rgb(28 25 21 / .18)); }
+.ds-hero-side { position: relative; }
+.ds-hero-mobile-art { position: absolute; inset-inline-end: -28px; top: -6px; width: 140px; opacity: .16; pointer-events: none; z-index: 0; }
+@media (min-width: 560px) { .ds-hero-mobile-art { width: 200px; opacity: .2; } }
+@media (min-width: 768px) { .ds-hero-mobile-art { display: none; } }
+.ds-hero-art.ds-hero-big { width: 100%; max-width: 480px; }
+
+/* ---------- 7. Category art ---------- */
+.ds-cat { display: block; width: 100%; height: 100%; }
+.media-tile.is-art { padding: 0; }
+.media-tile.is-art .ds-cat { position: absolute; inset: 0; }
+.ds-cat-tile { display: flex; flex-direction: column; align-items: stretch; gap: 8px; padding: 8px; border-radius: var(--r-md); background: var(--elev); border: 1px solid var(--line); box-shadow: var(--sh-card); transition: box-shadow var(--m-base), border-color var(--m-base); }
+.ds-cat-tile .ds-cat-art { aspect-ratio: 1; border-radius: 12px; overflow: hidden; }
+@media (hover: hover) { .ds-cat-tile:hover { border-color: color-mix(in srgb, var(--cta) 55%, var(--line)); box-shadow: 0 18px 36px -24px var(--cta-glow); } }
+
+/* ---------- 8. Art motion (shapes only) ---------- */
+@media (prefers-reduced-motion: no-preference) {
+  .da-draw { stroke-dasharray: 1; stroke-dashoffset: 1; animation: da-draw 2.2s .3s var(--m-ease) forwards; }
+  .da-bob { animation: da-bob 6s ease-in-out infinite; transform-box: fill-box; }
+  .da-twinkle { animation: da-twinkle 3.2s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+  .da-glow { animation: da-glow 7s ease-in-out infinite; }
+  .ds-cat-tile:hover .da-float, .ds-deal:hover .da-float { animation: da-bob 2.4s ease-in-out infinite; transform-box: fill-box; }
+}
+@keyframes da-draw { to { stroke-dashoffset: 0; } }
+@keyframes da-bob { 50% { transform: translateY(-6px); } }
+@keyframes da-twinkle { 0%, 100% { opacity: .25; transform: scale(.7); } 50% { opacity: 1; transform: scale(1); } }
+@keyframes da-glow { 50% { opacity: .6; } }
+html.calm .da-draw, html.calm .da-bob, html.calm .da-twinkle, html.calm .da-glow, html.calm .da-float { animation: none !important; stroke-dashoffset: 0; }
+
+/* ---------- 9. Full-width layout on tablets & large screens ---------- */
+.ds-container { width: 100%; max-width: var(--layout-max); margin-inline: auto; padding-inline: var(--layout-gutterPhone); }
+[data-device='tablet'] .ds-container { padding-inline: var(--layout-gutterTablet); max-width: none; }
+[data-device='desktop'] .ds-container { padding-inline: var(--layout-gutterDesktop); }
+[data-device='tablet'] .rail-pad { padding-inline-start: calc(var(--layout-rail) + var(--layout-gutterTablet)); }
+/* Tablet grids scale with the width: 3 cols portrait, 4 landscape, 5 on 1366. */
+@media (min-width: 1000px) { [data-device='tablet'] .deal-grid:not(.deal-grid--aside) { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (min-width: 1300px) { [data-device='tablet'] .deal-grid:not(.deal-grid--aside), [data-device='desktop'] .deal-grid:not(.deal-grid--aside) { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+@media (min-width: 1500px) { [data-device='desktop'] .deal-grid:not(.deal-grid--aside) { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+/* Sign-in gates: a wide two-column card on tablets instead of a narrow box. */
+.ds-gate { display: grid; gap: 1.5rem; align-items: center; }
+@media (min-width: 720px) { .ds-gate { grid-template-columns: minmax(0, 1.1fr) minmax(0, .9fr); text-align: start; max-width: none !important; padding: 2.5rem !important; } .ds-gate .ds-gate-actions { justify-content: flex-start; } }
+
+/* ---------- 10. Empty states get the lattice + soft glow ---------- */
+.ds-empty { position: relative; overflow: hidden; }
+.ds-empty::before { content: ''; position: absolute; inset: auto 10% -40% 10%; height: 70%; background: radial-gradient(closest-side, var(--cta-glow), transparent); opacity: .35; pointer-events: none; }
+
+@media print { .ds-lattice, .ds-hero-art, .ds-hero-mobile-art { display: none; } }
+
+/* Home hero extras */
+.ds-hero-lattice { opacity: .07; }
+.ds-cta-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: .55; pointer-events: none; }
+.ds-cta-img + .mesh { opacity: .35; }
+[dir='ltr'] .ds-cta-img, [dir='ltr'] .ds-season-img, [dir='ltr'] .ds-login-img { transform: scaleX(-1); }
+.ds-season-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: left center; opacity: .9; pointer-events: none; }
+.dark .ds-season-img { opacity: .35; }
+.ds-season-img + .mesh { opacity: .25; }
+@media (max-width: 640px) { .ds-season-img { opacity: .35; } }
+.ds-login-img { position: absolute; inset-inline: 0; bottom: 0; width: 100%; height: 58%; object-fit: cover; object-position: center top; opacity: .5; pointer-events: none;
+  -webkit-mask-image: linear-gradient(to top, #000 55%, transparent); mask-image: linear-gradient(to top, #000 55%, transparent); }
+.dark .ds-login-img { opacity: .28; }
+.ds-auth { min-height: calc(100svh - 12rem); }
+[data-device='tablet'] .ds-auth { min-height: calc(100svh - 9rem); }
+
+/* ---------- 11. Master–detail on tablets/wide screens (search) ---------- */
+.ds-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 36%); gap: 1.25rem; align-items: start; }
+@media (min-width: 1300px) { .ds-split { grid-template-columns: minmax(0, 1fr) 420px; } }
+.ds-split-pane { position: sticky; top: 5.5rem; max-height: calc(100svh - 7rem); overflow: auto; outline: none; border-radius: var(--r-lg); overscroll-behavior: contain; }
+.ds-split-pane:focus-visible { box-shadow: var(--sh-focus); }
+.ds-split-pane .media-tile { max-height: 34svh; width: auto; aspect-ratio: 1; margin-inline: auto; }
+.ds-split .v5-card:has(a:focus-visible) { box-shadow: var(--sh-focus); }
+.ds-search:has(.ds-split) { grid-template-columns: minmax(0, 1fr); }
+.ds-search:has(.ds-split) > .ds-filters { position: static; display: flex; flex-wrap: wrap; gap: .75rem 1rem; align-items: flex-end; }
+.ds-search:has(.ds-split) > .ds-filters { padding: .75rem 1rem; }
+.ds-search:has(.ds-split) > .ds-filters > * { margin-top: 0 !important; flex: 1 1 170px; }
+.ds-search:has(.ds-split) > .ds-filters > label:has(> input[type='checkbox']) { flex: 0 0 auto; min-height: var(--ctl-md); }
+.ds-search:has(.ds-split) > .ds-filters > div:first-child:has(button) { flex-basis: 100%; }
+
+/* Solid CTA pills written as utilities (bg-primary + text-primary-foreground) wear the brand CTA too. */
+.bg-primary.text-primary-foreground { background: linear-gradient(135deg, var(--cta), var(--cta-2)); color: var(--cta-ink); }
+
+/* Tickers: the strip scrolls (design/marquee.ts) instead of a translateX on Arabic text. */
+.ticker, .ticker-track { animation: none !important; transform: none !important; }
+.ds-marquee { overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; -webkit-mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent); mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent); }
+.ds-marquee::-webkit-scrollbar { display: none; }
+.live-ticker { overflow: hidden; }

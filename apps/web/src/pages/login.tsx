@@ -142,13 +142,14 @@ export function LoginPage() {
   };
 
   return (
-    <div className="grid items-stretch gap-6 lg:grid-cols-2">
-      <aside className="page-hero relative hidden overflow-hidden rounded-[2rem] border border-border p-10 lg:block">
+    <div className="ds-auth grid items-stretch gap-6 md:grid-cols-2">
+      <aside className="page-hero relative hidden overflow-hidden rounded-[2rem] border border-border p-8 md:block lg:p-10">
+        <img src="/art/login-arch-768.webp" srcSet="/art/login-arch-480.webp 480w, /art/login-arch-768.webp 768w" sizes="(max-width: 1100px) 50vw, 600px" alt="" decoding="async" width={768} height={1024} className="ds-login-img" />
         <div className="mesh" aria-hidden="true" />
         <div className="relative flex h-full flex-col justify-between gap-8">
           <Logo size={56} sub={tr('اعرف السعر العادل قبل ما تدفع', 'Know the fair price before you pay')} />
           <div>
-            <h2 className="text-4xl font-bold leading-tight">{tr('حسابك بيفتحلك كل المميزات.', 'Your account unlocks everything.')}</h2>
+            <h2 className="text-3xl font-bold leading-tight lg:text-4xl">{tr('حسابك بيفتحلك كل المميزات.', 'Your account unlocks everything.')}</h2>
             <ul className="mt-6 space-y-3 text-sm">
               {[
                 tr('تنبيه لحظة ما السعر يوصل لهدفك', 'Alerts the moment a price hits your target'),
@@ -163,15 +164,15 @@ export function LoginPage() {
             </ul>
           </div>
           <div className="glass float-slow max-w-xs rounded-2xl p-4 text-sm" style={{ ['--r' as string]: '-2deg' }}>
-            <p className="flex items-center gap-2 font-semibold"><Sparkles className="h-4 w-4 text-primary" /> {tr('نزل السعر!', 'Price dropped!')}</p>
-            <p className="mt-1 text-muted">{tr('سوني WH-1000XM5 بقت 14,999 ج.م على نون', 'Sony WH-1000XM5 is now EGP 14,999 on Noon')}</p>
+            <p className="flex items-center gap-2 font-semibold"><Sparkles className="h-4 w-4 text-primary" /> {tr('شكل التنبيه (مثال)', 'What an alert looks like (example)')}</p>
+            <p className="mt-1 text-muted">{tr('المنتج اللي بتراقبه نزل لسعرك المستهدف — هيوصلك على الموقع والتطبيق وتيليجرام.', 'The product you watch hit your target price — you get it on the site, the app and Telegram.')}</p>
           </div>
         </div>
       </aside>
 
-      <div className="glass mx-auto w-full max-w-md rounded-[2rem] p-6 sm:p-8 page-enter">
-        <div className="lg:hidden"><Logo size={44} /></div>
-        <h1 className="mt-4 text-2xl font-bold lg:mt-0">{titles[mode]}</h1>
+      <div className="glass mx-auto w-full max-w-md rounded-[2rem] p-6 sm:p-8 page-enter md:max-w-none md:self-center lg:p-10">
+        <div className="md:hidden"><Logo size={44} /></div>
+        <h1 className="mt-4 text-2xl font-bold md:mt-0">{titles[mode]}</h1>
         {mode === 'login' || mode === 'register' ? (
           <>
             <div className="mt-4 grid grid-cols-2 rounded-full bg-accent p-1 text-sm" role="tablist">

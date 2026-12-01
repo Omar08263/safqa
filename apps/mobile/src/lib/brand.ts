@@ -50,7 +50,10 @@ export const brand = {
     "sm": 12,
     "md": 18,
     "lg": 24,
-    "xl": 32
+    "xl": 32,
+    "control": 14,
+    "card": 22,
+    "sheet": 28
   },
   "motion": {
     "fast": "120ms",
@@ -58,6 +61,49 @@ export const brand = {
     "slow": "420ms",
     "ease": "cubic-bezier(0.22, 1, 0.36, 1)",
     "spring": "cubic-bezier(0.34, 1.56, 0.64, 1)"
+  },
+  "space": {
+    "1": 4,
+    "2": 8,
+    "3": 12,
+    "4": 16,
+    "5": 20,
+    "6": 24,
+    "8": 32,
+    "10": 40,
+    "12": 48,
+    "16": 64
+  },
+  "control": {
+    "$comment": "One button/input size for site, Hub and app. Touch targets ≥ 44px; tablet/coarse pointer uses lg.",
+    "sm": 36,
+    "md": 44,
+    "lg": 48,
+    "xl": 56,
+    "input": 48
+  },
+  "cta": {
+    "$comment": "Brand call-to-action colors — the same on every page of site, Hub and app (section hues only tint accents, never the main buttons).",
+    "light": {
+      "from": "#E39A12",
+      "to": "#E4572E",
+      "ink": "#1C1915",
+      "text": "#9A5B00"
+    },
+    "dark": {
+      "from": "#F5B524",
+      "to": "#FB8A3C",
+      "ink": "#1C1915",
+      "text": "#F7C55A"
+    }
+  },
+  "layout": {
+    "$comment": "Content width: fill the screen on tablets (no narrow centered column).",
+    "max": 1600,
+    "gutterPhone": 16,
+    "gutterTablet": 24,
+    "gutterDesktop": 32,
+    "rail": 84
   },
   "core": {
     "light": {

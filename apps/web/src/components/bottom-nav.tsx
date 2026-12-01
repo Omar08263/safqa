@@ -35,7 +35,7 @@ export function BottomNav({ onMore, moreOpen }: { onMore: () => void; moreOpen: 
   const label = (n: { ar: string; en: string }) => (locale === 'ar' ? n.ar : n.en);
   return (
     <nav
-      className={`bottom-bar no-print fixed inset-x-0 bottom-0 z-40 border-t border-border/80 bg-background transition-transform duration-300 ${shown ? 'translate-y-0' : 'translate-y-full'}`}
+      className={`ds-brand bottom-bar no-print fixed inset-x-0 bottom-0 z-40 border-t border-border/80 bg-background transition-transform duration-300 ${shown ? 'translate-y-0' : 'translate-y-full'}`}
       style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
       aria-label={tr('تنقل سريع', 'Quick navigation')}
       aria-hidden={!shown}
@@ -85,7 +85,7 @@ export function NavRail() {
   const path = useRouterState({ select: (s) => s.location.pathname });
   if (device !== 'tablet') return null;
   return (
-    <nav className="nav-rail no-print fixed bottom-0 start-0 top-[65px] z-20 flex w-[84px] flex-col items-center gap-1 overflow-y-auto border-e border-border/70 bg-background/80 py-3 backdrop-blur-xl" aria-label={tr('القائمة الرئيسية', 'Main navigation')}>
+    <nav className="ds-brand nav-rail no-print fixed bottom-0 start-0 top-[65px] z-20 flex w-[84px] flex-col items-center gap-1 overflow-y-auto border-e border-border/70 bg-background/80 py-3 backdrop-blur-xl" aria-label={tr('القائمة الرئيسية', 'Main navigation')}>
       {primaryNav.map((n) => {
         const active = n.to === '/' ? path === '/' : path.startsWith(n.to);
         return (

@@ -63,6 +63,10 @@
   var q = null;
   try { q = new URLSearchParams(location.search).get('theme'); } catch (e) {}
   if (q && THEMES.find(function (t) { return t.id === q; })) apply(THEMES.find(function (t) { return t.id === q; }), getFont());
-  else apply(get(), getFont());
+  else {
+    // Boot: the saved choice wins; otherwise the same sand look as the site (one design system).
+    var saved = null; try { saved = localStorage.getItem(KEY); } catch (e) {}
+    apply(THEMES.find(function (t) { return t.id === saved; }) || THEMES[1], getFont());
+  }
   w.SafqaTheme = { KEY: KEY, FONT_KEY: FONT_KEY, THEMES: THEMES, FONTS: FONTS, get: get, getFont: getFont, set: set, setFont: setFont, cycle: cycle, apply: apply };
 })(window);

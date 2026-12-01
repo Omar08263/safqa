@@ -3,7 +3,7 @@
   --bg: #F3EEE4;
   --elev: #FFFAF3;
   --ink: #1C1915;
-  --muted: #665E53; /* ≥4.5:1 on --accent #EFE4D2 (was 4.49) */
+  --muted: #6E665B;
   --line: #E4D8C6;
   --chip: #EFE4D2;
   --saffron: #C9840A;
@@ -23,10 +23,17 @@
   --r-md: 18px;
   --r-lg: 24px;
   --r-xl: 32px;
+  --r-control: 14px;
+  --r-card: 22px;
+  --r-sheet: 28px;
   --sh-sm: 0 1px 2px rgb(28 25 21 / .08);
   --sh-md: 0 12px 30px -18px rgb(28 25 21 / .45);
   --sh-lg: 0 24px 60px -30px rgb(28 25 21 / .6);
   --sh-glow: 0 10px 30px -10px var(--accent-glow);
+  --sh-xl: 0 40px 80px -40px rgb(28 25 21 / .55);
+  --sh-card: 0 1px 0 rgb(255 255 255 / .6) inset, 0 1px 2px rgb(28 25 21 / .06), 0 14px 32px -22px rgb(28 25 21 / .35);
+  --sh-cardDark: 0 1px 0 rgb(255 255 255 / .04) inset, 0 18px 40px -24px rgb(0 0 0 / .7);
+  --sh-focus: 0 0 0 3px color-mix(in srgb, var(--cta) 35%, transparent);
   --m-fast: 120ms;
   --m-base: 220ms;
   --m-slow: 420ms;
@@ -52,6 +59,31 @@
   --st-warn: #D97706;
   --st-bad: #DC2626;
   --st-info: #0284C7;
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 20px;
+  --s-6: 24px;
+  --s-8: 32px;
+  --s-10: 40px;
+  --s-12: 48px;
+  --s-16: 64px;
+  --ctl-sm: 36px;
+  --ctl-md: 44px;
+  --ctl-lg: 48px;
+  --ctl-xl: 56px;
+  --ctl-input: 48px;
+  --cta: #E39A12;
+  --cta-2: #E4572E;
+  --cta-ink: #1C1915;
+  --cta-text: #9A5B00;
+  --cta-glow: color-mix(in srgb, #E39A12 45%, transparent);
+  --layout-max: 1600px;
+  --layout-gutterPhone: 16px;
+  --layout-gutterTablet: 24px;
+  --layout-gutterDesktop: 32px;
+  --layout-rail: 84px;
 }
 .dark {
   --bg: #12110E;
@@ -70,6 +102,12 @@
   --accent-text: #F7C55A;
   --accent-soft: color-mix(in srgb, #F0B429 14%, transparent);
   --accent-glow: color-mix(in srgb, #F0B429 45%, transparent);
+  --cta: #F5B524;
+  --cta-2: #FB8A3C;
+  --cta-ink: #1C1915;
+  --cta-text: #F7C55A;
+  --cta-glow: color-mix(in srgb, #F5B524 45%, transparent);
+  --sh-card: 0 1px 0 rgb(255 255 255 / .04) inset, 0 18px 40px -24px rgb(0 0 0 / .7);
 }
 [data-section="deals"] {
   --accent: #D98A0B;

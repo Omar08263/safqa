@@ -104,7 +104,7 @@ export function GoogleButton({ onDone: _onDone }: { onDone: () => void }) {
               );
             }
           }}
-          className="press flex h-11 w-full items-center justify-center gap-3 rounded-full border border-border bg-white font-semibold text-[#1f1f1f] shadow-sm transition hover:shadow-md"
+          className="press ds-gbtn flex h-[var(--ctl-md)] w-full items-center justify-center gap-3 rounded-full border border-border bg-white font-semibold text-[#1f1f1f] shadow-sm transition hover:shadow-md"
         >
           <GoogleGlyph /> {tr('المتابعة بحساب جوجل', 'Continue with Google')}
         </button>
@@ -118,7 +118,7 @@ export function GoogleButton({ onDone: _onDone }: { onDone: () => void }) {
     return (
       <a
         href={`${baseUrl}/api/auth/oauth/google`}
-        className="press flex h-11 w-full items-center justify-center gap-3 rounded-full border border-border bg-white font-semibold text-[#1f1f1f] shadow-sm transition hover:shadow-md"
+        className="press ds-gbtn flex h-[var(--ctl-md)] w-full items-center justify-center gap-3 rounded-full border border-border bg-white font-semibold text-[#1f1f1f] shadow-sm transition hover:shadow-md"
       >
         <GoogleGlyph /> {tr('المتابعة بحساب جوجل', 'Continue with Google')}
       </a>
@@ -130,7 +130,7 @@ export function GoogleButton({ onDone: _onDone }: { onDone: () => void }) {
         type="button"
         disabled
         aria-disabled="true"
-        className="flex h-11 w-full cursor-not-allowed items-center justify-center gap-3 rounded-full border border-border bg-white font-semibold text-[#1f1f1f] opacity-70"
+        className="ds-gbtn flex h-[var(--ctl-md)] w-full cursor-not-allowed items-center justify-center gap-3 rounded-full border border-border bg-white font-semibold text-[#1f1f1f] opacity-70"
       >
         <GoogleGlyph /> {tr('المتابعة بحساب جوجل', 'Continue with Google')}
       </button>

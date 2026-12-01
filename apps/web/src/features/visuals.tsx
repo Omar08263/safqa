@@ -1,6 +1,7 @@
 import { Gamepad2, Headphones, Laptop, Package, Refrigerator, Shirt, Smartphone } from 'lucide-react';
 import { useMediaMap } from '../lib/media';
 import type { LucideIcon } from 'lucide-react';
+import { CategoryArt } from '../design/art';
 
 export const categoryVisual: Record<string, { icon: LucideIcon; from: string; to: string }> = {
   audio: { icon: Headphones, from: '#6d4ad8', to: '#f472b6' },
@@ -17,12 +18,9 @@ export function visualFor(slug?: string | null) {
 /** Generated placeholder in the same square tile as real photos (labelled as no photo). */
 export function ProductArt({ slug, className = 'w-full', seed = 0 }: { slug?: string | null; className?: string; seed?: number }) {
   const v = visualFor(slug);
-  const Icon = v.icon;
   return (
-    <div className={`media-tile is-art ${className}`} style={{ background: `linear-gradient(135deg, ${v.from}, ${v.to})` }} aria-hidden="true">
-      <span className="absolute -start-6 -top-8 h-24 w-24 rounded-full bg-white/20 blur-md" />
-      <span className="grid-bg absolute inset-0 opacity-20" />
-      <Icon className="relative h-2/5 w-2/5 text-white drop-shadow-[0_10px_20px_rgba(0,0,0,0.25)]" strokeWidth={1.4} style={{ animationDelay: `${(seed % 7) * 0.4}s` }} />
+    <div className={`media-tile is-art ${className}`} style={{ background: `linear-gradient(135deg, ${v.from}, ${v.to})` }} aria-hidden="true" data-seed={seed % 7}>
+      <CategoryArt slug={slug} />
     </div>
   );
 }

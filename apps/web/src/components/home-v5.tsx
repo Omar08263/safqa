@@ -8,6 +8,7 @@ import { useTr } from '../lib/tr';
 import { formatEGP } from '@safqa/shared';
 import { topInterests, useDroppedSinceViewed, useV5Meta, v5 } from '../lib/v5';
 import { CardGrid, LiveTicker } from './v5';
+import { CategoryArt, Ornament } from '../design/art';
 
 export function HomeV5() {
   const tr = useTr();
@@ -62,12 +63,12 @@ export function HomeV5() {
       ) : null}
       {m?.categories.some((c) => c.n) ? (
         <section>
-          <h2 className="mb-4 text-2xl font-bold">{tr('تصفّح الأقسام', 'Browse categories')}</h2>
+          <h2 className="ds-title mb-4 text-2xl font-bold"><Ornament className="h-5 w-5" />{tr('تصفّح الأقسام', 'Browse categories')}</h2>
           <div className="grid grid-cols-3 gap-2 sm:grid-cols-5 lg:grid-cols-8">
             {m.categories.filter((c) => c.n).map((c, i) => (
               <Reveal key={c.slug} delay={(i % 8) * 40}>
-                <Link to="/hot" search={{ cat: c.slug }} className="press lift flex flex-col items-center gap-1 rounded-2xl border border-border bg-card p-3 text-center hover:border-primary">
-                  <span className="text-3xl" aria-hidden="true">{c.emoji}</span>
+                <Link to="/hot" search={{ cat: c.slug }} className="ds-cat-tile press text-center">
+                  <span className="ds-cat-art block"><CategoryArt slug={c.slug} /></span>
                   <span className="text-xs font-bold leading-tight">{locale === 'ar' ? c.nameAr : c.nameEn}</span>
                   <span className="num t-meta">{fmt(c.n)}</span>
                 </Link>

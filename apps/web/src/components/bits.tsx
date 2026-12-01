@@ -9,6 +9,7 @@ import { useCompare } from '../lib/compare';
 import { usePrefs } from '../lib/prefs';
 import { useTr } from '../lib/tr';
 import { heatLevel } from '../brand/tokens';
+import { StoreMark } from '../design/art';
 
 export function ScoreRing({ score, size = 'md' }: { score: number; size?: 'sm' | 'md' | 'lg' }) {
   // Heat colors (packages/brand/tokens.json): slate → blue → yellow → orange → red-hot.
@@ -40,7 +41,7 @@ export function DealCard({ product, index = 0 }: { product: ProductCard; index?:
   const inCompare = compare.has(product.id);
   const pct = offer.discountPct ? Math.round(offer.discountPct) : 0;
   return (
-    <article className="spotlight lift group relative flex h-full flex-col rounded-3xl border border-border bg-card p-2.5 [content-visibility:auto] sm:p-3">
+    <article className="ds-deal spotlight lift group relative flex h-full flex-col rounded-3xl border border-border bg-card p-2.5 [content-visibility:auto] sm:p-3">
       <Link to="/product/$id" params={{ id: product.id }} className="absolute inset-0 z-10 rounded-3xl" aria-label={`${title} — ${formatEGP(offer.priceEgp, locale)}`} />
       <div className="relative">
         <ProductThumb id={product.id} slug={product.category?.slug} seed={index} alt={title} />
@@ -66,7 +67,7 @@ export function DealCard({ product, index = 0 }: { product: ProductCard; index?:
       </div>
       <div className="mt-2.5 flex flex-1 flex-col px-1">
         <p className="t-meta flex items-center gap-1.5 truncate">
-          <span className="truncate font-semibold">{store}</span>
+          <StoreMark name={store} slug={offer.store.slug} size={18} /><span className="truncate font-semibold">{store}</span>
           {offer.rating ? <span className="num inline-flex flex-none items-center gap-0.5"><Star className="h-3 w-3 fill-[var(--saffron)] text-[var(--saffron)]" />{offer.rating.toFixed(1)}</span> : null}
         </p>
         <h3 className="t-title mt-1" title={title}>{title}</h3>
@@ -121,7 +122,7 @@ export function StateMessage({ kind, onRetry }: { kind: 'loading' | 'error' | 'e
     );
   }
   return (
-    <div role={kind === 'error' ? 'alert' : 'status'} className="rounded-3xl border border-dashed border-border bg-card px-6 py-10 text-center">
+    <div role={kind === 'error' ? 'alert' : 'status'} className="ds-empty rounded-3xl border border-dashed border-border bg-card px-6 py-10 text-center">
       <Illustration kind={kind === 'error' ? 'tools' : 'basket'} title="" size={150} />
       <p className="mx-auto mt-3 max-w-md text-[15px] leading-relaxed">{kind === 'error' ? t('common.error') : t('home.empty')}</p>
       {kind === 'error' && onRetry ? (

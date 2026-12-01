@@ -2,7 +2,7 @@
 import { formatEGP, localized } from '@safqa/shared';
 import { Link } from '@tanstack/react-router';
 import { ArrowDownRight, Flame, GitCompare, Radio, Snowflake, Sparkles, TrendingDown } from 'lucide-react';
-import { lazy, Suspense, useState } from 'react';
+import { lazy, Suspense, useRef, useState } from 'react';
 import { confetti, useToast } from '../fx/fx';
 import { useCompare } from '../lib/compare';
 import { usePrefs } from '../lib/prefs';
@@ -10,6 +10,8 @@ import { useTr } from '../lib/tr';
 import { ago, noteInterest, useLiveDrops, v5, type Prediction, type V5Card } from '../lib/v5';
 import { haptic, play } from '../lib/sound';
 import { imgSrc } from '../lib/early';
+import { CategoryArt, StoreMark } from '../design/art';
+import { useAutoScroll } from '../design/marquee';
 
 export function RemoteThumb({ src, alt, slug, className = 'w-full', priority = false }: { src?: string | null; alt: string; slug?: string; className?: string; priority?: boolean }) {
   const [bad, setBad] = useState(false);
@@ -19,7 +21,7 @@ export function RemoteThumb({ src, alt, slug, className = 'w-full', priority = f
       {s && !bad ? (
         <img src={s} alt={alt} loading={priority ? 'eager' : 'lazy'} decoding={priority ? 'sync' : 'async'} {...{ fetchpriority: priority ? 'high' : 'auto' }} referrerPolicy="no-referrer" width={400} height={400} onError={() => setBad(true)} className="transition duration-500 group-hover:scale-[1.05]" />
       ) : (
-        <div className="grid h-full w-full place-items-center text-4xl opacity-60" aria-hidden="true">{CAT_EMOJI[slug ?? ''] ?? '🛍️'}</div>
+        <CategoryArt slug={slug} />
       )}
     </div>
   );
@@ -88,7 +90,7 @@ export function V5DealCard({ product, index = 0, showVotes = true }: { product: 
   const inCompare = compare.has(product.id);
   const hasBadges = Boolean(freshDrop || atLow || claimed || (product.condition && product.condition !== 'new'));
   return (
-    <article className={`v5-card spotlight lift group relative flex h-full flex-col rounded-3xl border border-border bg-card p-2.5 [content-visibility:auto] sm:p-3 ${(x?.heat ?? 0) >= 60 ? 'is-hot' : ''}`} style={{ ['--i' as string]: index % 12 }}>
+    <article className={`ds-deal v5-card spotlight lift group relative flex h-full flex-col rounded-3xl border border-border bg-card p-2.5 [content-visibility:auto] sm:p-3 ${(x?.heat ?? 0) >= 60 ? 'is-hot' : ''}`} style={{ ['--i' as string]: index % 12 }}>
       <Link to="/p/$id" params={{ id: product.id }} onClick={() => noteInterest(product)} className="absolute inset-0 z-10 rounded-3xl" aria-label={`${title} — ${formatEGP(offer.priceEgp, locale)}`} />
       <div className="relative">
         <RemoteThumb src={product.image} alt={title} slug={product.category?.slug} className={`w-full ${hasBadges ? 'has-badges' : ''}`} />
@@ -104,7 +106,7 @@ export function V5DealCard({ product, index = 0, showVotes = true }: { product: 
         </button>
       </div>
       <div className="mt-2.5 flex flex-1 flex-col px-1">
-        <p className="t-meta flex items-center gap-1.5 truncate"><span className="truncate font-semibold">{store}</span>{product.offerCount > 1 ? <span className="num flex-none">· {tr(`${product.offerCount} متاجر`, `${product.offerCount} stores`)}</span> : null}</p>
+        <p className="t-meta flex items-center gap-1.5 truncate"><StoreMark name={store} slug={offer.store.slug} size={18} /><span className="truncate font-semibold">{store}</span>{product.offerCount > 1 ? <span className="num flex-none">· {tr(`${product.offerCount} متاجر`, `${product.offerCount} stores`)}</span> : null}</p>
         <h3 className="t-title mt-1" title={title}>{title}</h3>
         <div className="mt-auto flex flex-wrap items-end justify-between gap-x-2 gap-y-1.5 pt-2">
           <div className="min-w-0 flex-1 basis-[7.5rem]">
@@ -134,15 +136,17 @@ export function LiveTicker() {
   const { locale } = usePrefs();
   const tr = useTr();
   const { items, live, flash } = useLiveDrops(14);
+  const trackWrap = useRef<HTMLDivElement>(null);
+  useAutoScroll(trackWrap, 0.4, items.length > 0);
   if (!items.length) return null;
   const row = [...items, ...items];
   return (
-    <section key={flash} className={`live-ticker relative overflow-hidden rounded-2xl border border-border bg-card ${flash ? 'ticker-flash' : ''}`} aria-live="polite" aria-label={tr('نزول أسعار مباشر', 'Live price drops')}>
+    <section key={flash} className={`live-ticker relative rounded-2xl border border-border bg-card ${flash ? 'ticker-flash' : ''}`} aria-live="polite" aria-label={tr('نزول أسعار مباشر', 'Live price drops')}>
       <div className="absolute inset-y-0 start-0 z-10 flex items-center gap-1.5 bg-gradient-to-l from-transparent via-[var(--elev)] to-[var(--elev)] pe-6 ps-3 rtl:bg-gradient-to-r">
         <span className={`relative grid h-2.5 w-2.5 place-items-center`}><span className={`absolute h-2.5 w-2.5 rounded-full ${live ? 'bg-palm live-dot' : 'bg-muted'}`} /></span>
         <Link to="/drops" className="text-xs font-bold">{tr('مباشر', 'LIVE')}</Link>
       </div>
-      <div className="ticker-track flex w-max gap-6 py-2.5 ps-24">
+      <div ref={trackWrap} className="ds-marquee"><div className="ticker-track flex w-max gap-6 py-2.5 ps-24">
         {row.map((d, i) => (
           <Link key={`${d.dropId}-${i}`} to="/p/$id" params={{ id: d.product.id }} className="flex flex-none items-center gap-2 text-sm hover:text-primary" aria-hidden={i >= items.length ? 'true' : undefined} tabIndex={i >= items.length ? -1 : 0}>
             <TrendingDown className="h-4 w-4 text-palm" />
@@ -151,7 +155,7 @@ export function LiveTicker() {
             <span className="num text-muted">{formatEGP(d.new, locale)}</span>
           </Link>
         ))}
-      </div>
+      </div></div>
     </section>
   );
 }

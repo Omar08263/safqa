@@ -1,0 +1,57 @@
+/* Safqa design system v2 for the Hub — same tokens (tokens.css) and the same component rules as the site
+   (apps/web/src/design/ds.css): brand CTA, pill buttons and inputs, 24px cards, one focus ring, 44–48px targets. */
+html[data-section], html.dark[data-section], .dark [data-section] {
+  --accent: var(--cta); --accent-2: var(--cta-2); --accent-ink: var(--cta-ink); --accent-text: var(--cta-text);
+  --accent-soft: color-mix(in srgb, var(--cta) 14%, transparent); --accent-glow: var(--cta-glow); --brand: var(--cta);
+}
+:root { --r: var(--r-lg); }
+.btn { border-radius: var(--r-chip); min-height: var(--ctl-md); padding: 0 18px; justify-content: center; letter-spacing: 0; }
+.btn.s { min-height: var(--ctl-sm); padding: 0 12px; border-radius: var(--r-chip); }
+.btn.chip { min-height: var(--ctl-sm); }
+.btn.icon { width: var(--ctl-md); height: var(--ctl-md); min-height: 0; padding: 0; }
+.btn.p { background: linear-gradient(135deg, var(--cta), var(--cta-2)); color: var(--cta-ink); border-color: transparent; box-shadow: 0 10px 28px -12px var(--cta-glow), inset 0 1px 0 rgb(255 255 255 / .28); }
+.btn:hover { filter: none; border-color: color-mix(in srgb, var(--cta) 45%, var(--line)); }
+.btn.p:hover { box-shadow: 0 16px 36px -14px var(--cta-glow), inset 0 1px 0 rgb(255 255 255 / .34); }
+.btn:focus-visible, .input:focus-visible, .gbtn:focus-visible, a:focus-visible { outline: none; box-shadow: var(--sh-focus); }
+.input, select { min-height: var(--ctl-md); border-radius: var(--r-chip); padding: 0 16px; }
+textarea, textarea.input { border-radius: var(--r-control); padding: 12px 14px; min-height: 0; }
+.input:focus, textarea:focus, select:focus { border-color: var(--cta); box-shadow: var(--sh-focus); }
+.card { border-radius: var(--r-lg); box-shadow: var(--sh-card); }
+.tabs button { min-height: var(--ctl-sm); }
+.tabs button.on { background: var(--cta); border-color: var(--cta); color: var(--cta-ink); }
+@media (pointer: coarse) { .btn { min-height: var(--ctl-lg); } .btn.s, .btn.chip, .tabs button { min-height: 40px; } .input, select { min-height: var(--ctl-lg); } }
+
+/* Google button: identical to the site's */
+.gbtn { width: 100%; justify-content: center; min-height: var(--ctl-md); padding: 0 18px; border-radius: var(--r-chip); font-weight: 600; background: #fff; color: #1f1f1f; border: 1px solid var(--line); box-shadow: var(--sh-sm); transition: box-shadow var(--m-base); }
+.gbtn:hover { box-shadow: var(--sh-md); }
+
+/* Login: same card, brand row, art panel as the site's sign-in (split on tablets) */
+.ds-login { gap: 24px; align-content: center; padding: clamp(16px, 4vw, 40px); }
+.ds-login .ds-login-card { text-align: start; padding: clamp(24px, 4vw, 40px); max-width: 460px; background: var(--elev); }
+.ds-login .ds-login-card h2 { margin: 18px 0 6px; font-size: var(--t-h1); line-height: var(--lh-h1); }
+.ds-login .ds-login-card .gbtn { margin-top: 20px; }
+.ds-login-brand { display: flex; align-items: center; gap: 10px; }
+.ds-login-brand img { width: 48px !important; height: 48px; border-radius: 14px !important; margin: 0 !important; }
+.ds-login-brand b { display: block; font-size: 18px; }
+.ds-login-brand small { color: var(--muted); font-size: 12px; }
+.ds-login-side { display: none; position: relative; overflow: hidden; border-radius: var(--r-xl); border: 1px solid var(--line); background: radial-gradient(120% 80% at 80% 0%, var(--accent-soft), transparent 60%), var(--elev); min-height: 520px; }
+.ds-login-side .ds-login-img { position: absolute; inset-inline: 0; bottom: 0; width: 100%; height: 78%; object-fit: cover; object-position: center top; opacity: .6; -webkit-mask-image: linear-gradient(to top, #000 55%, transparent); mask-image: linear-gradient(to top, #000 55%, transparent); }
+.dark .ds-login-side .ds-login-img { opacity: .35; }
+.ds-login-side-txt { position: relative; padding: 32px; display: flex; flex-direction: column; gap: 8px; }
+.ds-login-side-txt b { font-size: var(--t-display); line-height: var(--lh-display); }
+.ds-login-side-txt span { color: var(--muted); max-width: 32ch; line-height: 1.7; }
+@media (min-width: 640px) and (orientation: portrait) {
+  .ds-login { max-width: 680px; margin-inline: auto; grid-template-columns: minmax(0, 1fr); place-items: stretch; }
+  .ds-login .ds-login-card { max-width: none; }
+  .ds-login-side { display: block; min-height: 340px; order: -1; }
+  .ds-login-side .ds-login-img { height: 100%; width: 60%; inset-inline: auto 0; }
+}
+@media (min-width: 720px) and (orientation: landscape) {
+  .ds-login { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); place-items: stretch; max-width: var(--layout-max); margin-inline: auto; }
+  .ds-login .ds-login-card { max-width: none; align-self: center; }
+  .ds-login-side { display: block; }
+}
+
+/* Full width on tablets and large screens (no narrow centred column) */
+.main { max-width: var(--layout-max); }
+@media (min-width: 700px) and (max-width: 1400px) { .main { max-width: none; } }

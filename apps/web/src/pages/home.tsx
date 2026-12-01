@@ -2,7 +2,8 @@ import { formatEGP, localized } from '@safqa/shared';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { ArrowLeft, ArrowRight, BadgeCheck, Bell, Bot, CalendarDays, Calculator, GitCompare, Layers, Medal, PiggyBank, Search, ShieldAlert, Sparkles, TrendingDown } from 'lucide-react';
-import { FormEvent } from 'react';
+import { FormEvent, useRef } from 'react';
+import { useAutoScroll } from '../design/marquee';
 import { DealCard, StateMessage } from '../components/bits';
 import { Countdown } from '../components/countdown';
 import { HomeV5 } from '../components/home-v5';
@@ -20,6 +21,7 @@ import { greeting } from '../lib/device';
 import { usePrefs } from '../lib/prefs';
 import { useSession } from '../lib/session';
 import { useTr } from '../lib/tr';
+import { HeroArt, Lattice, Ornament, StoreMark } from '../design/art';
 
 export function HomePage() {
   const { client, user } = useSession();
@@ -42,6 +44,8 @@ export function HomePage() {
   const next = calendar.data?.items[0];
   const recent = activity.views.map((v) => all.find((p) => p.id === v.id)).filter(Boolean).slice(0, 4);
   const Arrow = locale === 'ar' ? ArrowLeft : ArrowRight;
+  const tickerRef = useRef<HTMLDivElement>(null);
+  useAutoScroll(tickerRef, 0.5, all.length > 0);
 
   function onSearch(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -66,8 +70,10 @@ export function HomePage() {
       <section className="bleed relative -mt-8 overflow-hidden px-4 pb-6 pt-10 sm:pt-16">
         <div className="mesh" aria-hidden="true" />
         <div className="grid-bg pointer-events-none absolute inset-0" aria-hidden="true" />
-        <div className="relative mx-auto grid max-w-7xl items-center gap-10 grid-cols-[minmax(0,1fr)] lg:grid-cols-[1.15fr_0.85fr]">
-          <div>
+        <Lattice className="ds-hero-lattice" />
+        <HeroArt className="ds-hero-mobile-art" />
+        <div className="relative mx-auto grid max-w-[var(--layout-max)] items-center gap-10 grid-cols-[minmax(0,1fr)] md:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]">
+          <div className="relative">
             <Reveal>
               <span className="glass inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-xs font-semibold">
                 <span className="pulse-dot h-2 w-2 rounded-full bg-[var(--palm)] text-[var(--palm)]" />
@@ -97,7 +103,8 @@ export function HomePage() {
             <Reveal delay={240}>
               <form onSubmit={onSearch} className="glass mt-7 flex max-w-xl items-center gap-2 rounded-full p-1.5 ps-4 shadow-xl">
                 <Search className="h-5 w-5 text-muted" />
-                <input name="q" aria-label={tr('ابحث', 'Search')} placeholder={tr('جرّب: آيفون، بلايستيشن، سماعة…', 'Try: iPhone, PlayStation, headphones…')} className="h-11 flex-1 bg-transparent outline-none" />
+                <input name="q" enterKeyHint="search" aria-label={tr('ابحث', 'Search')} placeholder={tr('جرّب: آيفون، بلايستيشن، سماعة…', 'Try: iPhone, PlayStation, headphones…')} className="h-11 min-w-0 flex-1 bg-transparent outline-none" />
+                {/* min-w-0: the input no longer pushes «دوّر» off the edge at 360–390px */}
                 <Button type="submit" size="lg" className="shine">{tr('دوّر', 'Search')}</Button>
               </form>
               <div className="mt-3 flex flex-wrap gap-2 text-xs">
@@ -114,24 +121,15 @@ export function HomePage() {
             </Reveal>
           </div>
           {/* floating live cards */}
-          <div className="relative hidden h-[520px] lg:block" aria-hidden="true">
-            {top.map((p, i) => (
-              <div key={p.id} className="glass float absolute w-72 rounded-3xl p-3 shadow-2xl" style={{ top: `${i * 34}%`, insetInlineStart: `${[4, 34, 10][i]}%`, ['--r' as string]: `${[-4, 3, -2][i]}deg`, animationDelay: `${i * 1.3}s` }}>
-                <ProductThumb id={p.id} slug={p.category?.slug} className="w-full" seed={i} />
-                <p className="mt-2 truncate text-sm font-semibold">{localized(locale, { ar: p.titleAr, en: p.titleEn })}</p>
-                <div className="mt-1 flex items-center justify-between">
-                  <span className="num text-lg font-bold">{formatEGP(p.bestOffer?.priceEgp ?? 0, locale)}</span>
-                  <span className="rounded-full bg-[var(--palm)]/15 px-2 py-0.5 text-xs font-semibold text-palm">{p.bestOffer?.dealScore}/100</span>
-                </div>
-              </div>
-            ))}
+          <div className="ds-hero-side relative hidden md:block" aria-hidden="true">
+            <HeroArt className="ds-hero-big mx-auto" />
           </div>
         </div>
       </section>
 
       {/* TICKER */}
       {all.length ? (
-        <div className="ticker-wrap glass -mt-8 overflow-hidden rounded-full py-2.5" aria-label={tr('شريط الأسعار', 'Price ticker')}>
+        <div ref={tickerRef} className="ticker-wrap ds-marquee glass -mt-8 rounded-full py-2.5" aria-label={tr('شريط الأسعار', 'Price ticker')}>
           <div className="ticker text-sm">
             {[...all, ...all].map((p, i) => (
               <Link key={`${p.id}-${i}`} to="/product/$id" params={{ id: p.id }} className="flex items-center gap-2 whitespace-nowrap">
@@ -184,6 +182,7 @@ export function HomePage() {
       {next ? (
         <Reveal>
           <section className="page-hero relative overflow-hidden rounded-[2rem] border border-border p-6 sm:p-8">
+            <img src="/art/season-1024.webp" srcSet="/art/season-640.webp 640w, /art/season-1024.webp 1024w" sizes="(max-width: 768px) 100vw, 1024px" alt="" loading="lazy" decoding="async" width={1024} height={576} className="ds-season-img" />
             <div className="mesh" aria-hidden="true" />
             <div className="relative flex flex-wrap items-center justify-between gap-6">
               <div>
@@ -254,7 +253,8 @@ export function HomePage() {
         <p className="-mt-2 mb-4 max-w-3xl text-sm leading-6 text-muted">{t('stores.note')}</p>
         <div className="flex flex-wrap gap-2">
           {(stores.data?.items ?? []).map((store) => (
-            <Link key={store.slug} to="/search" search={{ store: store.slug }} className="glass lift rounded-full px-4 py-2 text-sm">
+            <Link key={store.slug} to="/search" search={{ store: store.slug }} className="glass lift inline-flex items-center gap-2 rounded-full py-2 pe-4 ps-2 text-sm">
+              <StoreMark name={localized(locale, { ar: store.nameAr, en: store.nameEn })} slug={store.slug} size={24} />
               {localized(locale, { ar: store.nameAr, en: store.nameEn })}
               <span className="ms-2 text-xs text-muted">{t(`status.${store.adapterStatus}`)}</span>
             </Link>
@@ -265,6 +265,7 @@ export function HomePage() {
       {/* CTA */}
       <Reveal>
         <section className="relative overflow-hidden rounded-[2rem] bg-gradient-to-br from-[#1c1915] to-[#3a2a12] p-8 text-[#f6f0e6] sm:p-12">
+          <img src="/art/cta-night-1024.webp" srcSet="/art/cta-night-640.webp 640w, /art/cta-night-1024.webp 1024w" sizes="(max-width: 768px) 100vw, 1024px" alt="" loading="lazy" decoding="async" width={1024} height={576} className="ds-cta-img" />
           <div className="mesh opacity-60" aria-hidden="true" />
           <div className="relative flex flex-wrap items-center justify-between gap-6">
             <div className="max-w-xl">
@@ -285,7 +286,7 @@ export function HomePage() {
 export function SectionTitle({ title, icon, to, more }: { title: string; icon?: React.ReactNode; to?: string; more?: string }) {
   return (
     <div className="mb-5 flex items-end justify-between gap-3">
-      <h2 className="flex items-center gap-2 text-2xl font-bold">{icon ? <span className="text-primary">{icon}</span> : null}{title}</h2>
+      <h2 className="ds-title min-w-0 flex-1 text-2xl font-bold">{icon ? <span className="text-primary">{icon}</span> : <Ornament className="h-5 w-5" />}{title}</h2>
       {to && more ? <Link to={to as '/'} className="text-sm font-semibold text-primary hover:underline">{more}</Link> : null}
     </div>
   );
