@@ -1,4 +1,6 @@
 import { z } from 'zod';
+// No `new Function` JIT probe: the site's CSP forbids eval, so the probe only produced a CSP violation report on every page.
+z.config({ jitless: true });
 
 export const localeSchema = z.enum(['ar', 'en']);
 export const adapterStatusSchema = z.enum([

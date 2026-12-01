@@ -34,7 +34,7 @@ export function securityHeaders(path: string): Record<string, string> {
     'x-frame-options': 'DENY',
     'referrer-policy': 'no-referrer',
     'strict-transport-security': 'max-age=63072000; includeSubDomains',
-    'cross-origin-resource-policy': path.startsWith('/api/v2/media/') ? 'cross-origin' : 'same-site',
+    'cross-origin-resource-policy': path.startsWith('/api/v2/media/') || path === '/api/v2/csp-report' ? 'cross-origin' : 'same-site',
     'content-security-policy': "default-src 'none'; frame-ancestors 'none'; base-uri 'none'",
   };
   if (/^\/api\/(auth|v2\/admin|v2\/hub|v2\/owner|v2\/payments)/.test(path)) h['cache-control'] = 'no-store';
