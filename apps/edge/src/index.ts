@@ -858,6 +858,7 @@ export default {
         flush();
         return json({ error: { code: e.code, message: e.message } }, e.status, { ...ch, ...sh });
       }
+      if (isD1Quota(e)) exec.waitUntil(D1G.markExhausted(env, e).catch(() => undefined));
       if (lgKey) { const lg = await lastGood(isD1Quota(e) ? 'd1-quota' : 'error').catch(() => null); if (lg) { console.log('served last-good', url.pathname, String(e).slice(0, 200)); flush(); return lg; } }
       if (isD1Quota(e)) {
         // The free D1 daily row quota ran out: say so (and when it resets) instead of a generic 500 that looks like a frozen Hub.

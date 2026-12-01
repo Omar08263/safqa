@@ -25,9 +25,20 @@ describe('usage() when D1 reports the quota gone', () => {
     const { usage } = await import('./d1guard');
     const err = new Error('D1_ERROR: Exceeded maximum daily row read limit (daily row read limit)');
     const stmt = { bind: () => stmt, all: async () => { throw err; }, first: async () => { throw err; }, run: async () => { throw err; } };
-    const env = { DB: { prepare: () => stmt, batch: async () => { throw err; } } } as never;
+    const env = { DB: { prepare: () => stmt, batch: async () => { throw err; } }, KV: { get: async () => null, put: async () => undefined } } as never;
     const u = await usage(env);
     expect(u.level).toBe('critical');
     expect(u.readPct).toBe(100);
+  });
+});
+
+describe('usage() shares exhaustion across isolates', () => {
+  it('a KV mark from another isolate makes the level critical', async () => {
+    const { usage } = await import('./d1guard');
+    const stmt = { bind: () => stmt, first: async () => ({ n: 10, r: 10 }), all: async () => ({ results: [] }), run: async () => ({}) };
+    const env = { DB: { prepare: () => stmt }, KV: { get: async (k: string) => (k.startsWith('d1guard:ex:') ? 'read' : null), put: async () => undefined } } as never;
+    await new Promise((r) => setTimeout(r, 0));
+    const u = await usage(env);
+    expect(u.level).toBe('critical');
   });
 });

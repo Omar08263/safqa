@@ -34,18 +34,36 @@ async function analytics(env: Env, day: string) {
   } catch { return null; }
 }
 
+// D1 said "quota gone" somewhere: share it with every isolate via KV (≤2 KV writes/day), so the level is
+// critical everywhere (last-good served, background stopped, status shows 100%) even where no query failed yet.
+const exKey = (day: string) => `d1guard:ex:${day}`;
+let marked: string | null = null;
+export async function markExhausted(env: Env, e: unknown) {
+  Budget.noteLimit(e);
+  const kind = /read/i.test(String((e as Error)?.message ?? e)) ? 'read' : 'write', day = Budget.day();
+  if (marked === `${day}:${kind}`) return;
+  marked = `${day}:${kind}`; cache = null;
+  const cur = await env.KV.get(exKey(day)).catch(() => null);
+  if (cur?.includes(kind)) return;
+  await env.KV.put(exKey(day), cur ? `${cur},${kind}` : kind, { expirationTtl: 26 * 3600 });
+}
+async function sharedExhausted(env: Env, day: string) {
+  try { return (await env.KV.get(exKey(day), { cacheTtl: 60 })) ?? ''; } catch { return ''; }
+}
+
 /** Today's D1 usage + guard level. Cached 60 s per isolate; never throws. */
 export async function usage(env: Env): Promise<Usage> {
   if (cache && Date.now() - cache.at < 60_000 && cache.u.day === Budget.day()) return cache.u;
   const day = Budget.day();
   // The usage queries themselves hit D1: a quota error there latches "exhausted" for this isolate.
   const miss = (e: unknown) => { Budget.noteLimit(e); return 0; };
-  const [mw, mr, an] = await Promise.all([Budget.usedToday(env).catch(miss), Budget.readsToday(env).catch(miss), analytics(env, day)]);
+  const [mw, mr, an, ex] = await Promise.all([Budget.usedToday(env).catch(miss), Budget.readsToday(env).catch(miss), analytics(env, day), sharedExhausted(env, day)]);
   // Metering starts at the first deploy of the day; when D1 itself reports the quota gone, report it as 100% (not 0%).
-  const reads = Budget.readsExhausted() ? READ_CAP : Math.max(mr, an?.reads ?? 0), writes = Budget.exhausted() ? WRITE_CAP : Math.max(mw, an?.writes ?? 0);
+  const rEx = Budget.readsExhausted() || ex.includes('read'), wEx = Budget.exhausted() || ex.includes('write');
+  const reads = rEx ? READ_CAP : Math.max(mr, an?.reads ?? 0), writes = wEx ? WRITE_CAP : Math.max(mw, an?.writes ?? 0);
   const readPct = Math.round((reads / READ_CAP) * 1000) / 10, writePct = Math.round((writes / WRITE_CAP) * 1000) / 10;
   const pct = Math.max(readPct, writePct);
-  const u: Usage = { day, reads, writes, readPct, writePct, pct, level: levelOf(pct, Budget.readsExhausted() || Budget.exhausted()), source: an ? 'analytics' : 'metered', at: new Date().toISOString() };
+  const u: Usage = { day, reads, writes, readPct, writePct, pct, level: levelOf(pct, rEx || wEx), source: an ? 'analytics' : 'metered', at: new Date().toISOString() };
   cache = { at: Date.now(), u };
   return u;
 }
