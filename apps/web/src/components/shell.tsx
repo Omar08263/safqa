@@ -58,7 +58,7 @@ export function Shell({ children }: { children: ReactNode }) {
 
   useEffect(() => track.visit(), []);
   // SEO: one canonical per page (index.html ships the homepage canonical; without this every route claimed to be the homepage).
-  useEffect(() => { const l = document.querySelector<HTMLLinkElement>('link[rel="canonical"]'); if (l) l.href = `https://safqaeg.pages.dev${path === '/' ? '/' : path.replace(/\/$/, '')}`; }, [path]);
+  useEffect(() => { let l = document.querySelector<HTMLLinkElement>('link[rel="canonical"]'); if (!l) { l = document.createElement('link'); l.rel = 'canonical'; document.head.appendChild(l); } l.href = `https://safqaeg.pages.dev${path === '/' ? '/' : path.replace(/\/$/, '')}`; }, [path]);
   useEffect(() => {
     setMenu(false);
     setUserMenu(false);
