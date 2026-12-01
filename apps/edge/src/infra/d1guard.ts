@@ -67,7 +67,8 @@ export async function alertIfNeeded(env: Env, notify: (env: Env, html: string) =
 }
 
 // ---------- last-good copies of public read endpoints (KV: 1k writes/day → at most one write per key per 30 min) ----------
-export const LAST_GOOD = new Set(['/api/v5/meta', '/api/v5/deals', '/api/v5/drops', '/api/v5/live', '/api/v2/config', '/api/v5/health', '/api/v6/status', '/api/v6/systems']);
+export const LAST_GOOD = new Set(['/api/v5/meta', '/api/v5/deals', '/api/v5/drops', '/api/v5/live', '/api/v2/config', '/api/v5/health', '/api/v6/systems']);
+// /api/v6/status is deliberately NOT here: it reads only KV, and a frozen copy would show a stale D1 budget.
 const MAX_KEYS_PER_PATH = 6;
 const seen = new Map<string, number>();
 const keyCount = new Map<string, Set<string>>();
