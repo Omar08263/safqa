@@ -3,8 +3,13 @@
 //   so every page — including the 400-tool toolbox — opens with no connection.
 // - Hashed build assets & product photos: cache-first (they never change).
 // - Pages, demo snapshot and GET API calls: network-first, falling back to the last synced copy.
-const VERSION = 'safqa-v9';
+const VERSION = 'safqa-v10';
 const MEDIA = 'safqa-media-v1';
+// #24 offline: public (no auth) edge API reads — product pages, deals, meta, reports — network-first with the
+// last copy kept, so favourites/collections you opened before still show prices with no connection.
+const API_CACHE = 'safqa-api-v1';
+const API_HOST = 'safqa-api.safqaeg.workers.dev';
+const API_OK = /^\/api\/(v5\/(product\/|meta|deals|feed|search|coupons)|v6\/(report\/|leaderboard|stores\/ratings))/;
 const SHELL = ['/', '/privacy.html', '/terms.html', '/manifest.webmanifest', '/favicon.svg', '/brand/safqa-mark.svg', '/brand/icon-192.png', '/brand/icon-512.png', '/demo/snapshot.json', '/fonts.css', '/appearance.js', '/fonts/ibm-plex-sans-arabic/ibm-plex-sans-arabic-400.woff2', '/fonts/ibm-plex-sans-arabic/ibm-plex-sans-arabic-700.woff2'];
 
 self.addEventListener('install', (event) => {
@@ -24,7 +29,7 @@ self.addEventListener('install', (event) => {
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== VERSION && k !== MEDIA).map((k) => caches.delete(k)))).then(() => self.clients.claim()),
+    caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== VERSION && k !== MEDIA && k !== API_CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()),
   );
 });
 
@@ -38,6 +43,15 @@ self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
+  if (url.hostname === API_HOST && API_OK.test(url.pathname) && !req.headers.has('authorization')) {
+    event.respondWith(
+      fetch(req).then((res) => {
+        if (res.ok) { const copy = res.clone(); caches.open(API_CACHE).then((c) => c.put(req, copy).then(() => trimApi())); }
+        return res;
+      }).catch(() => caches.open(API_CACHE).then((c) => c.match(req)).then((hit) => hit || Response.error())),
+    );
+    return;
+  }
   if (url.origin !== self.location.origin) return;
   if (url.pathname.startsWith('/api/events')) return;
   if (url.pathname.startsWith('/media/')) {
@@ -86,3 +100,9 @@ self.addEventListener('notificationclick', (event) => {
     }),
   );
 });
+
+async function trimApi() {
+  const c = await caches.open(API_CACHE);
+  const keys = await c.keys();
+  for (const k of keys.slice(0, Math.max(0, keys.length - 400))) await c.delete(k);
+}
