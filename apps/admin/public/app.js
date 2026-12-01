@@ -6,7 +6,7 @@ import { installBrain } from './brain.js';
 import { installSystems } from './systems.js';
 import { installConnections } from './connections.js';
 import { installSecurity, otpView } from './security.js';
-import { makeApi } from './cmd.js';
+import { makeApi } from './cmd.js?v=2';
 const API = 'https://safqa-api.safqaeg.workers.dev';
 const SITE = 'https://safqaeg.pages.dev';
 const GOOGLE_CLIENT_ID = '700154178904-k0hi0kp5v19m775u8t1bt6m6mnfhrghc.apps.googleusercontent.com';

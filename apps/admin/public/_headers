@@ -27,3 +27,7 @@
   Cache-Control: no-cache
 /index.html
   Cache-Control: no-cache
+/cmd.js
+  Cache-Control: no-cache
+/cmd.css
+  Cache-Control: no-cache
