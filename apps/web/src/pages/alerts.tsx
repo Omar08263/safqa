@@ -43,7 +43,7 @@ export function AlertsPage() {
   const current = settings.data;
 
   return (
-    <div className="grid gap-8 lg:grid-cols-[0.9fr_1.1fr]">
+    <div className="grid gap-8 grid-cols-[minmax(0,1fr)] lg:grid-cols-[0.9fr_1.1fr]">
       <section className="rounded-3xl border border-border bg-card p-5">
         <h1 className="text-2xl font-semibold">{t('alerts.settings')}</h1>
         {current ? (

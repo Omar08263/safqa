@@ -33,7 +33,7 @@ export function RulesPage() {
         {guard.me && accepted ? <span className="inline-flex items-center gap-1 rounded-full bg-[var(--palm)]/15 px-3 py-1.5 text-sm font-semibold text-palm"><ShieldCheck className="h-4 w-4" />{tr('إنت موافق على الإصدار ده', 'You accepted this version')}</span> : <Button onClick={() => void guard.check('مرحبا', [], 'rules')}><ShieldCheck className="h-4 w-4" />{tr('اقرا ووافق', 'Read & accept')}</Button>}
       </PageHeader>
 
-      <div className="grid gap-6 lg:grid-cols-[1.3fr_1fr] [&>*]:min-w-0">
+      <div className="grid gap-6 grid-cols-[minmax(0,1fr)] lg:grid-cols-[1.3fr_1fr] [&>*]:min-w-0">
         <div className="space-y-4">
           {ruleSections.map((s, i) => (
             <Reveal key={s.id} delay={i * 60}>

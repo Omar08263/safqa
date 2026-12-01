@@ -78,7 +78,7 @@ export function RadarPage() {
 
       <ChannelsCard items={topDeals} />
 
-      <div className="grid gap-6 lg:grid-cols-[1.4fr_1fr] [&>*]:min-w-0">
+      <div className="grid gap-6 grid-cols-[minmax(0,1fr)] lg:grid-cols-[1.4fr_1fr] [&>*]:min-w-0">
         <section className="space-y-3">
           <div className="flex flex-wrap gap-1.5 text-xs">
             {(['all', 'drop', 'cheapest_store_gap', 'fake_discount', 'all_time_low'] as const).map((k) => <button key={k} type="button" onClick={() => setFilter(k)} className={`rounded-full px-3 py-1.5 font-semibold ${filter === k ? 'bg-primary text-primary-foreground' : 'bg-accent'}`}>{k === 'all' ? tr('الكل', 'All') : tr(kindLabel[k][0], kindLabel[k][1])}</button>)}

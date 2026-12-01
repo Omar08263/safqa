@@ -56,7 +56,7 @@ export function DashboardPage() {
         ))}
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-[1fr_1.3fr]">
+      <div className="grid gap-6 grid-cols-[minmax(0,1fr)] lg:grid-cols-[1fr_1.3fr]">
         <Card>
           <div className="flex items-center justify-between">
             <h2 className="flex items-center gap-2 text-lg font-bold"><Zap className="h-5 w-5 text-primary" />{tr('المستوى', 'Level')} <span className="num">{level.level}</span></h2>

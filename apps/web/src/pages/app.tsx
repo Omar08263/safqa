@@ -54,7 +54,7 @@ export function AppPage() {
     <div className="space-y-10">
       <section className="relative overflow-hidden rounded-[2.5rem] border border-border p-6 sm:p-10">
         <div className="mesh" aria-hidden="true" />
-        <div className="relative grid items-center gap-10 lg:grid-cols-[1.2fr_1fr]">
+        <div className="relative grid items-center gap-10 grid-cols-[minmax(0,1fr)] lg:grid-cols-[1.2fr_1fr]">
           <div className="space-y-5">
             <p className="inline-flex items-center gap-1 rounded-full bg-primary/15 px-3 py-1 text-sm font-semibold text-primary"><Sparkles className="h-4 w-4" />{tr('تطبيق صفقة', 'The Safqa app')}</p>
             <h1 className="text-4xl font-bold leading-tight sm:text-5xl">{tr('كل صفقة حقيقية في مصر… في جيبك.', 'Every real deal in Egypt… in your pocket.')}</h1>
@@ -93,7 +93,7 @@ export function AppPage() {
         {features.map(([Icon, t, d], i) => <Reveal key={t} delay={i * 70}><Card className="lift h-full"><Icon className="h-7 w-7 text-primary" /><p className="mt-3 font-bold">{t}</p><p className="text-sm text-muted">{d}</p></Card></Reveal>)}
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-[1fr_1.3fr]">
+      <div className="grid gap-6 grid-cols-[minmax(0,1fr)] lg:grid-cols-[1fr_1.3fr]">
         <Card className="text-center">
           <p className="font-bold">{tr('امسح الكود بالموبايل', 'Scan with your phone')}</p>
           <div className="mt-2 inline-flex rounded-full bg-accent p-1 text-xs">

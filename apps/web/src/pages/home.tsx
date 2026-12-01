@@ -64,7 +64,7 @@ export function HomePage() {
       <section className="bleed relative -mt-8 overflow-hidden px-4 pb-6 pt-10 sm:pt-16">
         <div className="mesh" aria-hidden="true" />
         <div className="grid-bg pointer-events-none absolute inset-0" aria-hidden="true" />
-        <div className="relative mx-auto grid max-w-7xl items-center gap-10 lg:grid-cols-[1.15fr_0.85fr]">
+        <div className="relative mx-auto grid max-w-7xl items-center gap-10 grid-cols-[minmax(0,1fr)] lg:grid-cols-[1.15fr_0.85fr]">
           <div>
             <Reveal>
               <span className="glass inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-xs font-semibold">

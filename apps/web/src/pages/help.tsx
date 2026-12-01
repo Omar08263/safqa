@@ -39,7 +39,7 @@ export function HelpPage() {
       <PageHeader icon={<HelpCircle className="h-6 w-6" />} title={tr('مركز المساعدة', 'Help centre')} lede={tr('إجابات سريعة، قاموس مصطلحات، واختصارات الكيبورد.', 'Quick answers, a glossary, and keyboard shortcuts.')}>
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={tr('دوّر في الأسئلة…', 'Search questions…')} aria-label={tr('دوّر في الأسئلة', 'Search questions')} className="h-11 w-72 rounded-full border border-border bg-card px-4 text-sm outline-none focus:border-primary" />
       </PageHeader>
-      <div className="grid gap-6 lg:grid-cols-[1.4fr_1fr]">
+      <div className="grid gap-6 grid-cols-[minmax(0,1fr)] lg:grid-cols-[1.4fr_1fr]">
         <div className="space-y-2">
           {items.map(({ f, i }) => (
             <Card key={i} className="p-0">

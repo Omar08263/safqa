@@ -259,7 +259,7 @@ export function ReviewsSection({ item, media }: { item: ProductDetail; media: Pr
       {guard.dialog}
       <h2 className="text-xl font-bold">{tr('التقييمات', 'Ratings & reviews')}</h2>
       {reviews.length >= 2 ? <ReviewInsight texts={reviews.map((r) => `${r.title}. ${r.text}`)} /> : null}
-      <div className="grid gap-4 lg:grid-cols-[0.8fr_1.2fr] [&>*]:min-w-0">
+      <div className="grid gap-4 grid-cols-[minmax(0,1fr)] lg:grid-cols-[0.8fr_1.2fr] [&>*]:min-w-0">
         <div className="space-y-3">
           {(media?.ratings ?? []).length ? (
             <Card>

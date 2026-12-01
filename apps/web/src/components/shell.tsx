@@ -143,7 +143,7 @@ export function Shell({ children }: { children: ReactNode }) {
             <AppearanceMenu>
               <Type className="h-4 w-4" />
             </AppearanceMenu>
-            <button type="button" onClick={toggleTheme} className="grid h-9 w-9 place-items-center rounded-full hover:bg-accent" aria-label={theme === 'dark' ? tr('الوضع النهاري', 'Light mode') : tr('الوضع الليلي', 'Dark mode')}>
+            <button type="button" onClick={toggleTheme} className="hidden h-9 w-9 place-items-center rounded-full hover:bg-accent min-[400px]:grid" aria-label={theme === 'dark' ? tr('الوضع النهاري', 'Light mode') : tr('الوضع الليلي', 'Dark mode')}>
               {theme === 'dark' ? <Sun className="h-4 w-4" /> : <MoonStar className="h-4 w-4" />}
             </button>
             {user ? (
