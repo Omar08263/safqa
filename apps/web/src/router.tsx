@@ -71,6 +71,11 @@ const GlobePage = lz(() => import('./future/globe'), 'GlobePage');
 const WhatsNewPage = lz(() => import('./components/whats-new'), 'WhatsNewPage');
 const SmartPage = lz(() => import('./pages/smart'), 'SmartPage') as unknown as React.ComponentType<{ tab?: string }>;
 const MessagesPage = lz(() => import('./pages/messages'), 'MessagesPage') as unknown as React.ComponentType<{ tab?: string; appeal?: string }>;
+const LeaderboardPage = lz(() => import('./f30/pages'), 'LeaderboardPage');
+const ReportPage = lz(() => import('./f30/pages'), 'ReportPage');
+const FollowingPage = lz(() => import('./f30/pages'), 'FollowingPage');
+const PublicProfilePage = lz(() => import('./f30/pages'), 'PublicProfilePage') as unknown as React.ComponentType<{ id: string }>;
+const NearbyPage = lz(() => import('./f30/nearby'), 'NearbyPage');
 const ToolsPage = lz(() => import('./pages/tools'), 'ToolsPage') as unknown as React.ComponentType<{ price?: number }>;
 
 const rootRoute = createRootRoute({
@@ -243,7 +248,11 @@ const chatRoute = createRoute({
 const memberRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/u/$id',
-  component: () => <ToLive tab="feed" />,
+  // Server-backed public profile (#27): badges, rank, followers, follow button.
+  component: function MemberRoute() {
+    const { id } = memberRoute.useParams();
+    return <PublicProfilePage id={id} />;
+  },
 });
 const agentRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -268,6 +277,10 @@ const extraRoutes = [
   simple('/rules', () => <RulesPage />),
   simple('/verify', () => <VerifyPage />),
   simple('/upload', () => <UploadPage />),
+  simple('/leaderboard', () => <LeaderboardPage />),
+  simple('/report', () => <ReportPage />),
+  simple('/following', () => <FollowingPage />),
+  simple('/nearby', () => <NearbyPage />),
   simple('/agents', () => <AgentsPage />),
   simple('/radar', () => <RadarPage />),
   simple('/app', () => <AppPage />),

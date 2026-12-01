@@ -5,8 +5,8 @@
   var SKIN_KEY = 'safqa.skin';
   var THEME_KEY = 'safqa.theme';
   var FONTS = { plex: 1, cairo: 1, tajawal: 1, kufi: 1, readex: 1, system: 1 };
-  var SKINS = { sand: 'light', white: 'light', dark: 'dark', navy: 'dark' };
-  var COLORS = { sand: '#F3EEE4', white: '#FFFFFF', dark: '#12110E', navy: '#0B1220' };
+  var SKINS = { sand: 'light', white: 'light', mint: 'light', rose: 'light', dark: 'dark', navy: 'dark', oled: 'dark', nile: 'dark' };
+  var COLORS = { sand: '#F3EEE4', white: '#FFFFFF', mint: '#EAF5EF', rose: '#FBEFF0', dark: '#12110E', navy: '#0B1220', oled: '#000000', nile: '#071B1E' };
   var loaded = { plex: 1, system: 1 };
 
   function font() {
@@ -38,6 +38,7 @@
     root.dataset.theme = s;
     root.dataset.font = f;
     root.classList.toggle('dark', dark);
+    try { if (localStorage.getItem('safqa.big') === '1') root.dataset.big = '1'; else delete root.dataset.big; } catch (e) {}
     var m = document.querySelector('meta[name="theme-color"]');
     if (m) m.setAttribute('content', COLORS[s] || '#c9840a');
     loadFont(f);

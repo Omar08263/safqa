@@ -5,6 +5,8 @@ import { BarChart3, CalendarDays, CalendarPlus, LayoutGrid, Lightbulb, ShieldAle
 import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { DealCard } from '../components/bits';
 import { Countdown } from '../components/countdown';
+import { FollowButton, RateStoreForm, StoreRatingCell } from '../f30/social';
+import { Fragment, useState } from 'react';
 import { Button } from '../components/ui/button';
 import { visualFor } from '../features/visuals';
 import { Card, CountUp, PageHeader, Reveal, Spotlight } from '../fx/fx';
@@ -113,6 +115,7 @@ function useAllDetails() {
 }
 
 export function StoresPage() {
+  const [rate, setRate] = useState<string | null>(null);
   // Live catalog only (v5 /api/v5/meta): every store Safqa really reads today, honest about the ones paused.
   const tr = useTr();
   const { locale } = usePrefs();
@@ -125,17 +128,18 @@ export function StoresPage() {
       <PageHeader icon={<Store className="h-6 w-6" />} title={tr('مقارنة المتاجر', 'Store comparison')} lede={tr('كل متجر صفقة بتقرا أسعاره فعلًا النهارده: عدد المنتجات، مصدر البيانات، وآخر فحص. أمازون ونون بالرابط اللي تلزقه بس.', 'Every store Safqa really reads today: products, data source and last check. Amazon and noon only via links you paste.')} />
       {meta.isPending ? <div className="skeleton h-64 w-full rounded-3xl" /> : (
         <div className="overflow-x-auto rounded-3xl border border-border bg-card">
-          <table className="w-full min-w-[640px] text-sm">
-            <thead className="bg-accent/60 text-muted"><tr>{[tr('المتجر', 'Store'), tr('المنتجات', 'Products'), tr('الحصة', 'Share'), tr('المصدر', 'Source'), tr('آخر فحص', 'Last check')].map((h) => <th key={h} className="p-3 text-start font-medium">{h}</th>)}</tr></thead>
+          <table className="w-full min-w-[780px] text-sm">
+            <thead className="bg-accent/60 text-muted"><tr>{[tr('المتجر', 'Store'), tr('المنتجات', 'Products'), tr('تقييم الناس', 'User rating'), tr('الحصة', 'Share'), tr('المصدر', 'Source'), tr('آخر فحص', 'Last check')].map((h) => <th key={h} className="p-3 text-start font-medium">{h}</th>)}</tr></thead>
             <tbody>
               {rows.map((s, i) => (
-                <tr key={s.slug} className="border-t border-border">
-                  <td className="p-3 font-semibold">{i === 0 && s.products ? <Trophy className="me-1 inline h-4 w-4 text-primary" /> : null}<Link to="/search" search={{ store: s.slug } as never} className="hover:text-primary">{ar ? s.nameAr : s.nameEn}</Link> <span className="t-meta">· {s.domain}</span></td>
+                <Fragment key={s.slug}><tr className="border-t border-border">
+                  <td className="p-3 font-semibold">{i === 0 && s.products ? <Trophy className="me-1 inline h-4 w-4 text-primary" /> : null}<Link to="/search" search={{ store: s.slug } as never} className="hover:text-primary">{ar ? s.nameAr : s.nameEn}</Link> <span className="t-meta">· {s.domain}</span><div className="mt-1"><FollowButton kind="store" target={s.slug} label={s.nameAr} compact /></div></td>
                   <td className="p-3">{s.products > 0 ? <span className="num font-bold">{s.products.toLocaleString('en')}</span> : <span className="text-muted">{s.slug === 'elaraby' ? tr('⏸️ متوقف (رافض البوتات)', '⏸️ Paused (refuses bots)') : tr('⏳ بيتجهز', '⏳ Getting ready')}</span>}</td>
+                  <td className="p-3"><StoreRatingCell store={s.slug} /><button type="button" onClick={() => setRate(rate === s.slug ? null : s.slug)} className="press mt-1 text-xs font-bold text-primary underline-offset-2 hover:underline">{tr('قيّم المتجر', 'Rate store')}</button></td>
                   <td className="p-3">{s.products > 0 && total ? <div className="flex items-center gap-2"><div className="h-2 w-20 overflow-hidden rounded-full bg-accent"><div className="h-full rounded-full bg-[var(--palm)]" style={{ width: `${Math.max(3, Math.round((s.products / total) * 100))}%` }} /></div><span className="num">{Math.round((s.products / total) * 100)}%</span></div> : <span className="text-muted">—</span>}</td>
                   <td className="p-3 text-xs text-muted">{s.kind === 'feed' ? tr('فيد المتجر العام', 'Public store feed') : tr('Sitemap + schema.org', 'Sitemap + schema.org')}</td>
                   <td className="p-3 text-xs text-muted">{s.lastCrawl ? ago(s.lastCrawl, ar) : '—'}</td>
-                </tr>
+                </tr>{rate === s.slug ? <tr><td colSpan={6} className="p-3"><RateStoreForm store={s.slug} name={s.nameAr} onDone={() => setRate(null)} /></td></tr> : null}</Fragment>
               ))}
             </tbody>
           </table>

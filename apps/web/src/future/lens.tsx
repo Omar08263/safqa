@@ -5,7 +5,8 @@ import { type Hit, semanticSearch, brainState } from '../ai/brain';
 import { Feature } from '../components/feature-boundary';
 import { confetti } from '../fx/fx';
 import { sparkle } from '../fx/premium';
-import { EDGE_URL } from '../lib/edge';
+import { compressImage, EDGE_URL } from '../lib/edge';
+import { lensPhoto } from '../f30/api';
 import { haptic, play } from '../lib/sound';
 import { cloudSearch, egp, FutureHero, HitCard } from './shared';
 
@@ -92,8 +93,21 @@ export function LensPage() {
       det.current ??= await makeDetector();
       const bmp = await createImageBitmap(file);
       const codes = await det.current.detect(bmp);
-      if (codes[0]) void handle(codes[0].rawValue); else { setErr(tr('ملقيناش باركود في الصورة — قرّب أكتر ونوّر.', 'No barcode found in the photo. Get closer and add light.')); play('error'); }
-    } catch (e) { setErr(String((e as Error).message)); }
+      if (codes[0]) void handle(codes[0].rawValue); else await byPhoto(file);
+    } catch { await byPhoto(file); }
+  }
+  /** #10 No barcode in the photo: the product itself is recognised by Workers AI vision, then matched in the catalog. */
+  async function byPhoto(file: File) {
+    setErr(''); setBusy(true); setFound(null);
+    try {
+      const { b64, mime } = await compressImage(file, 1024, 0.8);
+      const r = await lensPhoto(b64, mime);
+      if (!r.found || !r.guess) { setErr(tr('مش شايفين منتج واضح في الصورة — صوّر المنتج نفسه أو الباركود بتاعه.', 'No clear product in the photo. Shoot the product or its barcode.')); play('error'); return; }
+      const hits: Hit[] = r.items.map((p) => ({ id: p.id, t: p.titleAr || p.titleEn, p: p.lowestPriceEgp, s: p.bestOffer?.store?.nameAr ?? null, i: p.image ?? null, k: p.category?.slug, u: `/p/${p.id}`, score: 0.8 } as unknown as Hit));
+      setFound({ code: tr('بالصورة', 'by photo'), name: [r.guess.brand, r.guess.model].filter(Boolean).join(' ') || r.guess.queryAr || r.guess.queryEn, brand: r.guess.brand, image: null, source: tr('تعرّف بالذكاء الاصطناعي — اتأكد إن ده نفس الموديل', 'AI guess — check it is the same model'), hits });
+      play(hits.length ? 'deal' : 'soft');
+    } catch (e) { setErr((e as Error).message || tr('مقدرناش نقرا الصورة', 'Could not read the photo')); play('error'); }
+    finally { setBusy(false); }
   }
   const best = found?.hits.slice().sort((a, b) => a.p - b.p)[0];
   const shelfN = Number(shelf.replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace(/[^\d.]/g, ''));
@@ -114,7 +128,7 @@ export function LensPage() {
                   <p className="mt-3 font-bold">{tr('جاهز تصطاد السعر؟', 'Ready to catch a price?')}</p>
                   <button type="button" data-sfx="none" className="press mt-4 inline-flex items-center gap-2 rounded-full bg-cyan-400 px-5 py-2.5 font-extrabold text-black shadow-lg shadow-cyan-500/40" onClick={() => void start()}><Camera className="h-5 w-5" /> {tr('افتح الكاميرا', 'Open camera')}</button>
                   <div className="mt-3 flex justify-center gap-2 text-xs">
-                    <label className="press inline-flex cursor-pointer items-center gap-1 rounded-full bg-white/10 px-3 py-1.5"><ImageUp className="h-4 w-4" /> {tr('صورة', 'Photo')}<input type="file" accept="image/*" className="hidden" onChange={(e) => e.target.files?.[0] && void fromFile(e.target.files[0])} /></label>
+                    <label className="press inline-flex cursor-pointer items-center gap-1 rounded-full bg-white/10 px-3 py-1.5"><ImageUp className="h-4 w-4" /> {tr('صورة المنتج أو الباركود', 'Product or barcode photo')}<input type="file" accept="image/*" className="hidden" onChange={(e) => e.target.files?.[0] && void fromFile(e.target.files[0])} /></label>
                   </div>
                 </div>
               </div>
@@ -140,6 +154,7 @@ export function LensPage() {
               <button type="submit" className="press rounded-full bg-primary px-4 text-sm font-bold text-primary-foreground">{tr('دوّر', 'Search')}</button>
             </form>
             {err && <p className="rounded-2xl bg-amber-500/10 p-3 text-sm">{err}</p>}
+            {busy && !on && <p className="rounded-2xl bg-accent p-3 text-sm font-bold" data-qa="lens-busy">🔎 {tr('بنتعرّف على المنتج وبندوّر على أرخص سعر…', 'Recognising the product and finding the cheapest price…')}</p>}
             {found && (
               <div className="glass spring-in rounded-3xl p-4">
                 <div className="flex items-center gap-3">
@@ -164,7 +179,7 @@ export function LensPage() {
                 ) : <p className="mt-3 text-sm text-muted">{tr('لسه معندناش المنتج ده في المتاجر اللي بنتابعها. جرّب تدوّر باسمه من البحث، أو استخدم «الصق رابط منتج».', 'We don’t track this product in our stores yet. Search for it by name, or use “Paste a product link”.')}</p>}
               </div>
             )}
-            <p className="text-[11px] text-muted">{tr('الباركود بيتقري على جهازك (BarcodeDetector أو zxing-wasm). اسم المنتج من Open Food Facts و UPCitemdb، والأسعار من كتالوج صفقة.', 'Barcodes are read on your device (BarcodeDetector or zxing-wasm). Product names come from Open Food Facts and UPCitemdb; prices from Safqa’s catalog.')}</p>
+            <p className="text-[11px] text-muted">{tr('الباركود بيتقري على جهازك (BarcodeDetector أو zxing-wasm). صورة من غير باركود بتتبعت لـ Workers AI يتعرّف على المنتج ومبتتحفظش. اسم المنتج من Open Food Facts و UPCitemdb، والأسعار من كتالوج صفقة.', 'Barcodes are read on your device (BarcodeDetector or zxing-wasm). Product names come from Open Food Facts and UPCitemdb; prices from Safqa’s catalog.')}</p>
           </div>
         </div>
       </div>

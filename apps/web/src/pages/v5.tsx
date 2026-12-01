@@ -16,6 +16,9 @@ import { useTr } from '../lib/tr';
 import { ago, noteInterest, noteView, useLiveDrops, useV5Deals, useV5Meta, useV5Product, v5, type V5Card } from '../lib/v5';
 import { waLink } from '../components/social';
 import { TwinsCard } from '../v6/twins';
+import { ShareImageButton } from '../f30/share-card';
+import { FollowButton } from '../f30/social';
+import { Countdown } from '../components/countdown';
 
 function GridSkeleton({ n = 8 }: { n?: number }) {
   return (
@@ -165,6 +168,12 @@ export function V5ProductPage({ id }: { id: string }) {
             <a href={offer.url} target="_blank" rel="noopener noreferrer nofollow" className="press inline-flex items-center gap-2 rounded-full bg-primary px-5 py-3 font-bold text-primary-foreground shadow-lg shadow-[var(--glow)]"><ExternalLink className="h-4 w-4" />{tr(`روح لـ ${offer.store.nameAr}`, `Go to ${offer.store.nameEn}`)}</a>
             <button type="button" onClick={() => (signedInToBackend() ? watch.mutate() : toast(tr('سجّل دخول الأول عشان تراقب المنتج', 'Sign in first'), 'info'))} className="press inline-flex items-center gap-2 rounded-full border border-border bg-card px-4 py-3 font-bold"><Bell className="h-4 w-4" />{tr('راقب السعر', 'Watch price')}</button>
             <a href={waLink(`${title} بـ ${formatEGP(offer.priceEgp, 'ar')} على صفقة 👇\n${share}`)} target="_blank" rel="noopener noreferrer" className="press inline-flex items-center gap-2 rounded-full border border-border bg-card px-4 py-3 font-bold"><Share2 className="h-4 w-4" />{tr('شارك', 'Share')}</a>
+            <ShareImageButton input={{ title: p.titleAr || title, price: offer.priceEgp, oldPrice: offer.listPriceEgp, store: offer.store.nameAr, image: p.image, url: share, low: p.v5?.low }} />
+          </div>
+          <div className="flex flex-wrap items-center gap-2 text-sm" data-qa="follow-row">
+            <span className="t-meta">{tr('تابع عشان عروضه تظهرلك:', 'Follow to see their deals:')}</span>
+            <FollowButton kind="store" target={offer.store.slug} label={offer.store.nameAr} compact />
+            {p.brand ? <FollowButton kind="brand" target={p.brand} label={p.brand} compact /> : null}
           </div>
           {p.fake?.flag ? (
             <div role="alert" className="rounded-3xl border-2 border-destructive/60 bg-destructive/10 p-4">
@@ -271,7 +280,9 @@ export function CouponsPage() {
               const total = c.worked + c.failed;
               return (
                 <li key={c.id} className="rounded-3xl border border-dashed border-primary/60 bg-card p-4">
-                  <p className="t-meta">{ar ? c.store.nameAr : c.store.nameEn}{c.expires ? ` · ${tr('لحد', 'until')} ${c.expires}` : ''}</p>
+                  <p className="t-meta flex flex-wrap items-center gap-1">{ar ? c.store.nameAr : c.store.nameEn}{c.expires ? ` · ${tr('لحد', 'until')} ${c.expires}` : ''}
+                    {c.worked >= 3 && c.worked / Math.max(1, total) >= 0.7 ? <span data-qa="coupon-verified" className="rounded-full bg-palm/15 px-2 py-0.5 text-[11px] font-bold text-palm">✓ {tr(`اتأكد: اشتغل مع ${c.worked}`, `Verified by ${c.worked}`)}</span> : <span className="rounded-full bg-accent px-2 py-0.5 text-[11px] font-bold text-muted">{tr('لسه متأكدناش منه', 'Not verified yet')}</span>}</p>
+                  {c.expires && /^\d{4}-\d{2}-\d{2}$/.test(c.expires) && Date.parse(`${c.expires}T23:59:59+02:00`) > Date.now() && Date.parse(`${c.expires}T23:59:59+02:00`) - Date.now() < 7 * 86400_000 ? <div className="mt-2" data-qa="coupon-countdown"><Countdown date={new Date(Date.parse(`${c.expires}T00:00:00+02:00`) + 86400_000 + 2 * 3600_000).toISOString().slice(0, 10)} compact /></div> : null}
                   <p className="mt-1 font-bold">{c.title}</p>
                   {c.code ? <button type="button" onClick={() => { void navigator.clipboard?.writeText(c.code!); toast(tr('الكود اتنسخ ✓', 'Code copied ✓'), 'success'); }} className="press mt-2 inline-flex items-center gap-2 rounded-xl bg-accent px-3 py-2 font-mono font-bold tracking-wider"><Copy className="h-4 w-4" />{c.code}</button> : null}
                   <div className="mt-3 flex items-center justify-between text-sm">

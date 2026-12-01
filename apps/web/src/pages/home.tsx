@@ -6,6 +6,7 @@ import { FormEvent } from 'react';
 import { DealCard, StateMessage } from '../components/bits';
 import { Countdown } from '../components/countdown';
 import { HomeV5 } from '../components/home-v5';
+import { SimpleHome } from '../f30/simple-home';
 import { FeaturedDeals } from '../components/featured-deals';
 import { useV5Meta } from '../lib/v5';
 import { PriceFreshness } from '../components/price-freshness';
@@ -60,6 +61,7 @@ export function HomePage() {
 
   return (
     <div className="space-y-16">
+      <SimpleHome />
       {/* HERO */}
       <section className="bleed relative -mt-8 overflow-hidden px-4 pb-6 pt-10 sm:pt-16">
         <div className="mesh" aria-hidden="true" />

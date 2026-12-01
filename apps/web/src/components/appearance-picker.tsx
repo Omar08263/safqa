@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Palette, Type } from 'lucide-react';
-import { FONT_IDS, FONTS, PREVIEW, SKIN_IDS, SKINS, type FontId, type SkinId } from '../lib/skins';
+import { FONT_IDS, FONTS, PREVIEW, readBig, setBig, SKIN_IDS, SKINS, type FontId, type SkinId } from '../lib/skins';
 import { useAppearance } from '../lib/appearance';
 import { usePrefs } from '../lib/prefs';
 import { useTr } from '../lib/tr';
@@ -13,13 +13,25 @@ function Preview({ family }: { family: string }) {
   );
 }
 
+export function useBig(): boolean {
+  const [big, set] = useState(readBig);
+  useEffect(() => { const f = () => set(readBig()); window.addEventListener('safqa:big', f); window.addEventListener('storage', f); return () => { window.removeEventListener('safqa:big', f); window.removeEventListener('storage', f); }; }, []);
+  return big;
+}
+
 export function AppearancePicker({ compact = false }: { compact?: boolean }) {
   const tr = useTr();
   const { skin, setSkin, font, setFont } = usePrefs();
   const [a, setA] = useAppearance();
   const pickSkin = (id: SkinId) => { if (a.followSystem) setA({ ...a, followSystem: false }); setSkin(id); };
+  const big = useBig();
   return (
     <div className="space-y-3">
+      <button type="button" role="switch" aria-checked={big} data-qa="big-mode" onClick={() => setBig(!big)}
+        className={`flex w-full items-center justify-between gap-3 rounded-2xl border px-3 py-2.5 text-start text-sm ${big ? 'border-primary bg-primary/10 font-semibold' : 'border-border bg-card hover:bg-accent'}`}>
+        <span><span className="block font-semibold">👓 {tr('وضع الخط الكبير (لكبار السن)', 'Large text mode (seniors)')}</span><span className="block text-muted">{tr('خط أكبر، أزرار أكبر، ومن غير حركة', 'Bigger text and buttons, no motion')}</span></span>
+        <span className={`relative h-6 w-11 flex-none rounded-full transition ${big ? 'bg-primary' : 'bg-accent'}`} aria-hidden="true"><span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow ${big ? 'end-0.5' : 'start-0.5'}`} /></span>
+      </button>
       <div>
         <p className="mb-1.5 flex items-center gap-1.5 text-sm font-semibold"><Palette className="h-4 w-4 text-primary" />{tr('الثيم', 'Theme')}</p>
         <div className={`grid gap-2 ${compact ? 'grid-cols-2' : 'grid-cols-2 sm:grid-cols-4'}`}>

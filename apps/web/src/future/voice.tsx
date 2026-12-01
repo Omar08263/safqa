@@ -1,6 +1,7 @@
 import { useTr } from '../lib/tr';
 import { Mic, MicOff, Volume2, VolumeX } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { transcribe } from '../f30/api';
 import { type Hit, semanticSearch, useBrain } from '../ai/brain';
 import { parseIntent } from '../ai/intent';
 import { askOffline, useLlm } from '../ai/llm';
@@ -78,7 +79,10 @@ export function VoicePage() {
   const [typed, setTyped] = useState('');
   const rec = useRef<SR | null>(null);
   const mic = useRef<{ stream: MediaStream; ctx: AudioContext; raf: number } | null>(null);
-  const supported = Boolean(SRCtor());
+  const native = Boolean(SRCtor());
+  // #11 Browsers without SpeechRecognition (Firefox, some Android WebViews) record a short clip → Whisper on Workers AI.
+  const supported = native || typeof MediaRecorder !== 'undefined';
+  const recorder = useRef<MediaRecorder | null>(null);
 
   function stopMic() {
     if (mic.current) { cancelAnimationFrame(mic.current.raf); mic.current.stream.getTracks().forEach((t) => t.stop()); void mic.current.ctx.close(); mic.current = null; }
@@ -108,9 +112,31 @@ export function VoicePage() {
     setTimeout(() => setMode('idle'), 2500);
   }
 
+  async function whisper() {
+    if (mode === 'listen') { recorder.current?.stop(); return; }
+    speechSynthesis?.cancel(); setHeard(''); setReply(''); play('bubble'); haptic('medium');
+    let stream: MediaStream;
+    try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch { setHeard(tr('محتاجين إذن المايك', 'Microphone permission needed')); return; }
+    const ctx = new AudioContext(); const an = ctx.createAnalyser(); an.fftSize = 256; ctx.createMediaStreamSource(stream).connect(an);
+    const buf = new Uint8Array(an.frequencyBinCount);
+    const tick = () => { an.getByteFrequencyData(buf); setLevel(Math.min(1, buf.reduce((a, b) => a + b, 0) / buf.length / 90)); if (mic.current) mic.current.raf = requestAnimationFrame(tick); };
+    mic.current = { stream, ctx, raf: requestAnimationFrame(tick) };
+    const mr = new MediaRecorder(stream); const parts: Blob[] = [];
+    mr.ondataavailable = (e) => { if (e.data.size) parts.push(e.data); };
+    mr.onstop = async () => {
+      stopMic(); setMode('think');
+      try {
+        const r = await transcribe(new Blob(parts, { type: mr.mimeType || 'audio/webm' }));
+        if (r.text) { setHeard(r.text); void answer(r.text); } else { setMode('idle'); setHeard(tr('مسمعناش كلام واضح — جرّب تاني', 'Did not catch that — try again')); }
+      } catch (e) { setMode('idle'); setHeard((e as Error).message); play('error'); }
+    };
+    recorder.current = mr; mr.start(); setMode('listen');
+    setTimeout(() => { if (mr.state === 'recording') mr.stop(); }, 8000);
+  }
+
   async function listen() {
     const C = SRCtor();
-    if (!C) return;
+    if (!C) return whisper();
     if (mode === 'listen') { rec.current?.stop(); return; }
     speechSynthesis?.cancel();
     setHeard(''); setReply(''); play('bubble'); haptic('medium');
@@ -152,7 +178,7 @@ export function VoicePage() {
             <input value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={tr('أو اكتب: هدية لماما تحت ٢٠٠٠', 'Or type: a gift for mom under 2,000')} className="flex-1 rounded-full border border-border bg-transparent px-4 py-2.5 text-sm" />
             <button type="submit" className="press rounded-full bg-primary px-5 text-sm font-bold text-primary-foreground">{tr('اسأل', 'Ask')}</button>
           </form>
-          <p className="mt-2 text-[11px] text-muted">{llm.status === 'ready' ? tr('🧠 الرد من النموذج الأوفلاين على جهازك', '🧠 Answer from the offline model on your device') : tr('☁️ الرد من وكلاء صفقة على Workers AI', '☁️ Answer from Safqa agents on Workers AI')} · {brain.status === 'ready' ? tr('البحث أوفلاين', 'offline search') : tr('البحث سحابي', 'cloud search')}</p>
+          <p className="mt-2 text-[11px] text-muted">{llm.status === 'ready' ? tr('🧠 الرد من النموذج الأوفلاين على جهازك', '🧠 Answer from the offline model on your device') : tr('☁️ الرد من وكلاء صفقة على Workers AI', '☁️ Answer from Safqa agents on Workers AI')}{!native && supported ? tr(' · 🎧 الصوت بيتفهم بـ Whisper', ' · 🎧 speech via Whisper') : ''} · {brain.status === 'ready' ? tr('البحث أوفلاين', 'offline search') : tr('البحث سحابي', 'cloud search')}</p>
         </div>
         {hits.length > 0 && <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">{hits.map((h, i) => <HitCard key={h.id} h={h} i={i} />)}</div>}
         {brain.status !== 'ready' && <div className="mt-5"><BrainCard /></div>}

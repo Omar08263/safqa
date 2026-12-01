@@ -2,7 +2,7 @@ import {
   BadgeCheck,
   Upload,
   Award, BarChart3, Bell, Bot, CalendarDays, Calculator, Gift, GitCompare, HeartHandshake, HelpCircle, Home, LayoutDashboard,
-  LayoutGrid, Layers, Map, Brain, ScanLine, Mic, Hourglass, Globe2, PartyPopper, Crown, Flame, Tag, TrendingDown, Link2, Database, Lightbulb, Send, MessagesSquare, Users, Radar, Wrench, Smartphone, ShieldCheck, Cpu, PiggyBank, Search, Settings, Sparkles, Store, UserCircle, Eye,
+  LayoutGrid, Layers, Map, Brain, ScanLine, Mic, Hourglass, Globe2, PartyPopper, Crown, Flame, Tag, TrendingDown, Link2, Database, Lightbulb, Send, MessagesSquare, Users, Radar, Wrench, Smartphone, ShieldCheck, Cpu, PiggyBank, Search, Settings, Sparkles, Store, UserCircle, Eye, Trophy, CalendarRange, Heart,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 
@@ -36,6 +36,10 @@ export const bottomNav: NavItem[] = [
 export const allNav: NavItem[] = [
   ...primaryNav,
   { to: '/messages', ar: 'الرسائل المشفّرة 🔒', en: 'Encrypted messages', icon: MessagesSquare },
+  { to: '/leaderboard', ar: 'أحسن الصيادين 🏆', en: 'Top hunters', icon: Trophy },
+  { to: '/report', ar: 'تقرير الشهر 📅', en: 'Monthly report', icon: CalendarRange },
+  { to: '/following', ar: 'متابعاتي', en: 'Following', icon: Heart },
+  { to: '/nearby', ar: 'فروع قريبة مني 🗺️', en: 'Nearby branches', icon: Map },
   { to: '/whats-new', ar: 'الجديد في صفقة ✨', en: "What's new", icon: PartyPopper },
   { to: '/ai', ar: 'عقل صفقة الأوفلاين 🧠', en: 'Offline AI', icon: Brain },
   { to: '/lens', ar: 'عدسة الأسعار 📸', en: 'Price lens', icon: ScanLine },
