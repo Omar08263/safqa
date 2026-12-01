@@ -33,6 +33,9 @@ import * as Sec from './security/audit';
 export { RateLimiterDO } from './security/limiter-do';
 export { OrgDO } from './org/do';
 import { orgTick, registerOrg } from './org/api';
+export { CatalogReplicaDO } from './failover/replica';
+import * as FO from './failover/tiers';
+import * as FOB from './failover/breaker';
 import { clientIp, guard, originAllowed, securityHeaders } from './security/guard';
 import * as TwoFA from './security/owner2fa';
 import * as Def from './security/defense';
@@ -592,6 +595,22 @@ on('POST', '/api/v2/telegram/link', async (c) => {
 
 // ---------------- admin ----------------
 on('GET', '/api/v2/admin/whoami', async (c) => ({ admin: await needAdmin(c) }));
+// 🔀 DB failover (docs/db-failover.md): status is public (no secrets); simulate/sync/export are owner-only.
+on('GET', '/api/v6/failover', async (c) => failoverStatus(c.env));
+on('POST', '/api/v2/owner/failover/simulate', async (c) => {
+  const who = await needAdmin(c);
+  const b = (await readJson(c.req).catch(() => ({}))) as { minutes?: number };
+  const s = await FOB.simulate(c.env, Number(b.minutes ?? 10) || 0, who);
+  return { ok: true, sim: s.sim ? { until: new Date(s.sim.until).toISOString() } : null };
+});
+on('POST', '/api/v2/owner/failover/sync', async (c) => { await needAdmin(c); const b = (await readJson(c.req).catch(() => ({}))) as { full?: boolean; kv?: boolean }; const r = FO.replica(c.env); if (!r) fail(501, 'no_replica', 'replica not bound'); return r!.tick({ forceFull: Boolean(b.full), forceKv: Boolean(b.kv) }); });
+on('GET', '/api/v2/owner/failover/export', async (c) => { await needAdmin(c); const r = FO.replica(c.env); if (!r) fail(501, 'no_replica', 'replica not bound'); return (await r!.exportPart(c.url.searchParams.get('part') ?? '', c.url.searchParams.get('b') ?? '')) ?? fail(404, 'empty', 'replica has no data yet'); });
+async function failoverStatus(env: Env) {
+  const rep = FO.replica(env);
+  const [breaker, replica, queueTier] = await Promise.all([FOB.snapshot(env), rep ? FO.within(rep.status(), 800).catch((e) => ({ error: String(e).slice(0, 80) })) : null, Promise.resolve(FO.servingTier())]);
+  const serving = breaker.state === 'closed' ? 'd1' : (replica && 'products' in replica && replica.products > 0) ? 'replica' : 'kv/static';
+  return { serving, breaker, replica, lastServed: { tier: queueTier.tier, at: queueTier.at ? new Date(queueTier.at).toISOString() : null }, latencyMs: FO.latency(), tiers: ['d1', 'replica', 'kv', 'static', 'client'], deadlines: { d1: FO.D1_DEADLINE_MS, tier: FO.TIER_DEADLINE_MS } };
+}
 on('GET', '/api/v2/admin/stats', async (c) => { await needAdmin(c); return statsCached(c.env); });
 on('GET', '/api/v2/admin/payments', async (c) => { await needAdmin(c); return admin.listPayments(c.env, c.url.searchParams.get('status') ?? 'all'); });
 on('GET', '/api/v2/admin/payments/:id/receipt', async (c) => {
@@ -790,7 +809,7 @@ function cors(env: Env, req: Request): Record<string, string> {
 
 export default {
   async fetch(req: Request, rawEnv: Env, exec: ExecutionContext): Promise<Response> {
-    const env: Env = { ...rawEnv, DB: Budget.metered(rawEnv.DB) }; // every write is metered against the daily budget
+    const env: Env = { ...rawEnv, DB: Budget.metered(FO.faultDb(rawEnv.DB, rawEnv.FO_FAULT)) }; // every write is metered against the daily budget
     Budget.setJob('api');
     const ch = cors(env, req);
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: ch });
@@ -802,7 +821,7 @@ export default {
     const lastGood = async (why: string) => {
       if (!lgKey) return null;
       const lg = await D1G.readLastGood(env, lgKey);
-      return lg ? new Response(lg.body, { status: 200, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-safqa-cache': `last-good; ${why}; at=${new Date(lg.at).toISOString()}`, ...ch, ...sh } }) : null;
+      return lg ? new Response(lg.body, { status: 200, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-safqa-cache': `last-good; ${why}; at=${new Date(lg.at).toISOString()}`, 'x-safqa-tier': 'kv-lastgood', ...ch, ...sh } }) : null;
     };
     try {
       const blocked = await guard(env, req, url, ch);
@@ -828,8 +847,12 @@ export default {
           out = json({ accepted: true, jobId: job.id, kind: job.kind, label: job.label, status: job.status, poll: `/api/v2/hub/jobs/${job.id}` }, 202);
         } else {
           // 🛡️ D1 guard: at ≥95% of the daily quota, public lists come from the last-good copy (no D1 rows read).
-          if (lgKey && (await D1G.usage(env)).level === 'critical') { const lg = await lastGood('d1-budget'); if (lg) { flush(); return lg; } }
-          out = await h({ req, env, url, p: match.slice(1), exec });
+          if (lgKey && FOB.state() === 'closed' && (await FO.within(D1G.usage(env), 300).catch(() => ({ level: 'unknown' }))).level === 'critical') { const lg = await lastGood('d1-budget'); if (lg) { flush(); return lg; } }
+          if (FO.isFailoverRead(req.method, url.pathname)) {
+            // 🔀 D1 → replica DO → KV snapshot → static Pages snapshot; breaker skips a dead D1 instantly.
+            out = await FO.serveRead(env, exec, url, async () => { const o = await h({ req, env, url, p: match.slice(1), exec }); return o instanceof Response ? o : json(o); });
+          } else out = await h({ req, env, url, p: match.slice(1), exec });
+          exec.waitUntil(FO.flushDirty(env).catch(() => 0));
           if (req.method !== 'GET' && /^\/api\/v2\/(hub|admin|owner)/.test(url.pathname)) bustMicro(); // admin read caches never outlive a write
         }
         if (out instanceof Response && out.status === 101) return out; // websocket upgrade (E2E chat) passes through untouched
@@ -886,10 +909,13 @@ export default {
         Budget.setJob('ingest'); await Ingest.ingestTick(env).catch((e) => console.log('ingest', String(e)));
         Budget.setJob('recrawl'); await Ingest.adaptiveRecrawl(env, 3).catch((e) => console.log('recrawl', String(e)));
         Budget.setJob('smart'); await Smart.smartTick(env, d).catch((e) => console.log('smart', String(e)));
+        await FO.flushDirty(env).catch(() => 0);
         await Budget.flush(env, true);
       })());
       return;
     }
+    // 🔀 Replica tick, independent of D1 health: probe, replay queued writes, incremental sync, KV snapshot.
+    exec.waitUntil((async () => { const r = FO.replica(rawEnv); if (r) { const st = await r.tick().catch((e) => ({ error: String(e) })); console.log('replica', JSON.stringify(st).slice(0, 400)); } })());
     exec.waitUntil((async () => {
       Budget.setJob('cron');
       await Sec.flushSec(env).catch(() => 0);
@@ -913,6 +939,7 @@ export default {
       await T.drainOutbox(env);
       // Last: priority recrawl of hot/watched products uses the remaining subrequest budget of this invocation.
       if (bgOk) await Ingest.adaptiveRecrawl(env, 3).catch((e) => console.log('recrawl', String(e)));
+      await FO.flushDirty(env).catch(() => 0);
       await Budget.flush(env, true);
     })());
   },

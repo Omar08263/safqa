@@ -10,6 +10,9 @@ import { CATEGORIES, canonicalUrl, categorize, categoryBySlug, condition, extrac
 import * as amazon from './amazon';
 import { aiExtract, healedSelector } from './ingest';
 import { dealDna, fakeDiscount, seasonAdvice } from './insights';
+import { markDirty } from '../failover/dirty';
+import { writeOrQueue } from '../failover/tiers';
+import { verifyJwt } from '../util';
 
 // biome-ignore lint/suspicious/noExplicitAny: D1 rows.
 type Row = Record<string, any>;
@@ -148,14 +151,19 @@ const count = (rows: Row[], k: string) => Object.entries(rows.reduce<Record<stri
 export async function product(env: Env, id: string, exec?: ExecutionContext) {
   const r = await env.DB.prepare('SELECT * FROM catalog WHERE id=?').bind(id).first<Row>();
   if (!r) return null;
+  const similar = (await env.DB.prepare(`SELECT ${CARD_COLS} FROM catalog WHERE category=? AND id<>? AND brand IS ? AND price < 1000000 ORDER BY heat DESC LIMIT 8`).bind(r.category, id, r.brand).all<Row>()).results;
+  // Refresh on view (Keepa-style): a stale Shopify offer is re-read right away in the background.
+  if (exec && r.checked_at && Date.now() - Date.parse(r.checked_at) > 6 * 3600_000) exec.waitUntil(refreshProduct(env, r).catch(() => null));
+  const war = await env.DB.prepare('SELECT COUNT(DISTINCT store) s, COUNT(*) n FROM drops WHERE product_id=? AND at > ?').bind(id, new Date(Date.now() - 14 * 86400_000).toISOString()).first<{ s: number; n: number }>().then((w) => (w && w.s >= 2 && w.n >= 3 ? { stores: w.s, drops: w.n } : null));
+  return productView(env, r, similar, war);
+}
+/** Pure product page JSON from a full catalog row (shared by D1 and the failover replica). */
+export function productView(env: Env, r: Row, similar: Row[], war: { stores: number; drops: number } | null) {
   const offers = parseJ<Offer[]>(r.offers, []);
   const points = offers.flatMap((o) => o.h.map(([t, p]) => ({ at: new Date(t * 60000).toISOString(), price: p, store: o.s })));
   // Daily best-price series across stores (step-held), for the chart.
   const series = bestSeries(offers);
   const pred = predict(series.map((x) => ({ at: x.at, price: x.price })), r.in_stock ? r.price : null);
-  const similar = (await env.DB.prepare(`SELECT ${CARD_COLS} FROM catalog WHERE category=? AND id<>? AND brand IS ? AND price < 1000000 ORDER BY heat DESC LIMIT 8`).bind(r.category, id, r.brand).all<Row>()).results;
-  // Refresh on view (Keepa-style): a stale Shopify offer is re-read right away in the background.
-  if (exec && r.checked_at && Date.now() - Date.parse(r.checked_at) > 6 * 3600_000) exec.waitUntil(refreshProduct(env, r).catch(() => null));
   // Show the photo of the store whose price is shown, when we have it; otherwise say whose photo it is.
   const best = offers.filter((o) => o.k && o.p === r.price)[0] ?? offers.find((o) => o.s === r.store);
   const ownImg = best?.i || offers.find((o) => o.s === r.store && o.i)?.i || null;
@@ -166,7 +174,7 @@ export async function product(env: Env, id: string, exec?: ExecutionContext) {
     dna: dealDna({ price: r.price, offers, hot: Number(r.hot), cold: Number(r.cold), checkedAt: r.checked_at }),
     fake: fakeDiscount(offers.find((o) => o.p === r.price && o.src !== 'user') ?? null),
     season: seasonAdvice(Date.now(), r.category),
-    war: (await env.DB.prepare('SELECT COUNT(DISTINCT store) s, COUNT(*) n FROM drops WHERE product_id=? AND at > ?').bind(id, new Date(Date.now() - 14 * 86400_000).toISOString()).first<{ s: number; n: number }>().then((w) => (w && w.s >= 2 && w.n >= 3 ? { stores: w.s, drops: w.n } : null))),
+    war,
   };
 }
 export function bestSeries(offers: Offer[]) {
@@ -313,6 +321,7 @@ export async function saveOffers(env: Env, r: Row, offers: Offer[]): Promise<{ c
   const ageH = dropAt ? (Date.now() - Date.parse(dropAt)) / 3600_000 : 999;
   const claimed = best.l && best.l > best.p ? ((best.l - best.p) / best.l) * 100 : 0;
   const h = rowHeat({ hot: Number(r.hot), cold: Number(r.cold), dropPct: ageH < 168 ? dropPct : 0, vsMedian: med30 > best.p ? ((med30 - best.p) / med30) * 100 : 0, atLow: pts.length > 1 && best.p <= low, ageHours: Math.min(ageH, 72), claimed, liveStores: live.length, price: best.p });
+  markDirty(r.id);
   await env.DB.prepare('UPDATE catalog SET offers=?, price=?, list_price=?, store=?, url=?, n_offers=?, in_stock=?, low=?, med30=?, drop_pct=?, drop_at=?, heat=?, checked_at=?, updated_at=? WHERE id=?')
     .bind(JSON.stringify(offers), best.p, best.l, best.s, best.u, offers.length, live.length ? 1 : 0, low, med30, dropPct, dropAt, Math.max(0, h), now, now, r.id).run();
   return { changed: best.p !== r.price, drop };
@@ -343,6 +352,7 @@ export async function vote(env: Env, userKey: string, id: string, v: number) {
   const hot = r!.hot + (val === 1 ? 1 : 0) - (prev === 1 ? 1 : 0);
   const cold = r!.cold + (val === -1 ? 1 : 0) - (prev === -1 ? 1 : 0);
   const newHeat = Math.max(0, r!.heat + ((val - prev) * 12));
+  markDirty(id);
   const stmts = [env.DB.prepare('UPDATE catalog SET hot=?, cold=?, heat=? WHERE id=?').bind(hot, cold, newHeat, id)];
   stmts.push(val === 0 ? env.DB.prepare('DELETE FROM votes WHERE user_key=? AND product_id=?').bind(userKey, id) : env.DB.prepare('INSERT OR REPLACE INTO votes (user_key, product_id, v, at) VALUES (?,?,?,?)').bind(userKey, id, val, nowIso()));
   await env.DB.batch(stmts);
@@ -466,6 +476,9 @@ type On = (m: string, path: string, h: (c: Ctx) => Promise<unknown> | unknown) =
 async function userKey(c: Ctx, authenticate: (env: Env, req: Request) => Promise<{ user: { id: string } } | null>): Promise<string> {
   const a = await authenticate(c.env, c.req).catch(() => null);
   if (a) return `u:${a.user.id}`;
+  // D1 down (failover): authenticate() can't load the user, but a valid signed access token still identifies them.
+  const tok = (c.req.headers.get('authorization') ?? '').replace(/^Bearer\s+/i, '');
+  if (tok.split('.').length === 3) { const cl = await verifyJwt<{ sub?: string; typ?: string }>(tok, c.env.JWT_SECRET).catch(() => null); if (cl?.sub && (cl.typ === undefined || cl.typ === 'access')) return `u:${cl.sub}`; }
   const ip = c.req.headers.get('cf-connecting-ip') ?? '0';
   const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${ip}|${c.req.headers.get('user-agent') ?? ''}|${c.env.JWT_SECRET.slice(0, 8)}`));
   return `a:${Array.from(new Uint8Array(d).slice(0, 8), (x) => x.toString(16).padStart(2, '0')).join('')}`;
@@ -505,7 +518,8 @@ export function register(on: On, authenticate: (env: Env, req: Request) => Promi
     const k = await userKey(c, authenticate);
     if (!(await rateLimit(c.env, `vote:${k}`, 60, 3600))) fail(429, 'slow_down', 'استنى شوية قبل ما تصوّت تاني');
     const b = (await c.req.json().catch(() => ({}))) as Row;
-    return vote(c.env, k, str(b.id, 40), Number(b.v));
+    const id = str(b.id, 40), v = Number(b.v);
+    return writeOrQueue(c.env, c.exec, 'vote', { k, id, v }, () => vote(c.env, k, id, v), { mine: v });
   });
   on('GET', '/api/v5/votes/mine', async (c) => {
     const k = await userKey(c, authenticate);
@@ -518,12 +532,14 @@ export function register(on: On, authenticate: (env: Env, req: Request) => Promi
     const k = await userKey(c, authenticate);
     if (!(await rateLimit(c.env, `submit:${k}`, 15, 3600))) fail(429, 'slow_down', 'وصلت للحد — جرّب بعد ساعة');
     const b = (await c.req.json().catch(() => ({}))) as Row;
-    return submitLink(c.env, str(b.url, 800), k);
+    const u = str(b.url, 800);
+    return writeOrQueue(c.env, c.exec, 'submit', { k, url: u }, () => submitLink(c.env, u, k), { status: 'queued' });
   });
   on('POST', '/api/v5/observe', async (c) => {
     const k = await userKey(c, authenticate);
     if (!(await rateLimit(c.env, `observe:${k}`, 40, 3600))) fail(429, 'slow_down', 'وصلت للحد');
-    return observe(c.env, (await c.req.json().catch(() => ({}))) as Row, k);
+    const b = (await c.req.json().catch(() => ({}))) as Row;
+    return writeOrQueue(c.env, c.exec, 'observe', { k, b }, () => observe(c.env, b, k));
   });
   on('GET', '/api/v5/coupons', (c) => cached(c.req, 120, () => coupons(c.env, c.url.searchParams.get('store')), c.exec));
   on('POST', '/api/v5/coupons', async (c) => {
@@ -541,8 +557,8 @@ export function register(on: On, authenticate: (env: Env, req: Request) => Promi
     const k = await userKey(c, authenticate);
     if (!(await rateLimit(c.env, `cpfb:${k}:${c.p[0]}`, 1, 86400 * 30))) return { ok: true, dup: true };
     const b = (await c.req.json().catch(() => ({}))) as Row;
-    await c.env.DB.prepare(`UPDATE coupons SET ${b.worked ? 'worked=worked+1' : 'failed=failed+1'} WHERE id=?`).bind(c.p[0]).run();
-    return { ok: true };
+    const id = c.p[0]!, worked = Boolean(b.worked);
+    return writeOrQueue(c.env, c.exec, 'coupon_feedback', { k, id, worked }, async () => { await c.env.DB.prepare(`UPDATE coupons SET ${worked ? 'worked=worked+1' : 'failed=failed+1'} WHERE id=?`).bind(id).run(); return { ok: true }; }, { ok: true });
   });
   on('GET', '/api/v5/amazon/search', async (c) => {
     if (!amazon.configured(c.env)) return { configured: false, docs: 'https://github.com/Omar08263/safqa/blob/main/docs/catalog.md#amazon-creators-api' };

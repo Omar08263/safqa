@@ -41,6 +41,10 @@ export interface Env {
   /** Optional read-only Cloudflare token (Account Analytics: Read) + account id: the D1 guard then uses account-wide truth. Secret. */
   CF_ANALYTICS_TOKEN?: string;
   CF_ACCOUNT_ID?: string;
+  /** 🔀 Read-failover replica of the catalog (SQLite Durable Object, see src/failover). */
+  REPLICA?: DurableObjectNamespace;
+  /** Local fault injection only ('d1_quota' | 'd1_slow'); never set in production. */
+  FO_FAULT?: string;
 }
 interface RateLimiter { limit(o: { key: string }): Promise<{ success: boolean }> }
 

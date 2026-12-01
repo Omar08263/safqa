@@ -1,0 +1,283 @@
+// 🗄️ CatalogReplicaDO — tier 2 of the read failover (D1 → this → KV snapshot → static Pages snapshot → client cache).
+// One SQLite-backed Durable Object (free plan: own 5M rows read / 100k rows written per day, separate from D1).
+// Storage is deliberately coarse so the replica costs almost nothing:
+//   cards(chunk)    16 rows   — every product's card columns, chunked by the id's first hex digit
+//   details(bucket) 256 rows  — offers + specs per 2-hex-digit id bucket (one row read per product page)
+//   kv(k)           meta, stores, recent drops, sync cursors, dirty ids
+//   wq(k)           write queue while D1 is down (idempotent key), replayed after the reset
+// Sync (driven by the Worker's */10 cron calling tick()):
+//   • first run / weekly: full rebuild — cards by rowid pages (≈18k D1 rows read), details 64 buckets per tick
+//   • every tick: new products by rowid > last (1 indexed range read), changed products by primary key from
+//     the dirty-id list the API/cron writers push (no scans), meta hourly (≈115 rows)
+// Serving: everything from memory after one cold load (16 rows); a product page reads 1 details row (LRU cached).
+import { DurableObject } from 'cloudflare:workers';
+import type { Env } from '../util';
+import { parseJ } from '../util';
+import { CARD_COLS, observe, productView, submitLink, vote } from '../catalog/api';
+import * as amazon from '../catalog/amazon';
+import * as M from './memquery';
+import { takeDirty } from './dirty';
+import * as Br from './breaker';
+import { faultDb } from './tiers';
+
+type Row = M.Row;
+const chunkOf = (id: string) => (/^p[0-9a-f]/.test(id) ? id[1]! : '_');
+const bucketOf = (id: string) => (/^p[0-9a-f]{2}/.test(id) ? id.slice(1, 3) : '__');
+const HEX = '0123456789abcdef';
+export const BUCKETS = [...HEX].flatMap((a) => [...HEX].map((b) => a + b));
+const FULL_EVERY_MS = 7 * 86400_000;
+const META_EVERY_MS = 3600_000;
+const KV_SNAPSHOT_EVERY_MS = 3 * 3600_000;
+const BUCKETS_PER_TICK = 64;
+const LIGHT = CARD_COLS; // card columns only
+const QUEUE_MAX = 5000;
+
+export interface ReplicaStatus { products: number; loadedAt: string | null; lastFull: string | null; lastInc: string | null; lastMeta: string | null; lastKv: string | null; detailsDone: number; queue: number; d1: { ok: boolean; at: string | null; error: string | null }; lastTick: { at: string; ms: number; reads: number; writes: number; notes: string[] } | null }
+
+export class CatalogReplicaDO extends DurableObject<Env> {
+  private sql: SqlStorage;
+  private mem: M.Mem | null = null;
+  private loadedAt = 0;
+  private lru = new Map<string, Record<string, [string, string | null]>>();
+  private ticking = false;
+
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env);
+    this.sql = ctx.storage.sql;
+    if (env.FO_FAULT) this.env = { ...env, DB: faultDb(env.DB, env.FO_FAULT) } as Env;
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS cards (chunk TEXT PRIMARY KEY, data TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS details (bucket TEXT PRIMARY KEY, data TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS wq (k TEXT PRIMARY KEY, kind TEXT NOT NULL, payload TEXT NOT NULL, at INTEGER NOT NULL, tries INTEGER NOT NULL DEFAULT 0, err TEXT);`);
+  }
+
+  // ---------------- small kv ----------------
+  private kget<T>(k: string, d: T): T { const r = this.sql.exec<{ v: string }>('SELECT v FROM kv WHERE k=?', k).toArray()[0]; return r ? parseJ<T>(r.v, d) : d; }
+  private kput(k: string, v: unknown) { this.sql.exec('INSERT INTO kv (k,v) VALUES (?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v', k, JSON.stringify(v)); }
+
+  // ---------------- memory ----------------
+  private load(): M.Mem | null {
+    if (this.mem) return this.mem;
+    const rows: Row[] = [];
+    for (const r of this.sql.exec<{ data: string }>('SELECT data FROM cards')) rows.push(...parseJ<Row[]>(r.data, []));
+    if (!rows.length) return null;
+    this.mem = M.build(rows); this.loadedAt = Date.now();
+    return this.mem;
+  }
+  private writeChunks(rows: Row[], only?: Set<string>) {
+    const by = new Map<string, Row[]>();
+    for (const r of rows) { const c = chunkOf(r.id); if (only && !only.has(c)) continue; (by.get(c) ?? by.set(c, []).get(c)!).push(r); }
+    for (const [c, list] of by) this.sql.exec('INSERT INTO cards (chunk,data) VALUES (?,?) ON CONFLICT(chunk) DO UPDATE SET data=excluded.data', c, JSON.stringify(list));
+    return by.size;
+  }
+  private bucket(b: string): Record<string, [string, string | null]> {
+    const hit = this.lru.get(b);
+    if (hit) { this.lru.delete(b); this.lru.set(b, hit); return hit; }
+    const r = this.sql.exec<{ data: string }>('SELECT data FROM details WHERE bucket=?', b).toArray()[0];
+    const v = r ? parseJ<Record<string, [string, string | null]>>(r.data, {}) : {};
+    this.lru.set(b, v); if (this.lru.size > 24) this.lru.delete(this.lru.keys().next().value!);
+    return v;
+  }
+  private putBucket(b: string, v: Record<string, [string, string | null]>) {
+    this.sql.exec('INSERT INTO details (bucket,data) VALUES (?,?) ON CONFLICT(bucket) DO UPDATE SET data=excluded.data', b, JSON.stringify(v));
+    this.lru.set(b, v);
+  }
+
+  // ---------------- serving (RPC) ----------------
+  /** Answer a public read route from the replica. null = cannot (no data / unknown route). */
+  async serve(path: string, qs: string): Promise<{ status: number; body: string; at: string } | null> {
+    const m = this.load(); if (!m) return null;
+    const sp = new URLSearchParams(qs);
+    const at = new Date(this.kget<number>('lastSync', this.loadedAt)).toISOString();
+    const ok = (o: unknown) => ({ status: 200, body: JSON.stringify(o), at });
+    if (path === '/api/v5/search') return ok(M.search(m, sp));
+    if (path === '/api/v5/deals') return ok(M.deals(m, sp));
+    if (path === '/api/v5/suggest') return ok(M.suggest(m, sp));
+    if (path === '/api/v5/feed') return ok(M.feed(m, sp));
+    if (path === '/api/v5/meta') return ok(this.metaView(m));
+    if (path === '/api/v5/drops') return ok(M.drops(m, this.kget<Row[]>('drops', []), Number(sp.get('since') ?? 0) || 0, Math.min(Number(sp.get('limit') ?? 30) || 30, 60)));
+    if (path === '/api/v5/compare') return ok({ items: (sp.get('ids') ?? '').split(',').slice(0, 4).map((id) => this.productOf(m, id)).filter(Boolean) });
+    const pm = /^\/api\/v5\/product\/([^/]+)$/.exec(path);
+    if (pm) { const p = this.productOf(m, decodeURIComponent(pm[1]!)); return p ? ok(p) : { status: 404, body: JSON.stringify({ error: { code: 'not_found', message: 'المنتج مش موجود' } }), at }; }
+    return null;
+  }
+  private metaView(m: M.Mem) { return M.meta(m, this.kget<Row>('catalogMeta', {}), this.kget<Row[]>('stores', []), this.kget<Row[]>('drops', []), { amazon: amazon.configured(this.env), noon: Boolean(this.env.NOON_FEED_URL) }); }
+  private productOf(m: M.Mem, id: string) {
+    const r = m.byId.get(id); if (!r) return null;
+    const d = this.bucket(bucketOf(id))[id];
+    return productView(this.env, { ...r, offers: d?.[0] ?? '[]', specs: d?.[1] ?? null }, M.similar(m, r), null);
+  }
+
+  // ---------------- write queue ----------------
+  async enqueue(k: string, kind: string, payload: unknown): Promise<{ queued: boolean; size: number }> {
+    const size = this.sql.exec<{ n: number }>('SELECT COUNT(*) n FROM wq').one().n;
+    if (size >= QUEUE_MAX) return { queued: false, size };
+    const c = this.sql.exec('INSERT OR IGNORE INTO wq (k,kind,payload,at) VALUES (?,?,?,?)', k, kind, JSON.stringify(payload), Date.now()).rowsWritten;
+    return { queued: true, size: size + (c ? 1 : 0) };
+  }
+  private async replay(notes: string[]) {
+    const items = this.sql.exec<{ k: string; kind: string; payload: string; tries: number }>('SELECT k, kind, payload, tries FROM wq ORDER BY at LIMIT 200').toArray();
+    let done = 0, dropped = 0;
+    for (const it of items) {
+      const p = parseJ<Row>(it.payload, {});
+      try {
+        if (it.kind === 'vote') await vote(this.env, p.k, p.id, p.v);
+        else if (it.kind === 'submit') await submitLink(this.env, p.url, p.k);
+        else if (it.kind === 'observe') await observe(this.env, p.b, p.k);
+        else if (it.kind === 'coupon_feedback') await this.env.DB.prepare(`UPDATE coupons SET ${p.worked ? 'worked=worked+1' : 'failed=failed+1'} WHERE id=?`).bind(p.id).run();
+        this.sql.exec('DELETE FROM wq WHERE k=?', it.k); done++;
+      } catch (e) {
+        if (Br.isDbError(e)) { notes.push(`replay paused: ${String(e).slice(0, 60)}`); break; }
+        if (it.tries >= 4) { this.sql.exec('DELETE FROM wq WHERE k=?', it.k); dropped++; }
+        else this.sql.exec('UPDATE wq SET tries=tries+1, err=? WHERE k=?', String(e).slice(0, 200), it.k);
+      }
+    }
+    if (done || dropped) notes.push(`replayed ${done}, dropped ${dropped}`);
+    this.kput('lastReplay', { at: Date.now(), done, dropped });
+  }
+
+  // ---------------- sync ----------------
+  async markDirty(ids: string[]) {
+    const cur = new Set(this.kget<string[]>('dirty', []));
+    const before = cur.size; for (const id of ids) if (cur.size < 20_000) cur.add(id);
+    if (cur.size !== before) this.kput('dirty', [...cur]);
+    return cur.size;
+  }
+  /** Called by the Worker cron every 10 min (and by the owner "sync now" button). */
+  async tick(opts: { forceFull?: boolean; forceKv?: boolean } = {}): Promise<ReplicaStatus> {
+    if (this.ticking) return this.status();
+    this.ticking = true;
+    const t0 = Date.now(); const notes: string[] = []; let reads = 0; let writes = 0;
+    const DB = this.env.DB;
+    try {
+      // 1) health probe: a real 1-row read (SELECT 1 stays green while the quota is gone).
+      try { const r = await DB.prepare("SELECT key FROM settings LIMIT 1").all(); reads += r.meta.rows_read ?? 1; this.kput('d1', { ok: true, at: Date.now(), error: null }); }
+      catch (e) { this.kput('d1', { ok: false, at: Date.now(), error: String(e).slice(0, 160) }); notes.push('d1 down — serving replica'); return this.status({ at: t0, notes, reads, writes }); }
+      await Br.clearShared(this.env).catch(() => undefined);
+      // 2) replay writes queued while D1 was down (idempotent keys, deleted only after success).
+      await this.replay(notes);
+      // 3) full rebuild (first run, weekly, or forced): cards now, details over the next ticks.
+      const lastFull = this.kget<number>('lastFull', 0);
+      if (opts.forceFull || !lastFull || Date.now() - lastFull > FULL_EVERY_MS || !this.load()) {
+        const rows: Row[] = []; let last = 0;
+        for (let i = 0; i < 200; i++) {
+          const r = await DB.prepare(`SELECT rowid AS _rid, ${LIGHT} FROM catalog WHERE rowid > ? ORDER BY rowid LIMIT 1000`).bind(last).all<Row>();
+          reads += r.meta.rows_read ?? r.results.length;
+          if (!r.results.length) break;
+          for (const x of r.results) { last = x._rid; delete x._rid; rows.push(x); }
+          if (r.results.length < 1000) break;
+        }
+        if (rows.length) {
+          this.sql.exec('DELETE FROM cards');
+          writes += this.writeChunks(rows);
+          this.mem = M.build(rows); this.loadedAt = Date.now();
+          this.kput('lastFull', Date.now()); this.kput('maxRowid', last); this.kput('detailCursor', 0); this.kput('dirty', []);
+          notes.push(`full: ${rows.length} products`);
+        }
+      }
+      // 4) details (offers/specs) bucket by bucket — primary-key range reads, resumable.
+      let cur = this.kget<number>('detailCursor', BUCKETS.length);
+      if (cur < BUCKETS.length) {
+        const end = Math.min(BUCKETS.length, cur + BUCKETS_PER_TICK);
+        for (; cur < end; cur++) {
+          const b = BUCKETS[cur]!; const hi = cur + 1 < BUCKETS.length ? `p${BUCKETS[cur + 1]}` : 'q';
+          const r = await DB.prepare('SELECT id, offers, specs FROM catalog WHERE id >= ? AND id < ?').bind(`p${b}`, hi).all<Row>();
+          reads += r.meta.rows_read ?? r.results.length;
+          const v: Record<string, [string, string | null]> = {};
+          for (const x of r.results) v[x.id] = [x.offers, x.specs ?? null];
+          this.putBucket(b, v); writes++;
+        }
+        this.kput('detailCursor', cur); notes.push(`details ${cur}/${BUCKETS.length}`);
+      }
+      const m = this.load();
+      if (m) {
+        // 5) new products since the last seen rowid (indexed range read, no scan).
+        const maxRowid = this.kget<number>('maxRowid', 0);
+        const nr = await DB.prepare(`SELECT rowid AS _rid, ${LIGHT}, offers, specs FROM catalog WHERE rowid > ? ORDER BY rowid LIMIT 500`).bind(maxRowid).all<Row>();
+        reads += nr.meta.rows_read ?? nr.results.length;
+        const changed: Row[] = [];
+        let newMax = maxRowid;
+        for (const x of nr.results) { newMax = Math.max(newMax, x._rid); delete x._rid; changed.push(x); }
+        // 6) changed products by primary key (ids pushed by writers + this DO's own replays).
+        const dirty = [...new Set([...this.kget<string[]>('dirty', []), ...takeDirty()])].filter((id) => !changed.some((c) => c.id === id));
+        for (let i = 0; i < dirty.length; i += 90) {
+          const ids = dirty.slice(i, i + 90);
+          const r = await DB.prepare(`SELECT ${LIGHT}, offers, specs FROM catalog WHERE id IN (${ids.map(() => '?').join(',')})`).bind(...ids).all<Row>();
+          reads += r.meta.rows_read ?? r.results.length;
+          changed.push(...r.results);
+        }
+        if (changed.length) {
+          const chunks = new Set<string>(); const buckets = new Map<string, Record<string, [string, string | null]>>();
+          for (const x of changed) {
+            const { offers, specs, ...card } = x;
+            const old = m.byId.get(x.id);
+            if (old) Object.assign(old, card); else { m.rows.push(card); m.byId.set(card.id, card); }
+            m.text.set(card.id, M.build([card]).text.get(card.id)!);
+            chunks.add(chunkOf(x.id));
+            const bk = bucketOf(x.id); const bv = buckets.get(bk) ?? { ...this.bucket(bk) }; bv[x.id] = [offers, specs ?? null]; buckets.set(bk, bv);
+          }
+          writes += this.writeChunks(m.rows, chunks);
+          for (const [bk, bv] of buckets) { this.putBucket(bk, bv); writes++; }
+          notes.push(`incremental: ${changed.length} rows (${nr.results.length} new, ${dirty.length} dirty)`);
+        }
+        this.kput('dirty', []); if (newMax !== maxRowid) this.kput('maxRowid', newMax);
+        this.kput('lastInc', Date.now()); this.kput('lastSync', Date.now());
+        // 7) meta + recent drops hourly (stores ≈13 rows, settings 1, drops 100 by PK).
+        if (Date.now() - this.kget<number>('lastMeta', 0) > META_EVERY_MS || opts.forceFull) {
+          const [cm, st, dr] = await DB.batch([
+            DB.prepare("SELECT value FROM settings WHERE key='catalog_meta'"),
+            DB.prepare('SELECT * FROM stores ORDER BY products DESC'),
+            DB.prepare('SELECT id, product_id, store, old, new, pct, at FROM drops ORDER BY id DESC LIMIT 100'),
+          ]);
+          reads += (cm!.meta.rows_read ?? 1) + (st!.meta.rows_read ?? 0) + (dr!.meta.rows_read ?? 0);
+          this.kput('catalogMeta', parseJ<Row>((cm!.results[0] as Row | undefined)?.value, {})); this.kput('stores', st!.results); this.kput('drops', dr!.results);
+          this.kput('lastMeta', Date.now()); notes.push('meta refreshed');
+        }
+        // 8) KV snapshot of the hottest public responses (tier 3) every 3 h: ≈16 KV writes per run.
+        if (Date.now() - this.kget<number>('lastKv', 0) > KV_SNAPSHOT_EVERY_MS || opts.forceKv) {
+          const { kvKey, KV_SNAPSHOT_ROUTES } = await import('./tiers');
+          let n = 0;
+          for (const [path, qs] of KV_SNAPSHOT_ROUTES(this.metaView(m).categories.filter((c) => c.n > 0).map((c) => c.slug))) {
+            const r = await this.serve(path, qs); if (!r || r.status !== 200) continue;
+            await this.env.KV.put(kvKey(path, new URLSearchParams(qs)), r.body, { metadata: { at: Date.now() }, expirationTtl: 8 * 86400 }).then(() => n++).catch(() => undefined);
+          }
+          this.kput('lastKv', Date.now()); notes.push(`kv snapshot: ${n} keys`);
+        }
+      }
+      return this.status({ at: t0, notes, reads, writes });
+    } catch (e) {
+      notes.push(`error: ${String(e).slice(0, 160)}`);
+      if (Br.isDbError(e)) this.kput('d1', { ok: false, at: Date.now(), error: String(e).slice(0, 160) });
+      return this.status({ at: t0, notes, reads, writes });
+    } finally { this.ticking = false; }
+  }
+
+  async status(last?: { at: number; notes: string[]; reads: number; writes: number }): Promise<ReplicaStatus> {
+    const iso = (n: number) => (n ? new Date(n).toISOString() : null);
+    if (last) this.kput('lastTick', { at: new Date(last.at).toISOString(), ms: Date.now() - last.at, reads: last.reads, writes: last.writes, notes: last.notes });
+    const d1 = this.kget<{ ok: boolean; at: number; error: string | null }>('d1', { ok: true, at: 0, error: null });
+    return {
+      products: this.load()?.rows.length ?? 0, loadedAt: iso(this.loadedAt), lastFull: iso(this.kget('lastFull', 0)), lastInc: iso(this.kget('lastInc', 0)), lastMeta: iso(this.kget('lastMeta', 0)), lastKv: iso(this.kget('lastKv', 0)),
+      detailsDone: this.kget('detailCursor', 0), queue: this.sql.exec<{ n: number }>('SELECT COUNT(*) n FROM wq').one().n,
+      d1: { ok: d1.ok, at: iso(d1.at), error: d1.error }, lastTick: this.kget('lastTick', null),
+    };
+  }
+
+  // ---------------- static snapshot export (deploy/fallback/build-static.mjs) ----------------
+  async exportPart(part: string, arg = ''): Promise<unknown> {
+    const m = this.load(); if (!m) return null;
+    if (part === 'meta') return { meta: this.metaView(m), drops: M.drops(m, this.kget<Row[]>('drops', []), 0, 60), at: new Date(this.kget<number>('lastSync', 0)).toISOString() };
+    if (part === 'index') return m.rows.map((r) => [r.id, r.title, r.title_ar ?? null, r.brand ?? null, r.category ?? null, r.price, r.list_price ?? null, r.store, r.heat ?? 0, r.image ?? null, r.in_stock ? 1 : 0, r.n_offers ?? 1, r.drop_pct ?? null, r.cond ?? 'new', r.url ?? null, r.checked_at ?? r.updated_at ?? null]);
+    if (part === 'deals') {
+      const cats = ['', ...this.metaView(m).categories.filter((c) => c.n > 0).map((c) => c.slug)];
+      return Object.fromEntries(cats.map((c) => [c || 'all', Object.fromEntries(['heat', 'drop', 'price', 'new'].map((s) => [s, M.deals(m, new URLSearchParams({ cat: c, sort: s, limit: '48' }))]))]));
+    }
+    if (part === 'bucket') { const b = this.bucket(arg); return Object.keys(b).map((id) => this.productOf(m, id)).filter(Boolean); }
+    if (part === 'buckets') { // arg "start:count" → { xx: [product…] } (16 per call keeps the builder under the API rate limit)
+      const [a, c] = arg.split(':').map(Number); const out: Record<string, unknown[]> = {};
+      for (const b of BUCKETS.slice(a || 0, (a || 0) + Math.min(32, c || 16))) { const v = this.bucket(b); out[b] = Object.keys(v).map((id) => this.productOf(m, id)).filter(Boolean) as unknown[]; }
+      return out;
+    }
+    return null;
+  }
+}

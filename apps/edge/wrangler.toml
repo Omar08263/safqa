@@ -72,6 +72,15 @@ class_name = "ChatDO"
 tag = "chat-v1"
 new_sqlite_classes = ["ChatDO"]
 
+# 🔀 Read failover replica (docs/db-failover.md): SQLite DO, free plan has its own 5M rows read / 100k written per day.
+[[durable_objects.bindings]]
+name = "REPLICA"
+class_name = "CatalogReplicaDO"
+
+[[migrations]]
+tag = "fo-v1"
+new_sqlite_classes = ["CatalogReplicaDO"]
+
 [observability]
 enabled = true
 head_sampling_rate = 1

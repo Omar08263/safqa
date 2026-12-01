@@ -38,6 +38,33 @@ export const fetchStatus = async (): Promise<StatusSummary> => {
   return { ...ok.sort((a, b) => Date.parse(b.at) - Date.parse(a.at))[0]!, d1: wk?.d1 ?? null };
 };
 
+// 🔀 Which database tier is answering right now (docs/db-failover.md). Public endpoint, no secrets.
+interface Failover { serving: string; breaker: { state: string; reason: string | null; openUntil: string | null; sim: { until: string } | null }; replica: { products: number; lastInc: string | null; queue: number; d1: { ok: boolean } } | null; latencyMs: Record<string, { n: number; p50: number | null; p95: number | null }> }
+const TIER: Record<string, [string, string, string]> = {
+  d1: ['🟢', 'قاعدة البيانات الأساسية (D1)', 'Primary database (D1)'],
+  replica: ['🟡', 'النسخة الاحتياطية المتزامنة (Durable Object)', 'Synced replica (Durable Object)'],
+  'kv/static': ['🟠', 'آخر نسخة محفوظة (KV / ملفات ثابتة)', 'Last saved copy (KV / static files)'],
+};
+function FailoverCard({ fmt }: { fmt: (iso: string) => string }) {
+  const tr = useTr();
+  const q = useQuery({ queryKey: ['v6', 'failover'], queryFn: () => edge<Failover>('/api/v6/failover'), refetchInterval: 60_000, retry: 1 });
+  const f = q.data; if (!f) return null;
+  const [icon, ar, en] = TIER[f.serving] ?? TIER['kv/static']!;
+  return (
+    <section className="rounded-3xl border border-border bg-card p-4" aria-label={tr('مصدر البيانات', 'Data source')}>
+      <h2 className="font-bold">{icon} {tr('بيرد دلوقتي من', 'Serving from')}: {tr(ar, en)}</h2>
+      <p className="t-meta mt-1">{tr('لو قاعدة البيانات وقفت، الموقع بيتحول لوحده للنسخة الاحتياطية في أقل من ثانية، وبيرجع لوحده أول ما ترجع. التعديلات (زي التصويت) بتتحفظ وتتنفذ بعدين.', 'If the database stops, the site switches to the replica automatically in under a second and switches back on recovery. Writes (like votes) are queued and replayed.')}</p>
+      <p className="t-meta mt-2 flex flex-wrap gap-1.5">
+        {f.breaker.state !== 'closed' && f.breaker.openUntil ? <span className="rounded-full bg-accent px-2 py-0.5">{tr('الرجوع المتوقع', 'Expected recovery')} {fmt(f.breaker.openUntil)}</span> : null}
+        {f.breaker.sim ? <span className="rounded-full bg-accent px-2 py-0.5">{tr('اختبار من المالك لحد', 'Owner test until')} {fmt(f.breaker.sim.until)}</span> : null}
+        {f.replica ? <span className="rounded-full bg-accent px-2 py-0.5">{tr('منتجات في النسخة الاحتياطية', 'Products in replica')} <bdi className="num font-bold">{f.replica.products.toLocaleString('en-US')}</bdi></span> : null}
+        {f.replica?.lastInc ? <span className="rounded-full bg-accent px-2 py-0.5">{tr('آخر مزامنة', 'Last sync')} {fmt(f.replica.lastInc)}</span> : null}
+        {f.replica?.queue ? <span className="rounded-full bg-accent px-2 py-0.5">{tr('تعديلات مستنية', 'Queued writes')} <bdi className="num font-bold">{f.replica.queue}</bdi></span> : null}
+      </p>
+    </section>
+  );
+}
+
 function Bars({ last }: { last: StatusCheck['last'] }) {
   return (
     <div className="flex h-8 items-end gap-[2px]" aria-hidden>
@@ -78,6 +105,7 @@ export function StatusPage() {
               </li>
             ))}
           </ul>
+          <FailoverCard fmt={fmt} />
           {d.d1 ? (
             <section className="rounded-3xl border border-border bg-card p-4" aria-label={tr('ميزانية قاعدة البيانات', 'Database budget')}>
               <h2 className="font-bold">{d.d1.level === 'ok' ? '🟢' : d.d1.level === 'warn' ? '🟡' : d.d1.level === 'throttle' ? '🟠' : '🔴'} {tr('ميزانية قاعدة البيانات النهارده', 'Database budget today')}</h2>

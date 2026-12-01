@@ -12,6 +12,8 @@
   Cache-Control: no-cache
 /demo/*
   Cache-Control: public, max-age=300
+/fb/*
+  Cache-Control: public, max-age=600
 /*
   Content-Security-Policy: __SAFQA_CSP__
   Strict-Transport-Security: max-age=63072000; includeSubDomains; preload

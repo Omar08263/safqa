@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 import { EDGE_URL, edge } from './edge';
 import { takeEarly } from './early';
 import { play } from './sound';
+import { fallback, rememberGood } from './fallback';
 
 export interface V5Extra { heat: number; hot: number; cold: number; low: number | null; med30: number | null; dropPct: number | null; dropAt: string | null; firstSeen: string; checkedAt: string | null }
 export type V5Card = ProductCard & { image?: string | null; /** store the photo came from (may differ from the best-price store) */ imageStore?: string | null; condition?: string; v5?: V5Extra };
@@ -22,9 +23,17 @@ export interface Drop { dropId: number; old: number; new: number; pct: number; a
 export interface NotifyPrefs { opted_in: number; mode: 'instant' | 'digest' | 'off'; quiet_start: number; quiet_end: number; digest_hour: number; min_drop: number; max_per_day: number; auto_track: number }
 export const isV5Id = (id: string) => /^p[0-9a-f]{20}$/.test(id);
 async function get<T>(path: string): Promise<T> {
-  const r = await fetch(`${EDGE_URL}${path}`, { headers: { accept: 'application/json' } });
-  if (!r.ok) throw new Error(`v5 ${r.status}`);
-  return r.json() as Promise<T>;
+  // 🔀 API (which itself fails over D1 → replica → KV → static) → static snapshot → this device's last-good copy.
+  let err: unknown;
+  try {
+    const r = await fetch(`${EDGE_URL}${path}`, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout?.(8000) });
+    if (r.ok) { const j = (await r.json()) as T; rememberGood(path, j); return j; }
+    err = new Error(`v5 ${r.status}`);
+    if (r.status < 500) throw err; // 404 etc. are real answers
+  } catch (e) { err = e; if (String(e).includes('v5 4')) throw e; }
+  const fb = await fallback<T>(path);
+  if (fb) return fb;
+  throw err;
 }
 const qs = (o: Record<string, string | number | boolean | undefined | null>) => {
   const p = new URLSearchParams();
