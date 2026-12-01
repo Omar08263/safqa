@@ -1,8 +1,8 @@
-/* «جديد / حصري / تحديث» — gold-foil badge system (site). Tokens: --gold-1..5, --gold-ink, --gold-glow, --badge-* (packages/brand/tokens.json → gold).
+/* «جديد / حصري / تحديث» — gold-foil badge system (site). Tokens: --foil-1..5, --gold-ink, --gold-glow, --badge-* (packages/brand/tokens.json → gold).
    Arabic text is never letter-spaced (it breaks the joining); the Latin micro-caption carries the tracking.
    Motion: one sheen sweep every ~6.5 s + a slow pulse ring; prefers-reduced-motion → static foil, no pulse. */
 .nb {
-  --nb-foil: linear-gradient(135deg, var(--gold-1) 0%, var(--gold-2) 26%, var(--gold-3) 52%, var(--gold-4) 76%, var(--gold-5) 100%);
+  --nb-foil: linear-gradient(135deg, var(--foil-1) 0%, var(--foil-2) 26%, var(--foil-3) 52%, var(--foil-4) 76%, var(--foil-5) 100%);
   position: relative; isolation: isolate; display: inline-flex; align-items: center; gap: .4em; flex: none; vertical-align: middle;
   padding: .12em .8em .18em; border-radius: 999px; overflow: hidden; white-space: nowrap;
   font-family: "IBM Plex Sans Arabic", "Readex Pro", system-ui, sans-serif; font-weight: var(--badge-weight, 300); font-size: var(--badge-size, 11px); line-height: 1.55;
@@ -26,8 +26,8 @@
 
 /* pulse dot (nav items, «المزيد», header bell) */
 .nb-dot { position: relative; display: inline-block; width: 8px; height: 8px; border-radius: 50%; flex: none; vertical-align: middle;
-  background: radial-gradient(circle at 35% 30%, var(--gold-1), var(--gold-3) 60%, var(--gold-4)); box-shadow: 0 0 0 1.5px var(--elev, #fff), 0 0 8px var(--gold-glow); }
-.nb-dot::before { content: ""; position: absolute; inset: -4px; border-radius: 50%; border: 1.5px solid var(--gold-3); opacity: 0; animation: nb-pulse var(--nb-pulse, 2.4s) ease-out infinite; }
+  background: radial-gradient(circle at 35% 30%, var(--foil-1), var(--foil-3) 60%, var(--foil-4)); box-shadow: 0 0 0 1.5px var(--elev, #fff), 0 0 8px var(--gold-glow); }
+.nb-dot::before { content: ""; position: absolute; inset: -4px; border-radius: 50%; border: 1.5px solid var(--foil-3); opacity: 0; animation: nb-pulse var(--nb-pulse, 2.4s) ease-out infinite; }
 @keyframes nb-pulse { 0% { transform: scale(.55); opacity: .75; } 70%, 100% { transform: scale(1.5); opacity: 0; } }
 .nb-dot--abs { position: absolute; inset-block-start: 2px; inset-inline-end: 2px; }
 .nb-count { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; font: 600 11px/1 "IBM Plex Sans Arabic", system-ui, sans-serif; color: var(--gold-ink); background: var(--nb-foil, linear-gradient(135deg, #fff3c4, #d9a621)); box-shadow: inset 0 1px 0 rgb(255 255 255 / .75), 0 0 0 1px rgb(156 107 10 / .5), 0 2px 8px -2px var(--gold-glow); font-variant-numeric: tabular-nums; }
@@ -37,12 +37,12 @@
 .nb-ribbon { position: absolute; z-index: 5; inset-block-start: 12px; inset-inline-start: -6px; pointer-events: none; filter: drop-shadow(0 6px 8px rgb(0 0 0 / .28)); }
 .nb-ribbon__body { position: relative; display: inline-flex; align-items: center; gap: .5em; padding: .26em 1.15em .34em 1.35em; overflow: hidden; isolation: isolate;
   font-family: "IBM Plex Sans Arabic", "Readex Pro", system-ui, sans-serif; font-weight: var(--badge-weight, 300); font-size: 13px; line-height: 1.5; color: var(--gold-ink, #2a1a00); text-shadow: 0 1px 0 rgb(255 255 255 / .45);
-  background: linear-gradient(135deg, var(--gold-1) 0%, var(--gold-2) 26%, var(--gold-3) 54%, var(--gold-4) 78%, var(--gold-5) 100%);
+  background: linear-gradient(135deg, var(--foil-1) 0%, var(--foil-2) 26%, var(--foil-3) 54%, var(--foil-4) 78%, var(--foil-5) 100%);
   clip-path: polygon(0 0, 100% 0, calc(100% - 9px) 50%, 100% 100%, 0 100%); box-shadow: inset 0 1px 0 rgb(255 255 255 / .8); }
 [dir="rtl"] .nb-ribbon__body { clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%, 9px 50%); padding: .26em 1.35em .34em 1.15em; }
 .nb-ribbon__body::after { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: linear-gradient(180deg, rgb(255 255 255 / .5), rgb(255 255 255 / 0) 55%), linear-gradient(105deg, transparent 38%, rgb(255 255 255 / .85) 50%, transparent 62%); background-size: 100% 100%, 260% 100%; background-repeat: no-repeat; background-position: 0 0, 160% 0; animation: nb-sweep 6.5s ease-in-out infinite; animation-delay: var(--nb-delay, 0s); }
 [dir="rtl"] .nb-ribbon__body::after { animation-name: nb-sweep-rtl; }
-.nb-ribbon::before { /* the fold */ content: ""; position: absolute; inset-block-start: 100%; inset-inline-start: 0; width: 6px; height: 6px; background: var(--gold-4); clip-path: polygon(0 0, 100% 0, 100% 100%); }
+.nb-ribbon::before { /* the fold */ content: ""; position: absolute; inset-block-start: 100%; inset-inline-start: 0; width: 6px; height: 6px; background: var(--foil-4); clip-path: polygon(0 0, 100% 0, 100% 100%); }
 [dir="rtl"] .nb-ribbon::before { clip-path: polygon(0 0, 100% 0, 0 100%); }
 .nb-ribbon .nb-lat { font-size: 9px; }
 

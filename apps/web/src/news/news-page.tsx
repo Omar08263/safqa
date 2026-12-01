@@ -131,7 +131,7 @@ export function NewsPage() {
             <p className="nw-lede">كل ميزة جديدة بشرحها وصورتها، وتحديثات، وأخبار وعروض. مكان واحد، ومن غير ما تفوتك حاجة.</p>
             <div className="nw-actions">
               <button type="button" className="nw-btn nw-btn--gold" data-coach="story" onClick={() => { play('swell'); openStory(); }} disabled={!stories.length}><Compass className="h-[18px] w-[18px]" />اعرف الجديد</button>
-              <span className="nw-pill" aria-live="polite">{unread.length ? <><NewBadge variant="count" count={unread.length} /> {unread.length === 1 ? 'خبر لسه ماقريتوش' : 'خبر لسه ماقريتهمش'}</> : <><Check className="h-4 w-4 text-[var(--gold-2)]" /> إنت قريت كل حاجة</>}</span>
+              <span className="nw-pill" aria-live="polite">{unread.length ? <><NewBadge variant="count" count={unread.length} /> {unread.length === 1 ? 'خبر لسه ماقريتوش' : 'خبر لسه ماقريتهمش'}</> : <><Check className="h-4 w-4 text-[var(--foil-2)]" /> إنت قريت كل حاجة</>}</span>
               {unread.length ? <button type="button" className="nw-btn nw-btn--sm" onClick={() => { markSeen(items.map((x) => `n:${x.id}`)); play('soft'); }}>علّم الكل مقروء</button> : null}
               <span className="nw-hint" aria-hidden="true"><kbd>S</kbd> عرض <kbd>←</kbd><kbd>→</kbd> تنقّل <kbd>M</kbd> مقروء</span>
             </div>

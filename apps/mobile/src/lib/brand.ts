@@ -83,7 +83,7 @@ export const brand = {
     "input": 48
   },
   "cta": {
-    "$comment": "Brand call-to-action colors — the same on every page of site, Hub and app (section hues only tint accents, never the main buttons).",
+    "$comment": "Brand call-to-action colors — the same on every page of site, Hub and app (section hues only tint accents, never the main buttons). Dark = Obsidian & Gold: metallic gold gradient.",
     "light": {
       "from": "#E39A12",
       "to": "#E4572E",
@@ -91,10 +91,10 @@ export const brand = {
       "text": "#874F00"
     },
     "dark": {
-      "from": "#F5B524",
-      "to": "#FB8A3C",
-      "ink": "#1C1915",
-      "text": "#F7C55A"
+      "from": "#F4D68A",
+      "to": "#C08A24",
+      "ink": "#1A1306",
+      "text": "#EBC66B"
     }
   },
   "layout": {
@@ -106,7 +106,16 @@ export const brand = {
     "rail": 84
   },
   "gold": {
-    "$comment": "Gold-on-obsidian luxury palette (bulletin, «جديد/حصري/تحديث» badges). Foil = 5 stops for the 3D gold look; text on foil is always ink (≥7:1).",
+    "$comment": "Obsidian & Gold: `stops/ring/ringSoft/sheen` = dark-theme metallic buttons + hairline rings (design v2.1); `foil/ink/glow/line/obsidian/emerald/badge` = the bulletin and the «جديد/حصري/تحديث» foil badges (CSS vars --foil-1..5, --gold-ink, --badge-*). Text on foil is always ink (>=7:1).",
+    "stops": [
+      "#F8E4A6",
+      "#E8BC55",
+      "#B98625",
+      "#8A5F14"
+    ],
+    "ring": "rgb(232 188 85 / .38)",
+    "ringSoft": "rgb(232 188 85 / .16)",
+    "sheen": "rgb(255 244 214 / .55)",
     "foil": [
       "#FFF3C4",
       "#F6D77A",
@@ -145,13 +154,13 @@ export const brand = {
       "tile": "#FFFFFF"
     },
     "dark": {
-      "bg": "#12110E",
-      "elev": "#1C1915",
-      "ink": "#F6F0E6",
-      "muted": "#B7AB9C",
-      "line": "#322C25",
-      "chip": "#2A251E",
-      "brand": "#F0B429",
+      "bg": "#0A0907",
+      "elev": "#14120E",
+      "ink": "#F6F0E4",
+      "muted": "#B3A892",
+      "line": "#2B2418",
+      "chip": "#1D1910",
+      "brand": "#E8BC55",
       "palm": "#3DBE9A",
       "clay": "#F07167",
       "tile": "#F7F5F1"
@@ -168,10 +177,10 @@ export const brand = {
         "text": "#874F00"
       },
       "dark": {
-        "from": "#F0B429",
-        "to": "#FB8A3C",
-        "ink": "#1C1915",
-        "text": "#F7C55A"
+        "from": "#F4D68A",
+        "to": "#C08A24",
+        "ink": "#1A1306",
+        "text": "#EBC66B"
       }
     },
     "radar": {

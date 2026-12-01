@@ -41,9 +41,15 @@ mkdir -p "$ASSETS_DIR/assets-keep" && find "$ASSETS_DIR/assets-keep" -type f -mt
 cp -n "$ASSETS_DIR/assets-keep/"* "$OUT/assets/" 2>/dev/null || true
 cp "$OUT/assets/"* "$ASSETS_DIR/assets-keep/" 2>/dev/null || true
 # 🔀 Static failover snapshot (tier 4, docs/db-failover.md): rebuilt from the replica DO on every deploy; on failure
-# the previous copy in $ASSETS_DIR/fb is shipped so the site always carries one.
+# the previous copy in $ASSETS_DIR/fb is shipped. If there is still no JSON (no ops secret / first deploy),
+# derive meta+deals from the recorded snapshot so /fb/v5/* is never the SPA HTML fallback (which made the
+# API's static tier look like a 200 and then fail to parse).
 node deploy/fallback/build-static.mjs || echo "fallback snapshot: kept previous"
-if [ -d "$ASSETS_DIR/fb" ]; then mkdir -p "$OUT/fb" && cp -r "$ASSETS_DIR/fb/." "$OUT/fb/"; else echo "fallback snapshot: none yet"; fi
+if [ -d "$ASSETS_DIR/fb" ]; then mkdir -p "$OUT/fb" && cp -r "$ASSETS_DIR/fb/." "$OUT/fb/"; fi
+if [ ! -f "$OUT/fb/v5/meta.json" ]; then
+  node deploy/fallback/from-snapshot.mjs "${OUT}/demo/snapshot.json" "$OUT/fb/v5" || echo "fallback from snapshot: skipped"
+fi
+if [ -d "$OUT/fb/v5" ]; then mkdir -p "$ASSETS_DIR/fb" && cp -r "$OUT/fb/." "$ASSETS_DIR/fb/"; fi
 # Keep a copy for the next deploy.
 mkdir -p "$ASSETS_DIR" && cp -r "$OUT/demo" "$ASSETS_DIR/" && { [ -d "$OUT/media" ] && cp -r "$OUT/media" "$ASSETS_DIR/" || true; }
 # Run from apps/web so wrangler bundles apps/web/functions (v6 share cards on /p/:id).

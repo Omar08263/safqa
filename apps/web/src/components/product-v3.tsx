@@ -54,21 +54,24 @@ export function Gallery({ media, slug, title }: { media: ProductMedia | null | u
   if (!cur) return null;
   return (
     <div className="space-y-3">
-      <div
-        className="group relative aspect-square cursor-zoom-in overflow-hidden rounded-3xl border border-border bg-white"
-        onMouseMove={(e) => { if (spin && drag.current) { const dx = e.clientX - drag.current.x; setI(((drag.current.i + Math.round(dx / 40)) % n + n) % n); return; } const r = e.currentTarget.getBoundingClientRect(); setLens({ x: ((e.clientX - r.left) / r.width) * 100, y: ((e.clientY - r.top) / r.height) * 100 }); }}
-        onMouseLeave={() => { setLens(null); drag.current = null; }}
-        onMouseDown={(e) => { if (spin) drag.current = { x: e.clientX, i }; }}
-        onMouseUp={() => { drag.current = null; }}
-        onTouchStart={(e) => { touch.current = e.touches[0]?.clientX ?? null; }}
-        onTouchEnd={(e) => { const s = touch.current; const x = e.changedTouches[0]?.clientX; if (s != null && x != null && Math.abs(x - s) > 40) go((x < s ? 1 : -1) * (locale === 'ar' ? -1 : 1)); touch.current = null; }}
-        onClick={() => !spin && setFull(true)}
-        onKeyDown={(e) => e.key === 'Enter' && setFull(true)}
-        role="button"
-        tabIndex={0}
-        aria-label={tr('كبّر الصورة', 'Enlarge image')}
-      >
-        <img src={cur.full} alt={`${title} — ${i + 1}`} className="h-full w-full select-none object-contain p-3 transition duration-300" draggable={false} style={lens && !spin ? { transform: 'scale(2.2)', transformOrigin: `${lens.x}% ${lens.y}%` } : undefined} />
+      <div className="group relative aspect-square overflow-hidden rounded-3xl border border-border bg-white">
+        {/* role=button wraps only the image so badge/hint text is not "visible text inside the control" (Lighthouse label-content-name-mismatch). */}
+        <div
+          className="absolute inset-0 cursor-zoom-in"
+          onMouseMove={(e) => { if (spin && drag.current) { const dx = e.clientX - drag.current.x; setI(((drag.current.i + Math.round(dx / 40)) % n + n) % n); return; } const r = e.currentTarget.getBoundingClientRect(); setLens({ x: ((e.clientX - r.left) / r.width) * 100, y: ((e.clientY - r.top) / r.height) * 100 }); }}
+          onMouseLeave={() => { setLens(null); drag.current = null; }}
+          onMouseDown={(e) => { if (spin) drag.current = { x: e.clientX, i }; }}
+          onMouseUp={() => { drag.current = null; }}
+          onTouchStart={(e) => { touch.current = e.touches[0]?.clientX ?? null; }}
+          onTouchEnd={(e) => { const s = touch.current; const x = e.changedTouches[0]?.clientX; if (s != null && x != null && Math.abs(x - s) > 40) go((x < s ? 1 : -1) * (locale === 'ar' ? -1 : 1)); touch.current = null; }}
+          onClick={() => !spin && setFull(true)}
+          onKeyDown={(e) => e.key === 'Enter' && setFull(true)}
+          role="button"
+          tabIndex={0}
+          aria-label={tr('كبّر الصورة', 'Enlarge image')}
+        >
+          <img src={cur.full} alt="" className="h-full w-full select-none object-contain p-3 transition duration-300" draggable={false} style={lens && !spin ? { transform: 'scale(2.2)', transformOrigin: `${lens.x}% ${lens.y}%` } : undefined} />
+        </div>
         <div aria-hidden="true" className="pointer-events-none absolute start-3 top-3 flex gap-1.5">
           <span className="rounded-full bg-black/60 px-2.5 py-1 text-[11px] font-semibold text-white">{i + 1}/{n}</span>
           <span className="rounded-full bg-black/60 px-2.5 py-1 text-[11px] text-white">{tr('صورة من', 'Photo from')} {storeLabel(cur.store, locale)}</span>

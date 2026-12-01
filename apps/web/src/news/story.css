@@ -4,14 +4,14 @@
   animation: ns-in .45s var(--m-ease, cubic-bezier(.22, 1, .36, 1)); transition: background .6s; }
 @keyframes ns-in { from { opacity: 0; transform: scale(1.02); } }
 .ns-root *, .ns-root *::before, .ns-root *::after { box-sizing: border-box; }
-.ns-root :focus-visible { outline: 2px solid var(--gold-1, #fff3c4); outline-offset: 3px; border-radius: 12px; }
+.ns-root :focus-visible { outline: 2px solid var(--foil-1, #fff3c4); outline-offset: 3px; border-radius: 12px; }
 .ns-dust { position: absolute; inset: 0; pointer-events: none; opacity: .55; background-image: radial-gradient(1.5px 1.5px at 12% 22%, #ffe9a8 50%, transparent 52%), radial-gradient(1px 1px at 78% 14%, #ffe9a8 50%, transparent 52%), radial-gradient(2px 2px at 64% 68%, #f0c24a 50%, transparent 52%), radial-gradient(1px 1px at 28% 82%, #ffe9a8 50%, transparent 52%), radial-gradient(1.5px 1.5px at 90% 48%, #f0c24a 50%, transparent 52%), radial-gradient(1px 1px at 40% 40%, #fff 50%, transparent 52%); background-size: 340px 340px; animation: ns-dust 40s linear infinite; }
 @keyframes ns-dust { to { background-position: 0 -340px; } }
 .ns-top { position: relative; z-index: 3; display: flex; align-items: center; gap: var(--s-3, 12px); padding: max(var(--s-3, 12px), env(safe-area-inset-top)) var(--s-4, 16px) var(--s-2, 8px); }
 .ns-dots { flex: 1; display: flex; gap: 6px; align-items: center; min-width: 0; }
 .ns-dot { flex: 1 1 0; max-width: 56px; height: 20px; padding: 0; border: 0; background: none; cursor: pointer; display: grid; align-items: center; }
 .ns-dot i { display: block; height: 3px; border-radius: 3px; background: rgb(255 255 255 / .2); overflow: hidden; transition: background .3s, height .3s; position: relative; }
-.ns-dot[aria-current="true"] i { height: 5px; background: linear-gradient(90deg, var(--gold-3), var(--gold-1), var(--gold-2)); box-shadow: 0 0 12px var(--gold-glow); }
+.ns-dot[aria-current="true"] i { height: 5px; background: linear-gradient(90deg, var(--foil-3), var(--foil-1), var(--foil-2)); box-shadow: 0 0 12px var(--gold-glow); }
 .ns-dot[data-done="true"] i { background: rgb(232 176 74 / .65); }
 .ns-count { font-size: 12px; font-weight: 300; color: #b9ad93; font-variant-numeric: tabular-nums; min-width: 3.2em; text-align: end; }
 .ns-x { width: 40px; height: 40px; display: grid; place-items: center; border-radius: 50%; border: 0; background: rgb(255 255 255 / .08); color: #fff; cursor: pointer; box-shadow: 0 0 0 1px rgb(232 176 74 / .25); }
@@ -38,7 +38,7 @@
 .ns-p { margin: 0; font-size: 16px; line-height: 1.9; font-weight: 300; color: #dccfb2; max-width: 60ch; }
 .ns-steps { list-style: none; margin: var(--s-1, 4px) 0 0; padding: 0; display: grid; gap: 8px; counter-reset: st; --cycle: calc(var(--k, 3) * 1.5s); }
 .ns-steps li { counter-increment: st; position: relative; display: flex; gap: 12px; align-items: flex-start; padding: 11px 14px; border-radius: 16px; font-size: 15px; line-height: 1.7; font-weight: 300; color: #d6cab0; background: rgb(255 255 255 / .035); box-shadow: 0 0 0 1px rgb(255 255 255 / .06); overflow: hidden; isolation: isolate; }
-.ns-steps li::before { content: counter(st, decimal); flex: none; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; font: 500 12px/1 "IBM Plex Sans Arabic", system-ui, sans-serif; font-variant-numeric: tabular-nums; color: var(--gold-ink); background: radial-gradient(circle at 35% 30%, var(--gold-1), var(--gold-3) 62%, var(--gold-4)); box-shadow: 0 0 0 1px rgb(156 107 10 / .6); margin-top: 1px; }
+.ns-steps li::before { content: counter(st, decimal); flex: none; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; font: 500 12px/1 "IBM Plex Sans Arabic", system-ui, sans-serif; font-variant-numeric: tabular-nums; color: var(--gold-ink); background: radial-gradient(circle at 35% 30%, var(--foil-1), var(--foil-3) 62%, var(--foil-4)); box-shadow: 0 0 0 1px rgb(156 107 10 / .6); margin-top: 1px; }
 .ns-slide.is-active .ns-steps li { animation: ns-step var(--cycle) ease-in-out infinite; animation-delay: calc(var(--n) * 1.5s); }
 .ns-slide.is-active .ns-steps li::after { content: ""; position: absolute; inset: 0; z-index: -1; opacity: 0; background: linear-gradient(90deg, color-mix(in srgb, var(--acc) 32%, transparent), transparent 80%); animation: ns-glow var(--cycle) ease-in-out infinite; animation-delay: calc(var(--n) * 1.5s); }
 [dir="rtl"] .ns-slide.is-active .ns-steps li::after { background: linear-gradient(270deg, color-mix(in srgb, var(--acc) 32%, transparent), transparent 80%); }

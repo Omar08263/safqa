@@ -72,7 +72,7 @@ export function HomePage() {
         <div className="mesh" aria-hidden="true" />
         <div className="grid-bg pointer-events-none absolute inset-0" aria-hidden="true" />
         <Lattice className="ds-hero-lattice" />
-        {device === 'phone' ? <HeroArt className="ds-hero-mobile-art" /> : null}
+        {device === 'phone' ? (<><HeroArt className="ds-hero-mobile-art ds-light-only" /><img src="/art/gold-hero-480.webp" alt="" decoding="async" width={480} height={480} className="ds-gold-hero is-mobile ds-dark-only" /></>) : null}
         <div className="relative mx-auto grid max-w-[var(--layout-max)] items-center gap-10 grid-cols-[minmax(0,1fr)] md:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]">
           <div className="relative">
             <Reveal>
@@ -124,7 +124,8 @@ export function HomePage() {
           {/* floating live cards */}
           {device !== 'phone' ? (
             <div className="ds-hero-side relative hidden md:block" aria-hidden="true">
-              <HeroArt className="ds-hero-big mx-auto" />
+              <HeroArt className="ds-hero-big ds-light-only mx-auto" />
+              <img src="/art/gold-hero-720.webp" srcSet="/art/gold-hero-480.webp 480w, /art/gold-hero-720.webp 720w" sizes="(max-width: 1100px) 40vw, 480px" alt="" decoding="async" width={720} height={720} className="ds-gold-hero ds-dark-only" />
             </div>
           ) : null}
         </div>
@@ -185,7 +186,8 @@ export function HomePage() {
       {next ? (
         <Reveal>
           <section className="page-hero relative overflow-hidden rounded-[2rem] border border-border p-6 sm:p-8">
-            <img src="/art/season-1024.webp" srcSet="/art/season-640.webp 640w, /art/season-1024.webp 1024w" sizes="(max-width: 768px) 100vw, 1024px" alt="" loading="lazy" decoding="async" width={1024} height={576} className="ds-season-img" />
+            <img src="/art/gold-banner-1024.webp" srcSet="/art/gold-banner-640.webp 640w, /art/gold-banner-1024.webp 1024w" sizes="(max-width: 768px) 100vw, 1024px" alt="" loading="lazy" decoding="async" width={1024} height={576} className="ds-banner-dark ds-dark-only" />
+            <img src="/art/season-1024.webp" srcSet="/art/season-640.webp 640w, /art/season-1024.webp 1024w" sizes="(max-width: 768px) 100vw, 1024px" alt="" loading="lazy" decoding="async" width={1024} height={576} className="ds-season-img ds-light-only" />
             <div className="mesh" aria-hidden="true" />
             <div className="relative flex flex-wrap items-center justify-between gap-6">
               <div>
@@ -268,7 +270,8 @@ export function HomePage() {
       {/* CTA */}
       <Reveal>
         <section className="relative overflow-hidden rounded-[2rem] bg-gradient-to-br from-[#1c1915] to-[#3a2a12] p-8 text-[#f6f0e6] sm:p-12">
-          <img src="/art/cta-night-1024.webp" srcSet="/art/cta-night-640.webp 640w, /art/cta-night-1024.webp 1024w" sizes="(max-width: 768px) 100vw, 1024px" alt="" loading="lazy" decoding="async" width={1024} height={576} className="ds-cta-img" />
+          <img src="/art/gold-banner-1024.webp" srcSet="/art/gold-banner-640.webp 640w, /art/gold-banner-1024.webp 1024w" sizes="(max-width: 768px) 100vw, 1024px" alt="" loading="lazy" decoding="async" width={1024} height={576} className="ds-banner-dark ds-dark-only" />
+          <img src="/art/cta-night-1024.webp" srcSet="/art/cta-night-640.webp 640w, /art/cta-night-1024.webp 1024w" sizes="(max-width: 768px) 100vw, 1024px" alt="" loading="lazy" decoding="async" width={1024} height={576} className="ds-cta-img ds-light-only" />
           <div className="mesh opacity-60" aria-hidden="true" />
           <div className="relative flex flex-wrap items-center justify-between gap-6">
             <div className="max-w-xl">

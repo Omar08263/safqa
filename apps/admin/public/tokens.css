@@ -34,6 +34,7 @@
   --sh-card: 0 1px 0 rgb(255 255 255 / .6) inset, 0 1px 2px rgb(28 25 21 / .06), 0 14px 32px -22px rgb(28 25 21 / .35);
   --sh-cardDark: 0 1px 0 rgb(255 255 255 / .04) inset, 0 18px 40px -24px rgb(0 0 0 / .7);
   --sh-focus: 0 0 0 3px color-mix(in srgb, var(--cta) 35%, transparent);
+  --sh-goldRing: 0 0 0 1px var(--gold-ring), 0 18px 44px -22px var(--gold-ring);
   --m-fast: 120ms;
   --m-base: 220ms;
   --m-slow: 420ms;
@@ -84,11 +85,11 @@
   --layout-gutterTablet: 24px;
   --layout-gutterDesktop: 32px;
   --layout-rail: 84px;
-  --gold-1: #FFF3C4;
-  --gold-2: #F6D77A;
-  --gold-3: #D9A621;
-  --gold-4: #9C6B0A;
-  --gold-5: #F0C24A;
+  --foil-1: #FFF3C4;
+  --foil-2: #F6D77A;
+  --foil-3: #D9A621;
+  --foil-4: #9C6B0A;
+  --foil-5: #F0C24A;
   --gold-ink: #2A1A00;
   --gold-glow: rgba(240,194,74,.55);
   --gold-line: #E8B04A;
@@ -99,29 +100,37 @@
   --badge-weight: 300;
   --badge-size: 11px;
   --badge-track: 0.14em;
+  --gold-1: #F8E4A6;
+  --gold-2: #E8BC55;
+  --gold-3: #B98625;
+  --gold-4: #8A5F14;
+  --gold-ring: rgb(232 188 85 / .38);
+  --gold-ring-soft: rgb(232 188 85 / .16);
+  --gold-sheen: rgb(255 244 214 / .55);
+  --gold-grad: linear-gradient(135deg, #F8E4A6 0%, #E8BC55 30%, #B98625 68%, #8A5F14 100%);
 }
 .dark {
-  --bg: #12110E;
-  --elev: #1C1915;
-  --ink: #F6F0E6;
-  --muted: #B7AB9C;
-  --line: #322C25;
-  --chip: #2A251E;
-  --saffron: #F0B429;
+  --bg: #0A0907;
+  --elev: #14120E;
+  --ink: #F6F0E4;
+  --muted: #B3A892;
+  --line: #2B2418;
+  --chip: #1D1910;
+  --saffron: #E8BC55;
   --palm: #3DBE9A;
   --clay: #F07167;
   --tile: #F7F5F1;
-  --accent: #F0B429;
-  --accent-2: #FB8A3C;
-  --accent-ink: #1C1915;
-  --accent-text: #F7C55A;
-  --accent-soft: color-mix(in srgb, #F0B429 14%, transparent);
-  --accent-glow: color-mix(in srgb, #F0B429 45%, transparent);
-  --cta: #F5B524;
-  --cta-2: #FB8A3C;
-  --cta-ink: #1C1915;
-  --cta-text: #F7C55A;
-  --cta-glow: color-mix(in srgb, #F5B524 45%, transparent);
+  --accent: #F4D68A;
+  --accent-2: #C08A24;
+  --accent-ink: #1A1306;
+  --accent-text: #EBC66B;
+  --accent-soft: color-mix(in srgb, #F4D68A 14%, transparent);
+  --accent-glow: color-mix(in srgb, #F4D68A 45%, transparent);
+  --cta: #F4D68A;
+  --cta-2: #C08A24;
+  --cta-ink: #1A1306;
+  --cta-text: #EBC66B;
+  --cta-glow: color-mix(in srgb, #F4D68A 45%, transparent);
   --sh-card: 0 1px 0 rgb(255 255 255 / .04) inset, 0 18px 40px -24px rgb(0 0 0 / .7);
 }
 [data-section="deals"] {
@@ -133,12 +142,12 @@
   --accent-glow: color-mix(in srgb, #D98A0B 45%, transparent);
 }
 .dark [data-section="deals"], .dark[data-section="deals"] {
-  --accent: #F0B429;
-  --accent-2: #FB8A3C;
-  --accent-ink: #1C1915;
-  --accent-text: #F7C55A;
-  --accent-soft: color-mix(in srgb, #F0B429 14%, transparent);
-  --accent-glow: color-mix(in srgb, #F0B429 45%, transparent);
+  --accent: #F4D68A;
+  --accent-2: #C08A24;
+  --accent-ink: #1A1306;
+  --accent-text: #EBC66B;
+  --accent-soft: color-mix(in srgb, #F4D68A 14%, transparent);
+  --accent-glow: color-mix(in srgb, #F4D68A 45%, transparent);
 }
 [data-section="radar"] {
   --accent: #0E7C70;

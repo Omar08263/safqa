@@ -45,6 +45,17 @@ export interface Env {
   REPLICA?: DurableObjectNamespace;
   /** Local fault injection only ('d1_quota' | 'd1_slow'); never set in production. */
   FO_FAULT?: string;
+  /** 🌍 Optional external failover tiers (secrets; see src/failover/ext.ts). Each provider switches on when its secrets exist. */
+  TURSO_URL?: string; TURSO_TOKEN?: string;
+  NEON_DATABASE_URL?: string;
+  SUPABASE_URL?: string; SUPABASE_SERVICE_KEY?: string;
+  UPSTASH_REDIS_REST_URL?: string; UPSTASH_REDIS_REST_TOKEN?: string;
+  /** Comma list overriding the tier order, e.g. "neon,turso,upstash". */
+  FO_EXT_ORDER?: string;
+  /** Optional deadline override (ms) for external tiers, default 900. */
+  FO_EXT_MS?: string;
+  /** Comma list of read-only static mirrors (jsDelivr / raw GitHub / HF dataset base URLs that hold the fb/v5 files). */
+  FO_MIRRORS?: string;
 }
 interface RateLimiter { limit(o: { key: string }): Promise<{ success: boolean }> }
 

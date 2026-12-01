@@ -2,7 +2,6 @@ import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import type { ReactNode } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View, type ViewStyle } from 'react-native';
-import Svg, { Circle, Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import { imageOf, type Product, type Snapshot } from '../lib/data';
 import { tap } from '../lib/feedback';
 import { EmptyArt } from './fx';
@@ -12,27 +11,14 @@ import type { SectionId } from '../lib/brand';
 import { radius, type as t, useAccent, useColors } from '../lib/theme';
 
 export function Logo({ size = 36 }: { size?: number }) {
+  // Phoenix & price-tag mark (transparent PNG; the small one is a bolder variant that stays legible under ~56 px).
   return (
-    <Svg width={size} height={size} viewBox="0 0 1024 1024" accessibilityLabel="شعار صفقة">
-      <Defs>
-        <LinearGradient id="bg" x1="0.1" y1="0" x2="0.9" y2="1">
-          <Stop offset="0" stopColor="#10805F" />
-          <Stop offset="0.55" stopColor="#0A5240" />
-          <Stop offset="1" stopColor="#062C23" />
-        </LinearGradient>
-        <LinearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
-          <Stop offset="0" stopColor="#FFE29A" />
-          <Stop offset="0.35" stopColor="#FFC233" />
-          <Stop offset="0.75" stopColor="#F59E0B" />
-          <Stop offset="1" stopColor="#E8590C" />
-        </LinearGradient>
-      </Defs>
-      <Rect x="32" y="32" width="960" height="960" rx="240" fill="url(#bg)" />
-      <Path d="M 690 322 C 650 236 462 226 400 304 C 330 392 420 466 522 492 C 642 522 712 578 676 680 C 640 780 450 792 352 712" fill="none" stroke="url(#gold)" strokeWidth={128} strokeLinecap="round" strokeLinejoin="round" />
-      <Circle cx="664" cy="300" r="34" fill="#0A5240" />
-      <Path d="M 812 640 C 817 680 829 692 869 697 C 829 702 817 714 812 754 C 807 714 795 702 755 697 C 795 692 807 680 812 640 Z" fill="#FFF4D6" />
-      <Path d="M 268 228 C 272 256 280 264 308 268 C 280 272 272 280 268 308 C 264 280 256 272 228 268 C 256 264 264 256 268 228 Z" fill="#FFF4D6" opacity={0.85} />
-    </Svg>
+    <Image
+      source={size <= 56 ? require('../../assets/logo-mark-small.png') : require('../../assets/logo-mark.png')}
+      style={{ width: size, height: size }}
+      contentFit="contain"
+      accessibilityLabel="شعار صفقة"
+    />
   );
 }
 

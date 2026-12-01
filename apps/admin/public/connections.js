@@ -164,6 +164,29 @@ export function installConnections({ PAGES, VIEWS, api, post, esc, ago, toast })
     box.querySelectorAll('[data-sys]').forEach((b) => (b.onclick = async () => { const on = !b.classList.contains('on'); b.classList.toggle('on', on); const r = await run(() => post(`/api/v6/hub/systems/${b.dataset.sys}`, { enabled: on })); if (!r) b.classList.toggle('on', !on); else toast('✅ اتحفظ'); }));
   }
 
+
+  // ---------------------------------------------------------------- 🌍 طبقات الطوارئ للداتابيز (docs/db-failover.md)
+  const NAMES = { turso: 'Turso', neon: 'Neon', supabase: 'Supabase', upstash: 'Upstash Redis' };
+  const SECRETS = { turso: 'TURSO_URL + TURSO_TOKEN', neon: 'NEON_DATABASE_URL', supabase: 'SUPABASE_URL + SUPABASE_SERVICE_KEY', upstash: 'UPSTASH_REDIS_REST_URL + UPSTASH_REDIS_REST_TOKEN' };
+  async function dbTiers(box) {
+    box.innerHTML = '<div class="empty"><span class="spin"></span></div>';
+    const f = await api('/api/v6/failover');
+    const row = (t) => {
+      const h = t.health, br = t.breaker;
+      const pill = !t.configured ? '<span class="pill mut">مش متوصّل — محتاج تسجيل</span>' : br?.open ? '<span class="pill bad">الدايرة مفتوحة</span>' : h?.ok ? '<span class="pill ok">شغّال</span>' : h ? '<span class="pill bad">فشل</span>' : '<span class="pill warn">مستني أول مزامنة</span>';
+      return `<div class="cn-swi" style="align-items:flex-start"><span class="col" style="gap:2px;flex:1;min-width:0"><b>${esc(NAMES[t.id] || t.label)} ${t.order ? `<span class="pill mut">ترتيب ${num(t.order)}</span>` : ''}</b><span class="small muted">${esc(t.free)}</span>${t.configured ? `<span class="small muted">${h ? `آخر فحص: ${ago(new Date(h.at).toISOString())} · ${num(h.ms)} مللي · ${num(h.blobs)} نسخة محفوظة` : ''}${h?.error ? ` · <span class="cn-err">${esc(h.error)}</span>` : ''}</span>` : `<span class="small muted">الأسرار المطلوبة (Worker secrets): <bdi class="mono">${esc(SECRETS[t.id] || '')}</bdi></span>`}</span>${pill}</div>`;
+    };
+    const sim = f.breaker?.sim;
+    box.innerHTML = `
+      <p class="muted small">لو قاعدة البيانات الأساسية (D1) وقفت أو خلصت حصتها، الموقع بيقرا أوتوماتيك من أول طبقة شغالة: ${esc((f.tiers || []).join(' ← '))}. الأسرار بتتحط كـ Worker secrets مش هنا (عشان تفضل شغالة حتى لو D1 وقعت).</p>
+      <div class="row small"><span class="pill ${f.serving === 'd1' ? 'ok' : 'warn'}">بيرد دلوقتي من: <bdi class="mono">${esc(f.serving)}</bdi></span>${f.replica?.products ? `<span class="pill mut">النسخة الاحتياطية: ${num(f.replica.products)} منتج</span>` : ''}${(f.mirrors || []).map((m) => `<span class="pill mut">🪞 ${esc(m)}</span>`).join('')}</div>
+      <div class="cn-sw">${(f.ext || []).map(row).join('')}</div>
+      <div class="row cn-actions"><button class="btn s p" data-sim>${sim ? '⏹️ وقّف التجربة' : '🧪 جرّب سقوط D1 (10 دقايق)'}</button><button class="btn s" data-sync>🔄 زامن الطبقات الخارجية دلوقتي</button><span class="small cn-result" data-fres aria-live="polite"></span></div>`;
+    const res = box.querySelector('[data-fres]');
+    box.querySelector('[data-sim]').onclick = async () => { if (!sim && !confirm('هتحاكي سقوط D1 لمدة 10 دقايق؟ الموقع هيقرا من الطبقات الاحتياطية.')) return; const r = await run(() => post('/api/v2/owner/failover/simulate', { minutes: sim ? 0 : 10 })); if (r) { play('ok'); toast(sim ? '✅ التجربة اتقفلت' : '🧪 التجربة شغالة 10 دقايق'); dbTiers(box).catch(() => {}); } };
+    box.querySelector('[data-sync]').onclick = async (e) => { const b = e.currentTarget; b.disabled = true; res.className = 'small cn-result'; res.innerHTML = '<span class="spin"></span>'; const r = await run(() => post('/api/v2/owner/failover/sync', { ext: true })); b.disabled = false; res.innerHTML = r ? esc((r.notes || []).join(' · ')) : ''; };
+  }
+
   // ---------------------------------------------------------------- page
   VIEWS.connections = async (v) => {
     S = await api('/api/v2/hub/connections');
@@ -184,6 +207,7 @@ export function installConnections({ PAGES, VIEWS, api, post, esc, ago, toast })
         <div id="newslot"></div>
         <div class="cn-list">${S.items.length ? S.items.map(card).join('') : '<div class="card empty cn-empty"><b>مفيش ربط لسه</b><p class="muted small">اضغط «ربط جديد» وحط مفتاح API لوحده، أو مفتاح مع رابط حقيقي.</p></div>'}</div>
         <div class="card cn-ctrl"><h3 class="cn-h2">🎛️ تحكم شامل</h3><div id="ctrl"></div></div>
+        <div class="card cn-ctrl"><h3 class="cn-h2">🌍 طبقات الطوارئ للداتابيز</h3><div id="dbtiers"></div></div>
         <p class="small muted cn-foot">كل تغيير بيتسجل في «سجل كل حاجة». المفاتيح مش بترجع للمتصفح أبدًا. الحدود (يومي/دقيقة) بتتحسب على السيرفر بتاع الموقع، وفي حالات نادرة ممكن تتعدّى بنسبة بسيطة لو الطلبات جت من أكتر من سيرفر في نفس اللحظة.</p>`;
       v.querySelector('#kill').onclick = async () => { const on = !S.kill; if (on && !confirm('تقفل كل الربط دلوقتي؟')) return; const r = await run(() => post('/api/v2/hub/connections/kill', { kill: on })); if (r) { S = r; play(on ? 'no' : 'ok'); toast(on ? '⛔ كل الربط اتقفل' : '✅ الربط رجع'); draw(); } };
       v.querySelector('#wai').onclick = async () => { const r = await run(() => post('/api/v2/hub/connections/kill', { workersAiFallback: !S.workersAiFallback })); if (r) { S = r; draw(); } };
@@ -213,6 +237,7 @@ export function installConnections({ PAGES, VIEWS, api, post, esc, ago, toast })
         };
         el.querySelector('[data-del]').onclick = async () => { if (!confirm(`تمسح الربط «${c.name}» نهائيًا؟ المفتاح المتخزّن هيتمسح.`)) return; const r = await run(() => api(`/api/v2/hub/connections/${c.id}`, { method: 'DELETE' })); if (r) { S = r; toast('🗑️ اتمسح'); draw(); } };
       });
+      dbTiers(v.querySelector('#dbtiers')).catch(() => { v.querySelector('#dbtiers').innerHTML = '<p class="muted small">مقدرتش أحمّل حالة طبقات الطوارئ.</p>'; });
       control(v.querySelector('#ctrl')).catch(() => { v.querySelector('#ctrl').innerHTML = '<p class="muted small">مقدرتش أحمّل التحكم الشامل.</p>'; });
     };
     draw();

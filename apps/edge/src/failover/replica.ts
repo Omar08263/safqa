@@ -19,6 +19,7 @@ import * as M from './memquery';
 import { takeDirty } from './dirty';
 import * as Br from './breaker';
 import { faultDb } from './tiers';
+import * as Ext from './ext';
 
 type Row = M.Row;
 const chunkOf = (id: string) => (/^p[0-9a-f]/.test(id) ? id[1]! : '_');
@@ -262,6 +263,25 @@ export class CatalogReplicaDO extends DurableObject<Env> {
       d1: { ok: d1.ok, at: iso(d1.at), error: d1.error }, lastTick: this.kget('lastTick', null),
     };
   }
+
+  // ---------------- external tiers (failover/ext.ts): incremental push, no D1 reads ----------------
+  /** Pushes meta + deals (hash-skipped) and the next 32 product-page buckets to every configured provider. */
+  async extSync(opts: { all?: boolean } = {}): Promise<{ providers: Record<string, Ext.ProviderState>; notes: string[] }> {
+    const m = this.load(); const state = this.kget<Record<string, Ext.ProviderState>>('extState', {});
+    if (!m || !Ext.orderedStores(this.env).length) return { providers: state, notes: [m ? 'no provider configured' : 'replica empty'] };
+    const entries = new Map<string, string>();
+    entries.set('meta', JSON.stringify(await this.exportPart('meta')));
+    const deals = (await this.exportPart('deals')) as Record<string, Record<string, { items: unknown[] }>>;
+    for (const [cat, by] of Object.entries(deals)) for (const [sort, d] of Object.entries(by)) entries.set(`d:${cat}:${sort}`, JSON.stringify({ ...d, items: d.items.slice(0, 24), more: false }));
+    const cur = opts.all ? 0 : this.kget<number>('extCursor', 0); const n = opts.all ? BUCKETS.length : 32;
+    for (let i = 0; i < n; i++) { const b = BUCKETS[(cur + i) % BUCKETS.length]!; const v = this.bucket(b); entries.set(`p:${b}`, JSON.stringify(Object.keys(v).map((id) => this.productOf(m, id)).filter(Boolean).map((p) => { const { history, similar, ...x } = p as Record<string, unknown>; return { ...x, similar: [], history: [] }; }))); }
+    if (!opts.all) this.kput('extCursor', (cur + n) % BUCKETS.length);
+    const hashes = this.kget<Record<string, Record<string, string>>>('extHash', {}); const inited = this.kget<Record<string, boolean>>('extInit', {});
+    const notes = await Ext.pushAll(this.env, entries, hashes, state, inited);
+    this.kput('extHash', hashes); this.kput('extState', state); this.kput('extInit', inited);
+    return { providers: state, notes };
+  }
+  extStatus() { return { providers: this.kget<Record<string, Ext.ProviderState>>('extState', {}), cursor: this.kget<number>('extCursor', 0) }; }
 
   // ---------------- static snapshot export (deploy/fallback/build-static.mjs) ----------------
   async exportPart(part: string, arg = ''): Promise<unknown> {

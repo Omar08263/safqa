@@ -17,7 +17,7 @@ export const FONTS: Record<FontId, { ar: string; en: string; family: string; laz
 export const SKINS: Record<SkinId, { ar: string; en: string; dark: boolean; swatch: string; icon: string }> = {
   sand: { ar: 'رملي (صفقة)', en: 'Sand (Safqa)', dark: false, swatch: '#F3EEE4', icon: '🏜️' },
   white: { ar: 'أبيض', en: 'White', dark: false, swatch: '#FFFFFF', icon: '🤍' },
-  dark: { ar: 'داكن', en: 'Dark', dark: true, swatch: '#12110E', icon: '🌙' },
+  dark: { ar: 'أوبسيديان وذهب', en: 'Obsidian & Gold', dark: true, swatch: '#0A0907', icon: '🌙' },
   navy: { ar: 'ليلي كحلي', en: 'Navy night', dark: true, swatch: '#0B1220', icon: '🌌' },
   mint: { ar: 'نعناع', en: 'Mint', dark: false, swatch: '#EAF5EF', icon: '🌿' },
   rose: { ar: 'وردي هادي', en: 'Soft rose', dark: false, swatch: '#FBEFF0', icon: '🌸' },
@@ -59,9 +59,9 @@ export function readSkin(): SkinId {
   try {
     const v = window.localStorage.getItem(SKIN_KEY);
     if (isSkinId(v)) return v;
-    return window.localStorage.getItem('safqa.theme') === 'dark' ? 'dark' : 'sand';
+    return window.localStorage.getItem('safqa.theme') === 'light' ? 'sand' : 'dark';
   } catch {
-    return 'sand';
+    return 'dark';
   }
 }
 

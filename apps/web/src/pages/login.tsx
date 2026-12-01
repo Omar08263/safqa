@@ -144,7 +144,8 @@ export function LoginPage() {
   return (
     <div className="ds-auth grid items-stretch gap-6 md:grid-cols-2">
       <aside className="page-hero relative hidden overflow-hidden rounded-[2rem] border border-border p-8 md:block lg:p-10">
-        <img src="/art/login-arch-768.webp" srcSet="/art/login-arch-480.webp 480w, /art/login-arch-768.webp 768w" sizes="(max-width: 1100px) 50vw, 600px" alt="" decoding="async" width={768} height={1024} className="ds-login-img" />
+        <img src="/art/login-arch-768.webp" srcSet="/art/login-arch-480.webp 480w, /art/login-arch-768.webp 768w" sizes="(max-width: 1100px) 50vw, 600px" alt="" decoding="async" width={768} height={1024} className="ds-login-img ds-light-only" />
+        <img src="/art/gold-arch-768.webp" srcSet="/art/gold-arch-480.webp 480w, /art/gold-arch-768.webp 768w" sizes="(max-width: 1100px) 50vw, 600px" alt="" decoding="async" width={768} height={1024} className="ds-login-img ds-dark-only" />
         <div className="mesh" aria-hidden="true" />
         <div className="relative flex h-full flex-col justify-between gap-8">
           <Logo size={56} sub={tr('اعرف السعر العادل قبل ما تدفع', 'Know the fair price before you pay')} />

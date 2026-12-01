@@ -3,7 +3,7 @@
   var KEY = 'hub.theme';
   var FONT_KEY = 'hub.font';
   var THEMES = [
-    { id: 'dark', label: 'داكن', icon: '🌙', color: '#12110E', dark: true },
+    { id: 'dark', label: 'أوبسيديان وذهب', icon: '🌙', color: '#0A0907', dark: true },
     { id: 'light', label: 'رملي', icon: '🏜️', color: '#F3EEE4', dark: false },
     { id: 'white', label: 'أبيض', icon: '🤍', color: '#FFFFFF', dark: false },
     { id: 'navy', label: 'ليلي', icon: '🌌', color: '#0B1220', dark: true }
@@ -64,9 +64,9 @@
   try { q = new URLSearchParams(location.search).get('theme'); } catch (e) {}
   if (q && THEMES.find(function (t) { return t.id === q; })) apply(THEMES.find(function (t) { return t.id === q; }), getFont());
   else {
-    // Boot: the saved choice wins; otherwise the same sand look as the site (one design system).
+    // Boot: the saved choice wins; otherwise Obsidian & Gold, the same default as the site (one design system).
     var saved = null; try { saved = localStorage.getItem(KEY); } catch (e) {}
-    apply(THEMES.find(function (t) { return t.id === saved; }) || THEMES[1], getFont());
+    apply(THEMES.find(function (t) { return t.id === saved; }) || THEMES[0], getFont());
   }
   w.SafqaTheme = { KEY: KEY, FONT_KEY: FONT_KEY, THEMES: THEMES, FONTS: FONTS, get: get, getFont: getFont, set: set, setFont: setFont, cycle: cycle, apply: apply };
 })(window);

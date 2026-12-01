@@ -27,14 +27,15 @@ export function css() {
     Object.entries(T.control).filter(([k]) => k[0] !== '$').map(([k, x]) => `  --ctl-${k}: ${x}px;`).join('\n'),
     cta(m),
     Object.entries(T.layout).filter(([k]) => k[0] !== '$').map(([k, x]) => `  --layout-${k}: ${x}px;`).join('\n'),
-    T.gold.foil.map((x, i) => `  --gold-${i + 1}: ${x};`).join('\n'),
+    T.gold.foil.map((x, i) => `  --foil-${i + 1}: ${x};`).join('\n'),
     `  --gold-ink: ${T.gold.ink};\n  --gold-glow: ${T.gold.glow};\n  --gold-line: ${T.gold.line};\n  --emerald: ${T.gold.emerald};`,
     T.gold.obsidian.map((x, i) => `  --obs-${i + 1}: ${x};`).join('\n'),
     `  --badge-weight: ${T.gold.badge.weight};\n  --badge-size: ${T.gold.badge.size}px;\n  --badge-track: ${T.gold.badge.track}em;`,
   ].join('\n');
+  const goldVars = `  --gold-1: ${T.gold.stops[0]};\n  --gold-2: ${T.gold.stops[1]};\n  --gold-3: ${T.gold.stops[2]};\n  --gold-4: ${T.gold.stops[3]};\n  --gold-ring: ${T.gold.ring};\n  --gold-ring-soft: ${T.gold.ringSoft};\n  --gold-sheen: ${T.gold.sheen};\n  --gold-grad: linear-gradient(135deg, ${T.gold.stops[0]} 0%, ${T.gold.stops[1]} 30%, ${T.gold.stops[2]} 68%, ${T.gold.stops[3]} 100%);`;
   let out = HEAD;
   out += `:root {\n${core('light')}\n${sec('deals', 'light')}\n  --font-base: ${T.font.stack};
-  --font-stack: var(--font-base);\n${Object.entries(T.radius).map(([k, x]) => `  --r-${k}: ${x}px;`).join('\n')}\n${Object.entries(T.shadow).map(([k, x]) => `  --sh-${k}: ${x};`).join('\n')}\n${Object.entries(T.motion).map(([k, x]) => `  --m-${k}: ${x};`).join('\n')}\n${Object.entries(T.type).map(([k, [s, l]]) => `  --t-${k}: ${s}px;\n  --lh-${k}: ${l}px;`).join('\n')}\n${Object.entries(T.state).map(([k, x]) => `  --st-${k}: ${x};`).join('\n')}\n${ds('light')}\n}\n`;
+  --font-stack: var(--font-base);\n${Object.entries(T.radius).map(([k, x]) => `  --r-${k}: ${x}px;`).join('\n')}\n${Object.entries(T.shadow).map(([k, x]) => `  --sh-${k}: ${x};`).join('\n')}\n${Object.entries(T.motion).map(([k, x]) => `  --m-${k}: ${x};`).join('\n')}\n${Object.entries(T.type).map(([k, [s, l]]) => `  --t-${k}: ${s}px;\n  --lh-${k}: ${l}px;`).join('\n')}\n${Object.entries(T.state).map(([k, x]) => `  --st-${k}: ${x};`).join('\n')}\n${ds('light')}\n${goldVars}\n}\n`;
   out += `.dark {\n${core('dark')}\n${sec('deals', 'dark')}\n${cta('dark')}\n  --sh-card: ${T.shadow.cardDark};\n}\n`;
   for (const s of Object.keys(T.sections)) {
     out += `[data-section="${s}"] {\n${sec(s, 'light')}\n}\n.dark [data-section="${s}"], .dark[data-section="${s}"] {\n${sec(s, 'dark')}\n}\n`;
