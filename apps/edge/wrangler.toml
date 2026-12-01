@@ -64,7 +64,7 @@ head_sampling_rate = 1
 crons = ["*/10 * * * *", "5-55/10 * * * *", "2,17,32,47 * * * *"]
 
 [vars]
-ALLOWED_ORIGINS = "https://safqaeg.pages.dev,https://preview.safqaeg.pages.dev,https://safqa-eg-safqa.static.hf.space,https://safqa-admin.pages.dev,http://localhost:47321,http://localhost:5173,capacitor://localhost,https://localhost"
+ALLOWED_ORIGINS = "https://safqaeg.pages.dev,https://preview.safqaeg.pages.dev,https://safqa-admin.pages.dev,http://localhost:47321,http://localhost:5173,capacitor://localhost,https://localhost"
 GOOGLE_CLIENT_ID = "700154178904-k0hi0kp5v19m775u8t1bt6m6mnfhrghc.apps.googleusercontent.com"
 INSTAPAY_ADDRESS = "om3r0@instapay"
 INSTAPAY_LINK = "https://ipn.eg/S/om3r0/instapay/9xdBaB"

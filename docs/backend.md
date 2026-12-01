@@ -1,6 +1,6 @@
 # Safqa backend (Cloudflare edge, free tier)
 
-Everything here runs on Cloudflare's **free plan** — no card on file. The static site on Hugging Face keeps
+Everything here runs on Cloudflare's **free plan** — no card on file. The static site on Cloudflare Pages keeps
 working on its own (snapshot + in-browser demo API) if the backend is ever down.
 
 | Piece | URL | Code |

@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # Build the site, deploy it to Cloudflare Pages (https://safqaeg.pages.dev, clean URLs),
-# and turn the old Hugging Face static Space into a redirect to it. The Space keeps
-# demo/snapshot.json + media/ so app builds that still point at it keep working.
+# (The old Hugging Face Space is a disconnected redirect: deploy/hf/space/.)
 # Needs: a running seeded Safqa API (SAFQA_API, default http://localhost:8787),
 # HF_TOKEN with write access, and the `hf` CLI (pip install -U huggingface_hub).
 # Usage: SPACE=safqa-eg/safqa deploy/hf/deploy-static.sh
@@ -29,13 +28,6 @@ if [ -n "${CLOUDFLARE_API_TOKEN:-}" ]; then
 else
   echo "pages: skipped (no CLOUDFLARE_API_TOKEN; run: set -a; . ~/.cloudflare_env; set +a)"
 fi
-# 2) Old HF Space → redirect + data mirror.
-HFOUT="$(mktemp -d)"
-cp deploy/hf/redirect.html "$HFOUT/index.html"
-cp -r "$OUT/demo" "$HFOUT/"
-[ -d "$OUT/media" ] && cp -r "$OUT/media" "$HFOUT/"
-[ -d "$OUT/.well-known" ] && cp -r "$OUT/.well-known" "$HFOUT/"
-cp deploy/hf/README.static-space.md "$HFOUT/README.md"
-hf repos create "$SPACE" --type space --space-sdk static --public --exist-ok
-hf upload "$SPACE" "$HFOUT" . --type space --delete '*' --commit-message "Safqa moved to safqaeg.pages.dev (redirect + data mirror)"
-echo "Live at https://safqaeg.pages.dev (old https://${SPACE/\//-}.static.hf.space redirects there)"
+# 2) The old HF Space is disconnected (2026-12-01): it is a fixed redirect page, never a data mirror again.
+#    Its source is deploy/hf/space/ (push with deploy/hf/push-moved-space.sh only when that changes).
+echo "Live at https://safqaeg.pages.dev"

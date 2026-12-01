@@ -1,6 +1,6 @@
 # Hugging Face deploy
 
-Live site: https://safqaeg.pages.dev (Cloudflare Pages). The old Space https://safqa-eg-safqa.static.hf.space now redirects there and mirrors demo/snapshot.json + media/ for older app builds.
+Live site: https://safqaeg.pages.dev (Cloudflare Pages). The old Space https://safqa-eg-safqa.static.hf.space is disconnected (2026-12-01): every path redirects to the new site, there is no data or media mirror, and `demo/snapshot.json` there is a stub telling pre-5.2 app builds to update. Its source is [`space/`](space/); push it with `push-moved-space.sh` only when it changes.
 
 ## Static Space (free, what runs now)
 

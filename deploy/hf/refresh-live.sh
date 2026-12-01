@@ -10,8 +10,8 @@
 # 3. Appends price_points so history builds day by day, recomputes deal scores
 #    and fake-discount flags, keeps the last good price for pages that fail and
 #    marks them stale.
-# 4. Records the snapshot, builds the static site and uploads it to the
-#    Hugging Face Space, then prints a short summary.
+# 4. Records the snapshot, builds the site and deploys it to Cloudflare Pages
+#    (safqaeg.pages.dev), then prints a short summary. The old HF Space is not touched.
 #
 # Idempotent and safe to run from a daily routine. Log: /workspace/safqa-refresh.log
 # Env: SPACE (default safqa-eg/safqa), SKIP_DEPLOY=1 to stop after the DB update,
@@ -117,7 +117,7 @@ if [ "${SKIP_DEPLOY:-0}" != "1" ]; then
   DEPLOY_OUT="$(SPACE="$SPACE" SAFQA_API="$API" bash deploy/hf/deploy-static.sh 2>&1)" || { echo "$DEPLOY_OUT" | tail -20; exit 1; }
   echo "$DEPLOY_OUT" | grep -vE '^\s*$' | grep -viE 'token' | tail -6
   COMMIT_URL="$(echo "$DEPLOY_OUT" | grep -oE 'https://huggingface.co/spaces/[^ ]+/commit/[0-9a-f]+' | tail -1 || true)"
-  DEPLOY_LINE="${COMMIT_URL:-uploaded} -> https://${SPACE/\//-}.static.hf.space"
+  DEPLOY_LINE="pages -> https://safqaeg.pages.dev"
 fi
 # --- Edge API: real-time data for agents, Telegram deal alerts, watchlist alerts --------
 EDGE_LINE="$(bash deploy/edge/push-snapshot.sh 2>&1 | tail -1)" || EDGE_LINE="edge push FAILED: $EDGE_LINE"
