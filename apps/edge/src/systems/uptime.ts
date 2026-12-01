@@ -43,7 +43,8 @@ export async function uptimeTick(env: Env, d: Date) {
   const at = d.toISOString();
   // The API itself is up (we are running); record it as such with the D1 read latency.
   const t0 = Date.now();
-  let dbOk = true; try { await env.DB.prepare('SELECT 1').first(); } catch { dbOk = false; }
+  // A real 1-row read: `SELECT 1` reads 0 rows and kept passing while D1's daily read quota was exhausted (API 500s).
+  let dbOk = true; try { await env.DB.prepare('SELECT key FROM kstate LIMIT 1').first(); } catch { dbOk = false; }
   const res = [{ id: 'api', ok: dbOk, ms: Date.now() - t0, code: dbOk ? 200 : 503 }, ...(await Promise.all(CHECKS.map(probe)))];
   const week = Date.now() - 7 * 86400_000;
   for (const r of res) {
