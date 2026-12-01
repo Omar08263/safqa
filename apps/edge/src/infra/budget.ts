@@ -64,7 +64,7 @@ export function metered(db: D1Database): D1Database {
 
 /** Set when D1 itself says the account's daily write limit is exhausted: everything background stops until 00:00 UTC. */
 let exhaustedDay: string | null = null;
-function noteLimit(e: unknown) {
+export function noteLimit(e: unknown) {
   const m = String(e);
   if (/row read limit|daily row read/i.test(m)) readsExhaustedDay = day();
   else if (/row write limit|exceeded D1's free tier/i.test(m)) exhaustedDay = day();
@@ -88,7 +88,7 @@ export async function usedToday(env: Env): Promise<number> {
     const r = await env.DB.prepare("SELECT COALESCE(SUM(CASE WHEN job NOT LIKE 'read:%' THEN rows END),0) AS n, COALESCE(SUM(CASE WHEN job LIKE 'read:%' THEN rows END),0) AS r FROM wbudget WHERE day=?").bind(d).first<{ n: number; r: number }>();
     usedCache = { at: Date.now(), day: d, rows: Number(r?.n ?? 0) };
     readCache = { day: d, rows: Number(r?.r ?? 0) };
-  } catch { usedCache = { at: Date.now(), day: d, rows: 0 }; }
+  } catch (e) { noteLimit(e); usedCache = { at: Date.now(), day: d, rows: 0 }; }
   return usedCache.rows + pending();
 }
 /** May a background job spend `need` more rows today? */

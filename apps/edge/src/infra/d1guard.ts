@@ -38,8 +38,11 @@ async function analytics(env: Env, day: string) {
 export async function usage(env: Env): Promise<Usage> {
   if (cache && Date.now() - cache.at < 60_000 && cache.u.day === Budget.day()) return cache.u;
   const day = Budget.day();
-  const [mw, mr, an] = await Promise.all([Budget.usedToday(env).catch(() => 0), Budget.readsToday(env).catch(() => 0), analytics(env, day)]);
-  const reads = Math.max(mr, an?.reads ?? 0), writes = Math.max(mw, an?.writes ?? 0);
+  // The usage queries themselves hit D1: a quota error there latches "exhausted" for this isolate.
+  const miss = (e: unknown) => { Budget.noteLimit(e); return 0; };
+  const [mw, mr, an] = await Promise.all([Budget.usedToday(env).catch(miss), Budget.readsToday(env).catch(miss), analytics(env, day)]);
+  // Metering starts at the first deploy of the day; when D1 itself reports the quota gone, report it as 100% (not 0%).
+  const reads = Budget.readsExhausted() ? READ_CAP : Math.max(mr, an?.reads ?? 0), writes = Budget.exhausted() ? WRITE_CAP : Math.max(mw, an?.writes ?? 0);
   const readPct = Math.round((reads / READ_CAP) * 1000) / 10, writePct = Math.round((writes / WRITE_CAP) * 1000) / 10;
   const pct = Math.max(readPct, writePct);
   const u: Usage = { day, reads, writes, readPct, writePct, pct, level: levelOf(pct, Budget.readsExhausted() || Budget.exhausted()), source: an ? 'analytics' : 'metered', at: new Date().toISOString() };

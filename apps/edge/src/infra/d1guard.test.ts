@@ -19,3 +19,15 @@ describe('D1 guard', () => {
     expect(hasPending()).toBe(true);
   });
 });
+
+describe('usage() when D1 reports the quota gone', () => {
+  it('reports 100% / critical instead of the (fresh) metered count', async () => {
+    const { usage } = await import('./d1guard');
+    const err = new Error('D1_ERROR: Exceeded maximum daily row read limit (daily row read limit)');
+    const stmt = { bind: () => stmt, all: async () => { throw err; }, first: async () => { throw err; }, run: async () => { throw err; } };
+    const env = { DB: { prepare: () => stmt, batch: async () => { throw err; } } } as never;
+    const u = await usage(env);
+    expect(u.level).toBe('critical');
+    expect(u.readPct).toBe(100);
+  });
+});

@@ -51,7 +51,7 @@ describe('field encryption (AES-GCM)', () => {
   it('rejects tampering and supports rotation (old key still decrypts)', async () => {
     const k1 = `k1:${key32()}`; const k2 = `k2:${key32()}`;
     const old = await seal(k1, 'x', 'hello');
-    const t = old.slice(0, -3) + (old.endsWith('A') ? 'B' : 'A') + old.slice(-2);
+    const t = old.slice(0, -3) + (old.at(-3) === 'A' ? 'B' : 'A') + old.slice(-2); // always a real change (was flaky ~1/64)
     await expect(open(k1, 'x', t)).rejects.toThrow();
     const ring = `${k2},${k1}`;
     expect(await open(ring, 'x', old)).toBe('hello');
