@@ -27,7 +27,9 @@
       "msgpackr-extract"
     ],
     "overrides": {
-      "sharp": "^0.35.5"
+      "sharp": "^0.35.5",
+      "terser": "^5.51.3",
+      "tar": "^8.0.0"
     }
   },
   "devDependencies": {
