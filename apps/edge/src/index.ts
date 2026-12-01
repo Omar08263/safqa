@@ -36,6 +36,7 @@ import { orgTick, registerOrg } from './org/api';
 export { CatalogReplicaDO } from './failover/replica';
 import * as FO from './failover/tiers';
 import * as FOB from './failover/breaker';
+import * as ExtT from './failover/ext';
 import { clientIp, guard, originAllowed, securityHeaders } from './security/guard';
 import * as TwoFA from './security/owner2fa';
 import * as Def from './security/defense';
@@ -603,13 +604,14 @@ on('POST', '/api/v2/owner/failover/simulate', async (c) => {
   const s = await FOB.simulate(c.env, Number(b.minutes ?? 10) || 0, who);
   return { ok: true, sim: s.sim ? { until: new Date(s.sim.until).toISOString() } : null };
 });
-on('POST', '/api/v2/owner/failover/sync', async (c) => { await needAdmin(c); const b = (await readJson(c.req).catch(() => ({}))) as { full?: boolean; kv?: boolean }; const r = FO.replica(c.env); if (!r) fail(501, 'no_replica', 'replica not bound'); return r!.tick({ forceFull: Boolean(b.full), forceKv: Boolean(b.kv) }); });
+on('POST', '/api/v2/owner/failover/sync', async (c) => { await needAdmin(c); const b = (await readJson(c.req).catch(() => ({}))) as { full?: boolean; kv?: boolean }; const r = FO.replica(c.env); if (!r) fail(501, 'no_replica', 'replica not bound'); const bb = b as { ext?: boolean; extAll?: boolean }; if (bb.ext || bb.extAll) return r!.extSync({ all: Boolean(bb.extAll) }); return r!.tick({ forceFull: Boolean(b.full), forceKv: Boolean(b.kv) }); });
 on('GET', '/api/v2/owner/failover/export', async (c) => { await needAdmin(c); const r = FO.replica(c.env); if (!r) fail(501, 'no_replica', 'replica not bound'); return (await r!.exportPart(c.url.searchParams.get('part') ?? '', c.url.searchParams.get('b') ?? '')) ?? fail(404, 'empty', 'replica has no data yet'); });
 async function failoverStatus(env: Env) {
   const rep = FO.replica(env);
-  const [breaker, replica, queueTier] = await Promise.all([FOB.snapshot(env), rep ? FO.within(rep.status(), 800).catch((e) => ({ error: String(e).slice(0, 80) })) : null, Promise.resolve(FO.servingTier())]);
+  const [breaker, replica, queueTier, extS] = await Promise.all([FOB.snapshot(env), rep ? FO.within(rep.status(), 800).catch((e) => ({ error: String(e).slice(0, 80) })) : null, Promise.resolve(FO.servingTier()), rep ? FO.within(rep.extStatus(), 800).catch(() => null) : null]);
+  const ext = ExtT.STORES.map((s) => ({ id: s.id, label: s.label, free: s.free, configured: s.configured(env), order: ExtT.orderedStores(env).findIndex((o) => o.id === s.id) + 1 || null, health: extS?.providers?.[s.id] ?? null, breaker: ExtT.breakers()[s.id] ?? null }));
   const serving = breaker.state === 'closed' ? 'd1' : (replica && 'products' in replica && replica.products > 0) ? 'replica' : 'kv/static';
-  return { serving, breaker, replica, lastServed: { tier: queueTier.tier, at: queueTier.at ? new Date(queueTier.at).toISOString() : null }, latencyMs: FO.latency(), tiers: ['d1', 'replica', 'kv', 'static', 'client'], deadlines: { d1: FO.D1_DEADLINE_MS, tier: FO.TIER_DEADLINE_MS } };
+  return { serving, breaker, replica, lastServed: { tier: queueTier.tier, at: queueTier.at ? new Date(queueTier.at).toISOString() : null }, latencyMs: FO.latency(), ext, mirrors: (env.FO_MIRRORS ?? '').split(',').map((x) => x.trim()).filter(Boolean).map((u) => { try { return new URL(u).host; } catch { return u; } }), tiers: ['d1', 'replica', 'kv', 'static', ...ExtT.orderedStores(env).map((x) => x.id), ...(env.FO_MIRRORS ? ['mirror'] : []), 'client'], deadlines: { d1: FO.D1_DEADLINE_MS, tier: FO.TIER_DEADLINE_MS } };
 }
 on('GET', '/api/v2/admin/stats', async (c) => { await needAdmin(c); return statsCached(c.env); });
 on('GET', '/api/v2/admin/payments', async (c) => { await needAdmin(c); return admin.listPayments(c.env, c.url.searchParams.get('status') ?? 'all'); });
@@ -915,7 +917,7 @@ export default {
       return;
     }
     // 🔀 Replica tick, independent of D1 health: probe, replay queued writes, incremental sync, KV snapshot.
-    exec.waitUntil((async () => { const r = FO.replica(rawEnv); if (r) { const st = await r.tick().catch((e) => ({ error: String(e) })); console.log('replica', JSON.stringify(st).slice(0, 400)); } })());
+    exec.waitUntil((async () => { const r = FO.replica(rawEnv); if (r) { const st = await r.tick().catch((e) => ({ error: String(e) })); console.log('replica', JSON.stringify(st).slice(0, 400)); const ex = await r.extSync().catch((e) => ({ error: String(e) })); console.log('ext', JSON.stringify(ex).slice(0, 500)); } })());
     exec.waitUntil((async () => {
       Budget.setJob('cron');
       await Sec.flushSec(env).catch(() => 0);

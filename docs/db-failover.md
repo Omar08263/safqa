@@ -104,6 +104,42 @@ These can go on the Hub connections page (T-11) as extra read-replica slots, if 
 
 Each slot would implement `serve(path, qs)` like the replica and register in `tiers.ts`.
 
+## External tiers (added 2026-12-02): free, card-less providers behind the same chain
+
+Order after the replica/KV/Pages tiers: `… → static (Pages) → turso → neon → supabase → upstash → mirror (jsDelivr / GitHub raw / HF dataset) → client`.
+A provider switches on by itself when its Worker secrets exist (`apps/edge/src/failover/ext.ts`); `FO_EXT_ORDER` (e.g. `neon,turso`) reorders them, `FO_EXT_MS` changes the 900 ms deadline.
+
+| Tier | How it connects (why) | Secrets (Worker secrets + `/home/box/.safqa/failover.env`, never committed) | Signup |
+|------|-----------------------|-----------------------------------------------------------------------------|--------|
+| Turso | libSQL HTTP `/v2/pipeline`, plain `fetch` (an MCP server is for humans/agents, not for a Worker's hot path) | `TURSO_URL`, `TURSO_TOKEN` | browser: GitHub login (`turso auth signup`), no card |
+| Neon | serverless HTTP SQL endpoint `https://<host>/sql` with `Neon-Connection-String` (no driver, no Hyperdrive) | `NEON_DATABASE_URL` | **wired now** via `https://neon.new/api/v1/database` (no signup, 72 h, 100 MB, claim URL in `failover.env`); claim = browser sign-in |
+| Supabase | PostgREST `/rest/v1/fo_blob` (REST, no driver) | `SUPABASE_URL`, `SUPABASE_SERVICE_KEY` + one-time SQL below | browser: email or GitHub, no card |
+| Upstash Redis | REST pipeline (`["SET",…]`) | `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | **wired now** via `POST https://upstash.com/start-redis` (no signup, 3 days, claim URL in `failover.env`); claim = browser sign-in |
+| Mirrors | read-only static files, same layout as `/fb/v5` | `FO_MIRRORS` (comma list of base URLs); the browser also tries them (`VITE_FB_MIRRORS`) | needs a public GitHub repo and/or HF dataset (owner approval), see `deploy/fallback/publish-mirrors.mjs` |
+
+Supabase one-time SQL (SQL editor): `create table if not exists fo_blob (k text primary key, v text not null, at bigint not null); alter table fo_blob enable row level security;` (the service key bypasses RLS, anon gets nothing).
+
+**Blob layout** (same in every provider): `meta` · `d:<cat>:<sort>` (deals, 24 items, ≈33 KB) · `p:<xx>` (product pages of id bucket `xx`, ≈190–240 KB). 321 blobs ≈ 49 MB. Served routes: product, meta, drops, deals/feed. Search with a query is served by the replica, KV and the browser's own static search; the external tiers don't search.
+
+**Per-provider guarantees:** own circuit breaker (3 failures in 30 s → open 30 s, one half-open probe every 10 s), a health ping on every sync, hash-based incremental push (only changed blobs, batched ≤ 700 KB, one request per batch), 32 product buckets + meta + deals per `*/10` tick (a full sweep every ≈80 min, no D1 reads — the data comes from the replica DO). Status: `GET /api/v6/failover` → `ext[]`; Hub → «الربط والمفاتيح» → «طبقات الطوارئ للداتابيز» (health, order, simulate-outage button, sync-now button).
+
+**Measured locally (sandbox egress; D1 forced to quota, replica/KV/static switched off so the tier under test answers; 60 mixed reads):**
+
+| Tier | first request (cold, includes TLS) | p50 | p95 |
+|------|-----------------------------------|-----|-----|
+| neon | 290 ms | 31 ms | 39–44 ms |
+| upstash | 1,309 ms | 274 ms | 332 ms |
+| mirror (static files) | 95 ms | 19 ms | 52 ms |
+| neon dead → upstash | 1,320 ms (breaker opens after 3 fails) | 261 ms | 292 ms |
+Upstash is slow from this sandbox (TLS ≈0.5 s); the real numbers from a Cloudflare PoP are measured in prod after the post-reset sync and are listed in the report.
+
+**Evaluated and not wired**
+- CockroachDB Cloud: free is a 30-day $400 trial; the lasting free allowance needs a payment method → excluded.
+- MongoDB Atlas M0: the HTTP Data API is gone, drivers need raw TCP → no Worker-friendly path.
+- Firebase/Firestore: needs a Google account and OAuth service-account JWT signing; Spark limits (50k reads, 20k writes/day) are fine, so it is a candidate slot but not wired.
+- Cloudflare R2: needs a payment method to enable. Xata: no free tier. PlanetScale: no free tier.
+- MCP servers (Turso/Neon/Supabase/Upstash/Cockroach/Mongo) exist for provisioning and ad-hoc querying from an agent; the Worker uses each provider's plain HTTP API instead.
+
 ## Daily static refresh
 Static JSON refreshes on every Pages deploy.
 A scheduled GitHub Action would need repo secrets (`CLOUDFLARE_API_TOKEN`, ops secret), which aren't set. The owner has to add them.

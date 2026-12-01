@@ -3,15 +3,19 @@
 //   2 replica — CatalogReplicaDO (own SQLite + memory), deadline TIER_DEADLINE_MS
 //   3 kv      — KV snapshot written by the replica every 3 h (fo:v1:*) or the D1 guard's last-good copy (lg:*)
 //   4 static  — JSON files built daily into the Pages site (/fb/v5/*)
+//   4b ext    — free external databases (Turso / Neon / Supabase / Upstash), each with its own breaker (failover/ext.ts)
+//   4c mirror — read-only static mirrors on jsDelivr / raw GitHub / Hugging Face datasets (FO_MIRRORS)
 //   5 client  — the web app's own last-good cache (apps/web/src/lib/fallback.ts)
 // Every answer carries `x-safqa-tier` (+ `x-safqa-fallback-ms`) so the status page and tests can see who served it.
 import type { Env } from '../util';
 import * as Br from './breaker';
 import { lastGoodKey } from '../infra/d1guard';
 import { takeDirty } from './dirty';
+import * as Ext from './ext';
 
 export const D1_DEADLINE_MS = 900;
 export const TIER_DEADLINE_MS = 450;
+export const EXT_DEADLINE_MS = 900; // external DBs sit late in the chain; a far region (Upstash ~1 s from some PoPs) still gets a fair chance
 export const STATIC_ORIGIN = 'https://safqaeg.pages.dev';
 
 const READ_ROUTES = [/^\/api\/v5\/(search|deals|suggest|feed|meta|drops|compare)$/, /^\/api\/v5\/product\/[^/]+$/];
@@ -70,6 +74,29 @@ async function tierKv(env: Env, url: URL): Promise<Served | null> {
   }
   return null;
 }
+async function tierExt(env: Env, url: URL): Promise<Served | null> {
+  if (off(env, 'ext')) return null;
+  const r = await Ext.readExt(env, url, within, Number(env.FO_EXT_MS) || EXT_DEADLINE_MS);
+  return r ? { res: jsonRes(r.body, 200, r.tier, { 'x-safqa-data-at': '' }), tier: r.tier } : null;
+}
+/** Read-only static mirrors (same file layout as the Pages snapshot): jsDelivr / raw GitHub / Hugging Face datasets. */
+async function tierMirror(env: Env, url: URL): Promise<Served | null> {
+  const bases = (env.FO_MIRRORS ?? '').split(',').map((x) => x.trim().replace(/\/$/, '')).filter(Boolean); if (!bases.length || off(env, 'mirror')) return null;
+  const s = staticPathFor(url); if (!s) return null;
+  for (const b of bases) {
+    const id = `mirror:${new URL(b).host}`;
+    if (!Ext.allow(id)) continue;
+    try {
+      const r = await within(fetch(`${b}${s.file.replace('/fb/v5', '')}`, { cf: { cacheTtl: 3600, cacheEverything: true } } as RequestInit), TIER_DEADLINE_MS * 2);
+      if (!r.ok) throw new Error(`mirror ${r.status}`);
+      Ext.ok(id);
+      const v = s.pick(await r.json());
+      if (v) return { res: jsonRes(JSON.stringify(v), 200, 'mirror', { 'x-safqa-data-at': r.headers.get('last-modified') ?? '' }), tier: 'mirror' };
+    } catch (e) { Ext.bad(id, e); }
+  }
+  return null;
+}
+
 /** Static files on Pages: product shards, deals lists, meta, drops (search falls back in the client). */
 export function staticPathFor(url: URL): { file: string; pick: (j: any) => unknown } | null {
   const p = url.pathname; const sp = url.searchParams;
@@ -85,7 +112,7 @@ export function staticPathFor(url: URL): { file: string; pick: (j: any) => unkno
   return null;
 }
 async function tierStatic(env: Env, url: URL): Promise<Served | null> {
-  const s = staticPathFor(url); if (!s) return null;
+  const s = staticPathFor(url); if (!s || off(env, 'static')) return null;
   const origin = (env.SITE_URL || STATIC_ORIGIN).replace(/\/$/, '');
   const r = await within(fetch(`${origin}${s.file}`, { cf: { cacheTtl: 600, cacheEverything: true } } as RequestInit), TIER_DEADLINE_MS * 2);
   if (!r.ok) return null;
@@ -116,12 +143,12 @@ export async function serveRead(env: Env, exec: ExecutionContext, url: URL, prim
     }
   }
   const tFall = Date.now();
-  for (const [name, fn] of [['replica', tierReplica], ['kv', tierKv], ['static', tierStatic]] as const) {
+  for (const [name, fn] of [['replica', tierReplica], ['kv', tierKv], ['static', tierStatic], ['ext', tierExt], ['mirror', tierMirror]] as const) {
     const ts = Date.now();
     try {
       const s = await fn(env, url);
       if (s) {
-        note(name, Date.now() - ts); lastTier = { tier: name, at: Date.now() };
+        note(s.tier, Date.now() - ts); lastTier = { tier: s.tier, at: Date.now() };
         const h = new Headers(s.res.headers); h.set('x-safqa-fallback', why); h.set('x-safqa-fallback-ms', String(Date.now() - tFall)); h.set('x-safqa-total-ms', String(Date.now() - t0));
         return new Response(s.res.body, { status: s.res.status, headers: h });
       }

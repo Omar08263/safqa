@@ -8,9 +8,17 @@ const KEEP = /^\/api\/v5\/(search|deals|suggest|feed|meta|drops|product\/)/;
 // biome-ignore lint/suspicious/noExplicitAny: mirrors the API JSON.
 type J = any;
 const memo = new Map<string, Promise<J | null>>();
+// Same-origin Pages snapshot first, then read-only mirrors that live outside Cloudflare (jsDelivr / raw GitHub / Hugging Face datasets).
+const MIRRORS = ((import.meta.env.VITE_FB_MIRRORS as string | undefined) ?? 'https://cdn.jsdelivr.net/gh/Omar08263/safqa-snapshot@main/v5').split(',').map((x) => x.trim().replace(/\/$/, '')).filter(Boolean);
+async function fromBases(name: string): Promise<J | null> {
+  for (const base of [BASE, ...MIRRORS]) {
+    try { const r = await fetch(`${base}/${name}`, { cache: 'force-cache', signal: AbortSignal.timeout(6000) }); if (r.ok) return await r.json(); } catch { /* next mirror */ }
+  }
+  return null;
+}
 function file(name: string): Promise<J | null> {
   let p = memo.get(name);
-  if (!p) { p = fetch(`${BASE}/${name}`, { cache: 'force-cache' }).then((r) => (r.ok ? r.json() : null)).catch(() => null); memo.set(name, p); p.then((v) => { if (!v) memo.delete(name); }); }
+  if (!p) { p = fromBases(name); memo.set(name, p); p.then((v) => { if (!v) memo.delete(name); }); }
   return p;
 }
 const norm = (s: string) => s.toLowerCase().replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/[\u064B-\u0652]/g, '').replace(/\s+/g, ' ').trim();
