@@ -53,3 +53,6 @@
 [data-motion="off"] .nb::after, [data-motion="off"] .nb-ribbon__body::after { animation: none; }
 [data-motion="off"] .nb-dot::before { animation: none; opacity: .35; transform: scale(1.25); }
 @media (forced-colors: active) { .nb, .nb-ribbon__body { forced-color-adjust: none; } }
+
+/* tight 2-column tiles (phone menu): the chip sits on the tile's top edge instead of eating label width */
+.nb--float { position: absolute !important; inset-block-start: -9px; inset-inline-end: 10px; margin: 0; z-index: 3; }

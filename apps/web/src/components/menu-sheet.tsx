@@ -71,10 +71,10 @@ export function MenuSheet({ open, onClose }: { open: boolean; onClose: () => voi
             <ul className={`grid gap-1.5 ${phone ? 'grid-cols-2' : 'grid-cols-1'}`}>
               {g.paths.map((to) => byPath.get(to)).filter((n): n is NavItem => Boolean(n)).map((n) => (
                 <li key={n.to}>
-                  <Link to={n.to as '/'} onClick={() => { feedback('tap'); onClose(); }} className={`flex min-h-11 items-center gap-2.5 rounded-2xl border px-3 py-2 text-sm transition ${path === n.to ? 'border-primary/40 bg-primary/10 font-semibold' : 'border-border/60 bg-card hover:bg-accent'}`}>
+                  <Link to={n.to as '/'} onClick={() => { feedback('tap'); onClose(); }} className={`relative flex min-h-11 items-center gap-2.5 rounded-2xl border px-3 py-2 text-sm transition ${path === n.to ? 'border-primary/40 bg-primary/10 font-semibold' : 'border-border/60 bg-card hover:bg-accent'}`}>
                     <n.icon className="h-4 w-4 flex-none text-primary" />
                     <span className="min-w-0 truncate">{label(n)}</span>
-                    {n.to === '/news' ? (unread.count ? <span className="ms-auto"><NewBadge variant="count" count={unread.count} /></span> : null) : <NewFor to={n.to} variant="inline" className="ms-auto" />}
+                    {n.to === '/news' ? (unread.count ? <span className={phone ? 'nb--float' : 'ms-auto'}><NewBadge variant="count" count={unread.count} /></span> : null) : <NewFor to={n.to} variant="inline" className={phone ? 'nb--float' : 'ms-auto'} />}
                   </Link>
                 </li>
               ))}
