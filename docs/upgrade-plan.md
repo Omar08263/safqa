@@ -2,6 +2,7 @@
 
 **Status:** plan published 1 Dec 2026, Africa/Cairo. This document is the full upgrade plan, not a sprint-only note.
 **Companion:** the 30 hard features, with build notes, are in [`docs/roadmap-30.md`](./roadmap-30.md). A public Arabic page will live at `/roadmap`.
+**Later the same day:** added pillars for a Telegram-like community, Discussions, offline Hub AI, an agent council, events, badges/uploads, motion/sound, and a path to **30 stores**. These do not replace the 30 features; they sit beside them.
 **Method:** every baseline below is dated and sourced. Where we have no measurement (traffic, retention, live D1 counts tonight), the KPI is “instrument first, then set a numeric target from a real baseline” — never a invented number.
 **Constraints (unchanged):** free tiers only · real data, never invented prices · no block-evasion, no disguised crawlers, no captcha solving · robots.txt + honest `SafqaBot` · no paid APIs · Amazon Associates is **off** (Omar declined, 1 Dec 2026) · money, bans and deletions need owner approval · D1 100k writes/day and KV 1k writes/day stay sacred · AI budget ≈ 180 Workers AI calls/day · do **not** implement card payments in this plan (see [Agentic checkout](#agentic-checkout)).
 
@@ -211,6 +212,113 @@ Goal: a durable institution — Price Index with a year of history, a careful pa
 | Y-7 | Agentic checkout **phase 2** | Gateway (Paymob / Fawry / Stripe or similar) **only after** registered business + owner written approval + PCI path. See below. **Not scheduled. Not implemented in this work.** | If ever started: 0 raw cards on our servers (hosted fields / redirect); fee table disclosed to users | Business registration, approval, **not free** | L | **No** — gateways charge per-transaction fees | Very high |
 | Y-8 | Visual regression + quality CI | Daily Lighthouse + shots, without blowing Actions minutes (self-hosted / box / 6h cadence) | Product CLS stays < 0.1; a11y ≥ 99; no overflow on the watched routes | W2-13 | M | Yes | Low |
 | Y-9 | Security cadence | Keep current layers (honeypot/tarpit on **our** endpoints only, 2FA, signing, budget, no hack-back). Annual review, dependency updates, secret rotation drill | No offensive “hack back”; owner 2FA still required; one documented restore drill | `docs/security.md` | M (ongoing) | Yes | Low if we stay defensive |
+
+---
+
+
+
+---
+
+## Pillars added 1 Dec 2026: community, council, coverage
+
+These are first-class parts of the upgrade, organised into the same phases. They start from what already shipped — we will not rebuild a second community or a second sound kit.
+
+### What is already live (do not rebuild)
+
+| Pillar | Already shipped | Honest gap |
+|---|---|---|
+| Community | `/live` is a **server-synced** feed + public chat rooms (5 default rooms, 7 default groups), with comments, reactions, pins, image/video/PDF uploads, AI room hosts, a rules gate, and moderation + XP. Telegram bot `@SafqaDealsBot` is live; Telegram channel auto-post is **off** by default. | The older `/chat` and `/community` pages still have **local/demo** DMs and feeds (`docs/backend.md`). There are **no** server-synced DMs, no E2E, no voice notes, no sticker packs, no broadcast “channels” in the Telegram sense, and no user-created bots. A WhatsApp auto-reply bot needs the **paid** WhatsApp Business API (`/channels` already says so). |
+| Discussions | Feed posts + comments inside groups. | Not a forum: no topic titles, no accepted answer, no proper thread search. |
+| Hub AI | The **site** can opt into in-browser e5 (≈118 MB) + WebLLM Qwen 2.5 0.5B (≈400 MB, WebGPU). The Hub talks to the Worker / Workers AI. | The Hub PWA has **no** offline in-browser model. If the API is down, it cannot answer from a local brain. |
+| Agents | Master brain + six specialists, owner tools, autopilot ranks, a command path (a command-bus lite landed on main as `cmd.js` / `jobs.ts` on 1 Dec 2026). | Specialists do not **debate** with cited evidence or vote before acting. They do not yet expose a general tool council to the owner. |
+| Events | `/calendar` is a **sale-season** calendar (countdown, tips, `.ics`). | No community events (AMAs, watch parties) and no owner-scheduled live events. |
+| Badges & uploads | Device activity badges (`lib/badges.ts`, on the order of a dozen) + community XP badges; dashboard `/achievements`. Uploads: client JPEG compress, images stored in KV (docs: ≤ 2 MB after compress), request body cap 13 MB for short video (`MAX_BODY`). | Badges are split (device vs server). No sticker packs. No media library / reuse. KV write quota (1k/day) makes heavy media risky. |
+| Motion & sound | Original CC0 WebAudio kit, remote `ui_sounds` kill switch, haptics, `prefers-reduced-motion` / calm mode. | Keep polishing; do not add motion that hurts LCP or ignores reduced-motion. |
+| Stores | **Nine** sources we actually crawl under our rules: Kimo, Compumarts, Tradeline (Shopify feeds), plus 2B, Raya, Sigma, El Badr, B.TECH, Jumia electronics (polite sitemaps). `STORE_NAMES` also lists El Araby (disabled, 404 to SafqaBot), Amazon.eg and noon (no official feed; Associates declined). | A “30 stores” goal is **not** “scrape 21 more sites.” It is 30 Egyptian stores with an **honest** source: official feed, robots-allowed crawl, or a signed partner feed. |
+
+---
+
+### 1. مجتمع أشبه بتيليجرام — Telegram-like community
+
+**Principle:** TLS in transit is not end-to-end encryption. True E2E means the Worker **cannot** run the existing moderation / legal agents on message text. We will never advertise “E2E like Telegram” until a real client-key protocol is in place, and even then E2E rooms will have no AI host and weaker content moderation (metadata + user reports only).
+
+| Phase | Deliverable | KPI & target | Deps | Effort | Free-tier | Risk |
+|---|---|---|---|---|---|---|
+| Next 2 weeks | **Server-synced DMs** (private rooms, not E2E): 1:1 threads on the same `messages` table, unread counts, appear in `/live`. Keep the rules/moderation pipeline. SSE or tighter polling (price-drop SSE already exists). | A signed-in pair can exchange a DM that appears on a second device; moderation still blocks the existing disallowed classes; p95 send < 1 s when D1 is healthy | `/live` chat, auth | M | Yes (D1 writes per message — cap chats if the write budget is tight) | Medium (spam DMs; write budget) |
+| 1–3 months | **Official channels** (broadcast, owner/agents write, members read) for deals and status. **User-created groups** with a daily cap (e.g. 3 new groups/user/day) and a member cap. **Voice notes:** short audio uploads (reuse the media pipeline, e.g. ≤ 60 s / a few hundred KB after compression). **Official sticker pack:** original Safqa stickers, CC0 like the sound kit — no scraped Telegram packs. | One official deals channel live; a test user can create a group and post; a voice note plays on web + app; stickers inserted without a network font of third-party art | Uploads, notify | L | Yes if media stays inside KV/day caps; if not, we throttle, we do not buy R2 until a card is on file (R2 enable has asked for a card before) | Medium (quota, copyright of stickers — only originals) |
+| 3–6 months | Optional **E2E DMs** (phase B): client-held keys (well-known protocol, e.g. a maintained MLS/Signal-style library), multi-device with an explicit recovery phrase, no AI host inside E2E, abuse reports carry ciphertext hash + time only. Ordinary (moderated) DMs remain the default. | A documented threat model published on `/privacy` and `/help`; a test of “server cannot decrypt” in a unit/integration test; recovery documented in Arabic | 2-week DMs must already be stable | L | Yes for the protocol; key backup is the user’s device | High (lost keys, abuse, App Store crypto rules later) |
+| 6–12 months | **Community bots** only as sandboxed agents from the internal marketplace (#22) — they can post in rooms they are invited to, with caps. **Voice/video calls** are **not scheduled**: a mesh/TURN mesh is generally not free at scale. We will not promise Telegram-style calls. WhatsApp auto-bots stay out of scope (paid API). | If a bot ships: rate limits + kill switch in the Hub. No call KPI until a free, honest transport exists | #22, #16 | L | Calls: likely **no**. Bots: yes with caps | High for calls |
+
+### 2. منتدى نقاشات أعلى مستوى — Elevated Discussions
+
+| Phase | Deliverable | KPI & target | Deps | Effort | Free-tier | Risk |
+|---|---|---|---|---|---|---|
+| 1–3 months | A `/discuss` (or a Discussions tab on `/live`): topic title, body, category (reuse the 7 groups), replies as a tree, “accepted answer,” and search over titles. Deal-related topics can link a catalog id. | A user can open a topic, reply, and mark an answer; search finds it by title; AI may *draft* a reply, always labelled, never invent a price | `/live` feed, catalog | M | Yes | Medium (spam topics — reuse moderation) |
+| 3–6 months | Fold in community deal posts (#29): a “deal” topic type with a pasted link, price, and vote. | Same moderation SLA as #29 | #29 | M | Yes | High (fake deals) |
+
+### 3. عقل الـ Hub أوفلاين في المتصفح — Offline in-browser Hub AI
+
+| Phase | Deliverable | KPI & target | Deps | Effort | Free-tier | Risk |
+|---|---|---|---|---|---|---|
+| Next 2 weeks | Spec + opt-in toggle on the Hub: reuse the site’s e5 index (read-only Q&A about the catalog and published Hub docs). No new model download if the same cache can be shared; otherwise a clear size warning (118 MB+). | Owner can ask a catalog question in the Hub with the network off after the first opt-in download; answers cite local snippets; **no writes** while offline | Site offline AI (`docs/hub.md`), Hub PWA | M | Yes (on-device) | Medium (Hub bundle size, WebGPU only for the LLM) |
+| 1–3 months | Add a small Hub RAG pack (how-to, flags, budget, last cached `/api/v5/health`). Offline questions about “why is D1 stopped?” use the cached snapshot + timestamp. Writes (commands) enqueue until the Worker is back (command bus). | A scripted set of 10 Hub questions is answered from the local pack with a visible “as of [time]” label | #16, health cache | M | Yes | Low |
+
+The cloud brain (Workers AI / optional Gemini) stays the default when online. Offline is a fallback, always labelled.
+
+### 4. مجلس الوكلاء — Agent council
+
+A **council** is not a new personality pack. It is a grounded debate in front of the owner, then a tool call.
+
+| Phase | Deliverable | KPI & target | Deps | Effort | Free-tier | Risk |
+|---|---|---|---|---|---|---|
+| 1–3 months | Each tick (or each owner question), the six specialists may attach a short **evidence card** (D1/health/budget/trust numbers already in `brain/core.ts`). They may agree, dissent, or abstain. A decision log is visible in the Hub. Safe actions still require the existing whitelist, caps, and `owner_autopilot`. Disagreements escalate instead of acting. | Every auto-action in a week of ops has a council record with at least one citation; a staged conflict (e.g. “wild drop” vs “possible real deal”) escalates instead of quarantining silently | Brain, #16, #17 | M | Yes (extra AI calls must stay inside the ≈180/day budget — prefer rules + cached text over a new 70B call each time) | Medium (budget, delayed action) |
+| 3–6 months | Owner can pose a question to the council (“should we pause Jumia for 6 hours?”) and see the debate, then one-tap apply via the command bus. | A dry-run in the Hub applies a flag/pause only after confirm | #16 | M | Yes | Low |
+| 6–12 months | Marketplace agents (#22) may **advise** in the council, never execute money/ban/delete, and never bypass the whitelist | Same forbidden list | #22 | L | Yes | High if sandbox is weak |
+
+### 5. الفعاليات — Events
+
+| Phase | Deliverable | KPI & target | Deps | Effort | Free-tier | Risk |
+|---|---|---|---|---|---|---|
+| Next 2 weeks | Keep the sale-season calendar as the only “events” surface; hook season mode (#10) to it | Season strip + `/calendar` stay in sync | #10 | S | Yes | Low |
+| 1–3 months | **Community events**: owner (or autopilot proposal) can schedule an AMA / “watch party” room with a start time, ICS, and an in-app reminder (ntfy / in-app). | One test event appears on `/live` and in an ICS file; reminders only go to opted-in users | Calendar, notify, rooms | M | Yes | Low |
+| 3–6 months | Recurring season events (Ramadan, White Friday) auto-drafted, owner confirms | A draft exists 14 days before the published window | #10, council optional | S | Yes | Low |
+
+### 6. الشارات والرفوعات — Badges and uploads
+
+| Phase | Deliverable | KPI & target | Deps | Effort | Free-tier | Risk |
+|---|---|---|---|---|---|---|
+| Next 2 weeks | One badge list in the profile (merge device achievements + server community badges, clearly labelled “on this device” vs “on your account”). Failed uploads show the size limit in Arabic. | Profile shows both sources; a too-large video is rejected with the cap, not a generic 500 | Existing badges, `MAX_BODY` | S | Yes | Low |
+| 1–3 months | A small media library of the user’s own uploads (reuse in new posts). More badges for real actions (first confirmed save, first group watch, first voice note). | Reusing an image does not consume a second KV write | KV budget | M | Yes, only if we stay well under 1k KV writes/day | Medium (quota) |
+| 3–6 months | User sticker suggestions (original uploads only), owner approval, then they join the official pack | Nothing ships without approval; no third-party packs | Channels/stickers | M | Yes | Medium (abuse, copyright) |
+
+### 7. الحركة والصوت — Animations and sounds
+
+Already a strength. Rules for every later change:
+
+- Honour `prefers-reduced-motion`, the calm/readable appearance flags, and `ui_sounds`.
+- No animation work that worsens the measured LCP/CLS (home LCP was **6635 ms**, product CLS **0.36** on 25 Nov 2026).
+- Keep sounds original/CC0; no licensed samples.
+- 2 weeks: any new motion must pass the typography/overflow screenshots (390 / 1024).
+- 1–3 months: optional richer celebration for rare events (first 90-day low) — still reduced-motion safe.
+
+### 8. ثلاثون ميزة للمستخدم — The 30 user features
+
+Unchanged. They are specified in [`docs/roadmap-30.md`](./roadmap-30.md) and phased in this file (Wave 1 in the 2-week and 1–3 month blocks, Wave 2 through Ramadan, Wave 3 in 3–12 months). The public list is on `/roadmap`.
+
+### 9. تغطية 30 متجر — Thirty-store coverage
+
+**Current honest count of crawlable stores: 9** (Kimo, Compumarts, Tradeline, 2B, Raya, Sigma, El Badr, B.TECH, Jumia electronics). El Araby is blocked. Amazon.eg and noon are named in the code but have **no** official feed we may use (Associates declined; noon blocks bots).
+
+**Target:** 30 Egyptian retail sources, each with a documented method (Shopify/Woo public feed, robots-allowed sitemap, or a signed partner feed). A store that 404s or 403s SafqaBot is **not** counted, and we do not disguise the crawler to get it.
+
+| Phase | Deliverable | KPI & target | Deps | Effort | Free-tier | Risk |
+|---|---|---|---|---|---|---|
+| Next 2 weeks | A public “coverage” table on `/sources` (and this plan): method, robots status, last success, last refusal. Use `cli.ts probe` on candidate Egyptian shops (electronics/home) and **only** add stores that allow SafqaBot. | `/sources` lists every source and its status, including refusals. Number of *newly added* stores is whatever probe honestly returns — **no target invented this week** | Hunter, `cli.ts probe` | M | Yes (polite delays, write guards) | Low |
+| 1–3 months | Grow toward **15** crawlable or partnered stores, if robots and write budget allow. Finish the WooCommerce adapter for shops the CLI already detects. | Publish a monthly count: `n_allowed`, `n_refused`, `% offers checked < 24h`. The 15 is a stretch, not a promise if too few stores allow us | Woo adapter, write budget | L | Yes | Medium (403/429 pauses already exist) |
+| 3–6 months | Partner-feed pilots (#30) for stores that refuse the bot (El Araby is the named example). | At least the outreach is documented; a store counts toward 30 only after the first successful partner batch | #30, owner emails | L | Yes | Medium (they may say no) |
+| 6–12 months | Stretch to **30** via partners + allowed crawls + paste-link/extension-discovered shops that later get a proper adapter. | A public 30-row table, each row with method + date. If we only reach 20 honestly, we publish 20 and keep asking — we do not pad with blocked or unofficial sources | #30, hunter | L | Yes | High only if someone is tempted to evade — that remains forbidden |
+
+Paste-a-link and the browser extension already let a *user* track a store we cannot crawl; those URLs do not count as “a store we cover” until we have a repeatable, policy-clean source.
 
 ---
 

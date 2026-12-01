@@ -317,3 +317,4 @@ By then price history is thicker and vector/analytics are on.
 - Deferred on purpose (still worth a later pass, not in the 30): iOS (paid Apple developer account — Omar’s decision), native FCM/APNs (ntfy covers opt-in push), visual-regression CI, Hub brain screen in the native Hub app, GitHub repo showcase, Crawlee/Playwright for JS-only stores (only with honest UA + robots + delay), email digest (no opted-in sender yet).
 - This file is a plan, not a promise of dates. Effort sizes assume one focused builder on a healthy token budget.
 - A longer, KPI-backed upgrade plan that folds these 30 features into UX, performance, coverage, trust, agents, app, Hub, SEO, security, reliability, accessibility, monetization and ops lives in `docs/upgrade-plan.md`.
+- That plan also covers a Telegram-like community (honest E2E limits), Discussions, offline Hub AI, an agent council, events, badges/uploads, motion/sound, and a path to 30 stores from allowed sources only.

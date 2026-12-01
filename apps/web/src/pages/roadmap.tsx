@@ -187,6 +187,88 @@ const PHASES: Phase[] = [
   },
 ];
 
+
+interface Pillar {
+  id: string;
+  titleAr: string;
+  titleEn: string;
+  gapAr: string;
+  gapEn: string;
+  phases: { whenAr: string; whenEn: string; ar: string; en: string }[];
+}
+
+const PILLARS: Pillar[] = [
+  {
+    id: 'community',
+    titleAr: 'مجتمع أقرب لتيليجرام',
+    titleEn: 'A Telegram-like community',
+    gapAr: 'نبدأ من /live، مش من صفر: رسايل خاصة على السيرفر، قنوات رسمية، جروبات ينشئها الأعضاء، رسايل صوت، وملصقات أصلية.',
+    gapEn: 'We start from /live, not from zero: server-synced DMs, official channels, user-created groups, voice notes, and original stickers.',
+    phases: [
+      { whenAr: 'أسبوعين', whenEn: '2 weeks', ar: 'رسايل خاصة متزامنة (مش تشفير طرف-لطرف)، مع نفس قواعد الإشراف، ووصول أسرع للأحداث.', en: 'Synced DMs (not E2E) with the same moderation rules, and faster event delivery.' },
+      { whenAr: '1–3 شهور', whenEn: '1–3 months', ar: 'قنوات بث رسمية، جروبات حدّها اليومي واضح، رسايل صوت قصيرة، وباقة ملصقات صفقة أصلية.', en: 'Official broadcast channels, capped user groups, short voice notes, and an original Safqa sticker pack.' },
+      { whenAr: '3–12 شهر', whenEn: '3–12 months', ar: 'تشفير طرف-لطرف اختياري بعد نموذج تهديد معلن (من غير مضيف ذكي جوّاه). بوتات مجتمع من السوق الداخلي بس. المكالمات مش متجدولة.', en: 'Optional E2E after a published threat model (no AI host inside). Community bots only from the internal marketplace. Calls are not scheduled.' },
+    ],
+  },
+  {
+    id: 'discuss',
+    titleAr: 'منتدى نقاشات',
+    titleEn: 'Elevated Discussions',
+    gapAr: 'المنشورات الحالية تعليقات تحت بوست، مش مواضيع ليها عنوان وإجابة مقبولة وبحث.',
+    gapEn: 'Today’s feed is comments on a post, not titled topics with an accepted answer and search.',
+    phases: [
+      { whenAr: '1–3 شهور', whenEn: '1–3 months', ar: 'مواضيع بعنوان، شجرة ردود، إجابة مقبولة، وبحث في العناوين، مع ربط اختيارى بمنتج.', en: 'Titled topics, a reply tree, accepted answers, title search, and an optional product link.' },
+      { whenAr: '3–6 شهور', whenEn: '3–6 months', ar: 'نوع موضوع «عرض» يرتبط بنشر العروض من المجتمع.', en: 'A “deal” topic type tied to community deal posts.' },
+    ],
+  },
+  {
+    id: 'hubai',
+    titleAr: 'عقل الـ Hub بدون نت',
+    titleEn: 'Offline in-browser Hub AI',
+    gapAr: 'العقل الأوفلاين اليوم على الموقع فقط. الـ Hub لو الواجهة وقفت، مفيش إجابات محلية.',
+    gapEn: 'The offline brain is on the site today. If the Hub API is down, there is no local answer.',
+    phases: [
+      { whenAr: 'أسبوعين', whenEn: '2 weeks', ar: 'تشغيل اختياري لنفس فهرس البحث بالمعنى في الـ Hub، مع تحذير الحجم، وإجابات للقراءة فقط.', en: 'An opt-in reuse of the semantic index in the Hub, with a size warning, and read-only answers.' },
+      { whenAr: '1–3 شهور', whenEn: '1–3 months', ar: 'حزمة أسئلة عن التشغيل والصحة من آخر لقطة مؤرّخة، والأوامر تتأجل لحد رجوع الشبكة.', en: 'A dated ops/health pack for offline Q&A, and commands that wait until the network is back.' },
+    ],
+  },
+  {
+    id: 'council',
+    titleAr: 'مجلس الوكلاء',
+    titleEn: 'Agent council',
+    gapAr: 'المتخصصون يشتغلوا بقواعد، من غير مناظرة مكتوبة ولا تصويت قبل التنفيذ.',
+    gapEn: 'The specialists already run on rules, but they do not debate on the record or vote before acting.',
+    phases: [
+      { whenAr: '1–3 شهور', whenEn: '1–3 months', ar: 'كل قرار آمن يتسجل بدليل من البيانات. الاختلاف يطلع لعمر بدل التنفيذ في الصمت.', en: 'Every safe action is logged with a data citation. Disagreement goes to Omar instead of acting quietly.' },
+      { whenAr: '3–6 شهور', whenEn: '3–6 months', ar: 'عمر يسأل المجلس سؤال ويطبّق من ناقل الأوامر بعد التأكيد.', en: 'Omar can ask the council a question and apply it from the command bus after confirm.' },
+    ],
+  },
+  {
+    id: 'events',
+    titleAr: 'الفعاليات والشارات والرفع والحركة',
+    titleEn: 'Events, badges, uploads, motion',
+    gapAr: 'عندنا تقويم مواسم وشارات ورفع ملفات وأصوات أصلية. ناقص فعاليات مجتمع، ودمج الشارات، ومكتبة وسائط.',
+    gapEn: 'We already have a season calendar, badges, uploads, and original sounds. What’s missing: community events, a merged badge list, and a media library.',
+    phases: [
+      { whenAr: 'أسبوعين', whenEn: '2 weeks', ar: 'ربط وضع المواسم بالتقويم، وشارات الجهاز والحساب في مكان واحد، ورسالة واضحة لحد الرفع.', en: 'Tie season mode to the calendar, show device and account badges together, and explain upload limits clearly.' },
+      { whenAr: '1–3 شهور', whenEn: '1–3 months', ar: 'فعالية مجتمع (لقاء أو متابعة عرض) مع تذكير للموافقين، ومكتبة لصور المستخدم.', en: 'A community event (AMA or watch party) with opt-in reminders, and a library of the user’s own uploads.' },
+      { whenAr: 'بعد كده', whenEn: 'Later', ar: 'ملصقات من رفع المستخدم بعد موافقة المالك. أي حركة جديدة لازم تحترم تقليل الحركة ومتزودش بطء الصفحة.', en: 'User-made stickers after owner approval. Any new motion must honour reduced-motion and must not worsen page speed.' },
+    ],
+  },
+  {
+    id: 'stores',
+    titleAr: 'هدف 30 متجر بصدق',
+    titleEn: 'Thirty stores, honestly',
+    gapAr: '9 متاجر بنقرأها دلوقتي. الهدف 30 مصدر مصري، كل واحد بطريقته المعلنة. المتجر اللي بيرفض البوت مش بيتعد، ومش هنتنكّر.',
+    gapEn: 'Nine stores are readable today. The goal is 30 Egyptian sources, each with a published method. A store that refuses our bot is not counted, and we will not disguise the crawler.',
+    phases: [
+      { whenAr: 'أسبوعين', whenEn: '2 weeks', ar: 'جدول تغطية علني في /sources (نجاح ورفض)، وفحص متاجر جديدة بنفس أدب الروبوتات.', en: 'A public coverage table on /sources (success and refusal), and probes of new shops that honour robots.txt.' },
+      { whenAr: '1–3 شهور', whenEn: '1–3 months', ar: 'نسعى نحو 15 متجر لو القواعد والميزانية تسمح، مع محوّل ووكومرس للمتاجر المناسبة.', en: 'Stretch toward 15 stores if robots and the write budget allow, plus a WooCommerce adapter where it fits.' },
+      { whenAr: '3–12 شهر', whenEn: '3–12 months', ar: 'الوصول لـ 30 عن طريق فيد شركاء للمتاجر اللي بترفض الكرولر. لو وصلنا 20 بصدق، هنعلن 20 مش هنملأ القائمة.', en: 'Reach 30 via partner feeds for stores that refuse crawling. If we honestly reach 20, we will publish 20 — we will not pad the list.' },
+    ],
+  },
+];
+
 const BASELINES: { ar: string; en: string }[] = [
   { ar: 'قياس السرعة في 25 نوفمبر 2026 (موبايل، 4G محاكى): الرئيسية أداء 56 وLCP نحو 6.6 ثواني؛ صفحة المنتج أداء 37 وCLS 0.36. سهولة الاستخدام كانت عالية (96–100).', en: 'Lighthouse on 25 Nov 2026 (mobile, simulated 4G): home performance 56, LCP about 6.6s; product performance 37, CLS 0.36. Accessibility was already high (96–100).' },
   { ar: 'الكتالوج في بناء التوائم يوم 25 نوفمبر: 16,256 منتج و928 توائم عبر المتاجر. التاريخ السعري يبدأ نوفمبر 2026، يعني لسه قصير.', en: 'Twins build on 25 Nov: 16,256 products and 928 cross-store matches. Price history starts in Nov 2026, so it is still short.' },
@@ -224,6 +306,7 @@ export function RoadmapPage() {
           <a className="press rounded-full border border-border bg-card px-4 py-2 font-semibold hover:border-primary" href={DOCS.plan} target="_blank" rel="noreferrer">{tr('اقرأ خطة الترقية كاملة', 'Read the full upgrade plan')}</a>
           <a className="press rounded-full border border-border bg-card px-4 py-2 font-semibold hover:border-primary" href={DOCS.features} target="_blank" rel="noreferrer">{tr('الـ 30 ميزة الصعبة', 'The 30 hard features')}</a>
           <Link to="/status" className="press rounded-full border border-border bg-card px-4 py-2 font-semibold hover:border-primary">{tr('حالة الأنظمة', 'System status')}</Link>
+          <a className="press rounded-full border border-border bg-card px-4 py-2 font-semibold hover:border-primary" href="#pillars">{tr('المجتمع والوكلاء والمتاجر', 'Community, agents, stores')}</a>
         </p>
       </Reveal>
 
@@ -306,6 +389,48 @@ export function RoadmapPage() {
             </div>
           );
         })}
+      </section>
+
+
+
+      <section className="space-y-4" aria-labelledby="pillars">
+        <Reveal>
+          <div>
+            <h2 id="pillars" className="text-2xl font-bold">{tr('المجتمع، مجلس الوكلاء، وتغطية المتاجر', 'Community, the agent council, and store coverage')}</h2>
+            <p className="mt-2 max-w-3xl text-[15px] leading-7 text-muted">{tr('الخطة دي كمان بتغطي مجتمع أقوى (من غير ما ندّعي إننا تيليجرام)، ومنتدى نقاشات، وعقل أوفلاين للـ Hub، ومجلس وكلاء يعتمد على أرقام حقيقية، وفعاليات، وشارات ورفوعات، وحركة وصوت، وهدف 30 متجر ب مصادر صادقة. اللي تحت مبني على اللي شغال دلوقتي — مش هنعمل مجتمع تاني من صفر.', 'The plan also covers a stronger community (without pretending we are Telegram), a real discussions forum, an offline Hub brain, a data-grounded agent council, events, badges and uploads, motion and sound, and a path to 30 stores from honest sources. This builds on what already works — we will not start a second community from scratch.')}</p>
+          </div>
+        </Reveal>
+
+        <Reveal>
+          <article className="rounded-3xl border border-border bg-card p-5 sm:p-6">
+            <h3 className="text-lg font-bold">{tr('إيه الموجود أصلًا', 'What already exists')}</h3>
+            <ul className="mt-3 list-disc space-y-2 pe-5 text-[15px] leading-7">
+              <li>{tr('مجتمع /live متزامن مع السيرفر: 5 غرف دردشة و7 جروبات، تعليقات وتفاعلات، رفع صور/فيديو/PDF، ومضيفين وكلاء، وقواعد وإشراف. بوت تيليجرام شغال؛ النشر التلقائي على القناة مقفول افتراضيًا.', 'The /live community is server-synced: 5 chat rooms and 7 groups, comments and reactions, image/video/PDF uploads, AI hosts, and rules. The Telegram bot is live; channel auto-post stays off by default.')}</li>
+              <li>{tr('الرسايل الخاصة في الصفحة القديمة لسه محلية/تجريبية، مش على السيرفر. مفيش تشفير طرف-لطرف، ولا رسايل صوت، ولا ملصقات، ولا قنوات بث رسمية جوّه صفقة.', 'Private messages on the older page are still local/demo, not on the server. There is no end-to-end encryption, no voice notes, no sticker packs, and no in-app broadcast channels yet.')}</li>
+              <li>{tr('العقل الأوفلاين (بحث بالمعنى ودردشة اختيارية) موجود في الموقع، مش في الـ Hub. العقل الرئيسي وستة متخصصين موجودين، من غير مناظرة موثّقة قبل التنفيذ.', 'The opt-in offline brain is on the site, not in the Hub. The master brain and six specialists already exist, but they do not yet debate on the record before acting.')}</li>
+              <li>{tr('تقويم المواسم موجود (مش فعاليات مجتمع). شارات على الجهاز وشارات مجتمع، وأصوات أصلية مع خيار إيقاف الحركة والصوت.', 'The sale-season calendar exists (not community events). There are on-device and community badges, and original sounds with motion/sound off-switches.')}</li>
+              <li>{tr('المتاجر اللي بنقدر نقرأها بصدق دلوقتي: 9 (كيمو، كمبيومارتس، تريدلاين، 2B، راية، سيجما، البدر، بي.تك، جوميا إلكترونيات). العربي حاجب البوت. أمازون ونون من غير فيد رسمي.', 'Stores we can honestly read today: 9 (Kimo, Compumarts, Tradeline, 2B, Raya, Sigma, El Badr, B.TECH, Jumia electronics). El Araby blocks our bot. Amazon and noon have no official feed.')}</li>
+            </ul>
+          </article>
+        </Reveal>
+
+        <div className="grid gap-4 md:grid-cols-2">
+          {PILLARS.map((s) => (
+            <Reveal key={s.id}>
+              <article className="flex h-full flex-col rounded-3xl border border-border bg-card p-5">
+                <h3 className="text-lg font-bold">{tr(s.titleAr, s.titleEn)}</h3>
+                <p className="mt-2 text-[15px] leading-7 text-muted">{tr(s.gapAr, s.gapEn)}</p>
+                <ul className="mt-3 list-disc space-y-2 pe-5 text-[15px] leading-7">
+                  {s.phases.map((ph) => <li key={ph.en}><span className="font-semibold text-primary">{tr(ph.whenAr, ph.whenEn)}: </span>{ar ? ph.ar : ph.en}</li>)}
+                </ul>
+              </article>
+            </Reveal>
+          ))}
+        </div>
+
+        <Reveal>
+          <p className="text-sm leading-7 text-muted">{tr('تشفير طرف-لطرف الحقيقي معناها إن السيرفر مش هيقدر يراجع نص الرسالة، وبالتالي مضيف الذكاء والإشراف التلقائي مش هيشتغلوا جوّه الرسايل دي. لو عملناه لاحقًا هيكون اختياري، مع تحذير واضح، والرسايل العادية المُدارة تفضل هي الافتراضي. مش هنوعد بمكالمات صوت/فيديو زي تيليجرام لأن البنية دي غالبًا مش مجانية على نطاق واسع. وبوت واتساب الأوتوماتيك محتاج واجهة مدفوعة.', 'True end-to-end encryption means the server cannot moderate the text, so the AI host and automatic review cannot run inside those chats. If we add it later it will be optional, clearly labelled, and ordinary moderated DMs stay the default. We will not promise Telegram-style voice or video calls — that transport is generally not free at scale. An auto WhatsApp bot needs a paid API.')}</p>
+        </Reveal>
       </section>
 
       <section className="space-y-3" aria-labelledby="checkout">
