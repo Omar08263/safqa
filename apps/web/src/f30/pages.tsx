@@ -11,6 +11,7 @@ import { usePrefs } from '../lib/prefs';
 import { useTr } from '../lib/tr';
 import { thisMonth, useFollowCount, useFollowingFeed, useLeaderboard, useMember, useMyFollows, useReport } from './api';
 import { FollowButton } from './social';
+import { VerifiedMark } from '../components/verified-badge';
 
 const MEDAL = ['🥇', '🥈', '🥉'];
 
@@ -43,7 +44,7 @@ export function LeaderboardPage() {
                 <Link to="/u/$id" params={{ id: r.member.id }} className="flex items-center gap-3 p-3 hover:bg-accent/50">
                   <span className="w-9 flex-none text-center text-xl font-bold">{MEDAL[r.rank - 1] ?? <bdi className="num text-base text-muted">{r.rank}</bdi>}</span>
                   <Avatar name={r.member.name} picture={r.member.picture} />
-                  <div className="min-w-0 flex-1"><p className="truncate font-bold">{r.member.name}</p><p className="t-meta">{rk.emoji} {tr(rk.ar, rk.en)}</p></div>
+                  <div className="min-w-0 flex-1"><p className="flex items-center gap-1 truncate font-bold">{r.member.name} <VerifiedMark userId={r.member.id} size={15} /></p><p className="t-meta">{rk.emoji} {tr(rk.ar, rk.en)}</p></div>
                   <span className="text-end"><bdi className="num text-lg font-black">{r.points.toLocaleString('en-US')}</bdi><span className="block text-[11px] text-muted">{tr('نقطة', 'pts')}</span></span>
                 </Link>
               </li>
@@ -135,7 +136,7 @@ export function PublicProfilePage({ id }: { id: string }) {
         <div className="relative flex flex-wrap items-center gap-5">
           <Avatar name={m.name} picture={m.picture} size={96} />
           <div className="min-w-0 flex-1">
-            <h1 className="text-2xl font-bold">{m.name} {m.badges.map((b) => communityBadges.find((x) => x.id === b)?.emoji).filter(Boolean).join(' ')}</h1>
+            <h1 className="text-2xl font-bold">{m.name} <VerifiedMark userId={m.id} size={22} /> {m.badges.map((b) => communityBadges.find((x) => x.id === b)?.emoji).filter(Boolean).join(' ')}</h1>
             <p className="t-meta">{rk.emoji} {tr(rk.ar, rk.en)} · <bdi className="num">{m.xp.toLocaleString('en-US')}</bdi> XP</p>
             {m.bio ? <p className="mt-2">{m.bio}</p> : null}
             <p className="mt-2 text-sm"><bdi className="num font-bold">{(fc.data?.followers ?? 0).toLocaleString('en-US')}</bdi> {tr('متابع', 'followers')} · <bdi className="num font-bold">{(fc.data?.following ?? 0).toLocaleString('en-US')}</bdi> {tr('بيتابع', 'following')}</p>
