@@ -69,7 +69,7 @@ export function Gallery({ media, slug, title }: { media: ProductMedia | null | u
         aria-label={tr('كبّر الصورة', 'Enlarge image')}
       >
         <img src={cur.full} alt={`${title} — ${i + 1}`} className="h-full w-full select-none object-contain p-3 transition duration-300" draggable={false} style={lens && !spin ? { transform: 'scale(2.2)', transformOrigin: `${lens.x}% ${lens.y}%` } : undefined} />
-        <div className="pointer-events-none absolute start-3 top-3 flex gap-1.5">
+        <div aria-hidden="true" className="pointer-events-none absolute start-3 top-3 flex gap-1.5">
           <span className="rounded-full bg-black/60 px-2.5 py-1 text-[11px] font-semibold text-white">{i + 1}/{n}</span>
           <span className="rounded-full bg-black/60 px-2.5 py-1 text-[11px] text-white">{tr('صورة من', 'Photo from')} {storeLabel(cur.store, locale)}</span>
         </div>
@@ -77,7 +77,7 @@ export function Gallery({ media, slug, title }: { media: ProductMedia | null | u
           {n > 2 ? <button type="button" onClick={(e) => { e.stopPropagation(); setSpin((s) => !s); }} className={`grid h-9 w-9 place-items-center rounded-full backdrop-blur ${spin ? 'bg-primary text-primary-foreground' : 'bg-black/50 text-white'}`} title={tr('عرض دوّار: اسحب يمين وشمال', 'Spin view: drag left/right')} aria-pressed={spin}><Move3d className="h-4 w-4" /></button> : null}
           <button type="button" onClick={(e) => { e.stopPropagation(); setFull(true); }} className="grid h-9 w-9 place-items-center rounded-full bg-black/50 text-white backdrop-blur" aria-label={tr('ملء الشاشة', 'Fullscreen')}><Expand className="h-4 w-4" /></button>
         </div>
-        {!spin ? <span className="pointer-events-none absolute bottom-3 start-3 flex items-center gap-1 rounded-full bg-black/50 px-2 py-1 text-[11px] text-white opacity-0 transition group-hover:opacity-100"><ZoomIn className="h-3 w-3" />{tr('حرّك الماوس للتكبير', 'Hover to zoom')}</span> : <span className="pointer-events-none absolute bottom-3 start-3 rounded-full bg-primary px-2 py-1 text-[11px] font-bold text-primary-foreground">{tr('↔ اسحب للف المنتج', '↔ Drag to spin')}</span>}
+        {!spin ? <span aria-hidden="true" className="pointer-events-none absolute bottom-3 start-3 flex items-center gap-1 rounded-full bg-black/50 px-2 py-1 text-[11px] text-white opacity-0 transition group-hover:opacity-100"><ZoomIn className="h-3 w-3" />{tr('حرّك الماوس للتكبير', 'Hover to zoom')}</span> : <span className="pointer-events-none absolute bottom-3 start-3 rounded-full bg-primary px-2 py-1 text-[11px] font-bold text-primary-foreground">{tr('↔ اسحب للف المنتج', '↔ Drag to spin')}</span>}
         {n > 1 ? (
           <>
             <button type="button" onClick={(e) => { e.stopPropagation(); go(-1); }} className="absolute start-2 top-1/2 grid h-9 w-9 -translate-y-1/2 place-items-center rounded-full bg-white/80 text-black opacity-0 shadow transition group-hover:opacity-100" aria-label={tr('السابقة', 'Previous')}><ChevronRight className="h-5 w-5 ltr:rotate-180" /></button>
