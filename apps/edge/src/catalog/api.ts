@@ -67,7 +67,7 @@ export function toCard(r: Row) {
     v5: { heat: Math.round(r.heat ?? 0), hot: r.hot ?? 0, cold: r.cold ?? 0, low: r.low, med30: r.med30, dropPct: r.drop_pct, dropAt: r.drop_at, firstSeen: r.first_seen, checkedAt: r.checked_at },
   };
 }
-const CARD_COLS = 'id,title,title_ar,brand,category,image,gtin,cond,price,list_price,store,url,n_offers,in_stock,low,med30,drop_pct,drop_at,heat,hot,cold,first_seen,updated_at,checked_at';
+export const CARD_COLS = 'id,title,title_ar,brand,category,image,gtin,cond,price,list_price,store,url,n_offers,in_stock,low,med30,drop_pct,drop_at,heat,hot,cold,first_seen,updated_at,checked_at';
 
 // ---------------- edge cache ----------------
 async function cached(req: Request, ttl: number, fn: () => Promise<unknown>, exec?: ExecutionContext): Promise<Response> {

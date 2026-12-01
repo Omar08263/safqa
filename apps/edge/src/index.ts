@@ -27,6 +27,7 @@ import { eventsTick, registerEvents } from './events/events';
 import * as Mod from './moderation';
 export { ChatDO } from './chat/e2e';
 import { registerTrust } from './trust/api';
+import { agg, registerFeatures30 } from './features30';
 import { uptimeTick } from './systems/uptime';
 import * as Sec from './security/audit';
 export { RateLimiterDO } from './security/limiter-do';
@@ -79,6 +80,7 @@ registerChatAdmin(on, { need, needAdmin, body });
 registerEvents(on, { needAdmin, body });
 registerTrust(on, { need, needAdmin, body, auth: auth.authenticate });
 registerOrg(on as never, { needAdmin: needAdmin as never, body: body as never }); // «🤖 فريق الذكاء الاصطناعي» (src/org)
+registerFeatures30(on, { need, body });
 
 // ---------------- meta ----------------
 on('GET', '/api/health', async (c) => ({ ok: true, db: 'd1', edge: true, at: nowIso(), ai: (await aiBudgetLeft(c.env)) > 0 }));
@@ -417,10 +419,10 @@ on('POST', '/api/v2/groups/:id/join', async (c) => {
   if (!r.meta.changes) await c.env.DB.prepare('DELETE FROM group_members WHERE group_id=? AND user_id=?').bind(c.p[0], a.user.id).run();
   return { ok: true, joined: Boolean(r.meta.changes) };
 });
-on('GET', '/api/v2/leaderboard', async (c) => {
+on('GET', '/api/v2/leaderboard', async (c) => agg(c.env, 'lb:v2', 1800, async () => {
   const rows = (await c.env.DB.prepare('SELECT id,name,picture,handle,tier,tier_until,xp,badges,created_at FROM users ORDER BY xp DESC LIMIT 50').all<auth.UserRow>()).results;
   return { items: rows.map((r) => ({ ...auth.memberCard(r), rank: C.rankOf(r.xp) })), ranks: C.ranks };
-});
+}));
 on('GET', '/api/v2/members/:id', async (c) => {
   const u = await auth.getUser(c.env, c.p[0]!);
   if (!u) fail(404, 'not_found', 'العضو مش موجود');
