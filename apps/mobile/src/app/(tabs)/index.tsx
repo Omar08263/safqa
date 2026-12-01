@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { FlatList, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
 import { V5Card } from '../../components/v5';
+import { OccasionBanner } from '../../components/occasion';
 import { tap } from '../../lib/feedback';
 import { useLoad, v5 } from '../../lib/v5';
 import { FreshnessBar, Header } from '../../components/screen';
@@ -45,6 +46,7 @@ export default function Home() {
     <View>
       <Header title={greeting()} subtitle="صفقة بتدوّرلك على السعر الحقيقي" />
       <FreshnessBar />
+      <OccasionBanner />
       {snap ? (
         <View style={{ flexDirection: 'row', gap: 10, marginTop: 14 }}>
           {[
