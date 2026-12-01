@@ -6,6 +6,7 @@ import { installBrain } from './brain.js';
 import { installSystems } from './systems.js';
 import { installConnections } from './connections.js';
 import { installSecurity, otpView } from './security.js';
+import { makeApi } from './cmd.js';
 const API = 'https://safqa-api.safqaeg.workers.dev';
 const SITE = 'https://safqaeg.pages.dev';
 const GOOGLE_CLIENT_ID = '700154178904-k0hi0kp5v19m775u8t1bt6m6mnfhrghc.apps.googleusercontent.com';
@@ -26,12 +27,12 @@ const pill = (s) => `<span class="pill ${(STATUS[s] || [s, 'mut'])[1]}">${(STATU
 // ---------------- auth ----------------
 const store = { get a() { return localStorage.getItem('adm.access'); }, get r() { return localStorage.getItem('adm.refresh'); }, set(a, r) { a ? localStorage.setItem('adm.access', a) : localStorage.removeItem('adm.access'); r ? localStorage.setItem('adm.refresh', r) : localStorage.removeItem('adm.refresh'); } };
 let me = null;
-async function api(path, opts = {}, retry = true) {
+async function rawApi(path, opts = {}, retry = true) {
   const pass = localStorage.getItem('adm.2fa');
   const res = await fetch(API + path, { ...opts, headers: { 'content-type': 'application/json', ...(store.a ? { authorization: `Bearer ${store.a}` } : {}), ...(pass ? { 'x-safqa-2fa': pass } : {}), ...(opts.headers || {}) } });
   if (res.status === 401 && retry && store.r) {
     const r = await fetch(`${API}/api/auth/refresh`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ refreshToken: store.r }) });
-    if (r.ok) { const j = await r.json(); store.set(j.accessToken, j.refreshToken); return api(path, opts, false); }
+    if (r.ok) { const j = await r.json(); store.set(j.accessToken, j.refreshToken); return rawApi(path, opts, false); }
     store.set(null, null);
     render();
   }
@@ -39,6 +40,9 @@ async function api(path, opts = {}, retry = true) {
   if (!res.ok) { const err = new Error(data?.error?.message || res.statusText); err.code = data?.error?.code; err.status = res.status; throw err; }
   return data;
 }
+// Command layer (cmd.js): instant button feedback, double-submit guard, background jobs, timeouts/retries, «الأوامر» tray.
+const cmd = makeApi(rawApi, { toast, esc });
+const api = cmd.api;
 const post = (p, b) => api(p, { method: 'POST', body: JSON.stringify(b ?? {}) });
 const rnd = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
 function googleLogin() {
@@ -112,19 +116,28 @@ function shell(title, body) {
   document.documentElement.dataset.section = SECTION[page()] || 'account';
   const cur = page();
   const nav = PAGES.map(([id, e, t]) => `<a href="#/${id}" class="${cur === id ? 'on' : ''}" title="${t}"><span class="nav-ico">${e}</span><span class="nav-lab">${t}</span>${counts[id] ? `<span class="badge">${counts[id]}</span>` : ''}</a>`).join('');
-  $('#app').innerHTML = `<div class="layout"><header class="topbar"><div class="topbar-row"><div class="brand"><img src="/icons/admin-192.png" alt=""><div><b>Safqa Hub</b><small>الموقع + التطبيق + الإدارة</small></div></div><span class="sp"></span>${lookHtml()}<div class="me">${me?.picture ? `<img src="${esc(me.picture)}" alt="">` : ''}<span>${esc(me?.name || '')}</span><button class="btn s" id="logout">خروج</button></div></div><nav class="nav">${nav}</nav></header>
+  $('#app').innerHTML = `<div class="layout"><header class="topbar"><div class="topbar-row"><div class="brand"><img src="/icons/admin-192.png" alt=""><div><b>Safqa Hub</b><small>الموقع + التطبيق + الإدارة</small></div></div><span class="sp"></span>${cmd.slotHtml()}${lookHtml()}<div class="me">${me?.picture ? `<img src="${esc(me.picture)}" alt="">` : ''}<span>${esc(me?.name || '')}</span><button class="btn s" id="logout">خروج</button></div></div><nav class="nav">${nav}</nav></header>
   <main class="main"><div class="top"><h1>${title}</h1></div><div id="view">${body}</div></main></div>`;
   $('#logout').onclick = async () => { await post('/api/auth/logout', { refreshToken: store.r }).catch(() => 0); store.set(null, null); render(); };
   bindLookBtn();
+  cmd.mount();
 }
 const loading = '<div class="empty"><span class="spin"></span></div>';
 
+let adminOkAt = 0;
 async function render() {
   if (!store.a) return loginView();
-  try { me = me || (await api('/api/auth/me')); await api('/api/v2/admin/whoami'); } catch (e) {
+  try {
+    // Identity + admin check once per 5 min (was 2 extra round trips before EVERY page load and after EVERY action).
+    if (!me || Date.now() - adminOkAt > 300_000) { const [m] = await Promise.all([me ? Promise.resolve(me) : api('/api/auth/me'), api('/api/v2/admin/whoami')]); me = m; adminOkAt = Date.now(); }
+  } catch (e) {
     if (!store.a) return loginView();
     if (e.code === 'otp_required') { localStorage.removeItem('adm.2fa'); return otpView($, esc, post, render); }
-    return loginView(`الحساب ده (${esc(me?.email || '')}) مش مسموح له بالإدارة. ${esc(e.message)}`);
+    if (e.status === 401 || (e.status === 403 && e.code !== 'd1_quota')) return loginView(`الحساب ده (${esc(me?.email || '')}) مش مسموح له بالإدارة. ${esc(e.message)}`);
+    // Network / server hiccup or the free D1 quota: say that, don't pretend the account is blocked.
+    shell('⚠️ مشكلة مؤقتة', `<div class="card"><p>${esc(e.message)}</p><p class="muted small">مفيش حاجة اتمسحت أو اتغيرت. اضغط «جرّب تاني» — أو استنى شوية لو الحصة اليومية خلصت.</p><button class="btn p" id="retry" type="button">🔁 جرّب تاني</button></div>`);
+    const rb = $('#retry'); if (rb) rb.onclick = () => { adminOkAt = 0; render(); };
+    return;
   }
   const p = PAGES.find((x) => x[0] === page()) ?? PAGES[0];
   shell(`${p[1]} ${p[2]}`, loading);
@@ -310,4 +323,4 @@ installTaps();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => 0);
 await completeLogin();
 render();
-setInterval(async () => { if (!store.a) return; try { const s = await api('/api/v2/admin/stats'); const n = { payments: s.paymentsPending || 0, moderation: s.appealsPending || 0 }; if (n.payments > (counts.payments || 0)) toast('💳 في دفع جديد محتاج مراجعة'); counts = n; } catch {} }, 60_000);
+setInterval(async () => { if (!store.a || document.hidden) return; try { const s = await api('/api/v2/admin/stats'); const n = { payments: s.paymentsPending || 0, moderation: s.appealsPending || 0 }; if (n.payments > (counts.payments || 0)) toast('💳 في دفع جديد محتاج مراجعة'); counts = n; } catch {} }, 60_000);

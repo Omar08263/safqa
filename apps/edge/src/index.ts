@@ -7,7 +7,8 @@ import * as C from './community';
 import * as pay from './payments';
 import { loadSnapshot, searchSnapshot, storeSnapshot } from './snapshot';
 import * as T from './telegram';
-import { registerHub } from './hub';
+import { registerHub, statsCached } from './hub';
+import { bustMicro, d1QuotaMessage, isD1Quota, jobKind, startJob } from './jobs';
 import { registerOwnerTools } from './owner-tools';
 import { brainTick, registerBrain } from './brain';
 import { autopilotTick } from './autopilot';
@@ -565,7 +566,7 @@ on('POST', '/api/v2/telegram/link', async (c) => {
 
 // ---------------- admin ----------------
 on('GET', '/api/v2/admin/whoami', async (c) => ({ admin: await needAdmin(c) }));
-on('GET', '/api/v2/admin/stats', async (c) => { await needAdmin(c); return admin.stats(c.env); });
+on('GET', '/api/v2/admin/stats', async (c) => { await needAdmin(c); return statsCached(c.env); });
 on('GET', '/api/v2/admin/payments', async (c) => { await needAdmin(c); return admin.listPayments(c.env, c.url.searchParams.get('status') ?? 'all'); });
 on('GET', '/api/v2/admin/payments/:id/receipt', async (c) => {
   await needAdmin(c);
@@ -755,6 +756,8 @@ function cors(env: Env, req: Request): Record<string, string> {
     'access-control-allow-methods': 'GET,POST,PUT,PATCH,DELETE,OPTIONS',
     'access-control-allow-headers': 'authorization,content-type,x-safqa-ops,x-safqa-2fa,x-safqa-ts,x-safqa-nonce,x-safqa-sig,x-safqa-client',
     'access-control-max-age': '86400',
+    'access-control-expose-headers': 'server-timing,retry-after',
+    ...(ok ? { 'timing-allow-origin': origin } : {}),
     vary: 'origin',
   };
 }
@@ -776,10 +779,29 @@ export default {
         if (m !== req.method) continue;
         const match = url.pathname.match(re);
         if (!match) continue;
-        const out = await h({ req, env, url, p: match.slice(1), exec });
+        const t0 = Date.now();
+        let out: unknown;
+        const jk = req.method === 'POST' && url.searchParams.get('async') === '1' ? jobKind(url.pathname) : null;
+        if (jk) {
+          // Long owner command: check auth now (fast 401/403), answer 202 + job id at once, run the handler in the background.
+          await needAdmin({ req, env, url, p: match.slice(1), exec });
+          const text = await req.text();
+          const job = startJob(env, exec, jk[1], jk[2], url.pathname, async (progress) => {
+            const jr = new Request(req.url, { method: req.method, headers: req.headers, body: text || undefined });
+            const r = await h({ req: jr, env, url, p: match.slice(1), exec, progress } as Ctx);
+            if (Budget.pending()) await Budget.flush(env).catch(() => undefined);
+            return r instanceof Response ? await r.json().catch(() => null) : r;
+          });
+          bustMicro();
+          out = json({ accepted: true, jobId: job.id, kind: job.kind, label: job.label, status: job.status, poll: `/api/v2/hub/jobs/${job.id}` }, 202);
+        } else {
+          out = await h({ req, env, url, p: match.slice(1), exec });
+          if (req.method !== 'GET' && /^\/api\/v2\/(hub|admin|owner)/.test(url.pathname)) bustMicro(); // admin read caches never outlive a write
+        }
         if (Budget.pending()) exec.waitUntil(Budget.flush(env).catch(() => undefined));
         const res = out instanceof Response ? out : json(out);
         const headers = new Headers(res.headers);
+        headers.set('server-timing', `app;dur=${Date.now() - t0}`);
         for (const [k, v] of Object.entries(sh)) if (!headers.has(k)) headers.set(k, v);
         for (const [k, v] of Object.entries(ch)) headers.set(k, v);
         flush();
@@ -799,6 +821,11 @@ export default {
         else if (e.status === 429) Sec.secEvent('rate_limited', ip, { path: p, detail: e.code });
         flush();
         return json({ error: { code: e.code, message: e.message } }, e.status, { ...ch, ...sh });
+      }
+      if (isD1Quota(e)) {
+        // The free D1 daily row quota ran out: say so (and when it resets) instead of a generic 500 that looks like a frozen Hub.
+        flush();
+        return json({ error: { code: 'd1_quota', message: d1QuotaMessage(String(e)) } }, 503, { ...ch, ...sh, 'retry-after': '300' });
       }
       console.log('error', req.method, url.pathname, String((e as Error).stack ?? e).slice(0, 600)); // server log only, never in the response
       return json({ error: { code: 'internal', message: 'حصلت مشكلة — جرّب تاني' } }, 500, { ...ch, ...sh });

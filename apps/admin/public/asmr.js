@@ -11,10 +11,14 @@ function ac() {
   const C = window.AudioContext || window.webkitAudioContext; if (!C) return null;
   ctx = new C();
   const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -18; comp.ratio.value = 3;
-  const verb = ctx.createConvolver(); const len = ctx.sampleRate * 1.2; const ir = ctx.createBuffer(2, len, ctx.sampleRate);
-  for (let ch = 0; ch < 2; ch++) { const d = ir.getChannelData(ch); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3.2); }
-  verb.buffer = ir; const wet = ctx.createGain(); wet.gain.value = 0.16;
-  bus = ctx.createGain(); bus.connect(comp); bus.connect(verb); verb.connect(wet); wet.connect(comp); comp.connect(ctx.destination);
+  bus = ctx.createGain(); bus.connect(comp); comp.connect(ctx.destination);
+  // The reverb impulse (1.2 s × 2 ch of Math.pow noise ≈ 115k iterations) used to be built synchronously on the FIRST tap,
+  // a visible stall on phones. Build a short one after the tap has played, and wire it in when ready.
+  setTimeout(() => {
+    const verb = ctx.createConvolver(); const len = Math.floor(ctx.sampleRate * 0.6); const ir = ctx.createBuffer(2, len, ctx.sampleRate);
+    for (let ch = 0; ch < 2; ch++) { const d = ir.getChannelData(ch); for (let i = 0; i < len; i++) { const x = 1 - i / len; d[i] = (Math.random() * 2 - 1) * x * x * x; } }
+    verb.buffer = ir; const wet = ctx.createGain(); wet.gain.value = 0.16; bus.connect(verb); verb.connect(wet); wet.connect(comp);
+  }, 400);
   return ctx;
 }
 function tone(f, t0, dur, { type = 'sine', g = 0.2, to = null, q = 0 } = {}) {
@@ -46,6 +50,12 @@ export function play(cue) {
 export function installTaps() {
   document.addEventListener('pointerdown', (e) => {
     const el = e.target.closest?.('button,a,.switch,[data-sfx]'); if (!el) return;
-    play(el.dataset.sfx || (el.tagName === 'A' ? 'nav' : 'tap'));
+    play(el.dataset.sfx || (el.classList.contains('switch') ? 'toggle' : el.tagName === 'A' ? 'nav' : 'tap'));
   }, { capture: true, passive: true });
 }
+
+// Extra cues (fav / alert / toggle / delete) — same synth, same CC0 licence.
+CUES.toggle = (t) => { tone(1100, t, 0.05, { g: 0.06, type: 'triangle' }); tone(1480, t + 0.05, 0.05, { g: 0.05, type: 'triangle' }); };
+CUES.fav = (t) => { tone(659, t, 0.1, { g: 0.08 }); tone(880, t + 0.07, 0.3, { g: 0.09 }); tone(1319, t + 0.14, 0.3, { g: 0.05 }); };
+CUES.bell = (t) => { tone(880, t, 0.35, { g: 0.09 }); tone(880, t + 0.12, 0.45, { g: 0.07 }); tone(1319, t + 0.26, 0.5, { g: 0.06 }); };
+CUES.del = (t) => { tone(660, t, 0.16, { g: 0.08, to: 220, type: 'triangle' }); };

@@ -15,27 +15,31 @@ const one = async (env: Env, sql: string, ...b: unknown[]) => Number((await env.
 export async function stats(env: Env) {
   const dayAgo = new Date(Date.now() - 86400_000).toISOString();
   const weekAgo = new Date(Date.now() - 7 * 86400_000).toISOString();
-  const tiers = (await env.DB.prepare("SELECT tier, COUNT(*) AS n FROM users WHERE tier='free' OR tier_until > ? GROUP BY tier").bind(nowIso()).all<{ tier: string; n: number }>()).results;
-  const revenue = await one(env, "SELECT COALESCE(SUM(amount),0) AS n FROM payments WHERE status IN ('approved','provisional') AND note IS NOT 'TEST'");
-  const revenue30 = await one(env, "SELECT COALESCE(SUM(amount),0) AS n FROM payments WHERE status IN ('approved','provisional') AND created_at > ? AND note IS NOT 'TEST'", new Date(Date.now() - 30 * 86400_000).toISOString());
-  const usage = (await env.DB.prepare('SELECT kind, calls, fails FROM ai_usage WHERE day=?').bind(cairoDay()).all()).results;
-  const meta = parseJ((await env.DB.prepare("SELECT value FROM settings WHERE key='snapshot_meta'").first<{ value: string }>())?.value, null);
+  // All counters in parallel (was ~16 awaits in series ≈ 16 D1 round trips before the first byte).
+  const [tiersR, revenue, revenue30, usageR, metaR, users, newUsers24h, active7d, paymentsPending, posts24h, messages24h, penalties24h, appealsPending, telegramSubs, telegramLinked, aiLeft, products] = await Promise.all([
+    env.DB.prepare("SELECT tier, COUNT(*) AS n FROM users WHERE tier='free' OR tier_until > ? GROUP BY tier").bind(nowIso()).all<{ tier: string; n: number }>(),
+    one(env, "SELECT COALESCE(SUM(amount),0) AS n FROM payments WHERE status IN ('approved','provisional') AND note IS NOT 'TEST'"),
+    one(env, "SELECT COALESCE(SUM(amount),0) AS n FROM payments WHERE status IN ('approved','provisional') AND created_at > ? AND note IS NOT 'TEST'", new Date(Date.now() - 30 * 86400_000).toISOString()),
+    env.DB.prepare('SELECT kind, calls, fails FROM ai_usage WHERE day=?').bind(cairoDay()).all(),
+    env.DB.prepare("SELECT value FROM settings WHERE key='snapshot_meta'").first<{ value: string }>(),
+    one(env, 'SELECT COUNT(*) AS n FROM users'),
+    one(env, 'SELECT COUNT(*) AS n FROM users WHERE created_at > ?', dayAgo),
+    one(env, 'SELECT COUNT(*) AS n FROM users WHERE last_seen > ?', weekAgo),
+    one(env, "SELECT COUNT(*) AS n FROM payments WHERE status IN ('pending','provisional')"),
+    one(env, 'SELECT COUNT(*) AS n FROM posts WHERE created_at > ?', dayAgo),
+    one(env, 'SELECT COUNT(*) AS n FROM messages WHERE created_at > ?', dayAgo),
+    one(env, 'SELECT COUNT(*) AS n FROM penalties WHERE created_at > ?', dayAgo),
+    one(env, "SELECT COUNT(*) AS n FROM penalties WHERE appeal_status='pending'"),
+    one(env, 'SELECT COUNT(*) AS n FROM tg_links WHERE subscribed=1'),
+    one(env, 'SELECT COUNT(*) AS n FROM tg_links WHERE user_id IS NOT NULL'),
+    aiBudgetLeft(env),
+    one(env, 'SELECT COUNT(*) AS n FROM products'),
+  ]);
   return {
-    users: await one(env, 'SELECT COUNT(*) AS n FROM users'),
-    newUsers24h: await one(env, 'SELECT COUNT(*) AS n FROM users WHERE created_at > ?', dayAgo),
-    active7d: await one(env, 'SELECT COUNT(*) AS n FROM users WHERE last_seen > ?', weekAgo),
-    tiers,
-    paymentsPending: await one(env, "SELECT COUNT(*) AS n FROM payments WHERE status IN ('pending','provisional')"),
-    revenue, revenue30,
-    posts24h: await one(env, 'SELECT COUNT(*) AS n FROM posts WHERE created_at > ?', dayAgo),
-    messages24h: await one(env, 'SELECT COUNT(*) AS n FROM messages WHERE created_at > ?', dayAgo),
-    penalties24h: await one(env, 'SELECT COUNT(*) AS n FROM penalties WHERE created_at > ?', dayAgo),
-    appealsPending: await one(env, "SELECT COUNT(*) AS n FROM penalties WHERE appeal_status='pending'"),
-    telegramSubs: await one(env, 'SELECT COUNT(*) AS n FROM tg_links WHERE subscribed=1'),
-    telegramLinked: await one(env, 'SELECT COUNT(*) AS n FROM tg_links WHERE user_id IS NOT NULL'),
-    aiUsage: usage, aiBudgetLeft: await aiBudgetLeft(env), aiBudget: Number(env.AI_DAILY_CALL_BUDGET),
-    snapshot: meta,
-    products: await one(env, 'SELECT COUNT(*) AS n FROM products'),
+    users, newUsers24h, active7d, tiers: tiersR.results, paymentsPending, revenue, revenue30,
+    posts24h, messages24h, penalties24h, appealsPending, telegramSubs, telegramLinked,
+    aiUsage: usageR.results, aiBudgetLeft: aiLeft, aiBudget: Number(env.AI_DAILY_CALL_BUDGET),
+    snapshot: parseJ(metaR?.value, null), products,
   };
 }
 

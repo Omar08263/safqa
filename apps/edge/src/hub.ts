@@ -9,9 +9,10 @@ import * as AP from './autopilot';
 import * as adm from './admin';
 import { enqueue, tgEnabled } from './telegram';
 import * as TwoFA from './security/owner2fa';
+import { getJob, listJobs, microCache } from './jobs';
 import { type Env, fail, nowIso, parseJ, rateLimit, sha256, str, uid } from './util';
 
-type Ctx = { req: Request; env: Env; url: URL; p: string[]; exec: ExecutionContext };
+type Ctx = { req: Request; env: Env; url: URL; p: string[]; exec: ExecutionContext; progress?: (p: string) => void };
 type On = (m: string, path: string, h: (c: Ctx) => unknown) => void;
 type Deps = { need: (c: Ctx) => Promise<Authed>; needAdmin: (c: Ctx) => Promise<string>; body: (c: Ctx, max?: number) => Promise<Record<string, any>> };
 
@@ -48,7 +49,14 @@ async function deploys(env: Env) {
   return out;
 }
 
+/** Dashboard counters: parallel queries, 20 s micro-cache (the Hub polls these every minute). */
+export const statsCached = (env: Env) => microCache('admin:stats', 20_000, () => adm.stats(env));
+
 export function registerHub(on: On, d: Deps) {
+  // ---------- command jobs (see jobs.ts) ----------
+  on('GET', '/api/v2/hub/jobs', async (c) => { await d.needAdmin(c); return { items: await listJobs(c.env) }; });
+  on('GET', '/api/v2/hub/jobs/:id', async (c) => { await d.needAdmin(c); return (await getJob(c.env, c.p[0]!)) ?? fail(404, 'no_job', 'الأمر ده مش موجود أو انتهى'); });
+
   // ---------- public: remote config, changelog, telemetry ----------
   on('GET', '/api/v2/config', (c) => AP.publicConfig(c.env));
   on('GET', '/api/v2/changelog', () => changelog);
@@ -119,19 +127,23 @@ export function registerHub(on: On, d: Deps) {
   // ---------- hub (owner, Google-only) ----------
   on('GET', '/api/v2/hub/overview', async (c) => {
     await d.needAdmin(c);
-    const [stats, agents, flags, esc, report, audit] = await Promise.all([
-      adm.stats(c.env),
-      AP.agentsOut(c.env),
-      c.env.DB.prepare('SELECT * FROM flags ORDER BY key').all(),
-      c.env.DB.prepare("SELECT * FROM escalations WHERE status='open' ORDER BY at DESC LIMIT 20").all(),
-      c.env.DB.prepare('SELECT * FROM ops_reports ORDER BY day DESC LIMIT 1').first(),
-      c.env.DB.prepare('SELECT * FROM ops_audit ORDER BY id DESC LIMIT 25').all(),
-    ]);
-    const errors24 = Number((await c.env.DB.prepare('SELECT COUNT(*) AS n FROM client_events WHERE at>?').bind(Date.now() - 86400_000).first<{ n: number }>())?.n ?? 0);
-    const hourly = (await c.env.DB.prepare("SELECT substr(at,1,13) AS h, COUNT(*) AS n FROM ops_audit WHERE at>? GROUP BY h ORDER BY h").bind(new Date(Date.now() - 86400_000).toISOString()).all()).results;
-    const budget = await Budget.report(c.env);
-    const hunter = parseJ<unknown[]>(await sget(c.env, 'hunter:runs'), []).slice(0, 3);
-    return { budget, hunter, stats, agents, flags: flags.results, escalations: esc.results.map((e: any) => ({ ...e, options: parseJ(e.options, []) })), report, audit: audit.results, errors24, hourly, ranks: AP.OPS_RANKS, changelog: changelog.latest };
+    // One parallel fan-out (was ~8 sequential D1 round trips) + 8 s isolate micro-cache (busted by any admin write).
+    return microCache('hub:overview', 8000, async () => {
+      const [stats, agents, flags, esc, report, audit, errors24, hourly, budget, hunterRaw] = await Promise.all([
+        statsCached(c.env),
+        AP.agentsOut(c.env),
+        c.env.DB.prepare('SELECT * FROM flags ORDER BY key').all(),
+        c.env.DB.prepare("SELECT * FROM escalations WHERE status='open' ORDER BY at DESC LIMIT 20").all(),
+        c.env.DB.prepare('SELECT * FROM ops_reports ORDER BY day DESC LIMIT 1').first(),
+        c.env.DB.prepare('SELECT * FROM ops_audit ORDER BY id DESC LIMIT 25').all(),
+        c.env.DB.prepare('SELECT COUNT(*) AS n FROM client_events WHERE at>?').bind(Date.now() - 86400_000).first<{ n: number }>(),
+        c.env.DB.prepare("SELECT substr(at,1,13) AS h, COUNT(*) AS n FROM ops_audit WHERE at>? GROUP BY h ORDER BY h").bind(new Date(Date.now() - 86400_000).toISOString()).all(),
+        Budget.report(c.env),
+        sget(c.env, 'hunter:runs'),
+      ]);
+      const hunter = parseJ<unknown[]>(hunterRaw, []).slice(0, 3);
+      return { budget, hunter, stats, agents, flags: flags.results, escalations: esc.results.map((e: any) => ({ ...e, options: parseJ(e.options, []) })), report, audit: audit.results, errors24: Number(errors24?.n ?? 0), hourly: hourly.results, ranks: AP.OPS_RANKS, changelog: changelog.latest };
+    });
   });
   on('GET', '/api/v2/hub/flags', async (c) => { await d.needAdmin(c); return { items: (await c.env.DB.prepare('SELECT * FROM flags ORDER BY key').all()).results }; });
   on('POST', '/api/v2/hub/flags/:key', async (c) => { const who = await d.needAdmin(c); await AP.setFlag(c.env, who, c.p[0]!, await d.body(c)); return { ok: true }; });
@@ -170,7 +182,23 @@ export function registerHub(on: On, d: Deps) {
   on('POST', '/api/v2/hub/agents/:id/run', async (c) => {
     const who = await d.needAdmin(c);
     const id = c.p[0]!;
-    if (id === 'all') { const out = []; for (const a of AP.OPS_AGENTS) out.push(a.id === 'rawi' ? { ...(await AP.rawi(c.env)), id: 'rawi' } : await AP.runAgent(c.env, a.id, true)); await AP.opsLog(c.env, who, 'run', 'تشغيل يدوي لكل الوكلاء', null); return { items: out }; }
+    if (id === 'all') {
+      // Parallel (4 at a time) with a per-agent 20 s cap — was strictly sequential, so one slow AI call froze the Hub for minutes.
+      const list = AP.OPS_AGENTS.map((a) => a.id);
+      const out: unknown[] = new Array(list.length);
+      let next = 0, done = 0;
+      const one = (aid: string) => aid === 'rawi' ? AP.rawi(c.env).then((r) => ({ ...r, id: 'rawi' })) : AP.runAgent(c.env, aid, true);
+      const worker = async () => {
+        while (next < list.length) {
+          const i = next++, aid = list[i]!;
+          out[i] = await Promise.race([one(aid), new Promise((r) => setTimeout(() => r({ id: aid, ok: false, note: 'اتأخر أكتر من 20 ثانية — هيكمل في الخلفية', xp: 0 }), 20_000))]).catch((e) => ({ id: aid, ok: false, note: String((e as Error)?.message ?? e).slice(0, 120), xp: 0 }));
+          c.progress?.(`${++done}/${list.length} وكلاء خلصوا`);
+        }
+      };
+      await Promise.all([worker(), worker(), worker(), worker()]);
+      await AP.opsLog(c.env, who, 'run', 'تشغيل يدوي لكل الوكلاء', null);
+      return { items: out };
+    }
     if (!AP.OPS_AGENTS.some((a) => a.id === id)) fail(404, 'not_found', 'وكيل مش موجود');
     return id === 'rawi' ? { ...(await AP.rawi(c.env, true)), id } : AP.runAgent(c.env, id, true);
   });
