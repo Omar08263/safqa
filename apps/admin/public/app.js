@@ -8,6 +8,7 @@ import { installConnections } from './connections.js';
 import { installCommunity } from './community.js';
 import { installSecurity, otpView } from './security.js';
 import { makeApi } from './cmd.js?v=2';
+import { installTrust } from './trust.js';
 const API = 'https://safqa-api.safqaeg.workers.dev';
 const SITE = 'https://safqaeg.pages.dev';
 const GOOGLE_CLIENT_ID = '700154178904-k0hi0kp5v19m775u8t1bt6m6mnfhrghc.apps.googleusercontent.com';
@@ -319,6 +320,7 @@ installSystems({ PAGES, VIEWS, api, post, esc, ago, toast });
 installConnections({ PAGES, VIEWS, api, post, esc, ago, toast });
 installCommunity({ PAGES, VIEWS, api, post, esc, ago, toast });
 installSecurity({ PAGES, VIEWS, api, post, esc, ago, toast });
+installTrust({ PAGES, VIEWS, api, post, esc, ago, toast });
 // Tabs use data-href instead of inline onclick (strict CSP: no inline script).
 document.addEventListener('click', (e) => { const t = e.target.closest?.('[data-href]'); if (t) location.hash = t.dataset.href; });
 installTaps();

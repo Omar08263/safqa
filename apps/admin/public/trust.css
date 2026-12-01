@@ -1,0 +1,4 @@
+/* Hub → 💠 التوثيق والرفع */
+.tr-steps{margin:8px 0;padding:0;list-style:none;display:grid;gap:6px}.tr-steps li{padding:8px 10px;border-radius:12px;background:var(--chip)}.tr-steps .tr-pass{background:rgba(34,197,94,.12)}.tr-steps .tr-warn{background:rgba(245,158,11,.13)}.tr-steps .tr-fail{background:rgba(239,68,68,.12)}
+.tr-media{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}.tr-thumb{width:120px;height:120px;border-radius:12px;overflow:hidden;background:var(--chip);display:grid;place-items:center;border:1px solid var(--line)}.tr-thumb img,.tr-thumb video{width:100%;height:100%;object-fit:cover}
+.tr-up{margin-bottom:12px}.trv h3{margin:18px 0 10px}

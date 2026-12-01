@@ -50,6 +50,8 @@ const SettingsPage = lz(() => import('./pages/account'), 'SettingsPage');
 const ReferralPage = lz(() => import('./pages/account'), 'ReferralPage');
 const SavingsPage = lz(() => import('./pages/savings'), 'SavingsPage');
 const RulesPage = lz(() => import('./pages/rules'), 'RulesPage');
+const VerifyPage = lz(() => import('./pages/trust'), 'VerifyPage');
+const UploadPage = lz(() => import('./pages/trust'), 'UploadPage');
 const AgentsPage = lz(() => import('./pages/agents'), 'AgentsPage');
 const AgentPage = lz(() => import('./pages/agents'), 'AgentPage') as unknown as React.ComponentType<{ id: string }>;
 const RadarPage = lz(() => import('./pages/radar'), 'RadarPage');
@@ -264,6 +266,8 @@ const extraRoutes = [
   agentRoute,
   simple('/community', () => <ToLive tab="feed" />),
   simple('/rules', () => <RulesPage />),
+  simple('/verify', () => <VerifyPage />),
+  simple('/upload', () => <UploadPage />),
   simple('/agents', () => <AgentsPage />),
   simple('/radar', () => <RadarPage />),
   simple('/app', () => <AppPage />),

@@ -105,6 +105,12 @@ export default function Account() {
         </View>
 
         <Card style={{ gap: 8 }}>
+          <Text style={[t.title, { color: c.ink }]}>💠 التوثيق ورفع العروض</Text>
+          <Text style={[t.small, { color: c.muted }]}>شارة توثيق صفقة بتتاخد بالاستحقاق وليها امتيازات. وأي عرض بترفعه بيعدّي على فحص صارم بالذكاء الاصطناعي قبل النشر.</Text>
+          <Button label="ارفع عرض" onPress={() => void WebBrowser.openBrowserAsync(`${SITE_URL}/upload`)} accessibilityLabel="ارفع عرض، يفتح صفحة الرفع" />
+          <Button label="التوثيق والامتيازات" kind="ghost" onPress={() => void WebBrowser.openBrowserAsync(`${SITE_URL}/verify`)} accessibilityLabel="التوثيق والامتيازات" />
+        </Card>
+        <Card style={{ gap: 8 }}>
           <Text style={[t.title, { color: c.ink }]}>✈️ صفقة على تيليجرام</Text>
           <Text style={[t.small, { color: c.muted }]}>بوت @SafqaDealsBot بيبعتلك أقوى عروض اليوم، ولو ربطته بحسابك بينبهك على المنتجات اللي بتراقبها.</Text>
           <Button label="تابعنا على تيليجرام" kind="ghost" onPress={() => void Linking.openURL(TELEGRAM_URL)} accessibilityLabel="تابعنا على تيليجرام، يفتح بوت صفقة" />

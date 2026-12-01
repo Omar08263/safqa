@@ -14,7 +14,7 @@ export async function aiBudgetLeft(env: Env): Promise<number> {
   const row = await env.DB.prepare('SELECT SUM(calls) AS n FROM ai_usage WHERE day=?').bind(cairoDay()).first<{ n: number | null }>();
   return Number(env.AI_DAILY_CALL_BUDGET || 600) - Number(row?.n ?? 0);
 }
-async function track(env: Env, kind: string, ok: boolean) {
+export async function track(env: Env, kind: string, ok: boolean) {
   // Best effort: a read-only D1 (free daily write cap) must not throw away an AI answer we already paid for.
   // Workers AI's own free daily neuron allowance still caps usage while this counter can't be written.
   try {
@@ -37,7 +37,7 @@ export async function logAgent(env: Env, agentId: string, kind: string, input: s
 }
 
 type Msg = { role: 'system' | 'user' | 'assistant'; content: string };
-function textOf(out: unknown): string {
+export function textOf(out: unknown): string {
   const o = out as { response?: unknown; choices?: { message?: { content?: string } }[] };
   if (typeof o?.response === 'string') return o.response;
   if (o?.response && typeof o.response === 'object') return JSON.stringify(o.response);

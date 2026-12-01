@@ -1,4 +1,6 @@
 import {
+  BadgeCheck,
+  Upload,
   Award, BarChart3, Bell, Bot, CalendarDays, Calculator, Gift, GitCompare, HeartHandshake, HelpCircle, Home, LayoutDashboard,
   LayoutGrid, Layers, Map, Brain, ScanLine, Mic, Hourglass, Globe2, PartyPopper, Crown, Flame, Tag, TrendingDown, Link2, Database, Lightbulb, Send, MessagesSquare, Users, Radar, Wrench, Smartphone, ShieldCheck, Cpu, PiggyBank, Search, Settings, Sparkles, Store, UserCircle, Eye,
 } from 'lucide-react';
@@ -53,6 +55,8 @@ export const allNav: NavItem[] = [
   { to: '/channels', ar: 'واتساب وتيليجرام', en: 'WhatsApp & Telegram', icon: Send },
   { to: '/agents', ar: 'مقر الوكلاء', en: 'Agents HQ', icon: Cpu, key: 'j' },
   { to: '/rules', ar: 'القواعد والإشراف', en: 'Rules & moderation', icon: ShieldCheck },
+  { to: '/upload', ar: 'ارفع عرض', en: 'Upload a deal', icon: Upload },
+  { to: '/verify', ar: 'التوثيق والامتيازات', en: 'Verification', icon: BadgeCheck },
   { to: '/app', ar: 'نزّل التطبيق', en: 'Get the app', icon: Smartphone, key: 'n' },
   { to: '/tools', ar: 'الأدوات الكلاسيكية', en: 'Classic tools', icon: Calculator },
   { to: '/dashboard', ar: 'لوحة التحكم', en: 'Dashboard', icon: LayoutDashboard, key: 'd' },

@@ -26,6 +26,7 @@ import { registerChatAdmin } from './chat/reports';
 import { eventsTick, registerEvents } from './events/events';
 import * as Mod from './moderation';
 export { ChatDO } from './chat/e2e';
+import { registerTrust } from './trust/api';
 import { uptimeTick } from './systems/uptime';
 import * as Sec from './security/audit';
 export { RateLimiterDO } from './security/limiter-do';
@@ -74,6 +75,7 @@ registerConnections(on, { needAdmin, body });
 registerE2E(on, { need, needAdmin, body });
 registerChatAdmin(on, { need, needAdmin, body });
 registerEvents(on, { needAdmin, body });
+registerTrust(on, { need, needAdmin, body, auth: auth.authenticate });
 
 // ---------------- meta ----------------
 on('GET', '/api/health', async (c) => ({ ok: true, db: 'd1', edge: true, at: nowIso(), ai: (await aiBudgetLeft(c.env)) > 0 }));
