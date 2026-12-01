@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clampStar, imgAllowed, monthRange, validTarget, weekStart } from './features30';
+import { clampStar, imgAllowed, monthRange, validRef, validTarget, weekStart } from './features30';
 
 describe('features30 helpers', () => {
   it('validates follow targets', () => {
@@ -29,5 +29,9 @@ describe('features30 helpers', () => {
     expect(imgAllowed('https://169.254.169.254/latest')).toBe(false);
     expect(imgAllowed('https://evilbtech.com/x.jpg')).toBe(false);
     expect(imgAllowed('https://localhost/x')).toBe(false);
+  });
+  it('referral codes are server user ids only', () => {
+    expect(validRef('u_c4d07ae62fd46fa615151e70')).toBe(true);
+    expect(validRef('SAFQA-OMAR-AB12')).toBe(false); expect(validRef('u_x')).toBe(false); expect(validRef("u_abc' OR 1=1")).toBe(false);
   });
 });

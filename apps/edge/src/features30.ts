@@ -6,6 +6,7 @@ import * as auth from './auth';
 import { CARD_COLS, search, STORE_NAMES, storeInfo, toCard } from './catalog/api';
 import { allow } from './security/ratelimit';
 import { aiBudgetLeft } from './ai';
+import { grantXp } from './community';
 import { edgeCacheGet, edgeCachePut } from './infra/state';
 import { cairoDay, type Env, fail, nowIso, str } from './util';
 
@@ -63,7 +64,41 @@ export function imgAllowed(u: string): boolean {
   try { const x = new URL(u); if (x.protocol !== 'https:') return false; const h = x.hostname.toLowerCase(); return IMG_HOSTS.some((r) => r.test(h)) || Object.values(STORE_NAMES).some(([, , d]) => h === d || h.endsWith(`.${d}`)); } catch { return false; }
 }
 
+export const REF_XP = { inviter: 50, invitee: 20, monthlyCap: 10 } as const;
+export const validRef = (r: string) => /^u_[a-z0-9]{8,40}$/.test(r);
+
 export function registerFeatures30(on: On, d: Deps) {
+  // ---------- #26 referral invites with perks (XP → rank/badges). Anti-abuse: new accounts only (≤7 days),
+  // one claim per account, per-IP daily cap, inviter capped at 10 rewarded invites a month. No cash, ever.
+  on('GET', '/api/v6/referral/mine', async (c) => {
+    const a = await d.need(c);
+    const [total, month] = await Promise.all([c.env.KV.get(`ref:total:${a.user.id}`), c.env.KV.get(`ref:m:${a.user.id}:${cairoDay().slice(0, 7)}`)]);
+    return { code: a.user.id, total: Number(total ?? 0), month: Number(month ?? 0), cap: REF_XP.monthlyCap, perks: REF_XP };
+  });
+  on('POST', '/api/v6/referral/claim', async (c) => {
+    const a = await d.need(c);
+    const b = await d.body(c, 500); const ref = str(b.ref, 60);
+    if (!validRef(ref) || ref === a.user.id) fail(400, 'invalid', 'كود الدعوة مش صحيح');
+    if (Date.now() - Date.parse(a.user.created_at) > 7 * 86400_000) return { ok: false, reason: 'old_account' };
+    if (!(await allow(c.env, 'RL_WRITE', `refclaim:${a.user.id}`))) fail(429, 'slow_down', 'استنى شوية');
+    if (await c.env.KV.get(`ref:by:${a.user.id}`)) return { ok: false, reason: 'already' };
+    const inviter = await c.env.DB.prepare('SELECT id FROM users WHERE id=?').bind(ref).first<{ id: string }>();
+    if (!inviter) fail(404, 'not_found', 'صاحب الدعوة مش موجود');
+    const ipKey = `ref:ip:${ipOf(c)}:${cairoDay()}`; const ipN = Number((await c.env.KV.get(ipKey)) ?? 0);
+    if (ipN >= 3) return { ok: false, reason: 'ip_cap' };
+    const mKey = `ref:m:${ref}:${cairoDay().slice(0, 7)}`; const mN = Number((await c.env.KV.get(mKey)) ?? 0);
+    await c.env.KV.put(`ref:by:${a.user.id}`, JSON.stringify({ ref, at: nowIso() })); // permanent, not user-editable (user_kv is client-synced)
+    await c.env.KV.put(ipKey, String(ipN + 1), { expirationTtl: 86400 * 2 });
+    await grantXp(c.env, a.user.id, REF_XP.invitee, `referral_joined:${ref}`);
+    const rewarded = mN < REF_XP.monthlyCap;
+    if (rewarded) {
+      await grantXp(c.env, ref, REF_XP.inviter, `referral:${a.user.id}`);
+      await c.env.KV.put(mKey, String(mN + 1), { expirationTtl: 86400 * 40 });
+      const t = Number((await c.env.KV.get(`ref:total:${ref}`)) ?? 0); await c.env.KV.put(`ref:total:${ref}`, String(t + 1));
+    }
+    return { ok: true, inviteeXp: REF_XP.invitee, inviterRewarded: rewarded };
+  });
+
   // ---------- #27 / #28 follows ----------
   on('POST', '/api/v6/follow', async (c) => {
     const a = await d.need(c);
