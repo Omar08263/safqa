@@ -429,3 +429,6 @@ html { overflow-x: clip; }
    numeric features scoped to digits only (.num / .money-n), never to the Arabic around them. */
 :lang(ar), [dir="rtl"] { letter-spacing: normal; word-spacing: normal; font-feature-settings: normal; font-variant-ligatures: normal; }
 :lang(ar) .tracking-tight, :lang(ar) .tracking-wide, :lang(ar) .tracking-tighter, :lang(ar) .tracking-wider, [dir="rtl"] .tracking-tight, [dir="rtl"] .tracking-wide { letter-spacing: normal; }
+/* Form fields in flex rows: the default min-width:auto (≈20 characters) pushed sibling buttons off-screen at 360px
+   (search bar mic button at x=-26). Layered, so min-w-* utilities still win. */
+@layer base { input, textarea, select { min-width: 0; } }

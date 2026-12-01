@@ -79,8 +79,8 @@ export function SearchTop({ search, count }: { search: SearchFilters; count?: nu
       <div className="relative">
       <form onSubmit={(e) => { setOpen(false); go(e); }} className="glass flex items-center gap-2 rounded-full p-1.5 ps-4">
         <Search className="h-5 w-5 text-muted" />
-        <input value={q} onChange={(e) => setQ(e.target.value)} onFocus={() => setOpen(true)} onBlur={() => window.setTimeout(() => setOpen(false), 150)} onKeyDown={(e) => { if (e.key === 'Escape') setOpen(false); }} role="combobox" aria-expanded={open && sugg.length > 0} aria-controls="search-suggest" autoComplete="off" aria-label={tr('ابحث', 'Search')} placeholder={tr('ابحث بالاسم، الماركة، أو الموديل…', 'Search by name, brand or model…')} className="h-11 flex-1 bg-transparent outline-none" />
-        <button type="button" onClick={voice} aria-pressed={listening} aria-label={tr('بحث بالصوت', 'Voice search')} title={tr('بحث بالصوت', 'Voice search')} className={`grid h-10 w-10 place-items-center rounded-full ${listening ? 'pulse-dot bg-destructive text-white' : 'hover:bg-accent'}`}>{listening ? <MicOff className="h-5 w-5" /> : <Mic className="h-5 w-5" />}</button>
+        <input value={q} onChange={(e) => setQ(e.target.value)} onFocus={() => setOpen(true)} onBlur={() => window.setTimeout(() => setOpen(false), 150)} onKeyDown={(e) => { if (e.key === 'Escape') setOpen(false); }} role="combobox" aria-expanded={open && sugg.length > 0} aria-controls="search-suggest" autoComplete="off" aria-label={tr('ابحث', 'Search')} placeholder={tr('ابحث بالاسم، الماركة، أو الموديل…', 'Search by name, brand or model…')} className="h-11 min-w-0 flex-1 bg-transparent outline-none" />
+        <button type="button" onClick={voice} aria-pressed={listening} aria-label={tr('بحث بالصوت', 'Voice search')} title={tr('بحث بالصوت', 'Voice search')} className={`grid h-10 w-10 flex-none place-items-center rounded-full ${listening ? 'pulse-dot bg-destructive text-white' : 'hover:bg-accent'}`}>{listening ? <MicOff className="h-5 w-5" /> : <Mic className="h-5 w-5" />}</button>
         <Button type="submit">{tr('دوّر', 'Search')}</Button>
       </form>
       {open && sugg.length ? (
