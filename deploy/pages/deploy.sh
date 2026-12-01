@@ -17,8 +17,10 @@ OUT="${OUT:-$(mktemp -d)}"
 export VITE_GOOGLE_CLIENT_ID="${VITE_GOOGLE_CLIENT_ID:-700154178904-k0hi0kp5v19m775u8t1bt6m6mnfhrghc.apps.googleusercontent.com}"
 ( cd apps/web && VITE_DEMO_MODE=static VITE_API_URL= ../../node_modules/.bin/vite build --outDir "$OUT" --emptyOutDir )
 mkdir -p "$OUT/demo"
-if curl -sf "${SAFQA_API:-http://localhost:8787}/api/health" >/dev/null 2>&1; then
-  node deploy/hf/record-snapshot.mjs "$OUT/demo/snapshot.json"
+# A local API that answers /api/health but is not a full Safqa API (e.g. another worker's
+# `wrangler dev` on :8787) must not abort the deploy: fall back to the cached snapshot.
+if curl -sf "${SAFQA_API:-http://localhost:8787}/api/health" >/dev/null 2>&1 \
+   && node deploy/hf/record-snapshot.mjs "$OUT/demo/snapshot.json"; then
   python3 deploy/hf/build-media.py "$OUT" || echo "media: skipped"
 elif [ -f "$ASSETS_DIR/demo/snapshot.json" ]; then
   cp -r "$ASSETS_DIR/demo/." "$OUT/demo/"
