@@ -106,3 +106,10 @@ html[lang='ar'].readable body { letter-spacing: 0; }
 
 /* One-shot entrances must not keep a forwards-filled transform layer on Arabic text once finished. */
 .spring-in, .wn-stagger > *, .wn-card, .wn-emoji, .toast, .page-enter, .reveal.is-in { animation-fill-mode: backwards; }
+
+/* Scroll reveal: opacity only at rest. The rise is a one-shot keyframe that ends on transform:none (no resting transform on any Arabic block). */
+.reveal { opacity: 0; transform: none; transition: opacity .7s var(--ease, ease) var(--d, 0ms); }
+.reveal.is-in { opacity: 1; transform: none; animation: fx-rise .7s var(--ease, ease) var(--d, 0ms) backwards; }
+@keyframes fx-rise { from { transform: translateY(18px) scale(.985); } to { transform: none; } }
+html.calm .reveal, html.calm .reveal.is-in { opacity: 1; animation: none; transition: none; }
+@media (prefers-reduced-motion: reduce) { .reveal, .reveal.is-in { opacity: 1; animation: none; transition: none; } }
