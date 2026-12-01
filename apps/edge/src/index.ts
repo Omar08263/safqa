@@ -30,6 +30,8 @@ import { registerTrust } from './trust/api';
 import { uptimeTick } from './systems/uptime';
 import * as Sec from './security/audit';
 export { RateLimiterDO } from './security/limiter-do';
+export { OrgDO } from './org/do';
+import { orgTick, registerOrg } from './org/api';
 import { clientIp, guard, originAllowed, securityHeaders } from './security/guard';
 import * as TwoFA from './security/owner2fa';
 import * as Def from './security/defense';
@@ -76,6 +78,7 @@ registerE2E(on, { need, needAdmin, body });
 registerChatAdmin(on, { need, needAdmin, body });
 registerEvents(on, { needAdmin, body });
 registerTrust(on, { need, needAdmin, body, auth: auth.authenticate });
+registerOrg(on as never, { needAdmin: needAdmin as never, body: body as never }); // «🤖 فريق الذكاء الاصطناعي» (src/org)
 
 // ---------------- meta ----------------
 on('GET', '/api/health', async (c) => ({ ok: true, db: 'd1', edge: true, at: nowIso(), ai: (await aiBudgetLeft(c.env)) > 0 }));
@@ -903,6 +906,7 @@ export default {
       await D1G.alertIfNeeded(env, notifyOwner).catch((e) => console.log('d1guard alert', String(e)));
       if (bgOk) await autopilotTick(env, d).catch((e) => console.log('autopilot', String(e)));
       await uptimeTick(env, d).catch((e) => console.log('uptime', String(e)));
+      if (d.getUTCMinutes() % 30 < 10) await orgTick(rawEnv); // AI organisation heartbeat (the OrgDO also self-schedules)
       await T.drainOutbox(env);
       // Last: priority recrawl of hot/watched products uses the remaining subrequest budget of this invocation.
       if (bgOk) await Ingest.adaptiveRecrawl(env, 3).catch((e) => console.log('recrawl', String(e)));

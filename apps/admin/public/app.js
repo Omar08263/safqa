@@ -6,6 +6,7 @@ import { installBrain } from './brain.js';
 import { installSystems } from './systems.js';
 import { installConnections } from './connections.js';
 import { installCommunity } from './community.js';
+import { installOrg } from './org.js?v=2';
 import { installSecurity, otpView } from './security.js';
 import { makeApi } from './cmd.js?v=2';
 import { installTrust } from './trust.js';
@@ -81,7 +82,7 @@ const page = () => (location.hash.replace(/^#\/?/, '').split('?')[0] || 'hub');
 window.addEventListener('hashchange', () => render());
 
 // Same section hues as the site and the app (packages/brand/tokens.json).
-const SECTION = { dashboard: 'account', hub: 'account', payments: 'plans', codes: 'coupons', ops: 'ai', agents: 'ai', members: 'community', moderation: 'community', content: 'community', catalog: 'deals', broadcast: 'radar', settings: 'tools', connections: 'tools', events: 'deals', chats: 'community' };
+const SECTION = { dashboard: 'account', hub: 'account', payments: 'plans', codes: 'coupons', ops: 'ai', agents: 'ai', members: 'community', moderation: 'community', content: 'community', catalog: 'deals', broadcast: 'radar', settings: 'tools', connections: 'tools', events: 'deals', chats: 'community', aiorg: 'ai' };
 function lookHtml() {
   const th = window.SafqaTheme?.get?.() || { label: 'داكن', icon: '🌙' };
   return `<div class="look-wrap"><button class="btn s look-btn" id="lookBtn" type="button" title="الخط والثيم" aria-haspopup="dialog" aria-expanded="false">${th.icon} ${th.label} · خط</button><div class="look-panel" id="lookPanel" role="dialog" aria-label="الخط والثيم"></div></div>`;
@@ -316,6 +317,7 @@ VIEWS.ops = async (v) => {
 installHub({ PAGES, VIEWS, api, post, esc, fmt, ago, toast });
 installOwner({ PAGES, VIEWS, api, post, esc, fmt, ago, toast });
 installBrain({ PAGES, VIEWS, api, post, esc, ago, toast });
+installOrg({ PAGES, VIEWS, api, post, esc, ago, toast });
 installSystems({ PAGES, VIEWS, api, post, esc, ago, toast });
 installConnections({ PAGES, VIEWS, api, post, esc, ago, toast });
 installCommunity({ PAGES, VIEWS, api, post, esc, ago, toast });

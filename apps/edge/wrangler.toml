@@ -49,6 +49,10 @@ simple = { limit = 5, period = 60 }
 name = "RL_DO"
 class_name = "RateLimiterDO"
 
+[[durable_objects.bindings]]
+name = "ORG_DO"
+class_name = "OrgDO"
+
 [[migrations]]
 tag = "sec-v1"
 new_sqlite_classes = ["RateLimiterDO"]
@@ -61,6 +65,11 @@ class_name = "ChatDO"
 [[migrations]]
 tag = "chat-v1"
 new_sqlite_classes = ["ChatDO"]
+
+# «🤖 فريق الذكاء الاصطناعي»: scheduler + runtime memory (src/org/do.ts), SQLite class (free plan).
+[[migrations]]
+tag = "org-v1"
+new_sqlite_classes = ["OrgDO"]
 
 [observability]
 enabled = true
@@ -82,6 +91,8 @@ CHAT_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
 CHAT_FALLBACK_MODEL = "@cf/meta/llama-4-scout-17b-16e-instruct"
 VISION_MODEL = "@cf/meta/llama-4-scout-17b-16e-instruct"
 AI_DAILY_CALL_BUDGET = "180"
+# AI organisation: its own share of the 10,000 free Workers AI neurons/day (the site chat keeps the rest).
+ORG_NEURON_BUDGET = "3500"
 # App request signatures: "monitor" = bad signatures rejected, unsigned still allowed (old app versions).
 SIGNING_MODE = "monitor"
 # Secrets (wrangler secret put): JWT_SECRET, PUSH_SECRET, ADMIN_EMAILS, TELEGRAM_BOT_TOKEN (optional)

@@ -15,6 +15,10 @@
   Cache-Control: no-cache
 /app.js
   Cache-Control: no-cache
+/org.js
+  Cache-Control: no-cache
+/org.css
+  Cache-Control: no-cache
 /styles.css
   Cache-Control: no-cache
 /theme.js
