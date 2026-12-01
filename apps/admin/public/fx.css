@@ -1,0 +1,52 @@
+/* Hub FX layer (loaded last). Same rules as the site: no persistent transform/filter/letter-spacing on Arabic text or its ancestors;
+   press = one-shot keyframe that ends on transform:none; hover depth = shadow/border only; decorative motion on sibling layers. */
+@keyframes hx-dip{0%{transform:scale(1)}35%{transform:scale(.965)}100%{transform:none}}
+.btn:active,button:not(:disabled):active,.nav a:active,.chip:active{transform:none;animation:hx-dip .24s ease-out}
+.btn:hover{filter:none;box-shadow:0 8px 22px -14px var(--brand,#f5b544);border-color:color-mix(in srgb,var(--brand,#f5b544) 55%,var(--line))}
+.card{animation-fill-mode:backwards;transition:box-shadow .3s,border-color .3s}
+.card:hover{transform:none;box-shadow:0 18px 40px -26px var(--brand,#f5b544);border-color:color-mix(in srgb,var(--brand,#f5b544) 40%,var(--line))}
+.esc.gone{transform:none}
+
+/* ambient background (three colour pools, compositor-only, follows the Hub theme) */
+.hx-ambient{position:fixed;inset:0;z-index:-1;pointer-events:none;overflow:hidden;contain:strict;opacity:0;transition:opacity 1.2s}
+.hx-ambient.on{opacity:1}
+.hx-ambient i{position:absolute;width:70vmax;height:70vmax;border-radius:50%;background:radial-gradient(closest-side,var(--c) 0%,transparent 100%);opacity:.14;will-change:transform;animation:hx-drift 36s ease-in-out infinite alternate}
+.hx-ambient i:nth-child(1){--c:var(--brand,#f5b544);inset-block-start:-30vmax;inset-inline-start:-20vmax}
+.hx-ambient i:nth-child(2){--c:#22c58b;inset-block-end:-34vmax;inset-inline-end:-24vmax;animation-duration:44s;animation-delay:-12s}
+.hx-ambient i:nth-child(3){--c:#8b5cf6;inset-block-start:30vh;inset-inline-start:35vw;width:46vmax;height:46vmax;opacity:.08;animation-duration:52s;animation-delay:-22s}
+@keyframes hx-drift{from{transform:translate3d(0,0,0) scale(1)}to{transform:translate3d(6vmax,4vmax,0) scale(1.12)}}
+.hx-ambient.paused i,html.calm .hx-ambient i{animation:none}
+html.calm .card,html.calm .btn:active,html.calm button:active{animation:none}
+
+/* toasts */
+#toast div{animation:hx-toast .32s cubic-bezier(.22,1,.36,1) backwards;border-inline-start:3px solid var(--brand,#f5b544)}
+#toast div.ok{border-inline-start-color:#22c58b}#toast div.bad{border-inline-start-color:#f43f5e}
+@keyframes hx-toast{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+
+/* shimmer skeleton + loading */
+.skel{border-radius:10px;min-height:14px;background:linear-gradient(100deg,var(--chip) 30%,color-mix(in srgb,var(--brand,#f5b544) 14%,var(--panel2,var(--chip))) 50%,var(--chip) 70%);background-size:220% 100%;animation:hx-shimmer 1.5s linear infinite}
+@keyframes hx-shimmer{to{background-position:-220% 0}}
+html.calm .skel{animation:none}
+
+/* switch glow (colour/shadow only) */
+.switch.on{box-shadow:0 0 0 4px color-mix(in srgb,var(--brand,#f5b544) 20%,transparent)}
+
+/* ripple on press: a sibling-less ring appended to body at the pointer, never on the text element itself */
+.hx-ring{position:fixed;z-index:9998;width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:50%;pointer-events:none;background:radial-gradient(circle,color-mix(in srgb,var(--brand,#f5b544) 55%,transparent),transparent 70%);animation:hx-ring .55s cubic-bezier(.2,.8,.2,1) forwards}
+@keyframes hx-ring{to{transform:scale(8);opacity:0}}
+
+/* settings panel for sound / motion */
+.hx-panel{position:fixed;bottom:70px;left:18px;z-index:41;width:min(300px,calc(100vw - 36px));padding:14px;border-radius:18px;background:var(--card-bg,var(--panel2));border:1px solid var(--line);box-shadow:var(--sh);animation:hx-toast .28s cubic-bezier(.22,1,.36,1) backwards}
+.hx-panel h4{margin:0 0 10px;font-size:15px}
+.hx-panel .r{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:7px 0}
+.hx-panel small{color:var(--muted)}
+.hx-panel input[type=range]{width:100%;accent-color:var(--brand,#f5b544)}
+.hx-empty{display:grid;justify-items:center;gap:6px;padding:18px;text-align:center}
+.hx-empty svg{overflow:visible}.hx-empty svg *{transform-box:fill-box;transform-origin:center}
+.hx-bob{animation:hx-bob 4.5s ease-in-out infinite}.hx-spark{animation:hx-spark 2.6s ease-in-out infinite}
+@keyframes hx-bob{50%{transform:translateY(-4px)}}@keyframes hx-spark{0%,100%{transform:scale(.4);opacity:.2}50%{transform:scale(1);opacity:1}}
+html.calm .hx-bob,html.calm .hx-spark{animation:none}
+@media (prefers-reduced-motion:reduce){.hx-ambient i,.hx-bob,.hx-spark,.skel{animation:none}.btn:active,button:active{animation:none}}
+
+/* Toast stack centred without a transform on the Arabic text container */
+#toast{left:0;right:0;margin-inline:auto;width:max-content;max-width:calc(100vw - 24px);transform:none;align-items:center}
