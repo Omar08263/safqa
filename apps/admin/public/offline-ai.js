@@ -189,7 +189,7 @@ export function installOffline({ PAGES, VIEWS, post, esc, toast }) {
       <div class="card"><b style="font-size:17px">⚙️ التحكم</b>
         <div class="row" style="gap:10px;flex-wrap:wrap;margin-top:8px;align-items:center">
           <label class="small row" style="gap:6px"><input type="checkbox" id="oon" ${ls.get(K.on, false) ? 'checked' : ''}/> فعّل المساعد</label>
-          <select class="input" id="omodel" aria-label="الموديل" style="max-width:280px">${MODELS.map((x) => `<option value="${esc(x.id)}" ${x.id === m.id ? 'selected' : ''}>${esc(x.ar)} — ~${x.gpuMb}–${x.cpuMb}MB</option>`).join('')}</select>
+          <select class="input" id="omodel" aria-label="الموديل" style="flex:1 1 220px;min-width:0;max-width:100%">${MODELS.map((x) => `<option value="${esc(x.id)}" ${x.id === m.id ? 'selected' : ''}>${esc(x.ar)} — ${x.gpuMb} ميجا (كارت الشاشة) أو ${x.cpuMb} (معالج)</option>`).join('')}</select>
           ${wstate === 'ready' || wstate === 'loading' ? '<button class="btn s" id="ounload">⏏️ فرّغ من الذاكرة</button>' : `<button class="btn s p" id="ostart" ${ls.get(K.on, false) ? '' : 'disabled'}>▶️ شغّل المساعد ${online ? '(هيحمّل أول مرة)' : ''}</button>`}
           <button class="btn s" id="owipe">🗑️ امسح الموديل المحفوظ</button>
         </div>
