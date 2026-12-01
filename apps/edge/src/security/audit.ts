@@ -98,7 +98,8 @@ const KIND_AR: Record<SecKind, string> = {
 let sentHour = { h: 0, n: 0 };
 const alerted = new Map<string, number>();
 async function alertOwner(env: Env, a: Agg, banned: boolean) {
-  if (!env.TELEGRAM_BOT_TOKEN) return;
+  const { hasNotifyConnections, notifyViaConnections } = await import('../connections');
+  if (!env.TELEGRAM_BOT_TOKEN && !(await hasNotifyConnections(env))) return;
   const key = `${a.kind}|${a.ip}`;
   if ((alerted.get(key) ?? 0) > Date.now() - 30 * 60_000) return; // one alert per pattern per 30 min (per isolate)
   try {
@@ -113,6 +114,8 @@ async function alertOwner(env: Env, a: Agg, banned: boolean) {
   const esc = (x: string) => x.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   const ipMasked = a.ip.replace(/(\d+)\.(\d+)$/, 'x.x');
   const text = `🛡️ <b>تنبيه أمان — صفقة</b> · ${TIER_ICON[tierOf(a.kind)]}\n${KIND_AR[a.kind]}\n× ${a.count} من IP ${ipMasked}${a.who ? `\nالحساب: ${esc(a.who.replace(/(.).+(@.+)/, '$1***$2'))}` : ''}${a.path ? `\nالمسار: ${esc(a.path)}` : ''}${a.detail && (a.kind === 'auto_ban' || a.kind === 'attack_sig' || a.kind === 'trap_hit') ? `\n${esc(a.detail)}` : ''}${banned ? '\n⛔ الـ IP اتحظر ساعة تلقائيًا' : ''}\n\nالتفاصيل في Safqa Hub ← الأمان`;
+  if ((await notifyViaConnections(env, text).catch(() => 0)) > 0) return; // 🔌 owner's connections first
+  if (!env.TELEGRAM_BOT_TOKEN) return;
   for (const chat of await ownerChatIds(env)) {
     await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendMessage`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ chat_id: chat, text, parse_mode: 'HTML', disable_web_page_preview: true }) }).catch(() => undefined);
   }

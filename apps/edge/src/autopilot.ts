@@ -85,6 +85,8 @@ export async function escalate(env: Env, agentId: string, kind: string, ref: str
 
 /** Telegram DM to every linked owner account (ADMIN_EMAILS). */
 export async function notifyOwner(env: Env, html: string) {
+  // 🔌 Owner-configured «إشعارات» connections (Telegram bot / ntfy / webhook) win; the built-in path is the fallback.
+  try { const { notifyViaConnections } = await import('./connections'); if ((await notifyViaConnections(env, html)) > 0) return 1; } catch (e) { console.log('conn notify', String(e).slice(0, 100)); }
   const emails = (env.ADMIN_EMAILS || '').toLowerCase().split(/[,\s]+/).filter(Boolean);
   if (!emails.length) return 0;
   // 🔔 Also ring the owner's phone through ntfy when they opted in (Hub → الأنظمة).

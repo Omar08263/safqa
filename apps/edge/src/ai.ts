@@ -6,6 +6,7 @@ import { analyze } from '../../web/src/lib/moderation';
 import { allRules, escalation, ruleById } from '../../web/src/lib/rules';
 import { cairoDay, type Env, nowIso, parseJ, sha256 } from './util';
 import { loadSnapshot } from './snapshot';
+import { chatViaConnections, workersAiAllowed } from './connections';
 
 export { agents, agentById, allRules, escalation, ruleById };
 
@@ -45,6 +46,10 @@ function textOf(out: unknown): string {
 
 /** Runs a chat completion within the daily budget. Returns null when AI is unavailable. */
 export async function llm(env: Env, kind: string, messages: Msg[], maxTokens = 350, temperature = 0.7): Promise<{ text: string; model: string } | null> {
+  // 🔌 The owner's enabled AI connections (Hub → الربط والمفاتيح) go first, by priority; Workers AI is the fallback.
+  const viaConn = await chatViaConnections(env, kind, messages, maxTokens, temperature).catch(() => null);
+  if (viaConn) return viaConn;
+  if (!(await workersAiAllowed(env).catch(() => true))) return null;
   if ((await aiBudgetLeft(env)) <= (kind === 'ops' ? 0 : 25)) return null; // keep 25 calls for receipts + ops
   for (const model of [env.CHAT_MODEL, env.CHAT_FALLBACK_MODEL]) {
     try {

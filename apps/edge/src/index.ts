@@ -19,6 +19,7 @@ import * as Budget from './infra/budget';
 import { ensureState } from './infra/state';
 import * as Smart from './catalog/smart';
 import { registerSystems } from './systems/api';
+import { registerConnections } from './connections-api';
 import { uptimeTick } from './systems/uptime';
 import * as Sec from './security/audit';
 export { RateLimiterDO } from './security/limiter-do';
@@ -62,6 +63,7 @@ const body = (c: Ctx, max?: number) => readJson<Record<string, any>>(c.req, max)
 registerHub(on, { need, needAdmin, body });
 registerOwnerTools(on, { needAdmin, body });
 registerBrain(on, { needAdmin, body });
+registerConnections(on, { needAdmin, body });
 
 // ---------------- meta ----------------
 on('GET', '/api/health', async (c) => ({ ok: true, db: 'd1', edge: true, at: nowIso(), ai: (await aiBudgetLeft(c.env)) > 0 }));

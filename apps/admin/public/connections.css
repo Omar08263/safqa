@@ -1,0 +1,31 @@
+/* «🔌 الربط والمفاتيح» — uses the Hub theme tokens only, so it follows every theme. No letter-spacing anywhere (Arabic). */
+.cn-top{display:flex;flex-direction:column;gap:14px;margin-bottom:14px}.cn-top.kill{border-color:var(--bad,#dc2626);box-shadow:0 0 0 2px rgba(239,68,68,.25)}
+.cn-top-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap;max-width:760px}
+.cn-bar{margin:6px 0 10px}.cn-h2{margin:0;font-size:18px}.cn-h{margin:14px 0 8px;font-size:15px}
+.cn-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:14px;align-items:start}
+.cn{display:flex;flex-direction:column;gap:10px;min-width:0}
+.cn-head{display:flex;align-items:center;gap:10px}.cn-ico{font-size:26px;line-height:1;flex:0 0 auto}.cn-title{display:flex;flex-direction:column;flex:1;min-width:0;gap:2px}.cn-title b{font-size:16px;overflow-wrap:anywhere}.cn-title .small{overflow-wrap:anywhere}
+.cn-meta{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center}.cn-meta .pill{max-width:100%;overflow-wrap:anywhere}
+.cn-usage{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;background:var(--panel2,rgba(127,127,127,.08));border-radius:12px;padding:10px}
+.cn-usage>div{display:flex;flex-direction:column;gap:2px;min-width:0}.cn-usage b{font-size:15px;font-weight:700;overflow-wrap:anywhere}.cn-when{font-size:13px!important}
+.cn-err{margin:0;color:#dc2626}.dark .cn-err{color:#f87171}
+.cn-actions{gap:8px}.cn-result{flex:1;min-width:160px}.cn-result.ok{color:#16a34a}.cn-result.bad{color:#dc2626}.dark .cn-result.ok{color:#4ade80}.dark .cn-result.bad{color:#f87171}
+.cn-form{display:flex;flex-direction:column;gap:8px;margin-top:6px;padding-top:12px;border-top:1px dashed var(--line)}.cn-new .cn-form{border-top:0;padding-top:0}
+.cn-l{font-size:13px;font-weight:700;margin-top:6px;display:block}
+.cn-prov{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.cn-pbtn{display:flex;align-items:center;gap:8px;text-align:start;background:var(--input-bg);border:1px solid var(--line);border-radius:12px;padding:10px 12px;font:inherit;color:inherit;cursor:pointer;min-height:44px}
+.cn-pbtn.on{border-color:var(--brand);background:var(--accent-soft);box-shadow:0 0 0 2px var(--accent-soft)}
+.cn-seg{display:grid;grid-template-columns:1fr 1fr;gap:8px}.cn-seg label{display:block}.cn-seg input{position:absolute;opacity:0;pointer-events:none}
+.cn-seg span{display:flex;align-items:center;justify-content:center;text-align:center;border:1px solid var(--line);border-radius:12px;padding:10px;min-height:44px;cursor:pointer;background:var(--input-bg);font-weight:600}
+.cn-seg input:checked+span{border-color:var(--brand);background:var(--accent-soft)}.cn-seg input:disabled+span{opacity:.45;cursor:not-allowed}.cn-seg input:focus-visible+span{outline:2px solid var(--brand)}
+.cn-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:10px}.cn-grid>div{min-width:0}.cn-grid [hidden]{display:none}
+.cn-chips{display:flex;flex-wrap:wrap;gap:8px}.cn-chip{display:inline-flex}.cn-chip input{position:absolute;opacity:0;pointer-events:none}
+.cn-chip span{display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:999px;padding:7px 14px;min-height:36px;cursor:pointer;background:var(--input-bg);font-size:13.5px;font-weight:600}
+.cn-chip input:checked+span{border-color:var(--brand);background:var(--accent-soft)}.cn-chip input:focus-visible+span{outline:2px solid var(--brand)}
+.cn-headers{display:flex;flex-direction:column;gap:6px}.cn-hrow{display:grid;grid-template-columns:1fr 1fr auto;gap:6px}
+.cn-save{margin-top:10px;position:sticky;bottom:0;background:var(--panel,transparent);padding:8px 0}
+.cn-sw{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:8px}
+.cn-swi{display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--panel2,rgba(127,127,127,.08));border-radius:12px;padding:10px 12px;min-width:0}.cn-swi>span{min-width:0;overflow-wrap:anywhere}
+.cn-ctrl{margin-top:14px}.cn-foot{margin-top:12px;line-height:1.8}.cn-empty{text-align:center;padding:26px}
+.cn *,.cn-form *,.cn-top *{letter-spacing:0!important}
+@media (max-width:640px){.cn-seg{grid-template-columns:1fr}.cn-hrow{grid-template-columns:1fr 1fr auto}.cn-usage{grid-template-columns:repeat(2,1fr)}}
