@@ -23,8 +23,8 @@ export const MAX_SANE_PRICE = 1_000_000;
 
 /** Which store an image URL belongs to (Shopify shop file ids + store hosts), so the UI can say «photo from X»
  * instead of silently showing one store's watermarked photo next to another store's price. */
-const SHOPIFY_SHOP: Record<string, string> = { '0554/5594/0776': 'kimo', '0622/7050/5109': 'compumarts', '0647/8000/9538': 'tradeline' };
-const IMG_HOSTS: [RegExp, string][] = [[/sigma-computer\.com$/, 'sigma'], [/rayashop\.com$/, 'raya'], [/(^|\.)2b\.com\.eg$/, '2b'], [/elbadrgroupeg\.store$/, 'elbadr'], [/jumia\.(is|com\.eg)$/, 'jumia'], [/btech\.com$/, 'btech'], [/kimostore\.net$/, 'kimo'], [/compumarts\.com$/, 'compumarts'], [/tradelinestores\.com$/, 'tradeline'], [/(amazon|media-amazon|ssl-images-amazon)\./, 'amazon-eg'], [/noon(cdn)?\./, 'noon']];
+const SHOPIFY_SHOP: Record<string, string> = { '0554/5594/0776': 'kimo', '0622/7050/5109': 'compumarts', '0647/8000/9538': 'tradeline', '0741/2557/4283': 'dream2000' };
+const IMG_HOSTS: [RegExp, string][] = [[/sigma-computer\.com$/, 'sigma'], [/rayashop\.com$/, 'raya'], [/(^|\.)2b\.com\.eg$/, '2b'], [/elbadrgroupeg\.store$/, 'elbadr'], [/jumia\.(is|com\.eg)$/, 'jumia'], [/btech\.com$/, 'btech'], [/kimostore\.net$/, 'kimo'], [/compumarts\.com$/, 'compumarts'], [/tradelinestores\.com$/, 'tradeline'], [/dream2000\.com$/, 'dream2000'], [/raneen\.com$/, 'raneen'], [/egyptlaptop\.com$/, 'egyptlaptop'], [/homzmart\.com$/, 'homzmart'], [/spinneys-egypt\.com$/, 'spinneys'], [/chefaa\.com$/, 'chefaa'], [/(amazon|media-amazon|ssl-images-amazon)\./, 'amazon-eg'], [/noon(cdn)?\./, 'noon']];
 export function imageStore(u?: string | null): string | null {
   if (!u) return null;
   const m = /cdn\.shopify\.com\/s\/files\/\d\/(\d+\/\d+\/\d+)/.exec(u);
@@ -38,8 +38,18 @@ export const STORE_NAMES: Record<string, [string, string, string]> = {
   btech: ['بي.تك', 'B.TECH', 'btech.com'], '2b': ['تو بي', '2B', '2b.com.eg'], raya: ['راية شوب', 'Raya Shop', 'rayashop.com'], elaraby: ['العربي جروب', 'El Araby', 'elarabygroup.com'],
   sigma: ['سيجما كمبيوتر', 'Sigma Computer', 'sigma-computer.com'], elbadr: ['البدر جروب', 'El Badr Group', 'elbadrgroupeg.store'], jumia: ['جوميا', 'Jumia', 'jumia.com.eg'],
   'amazon-eg': ['أمازون مصر', 'Amazon.eg', 'amazon.eg'], noon: ['نون', 'noon', 'noon.com'], user: ['رابط من مستخدم', 'User link', ''],
+  // safqa-hunter stores (ids match the hunter's stores.ts; the sink answers unknown_store for any id missing here).
+  dream2000: ['دريم 2000', 'Dream 2000', 'dream2000.com'], homzmart: ['هومزمارت', 'Homzmart', 'homzmart.com'], egyptlaptop: ['إيجيبت لاب توب', 'Egyptlaptop', 'egyptlaptop.com'],
+  raneen: ['رنين', 'Raneen', 'raneen.com'], spinneys: ['سبينيس مصر', 'Spinneys Egypt', 'spinneys-egypt.com'], chefaa: ['شفا', 'Chefaa', 'chefaa.com'],
+  decathlon: ['ديكاتلون مصر', 'Decathlon Egypt', 'decathlon.eg'], ikea: ['ايكيا مصر', 'IKEA Egypt', 'ikea.com'], seif: ['سيف أونلاين', 'Seif Online', 'seif-online.com'],
+  imedia: ['آي ميديا', 'iMedia', 'imediastores.com'], kenzz: ['كنز', 'Kenzz', 'kenzz.com'], activ: ['أكتيف', 'Activ', 'activ.eg'],
+  sourcebeauty: ['سورس بيوتي', 'Source Beauty', 'sourcebeauty.com'], azzam: ['صيدلية عزام', 'Azzam Pharmacy', 'azzampharmacy.com'], wayup: ['واي أب سبورتس', 'WayUp Sports', 'wayupsports.com'],
+  mlameh: ['ملامح', 'Mlameh', 'mlameh.com'], bloom: ['صيدلية بلوم', 'Bloom Pharmacy', 'bloompharmacy.com'], eloutlet: ['الأوتلت', 'El Outlet', 'eloutleteg.com'],
+  almicrophone: ['الميكروفون', 'Al Microphone', 'almicrophone.net'], egytools: ['إيجي تولز', 'Egytools', 'egytools.net'], gourmet: ['جورميه إيجيبت', 'Gourmet Egypt', 'gourmetegypt.com'],
 };
-const SHOPIFY = new Set(['kimo', 'compumarts', 'tradeline']);
+const SHOPIFY = new Set(['kimo', 'compumarts', 'tradeline', 'dream2000']);
+/** Stores refreshed only by the hunter (never by an on-view Worker fetch): Raneen sets Crawl-Delay 10 s and its product pages are ~1.2 MB. */
+export const HUNTER_ONLY = new Set(['raneen']);
 export const storeInfo = (id: string) => { const s = STORE_NAMES[id]; return { slug: id, nameAr: s?.[0] ?? id, nameEn: s?.[1] ?? id, domain: s?.[2] ?? '' }; };
 /** Official affiliate tagging (Amazon Associates, amazon.eg). Free; referred sales are what unlock the Creators API
  * (Amazon requires 10 qualified sales in the trailing 30 days). Untouched when no tag is configured. */
@@ -196,6 +206,7 @@ export type { Ctx, On };
 export const UA = 'SafqaBot/5.0 (+https://safqaeg.pages.dev/about; price comparison)';
 async function readOffer(env: Env, o: Offer): Promise<{ price: number | null; inStock: boolean | null; listPrice?: number | null } | 'blocked' | null> {
   const u = new URL(o.u);
+  if (HUNTER_ONLY.has(o.s)) return null; // hunter-only store: keep the last known price, no live fetch
   if (!(await robotsOk(env, u))) return null;
   if (SHOPIFY.has(o.s)) {
     const r = await fetch(`${u.origin}${u.pathname}.js`, { headers: { 'user-agent': UA, accept: 'application/json' }, cf: { cacheTtl: 600 } } as RequestInit);
