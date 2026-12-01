@@ -18,7 +18,7 @@ export function installCommunity({ PAGES, VIEWS, api, post, esc, ago, toast }) {
   // ---------------- 🎉 events ----------------
   let E = null;
   VIEWS.events = async (v) => {
-    E = await api('/api/v2/hub/events');
+    E = await api('/api/v2/hub/occasions');
     v.innerHTML = `<div class="card cm-top"><div class="cm-row"><h2 class="cm-h2">🎉 المناسبات</h2><button class="btn p" data-new>➕ مناسبة جديدة</button></div>
       <p class="small muted">كل مناسبة ليها ميعاد بداية ونهاية، وبتشتغل وتقفل لوحدها كل 10 دقايق. ليها ثيم وتأثير خاص وبانر وعروض مختارة، وحملة إشعارات للمشتركين اللي وافقوا بس (${num(E.optedIn)} مشترك دلوقتي). وتقدر تعاينها قبل ما تنزل.</p>
       <div class="cm-presets">${E.presets.map((p) => `<button class="cm-preset" data-preset="${esc(p.id)}" style="--pa:${esc(p.theme.accent)};--pb:${esc(p.theme.accent2)}"><b>${esc(p.ar)}</b><span class="small muted">${esc(p.dates)}</span></button>`).join('')}</div></div>
@@ -30,9 +30,9 @@ export function installCommunity({ PAGES, VIEWS, api, post, esc, ago, toast }) {
       const ev = E.items.find((x) => x.id === card.dataset.id);
       card.querySelector('[data-edit]').onclick = () => form(v, ev, ev.kind);
       card.querySelector('[data-prev]').onclick = () => window.open(`${E.site}/?event-preview=${encodeURIComponent(ev.id)}&t=${encodeURIComponent(ev.previewToken)}`, '_blank', 'noopener');
-      card.querySelectorAll('[data-to]').forEach((b) => (b.onclick = () => run(async () => { await post(`/api/v2/hub/events/${ev.id}/state`, { to: b.dataset.to }); play('ok'); toast('✅ اتغيرت حالة المناسبة'); VIEWS.events(v); })));
-      card.querySelector('[data-camp]')?.addEventListener('click', () => run(async () => { if (!confirm(`هتتبعت تنبيه داخل الموقع لـ ${E.optedIn} مشترك وافقوا على الإشعارات بس. أكمّل؟`)) return; const r = await post(`/api/v2/hub/events/${ev.id}/campaign`, {}); play('ok'); toast(`📣 اتبعتت لـ ${r.sent} مشترك`); VIEWS.events(v); }));
-      card.querySelector('[data-del]').onclick = () => run(async () => { if (!confirm('تمسح المناسبة دي؟')) return; await api(`/api/v2/hub/events/${ev.id}`, { method: 'DELETE' }); toast('🗑️ اتمسحت'); VIEWS.events(v); });
+      card.querySelectorAll('[data-to]').forEach((b) => (b.onclick = () => run(async () => { await post(`/api/v2/hub/occasions/${ev.id}/state`, { to: b.dataset.to }); play('ok'); toast('✅ اتغيرت حالة المناسبة'); VIEWS.events(v); })));
+      card.querySelector('[data-camp]')?.addEventListener('click', () => run(async () => { if (!confirm(`هتتبعت تنبيه داخل الموقع لـ ${E.optedIn} مشترك وافقوا على الإشعارات بس. أكمّل؟`)) return; const r = await post(`/api/v2/hub/occasions/${ev.id}/campaign`, {}); play('ok'); toast(`📣 اتبعتت لـ ${r.sent} مشترك`); VIEWS.events(v); }));
+      card.querySelector('[data-del]').onclick = () => run(async () => { if (!confirm('تمسح المناسبة دي؟')) return; await api(`/api/v2/hub/occasions/${ev.id}`, { method: 'DELETE' }); toast('🗑️ اتمسحت'); VIEWS.events(v); });
     });
   };
   function evCard(e) {
@@ -87,7 +87,7 @@ export function installCommunity({ PAGES, VIEWS, api, post, esc, ago, toast }) {
         banner: { title: g('title'), subtitle: g('subtitle'), cta: g('cta'), href: g('href'), art: g('art') },
         deals: { ids: String(g('ids') || '').split(/[,\s]+/).filter(Boolean), query: g('query'), max: 6 },
         campaign: { enabled: on('cEnabled'), auto: on('cAuto'), title: g('cTitle'), body: g('cBody') } };
-      run(async () => { await api(ev ? `/api/v2/hub/events/${ev.id}` : '/api/v2/hub/events', { method: ev ? 'PUT' : 'POST', body: JSON.stringify(body) }); play('ok'); toast('✅ اتحفظت المناسبة'); VIEWS.events(v); }); };
+      run(async () => { await api(ev ? `/api/v2/hub/occasions/${ev.id}` : '/api/v2/hub/occasions', { method: ev ? 'PUT' : 'POST', body: JSON.stringify(body) }); play('ok'); toast('✅ اتحفظت المناسبة'); VIEWS.events(v); }); };
   }
 
   // ---------------- 💬 chats & moderation ----------------

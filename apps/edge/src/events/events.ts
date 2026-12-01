@@ -69,6 +69,7 @@ export async function rebuild(env: Env) {
   const active = rows.filter((e) => e.status === 'active');
   const doc = { at: nowIso(), events: await Promise.all(active.slice(0, 3).map((e) => publicView(env, e))) };
   await env.KV.put('events:active', JSON.stringify(doc));
+  await (caches as unknown as { default: Cache }).default.delete(new Request('https://safqa-cache.internal/events/active')).catch(() => false);
   await env.KV.put('events:schedule', JSON.stringify(rows.map((e) => ({ id: e.id, s: e.startsAt, e: e.endsAt, st: e.status, auto: e.auto, camp: Boolean(e.campaign?.enabled && e.campaign?.auto && !e.campaign?.sentAt) }))));
   return doc;
 }
@@ -122,7 +123,7 @@ export function registerEvents(on: On, d: Deps) {
     return { preview: true, events: [await publicView(c.env, row2event(r!))] };
   });
 
-  on('GET', '/api/v2/hub/events', async (c) => {
+  on('GET', '/api/v2/hub/occasions', async (c) => {
     await d.needAdmin(c);
     const rows = (await c.env.DB.prepare("SELECT * FROM events ORDER BY CASE status WHEN 'active' THEN 0 WHEN 'scheduled' THEN 1 WHEN 'draft' THEN 2 ELSE 3 END, starts_at DESC LIMIT 60").all<Record<string, any>>()).results.map(row2event);
     const opted = Number((await c.env.DB.prepare("SELECT COUNT(*) AS n FROM notif_prefs WHERE opted_in=1 AND mode<>'off'").first<{ n: number }>().catch(() => null))?.n ?? 0);
@@ -155,9 +156,9 @@ export function registerEvents(on: On, d: Deps) {
     const r = await c.env.DB.prepare('SELECT * FROM events WHERE id=?').bind(eid).first();
     return { ok: true, event: row2event(r) };
   };
-  on('POST', '/api/v2/hub/events', (c) => save(c, null));
-  on('PUT', '/api/v2/hub/events/:id', (c) => save(c, c.p[0]));
-  on('POST', '/api/v2/hub/events/:id/state', async (c) => {
+  on('POST', '/api/v2/hub/occasions', (c) => save(c, null));
+  on('PUT', '/api/v2/hub/occasions/:id', (c) => save(c, c.p[0]));
+  on('POST', '/api/v2/hub/occasions/:id/state', async (c) => {
     const who = await d.needAdmin(c);
     const b = await d.body(c, 1000);
     const to = ['active', 'ended', 'draft', 'scheduled'].includes(b.to) ? b.to : fail(400, 'bad_state', 'حالة غير معروفة');
@@ -166,12 +167,12 @@ export function registerEvents(on: On, d: Deps) {
     await rebuild(c.env);
     return { ok: true };
   });
-  on('DELETE', '/api/v2/hub/events/:id', async (c) => {
+  on('DELETE', '/api/v2/hub/occasions/:id', async (c) => {
     const who = await d.needAdmin(c);
     await c.env.DB.prepare('DELETE FROM events WHERE id=?').bind(c.p[0]).run();
     await audit(c.env, who, 'event.delete', { id: c.p[0] });
     await rebuild(c.env);
     return { ok: true };
   });
-  on('POST', '/api/v2/hub/events/:id/campaign', async (c) => { const who = await d.needAdmin(c); return sendCampaign(c.env, c.p[0]!, who); });
+  on('POST', '/api/v2/hub/occasions/:id/campaign', async (c) => { const who = await d.needAdmin(c); return sendCampaign(c.env, c.p[0]!, who); });
 }
