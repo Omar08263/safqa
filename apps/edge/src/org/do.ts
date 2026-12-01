@@ -132,6 +132,26 @@ export class OrgDO {
           await this.save();
           return j(r);
         }
+        case '/hub-call': { // «المساعد أوفلاين»: commands drafted by the in-browser model, queued offline, run here once the owner is back online
+          if (s.cfg.kill) return j({ ok: false, note: 'زر الإيقاف الكامل شغال' });
+          if ((s.rt.pauseUntil ?? 0) > Date.now()) return j({ ok: false, note: s.rt.pauseWhy });
+          const id = String(b.id ?? '').slice(0, 60);
+          const seen = ((s.rt as { hubIds?: string[] }).hubIds ??= []);
+          if (!id || seen.includes(id)) return j({ ok: true, dup: true, note: 'الأمر ده اتنفّذ قبل كده (متكررش)' });
+          if (Date.now() - Number(b.queuedAt ?? 0) > 24 * 3600_000) return j({ ok: false, note: 'الأمر قديم (أكتر من 24 ساعة) — اتجاهل' });
+          const now = Date.now(); const w = (this.mcpHits.get('hub-ai') ?? []).filter((t) => now - t < 60_000);
+          if (w.length >= 20) return j({ ok: false, note: 'rate limit: 20 calls/min' });
+          w.push(now); this.mcpHits.set('hub-ai', w);
+          const t = toolById(String(b.tool));
+          if (!t) return j({ ok: false, note: 'أداة مش معروفة' });
+          seen.push(id); if (seen.length > 100) seen.shift();
+          const pseudo: OrgAgent = { id: 'hub-ai', ar: 'المساعد أوفلاين', emoji: '🧠', title: 'مساعد المتصفح', team: 'site', reportsTo: 'owner', every: 0, tier: 'fast', tools: [t.id], context: [], persona: '', dailyRuns: 0 };
+          let r: { ok: boolean; note: string; data?: unknown };
+          if (t.tier === 'approval') { const pid = await proposePublic(this.env, pseudo, t, b.args ?? {}, 'أمر اتجهّز من المساعد أوفلاين في متصفح المالك', null); r = { ok: true, note: `اتعمل اقتراح ${pid} — مستني موافقتك`, data: { proposal: pid } }; }
+          else r = await callToolPublic(this.env, s, pseudo, t, b.args ?? {}, 'hub-ai');
+          await this.save();
+          return j(r);
+        }
         case '/tick': { // cron safety net: queue whatever is due
           s.rt.lastTick = new Date().toISOString();
           this.due();

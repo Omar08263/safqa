@@ -103,3 +103,24 @@ describe('provider router', () => {
     expect(u.openUntil! - Date.now()).toBeGreaterThan(25_000);
   });
 });
+
+import { vi } from 'vitest';
+vi.mock('../../../admin/public/asmr.js', () => ({ play: () => undefined }));
+describe('offline hub AI helpers', () => {
+  const tools = [{ id: 'deals.hot', ar: 'x', tier: 'read' }, { id: 'user.ban', ar: 'y', tier: 'approval' }];
+  it('parses only known tools and sanitises args', async () => {
+    const { parseCommand } = await import('../../../admin/public/offline-ai.js');
+    expect(parseCommand('بسم الله {"tool":"deals.hot","args":{"limit":3,"__proto__":{"x":1},"n":{"a":1}}} تمام', tools)).toEqual({ tool: 'deals.hot', tier: 'read', ar: 'x', args: { limit: 3 } });
+    expect(parseCommand('{"tool":"rm.rf","args":{}}', tools).error).toBeTruthy();
+    expect(parseCommand('{"tool":null}', tools).error).toBeTruthy();
+    expect(parseCommand('no json', tools).error).toBeTruthy();
+    expect(parseCommand('{"tool":"user.ban","args":{"userId":"u1"}}', tools).tier).toBe('approval');
+  });
+  it('answers from the snapshot without any model', async () => {
+    const { basicAnswer } = await import('../../../admin/public/offline-ai.js');
+    const s = { at: Date.now(), cfg: {}, agents: [{ ar: 'المدير', st: 'idle' }], proposals: [{ title: 'حظر عضو', why: 'سبام' }], actions: [], use: { neurons: 5, budget: 3500, reads: 1, readBudget: 200000, queuedNoQuota: 0 }, providers: [] };
+    expect(basicAnswer('إيه الاقتراحات المستنية؟', s)).toContain('حظر عضو');
+    expect(basicAnswer('حالة الوكلاء', s)).toContain('المدير');
+    expect(basicAnswer('أي حاجة', null)).toContain('مفيش بيانات');
+  });
+});

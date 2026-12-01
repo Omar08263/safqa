@@ -68,6 +68,13 @@ export function registerOrg(on: On, d: Deps) {
     await AP.opsLog(c.env, who, 'org_mcp', b.op === 'create' ? `🔌 عميل MCP جديد: ${String(b.name ?? '').slice(0, 40)}${b.auto ? ' (قراءة + تنفيذ)' : ' (قراءة بس)'}` : `🔌 إلغاء عميل MCP ${b.id}`, { op: b.op }, 'info').catch(() => undefined);
     return out;
   });
+  on('POST', '/api/v2/hub/org/offline-run', async (c) => {
+    const who = await owner(c); // owner session only (never the ops secret): this executes tools
+    const b = await d.body(c);
+    const r = await orgCall(c.env, '/hub-call', { id: b.id, tool: b.tool, args: typeof b.args === 'object' && b.args ? b.args : {}, queuedAt: Number(b.queuedAt) || 0 });
+    if (!r.dup) await AP.opsLog(c.env, who, 'org_offline', `🧠 أمر من المساعد أوفلاين: ${String(b.tool).slice(0, 40)} — ${String(r.note ?? '').slice(0, 80)}`, { tool: b.tool }, 'info').catch(() => undefined);
+    return r;
+  });
   on('POST', '/mcp', (c) => handleMcp(c.req, c.env));
   on('GET', '/mcp', (c) => handleMcp(c.req, c.env));
   on('POST', '/api/v2/hub/org/settings', async (c) => {

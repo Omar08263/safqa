@@ -191,6 +191,7 @@ export function installOrg({ PAGES, VIEWS, api, post, esc, ago, toast }) {
     const o = await api('/api/v2/hub/org');
     if (!v.isConnected) return;
     const open = [...v.querySelectorAll('details[open] > summary')].map((s) => s.textContent);
+    try { window.__offaiRemember?.(o); } catch { /* snapshot is best-effort */ }
     render(v, o);
     v.querySelectorAll('details > summary').forEach((s) => { if (open.includes(s.textContent)) s.parentElement.open = true; });
     if (keepScroll) window.scrollTo(0, y);
