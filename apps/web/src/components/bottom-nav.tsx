@@ -1,7 +1,7 @@
 import { sectionFor } from '../brand/tokens';
 import { Link, useRouterState } from '@tanstack/react-router';
 import { LayoutGrid } from 'lucide-react';
-import { useEffect } from 'react';
+import { useEffect, useLayoutEffect } from 'react';
 import { bottomNav, primaryNav } from '../features/nav';
 import { useDevice, useScrollingDown } from '../lib/device';
 import { useLocal } from '../lib/local';
@@ -86,9 +86,31 @@ export function NavRail() {
   const tr = useTr();
   const device = useDevice();
   const path = useRouterState({ select: (s) => s.location.pathname });
+  useLayoutEffect(() => {
+    if (device !== 'tablet') return;
+    const rootEl = document.documentElement;
+    const measure = () => {
+      const header = document.querySelector('header.ds-brand');
+      const bottom = header ? Math.round(header.getBoundingClientRect().bottom) : 65;
+      rootEl.style.setProperty('--rail-top', `${Math.max(0, bottom)}px`);
+    };
+    measure();
+    window.addEventListener('scroll', measure, { passive: true });
+    window.addEventListener('resize', measure);
+    const ro = new ResizeObserver(measure);
+    const header = document.querySelector('header.ds-brand');
+    if (header) ro.observe(header);
+    const banner = header?.previousElementSibling;
+    if (banner instanceof HTMLElement) ro.observe(banner);
+    return () => {
+      window.removeEventListener('scroll', measure);
+      window.removeEventListener('resize', measure);
+      ro.disconnect();
+    };
+  }, [device]);
   if (device !== 'tablet') return null;
   return (
-    <nav className="ds-brand nav-rail no-print fixed bottom-0 start-0 top-[65px] z-20 flex w-[84px] flex-col items-center gap-1 overflow-y-auto border-e border-border/70 bg-background/80 py-3 backdrop-blur-xl" aria-label={tr('القائمة الرئيسية', 'Main navigation')}>
+    <nav className="ds-brand nav-rail no-print fixed bottom-0 start-0 z-20 flex w-[84px] flex-col items-center gap-1 overflow-y-auto border-e border-border/70 bg-background/80 py-3 backdrop-blur-xl" aria-label={tr('القائمة الرئيسية', 'Main navigation')}>
       {primaryNav.map((n) => {
         const active = n.to === '/' ? path === '/' : path.startsWith(n.to);
         return (

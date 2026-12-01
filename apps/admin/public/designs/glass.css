@@ -1,0 +1,54 @@
+/* Glass — frosted layers, soft light, airy typography. Blur is on surfaces, never on Arabic text. */
+html[data-design="glass"] {
+  --bg: #dce7f4; --elev: rgb(255 255 255 / .52); --ink: #152033; --muted: #5b6b82; --line: rgb(255 255 255 / .62); --chip: rgb(255 255 255 / .42); --tile: rgb(255 255 255 / .7);
+  --saffron: #3b82d6; --palm: #0f9d8a; --clay: #e0567a;
+  --accent: #3b82d6; --accent-2: #7c5cff; --accent-ink: #fff; --accent-text: #2151a0;
+  --accent-soft: rgb(59 130 214 / .16); --accent-glow: rgb(59 130 214 / .35);
+  --cta: #4f8ef0; --cta-2: #7a5cff; --cta-ink: #fff; --cta-text: #2151a0; --cta-glow: rgb(79 142 240 / .45);
+  --r-sm: 16px; --r-md: 22px; --r-lg: 28px; --r-xl: 36px; --r-control: 16px; --r-card: 28px; --r-sheet: 32px;
+  --sh-card: 0 1px 0 rgb(255 255 255 / .7) inset, 0 18px 40px -24px rgb(40 70 120 / .35);
+  --sh-focus: 0 0 0 3px rgb(79 142 240 / .35);
+  --m-base: 280ms; --m-slow: 500ms; --m-ease: cubic-bezier(.22,.8,.24,1);
+  --t-display: 42px; --lh-display: 48px;
+  color-scheme: light;
+}
+html.dark[data-design="glass"] {
+  --bg: #0b1220; --elev: rgb(16 28 48 / .55); --ink: #e8eef8; --muted: #93a4c2; --line: rgb(255 255 255 / .14); --chip: rgb(255 255 255 / .08); --tile: rgb(255 255 255 / .1);
+  --accent: #7eb0ff; --accent-2: #b59cff; --accent-ink: #0b1220; --accent-text: #c5d9ff;
+  --cta: #7eb0ff; --cta-2: #b59cff; --cta-ink: #0b1220; --cta-text: #c5d9ff; --cta-glow: rgb(126 176 255 / .4);
+  --sh-card: 0 1px 0 rgb(255 255 255 / .12) inset, 0 24px 50px -28px rgb(0 0 0 / .7);
+  color-scheme: dark;
+}
+html[data-design="glass"] body {
+  background:
+    radial-gradient(900px 600px at 10% -10%, #c9e0ff, transparent 60%),
+    radial-gradient(800px 500px at 110% 20%, #e0d4ff, transparent 55%),
+    radial-gradient(700px 500px at 50% 110%, #c7f3ef, transparent 50%),
+    var(--bg);
+  background-attachment: fixed;
+}
+html.dark[data-design="glass"] body {
+  background:
+    radial-gradient(800px 520px at 15% -10%, rgb(80 140 255 / .28), transparent 60%),
+    radial-gradient(700px 500px at 110% 30%, rgb(140 100 255 / .22), transparent 55%),
+    var(--bg);
+  background-attachment: fixed;
+}
+html[data-design="glass"] .glass, html[data-design="glass"] .ds-card, html[data-design="glass"] .ds-deal,
+html[data-design="glass"] .page-hero, html[data-design="glass"] .ds-cat-tile,
+html[data-design="glass"] header.ds-brand, html[data-design="glass"] .bottom-bar, html[data-design="glass"] .nav-rail,
+html[data-design="glass"] .ds-field {
+  background: var(--elev);
+  -webkit-backdrop-filter: blur(18px) saturate(1.45);
+  backdrop-filter: blur(18px) saturate(1.45);
+  border: 1px solid var(--line);
+}
+html[data-design="glass"] .btn-primary, html[data-design="glass"] .ds-cta {
+  background: linear-gradient(135deg, var(--cta), var(--cta-2)); color: var(--cta-ink);
+  box-shadow: 0 12px 28px -14px var(--cta-glow); border-radius: var(--r-chip);
+}
+html[data-design="glass"] .ds-empty::before { background: radial-gradient(closest-side, rgb(126 176 255 / .35), transparent); }
+html[data-design="glass"] .lucide { stroke-width: 1.7; }
+@media (prefers-reduced-motion: reduce) { html[data-design="glass"] body { background-attachment: scroll; } }
+html.calm[data-design="glass"] { --m-fast: 0ms; --m-base: 0ms; --m-slow: 0ms; }
+html[data-design="glass"] .text-gradient, html[data-design="glass"] .page-hero .text-gradient { background-image: linear-gradient(100deg, var(--ink) 8%, var(--accent-text) 52%, var(--accent-2) 100%); }

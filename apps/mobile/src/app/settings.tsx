@@ -11,6 +11,7 @@ import { useGrid } from '../lib/layout';
 import { ensurePermission } from '../lib/notify';
 import { useSnapshot } from '../lib/snapshot';
 import { useSettings } from '../lib/store';
+import { DESIGN_IDS, DESIGN_LABELS } from '../lib/designs';
 import { onSound, onVolume, setSound, setSoundVolume, soundOn, soundVolume } from '../lib/sfx';
 import { useEffect, useState } from 'react';
 import { type as t, useColors } from '../lib/theme';
@@ -44,6 +45,12 @@ export default function Settings() {
           <Chip label="🤍 أبيض" active={settings.theme === 'white'} onPress={() => update({ theme: 'white' })} />
           <Chip label="🌙 داكن" active={settings.theme === 'dark'} onPress={() => update({ theme: 'dark' })} />
           <Chip label="🌌 ليلي كحلي" active={settings.theme === 'navy'} onPress={() => update({ theme: 'navy' })} />
+        </View>
+        <Text style={[t.small, { color: c.muted, marginTop: 12 }]}>نظام التصميم (نفس أنظمة الموقع)</Text>
+        <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap', marginTop: 6 }}>
+          {DESIGN_IDS.map((id) => (
+            <Chip key={id} label={`${DESIGN_LABELS[id].icon} ${DESIGN_LABELS[id].ar}`} active={settings.design === id} onPress={() => update({ design: id })} />
+          ))}
         </View>
       </Card>
       <Card>

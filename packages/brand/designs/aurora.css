@@ -1,0 +1,44 @@
+/* Aurora — flowing gradient skies, translucent cards, soft glow. Animation only on the background layer. */
+html[data-design="aurora"] {
+  --bg: #ecf0ff; --elev: rgb(255 255 255 / .7); --ink: #1b1640; --muted: #5b5680; --line: rgb(140 120 220 / .28); --chip: rgb(255 255 255 / .65); --tile: rgb(255 255 255 / .8);
+  --saffron: #7c5cff; --palm: #14b8a6; --clay: #f43f8c;
+  --accent: #7c5cff; --accent-2: #22d3ee; --accent-ink: #fff; --accent-text: #5b3fd6;
+  --accent-soft: rgb(124 92 255 / .14); --accent-glow: rgb(124 92 255 / .35);
+  --cta: #7c5cff; --cta-2: #f43f8c; --cta-ink: #fff; --cta-text: #5b3fd6; --cta-glow: rgb(244 63 140 / .35);
+  --r-sm: 14px; --r-md: 20px; --r-lg: 26px; --r-xl: 34px; --r-control: 16px; --r-card: 26px; --r-sheet: 30px;
+  --sh-card: 0 12px 40px -20px rgb(124 92 255 / .35);
+  --sh-focus: 0 0 0 3px rgb(124 92 255 / .3);
+  --m-slow: 8s; --m-ease: ease-in-out;
+  color-scheme: light;
+}
+html.dark[data-design="aurora"] {
+  --bg: #0b0720; --elev: rgb(20 16 48 / .62); --ink: #f0ecff; --muted: #b3a8d8; --line: rgb(180 160 255 / .22); --chip: rgb(255 255 255 / .08); --tile: rgb(255 255 255 / .08);
+  --accent: #b9a4ff; --accent-2: #5eead4; --accent-ink: #0b0720; --accent-text: #d6cbff;
+  --cta: #b9a4ff; --cta-2: #f472b6; --cta-ink: #0b0720; --cta-text: #d6cbff;
+  --sh-card: 0 16px 48px -20px rgb(124 92 255 / .45);
+  color-scheme: dark;
+}
+html[data-design="aurora"] body {
+  background:
+    radial-gradient(800px 500px at 15% 10%, rgb(124 92 255 / .4), transparent 60%),
+    radial-gradient(700px 480px at 90% 20%, rgb(34 211 238 / .35), transparent 55%),
+    radial-gradient(900px 500px at 50% 100%, rgb(244 63 140 / .28), transparent 55%),
+    var(--bg);
+  background-attachment: fixed;
+}
+html[data-design="aurora"] .ds-card, html[data-design="aurora"] .ds-deal, html[data-design="aurora"] .glass,
+html[data-design="aurora"] .page-hero, html[data-design="aurora"] .ds-cat-tile,
+html[data-design="aurora"] header.ds-brand, html[data-design="aurora"] .bottom-bar, html[data-design="aurora"] .nav-rail {
+  background: var(--elev);
+  -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+  border: 1px solid var(--line); box-shadow: var(--sh-card);
+}
+html[data-design="aurora"] .btn-primary, html[data-design="aurora"] .ds-cta {
+  background: linear-gradient(120deg, var(--cta), var(--cta-2)); color: var(--cta-ink);
+  box-shadow: 0 12px 30px -14px var(--cta-glow);
+}
+html[data-design="aurora"] .ds-empty::before { background: radial-gradient(closest-side, var(--cta-glow), transparent); }
+html[data-design="aurora"] .lucide { stroke-width: 1.7; }
+@media (prefers-reduced-motion: reduce) { html[data-design="aurora"] body { background-attachment: scroll; } }
+html.calm[data-design="aurora"] { --m-fast: 0ms; --m-base: 0ms; --m-slow: 0ms; }
+html[data-design="aurora"] .text-gradient, html[data-design="aurora"] .page-hero .text-gradient { background-image: linear-gradient(100deg, var(--ink) 8%, var(--accent-text) 52%, var(--accent-2) 100%); }

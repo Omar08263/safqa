@@ -1,38 +1,37 @@
 import { Locale, MessageKey, translate } from '@safqa/shared';
 import { createContext, ReactNode, useContext, useEffect, useMemo, useState } from 'react';
-import { applyAppearance, FONTS, FONT_KEY, isFontId, isSkinId, readFont, readSkin, SKIN_KEY, SKINS, type FontId, type SkinId } from './skins';
+import { persistDesign } from './design-sync';
+import {
+  applyAppearance, DESIGN_KEY, FONTS, FONT_KEY, isDesignId, isFontId, isSkinId,
+  readDesign, readFont, readMode, readSkin, SKIN_KEY, SKINS, THEME_KEY,
+  type DesignId, type FontId, type Mode, type SkinId,
+} from './skins';
 
 interface Prefs {
   locale: Locale;
-  theme: 'light' | 'dark';
+  theme: Mode;
   skin: SkinId;
+  design: DesignId;
   font: FontId;
   setLocale: (locale: Locale) => void;
   toggleTheme: () => void;
-  setTheme: (theme: 'light' | 'dark') => void;
+  setTheme: (theme: Mode) => void;
   setSkin: (skin: SkinId) => void;
+  setDesign: (design: DesignId) => void;
   setFont: (font: FontId) => void;
   t: (key: MessageKey) => string;
 }
 
 const PrefsContext = createContext<Prefs | null>(null);
 
-function lastOfMode(mode: 'light' | 'dark', fallback: SkinId): SkinId {
-  try {
-    const k = mode === 'dark' ? 'safqa.skin.dark' : 'safqa.skin.light';
-    const v = window.localStorage.getItem(k);
-    if (isSkinId(v) && SKINS[v].dark === (mode === 'dark')) return v;
-  } catch {}
-  return fallback;
-}
-
 export function PrefsProvider({ children }: { children: ReactNode }) {
   const [locale, setLocaleState] = useState<Locale>(() =>
     window.localStorage.getItem('safqa.locale') === 'en' ? 'en' : 'ar',
   );
   const [skin, setSkinState] = useState<SkinId>(readSkin);
+  const [design, setDesignState] = useState<DesignId>(readDesign);
   const [font, setFontState] = useState<FontId>(readFont);
-  const theme: 'light' | 'dark' = SKINS[skin].dark ? 'dark' : 'light';
+  const [theme, setThemeState] = useState<Mode>(readMode);
 
   useEffect(() => {
     document.documentElement.lang = locale;
@@ -41,24 +40,36 @@ export function PrefsProvider({ children }: { children: ReactNode }) {
   }, [locale]);
 
   useEffect(() => {
-    applyAppearance(skin, font);
+    applyAppearance(design, font, theme);
     try {
+      window.localStorage.setItem(DESIGN_KEY, design);
       window.localStorage.setItem(SKIN_KEY, skin);
-      window.localStorage.setItem('safqa.theme', theme);
-      window.localStorage.setItem(skin && SKINS[skin].dark ? 'safqa.skin.dark' : 'safqa.skin.light', skin);
+      window.localStorage.setItem(THEME_KEY, theme);
       window.localStorage.setItem(FONT_KEY, font);
     } catch {}
-  }, [skin, font, theme]);
+  }, [design, font, theme, skin]);
 
-  const setSkin = (id: SkinId) => setSkinState(isSkinId(id) ? id : 'sand');
+  const setSkin = (id: SkinId) => {
+    const next = isSkinId(id) ? id : 'dark';
+    setSkinState(next);
+    setThemeState(SKINS[next].dark ? 'dark' : 'light');
+    setDesignState(next === 'dark' ? 'obsidian' : 'classic');
+  };
+  const setDesign = (id: DesignId) => {
+    const next = isDesignId(id) ? id : 'obsidian';
+    setDesignState(next);
+    persistDesign(next, theme);
+  };
   const setFont = (id: FontId) => {
     if (!isFontId(id)) id = 'plex';
     const href = FONTS[id].lazy;
     if (href && typeof window.SafqaAppearance?.loadFont === 'function') window.SafqaAppearance.loadFont(id);
     setFontState(id);
   };
-  const setTheme = (next: 'light' | 'dark') => {
-    setSkin(lastOfMode(next, next === 'dark' ? 'dark' : 'sand'));
+  const setTheme = (next: Mode) => {
+    const m = next === 'light' ? 'light' : 'dark';
+    setThemeState(m);
+    persistDesign(design, m);
   };
 
   const value = useMemo<Prefs>(
@@ -66,15 +77,17 @@ export function PrefsProvider({ children }: { children: ReactNode }) {
       locale,
       theme,
       skin,
+      design,
       font,
       setLocale: setLocaleState,
       toggleTheme: () => setTheme(theme === 'dark' ? 'light' : 'dark'),
       setTheme,
       setSkin,
+      setDesign,
       setFont,
       t: (key) => translate(locale, key),
     }),
-    [locale, theme, skin, font],
+    [locale, theme, skin, design, font],
   );
 
   return <PrefsContext.Provider value={value}>{children}</PrefsContext.Provider>;
@@ -88,6 +101,6 @@ export function usePrefs() {
 
 declare global {
   interface Window {
-    SafqaAppearance?: { loadFont: (id: string) => void };
+    SafqaAppearance?: { loadFont: (id: string) => void; loadDesign?: (id: string) => void; setDesign?: (id: string, mode?: string) => void };
   }
 }

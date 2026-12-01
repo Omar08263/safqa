@@ -72,37 +72,28 @@ export function HomePage() {
         <div className="mesh" aria-hidden="true" />
         <div className="grid-bg pointer-events-none absolute inset-0" aria-hidden="true" />
         <Lattice className="ds-hero-lattice" />
-        {device === 'phone' ? (<><HeroArt className="ds-hero-mobile-art ds-light-only" /><img src="/art/gold-hero-480.webp" alt="" decoding="async" width={480} height={480} className="ds-gold-hero is-mobile ds-dark-only" /></>) : null}
+        {device === 'phone' ? (<><HeroArt className="ds-hero-mobile-art ds-light-only" /><img src="/art/gold-hero-480.webp" alt="" decoding="async" loading="lazy" fetchPriority="low" width={480} height={480} className="ds-gold-hero is-mobile ds-dark-only" /></>) : null}
         <div className="relative mx-auto grid max-w-[var(--layout-max)] items-center gap-10 grid-cols-[minmax(0,1fr)] md:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]">
           <div className="relative">
-            <Reveal>
-              <span className="glass inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-xs font-semibold">
+            <span className="glass inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-xs font-semibold">
                 <span className="pulse-dot h-2 w-2 rounded-full bg-[var(--palm)] text-[var(--palm)]" />
                 {v5meta?.products ? tr(`بنتابع ${v5meta.products.toLocaleString('en')} منتج و${(v5meta.offers ?? 0).toLocaleString('en')} عرض في ${v5meta.stores.filter((s) => s.products).length} متاجر مصرية`, `Tracking ${v5meta.products.toLocaleString('en')} products and ${(v5meta.offers ?? 0).toLocaleString('en')} offers across ${v5meta.stores.filter((s) => s.products).length} Egyptian stores`) : tr(`بنتابع ${all.length} منتج و${offers} عرض في ${stores.data?.items.length ?? 0} ${(stores.data?.items.length ?? 0) >= 3 && (stores.data?.items.length ?? 0) <= 10 ? 'متاجر' : 'متجر'}`, `Tracking ${all.length} products and ${offers} offers across ${stores.data?.items.length ?? 0} stores`)}
               </span>
               <PriceFreshness className="ms-2 mt-2 sm:mt-0" />
-            </Reveal>
-            <Reveal delay={40}>
-              <p className="mt-5 text-[15px] font-semibold text-muted" data-testid="greeting">
+            <p className="mt-5 text-[15px] font-semibold text-muted" data-testid="greeting">
                 {(() => {
                   const g = greeting();
                   const name = user?.name && !/demo/i.test(user.name) ? `، ${user.name.split(' ')[0]}` : '';
                   return tr(`${g.ar}${name} ${g.emoji} · خلّينا نلاقيلك صفقة النهارده`, `${g.en} ${g.emoji} · let's find today's deal`);
                 })()}
               </p>
-            </Reveal>
-            <Reveal delay={80}>
-              <h1 className="mt-2 text-4xl font-bold leading-[1.15] sm:text-6xl">
+            <h1 className="mt-2 text-4xl font-bold leading-[1.15] sm:text-6xl">
                 <span className="text-gradient">{tr('اعرف السعر العادل', 'Know the fair price')}</span>
                 <br />
                 {tr('قبل ما تدفع جنيه.', 'before you pay a pound.')}
               </h1>
-            </Reveal>
-            <Reveal delay={160}>
-              <p className="mt-5 max-w-xl text-lg leading-8 text-muted">{t('home.lede')}</p>
-            </Reveal>
-            <Reveal delay={240}>
-              <form onSubmit={onSearch} className="glass mt-7 flex max-w-xl items-center gap-2 rounded-full p-1.5 ps-4 shadow-xl">
+            <p className="mt-5 max-w-xl text-lg leading-8 text-muted">{t('home.lede')}</p>
+            <form onSubmit={onSearch} className="glass mt-7 flex max-w-xl items-center gap-2 rounded-full p-1.5 ps-4 shadow-xl">
                 <Search className="h-5 w-5 text-muted" />
                 <input name="q" enterKeyHint="search" aria-label={tr('ابحث', 'Search')} placeholder={tr('جرّب: آيفون، بلايستيشن، سماعة…', 'Try: iPhone, PlayStation, headphones…')} className="h-11 min-w-0 flex-1 bg-transparent outline-none" />
                 {/* min-w-0: the input no longer pushes «دوّر» off the edge at 360–390px */}
@@ -113,27 +104,23 @@ export function HomePage() {
                   <Link key={q} to="/search" search={{ q }} className="rounded-full border border-border bg-card/70 px-3 py-1 hover:border-primary">{q}</Link>
                 ))}
               </div>
-            </Reveal>
-            <Reveal delay={320}>
-              <div className="mt-8 flex flex-wrap gap-3">
+            <div className="mt-8 flex flex-wrap gap-3">
                 <Link to={user ? '/dashboard' : '/login'}><Button size="lg">{user ? tr('لوحة التحكم', 'My dashboard') : tr('ابدأ مجانًا', 'Start free')} <Arrow className="h-4 w-4" /></Button></Link>
                 <Link to="/features"><Button size="lg" variant="outline"><Sparkles className="h-4 w-4 text-primary" /> {tr(`شوف الـ ${features.length} ميزة`, `See all ${features.length} features`)}</Button></Link>
               </div>
-            </Reveal>
           </div>
           {/* floating live cards */}
           {device !== 'phone' ? (
             <div className="ds-hero-side relative hidden md:block" aria-hidden="true">
               <HeroArt className="ds-hero-big ds-light-only mx-auto" />
-              <img src="/art/gold-hero-720.webp" srcSet="/art/gold-hero-480.webp 480w, /art/gold-hero-720.webp 720w" sizes="(max-width: 1100px) 40vw, 480px" alt="" decoding="async" width={720} height={720} className="ds-gold-hero ds-dark-only" />
+              <img src="/art/gold-hero-720.webp" srcSet="/art/gold-hero-480.webp 480w, /art/gold-hero-720.webp 720w" sizes="(max-width: 1100px) 40vw, 480px" alt="" decoding="async" fetchPriority="low" width={720} height={720} className="ds-gold-hero ds-dark-only" />
             </div>
           ) : null}
         </div>
       </section>
 
-      {/* TICKER */}
-      {all.length ? (
-        <div ref={tickerRef} className="ticker-wrap ds-marquee glass -mt-8 rounded-full py-2.5" aria-label={tr('شريط الأسعار', 'Price ticker')}>
+      {/* TICKER — wrapper is always reserved so late catalog data cannot shift the page */}
+      <div ref={tickerRef} className="ticker-wrap ds-marquee glass -mt-8 rounded-full py-2.5" style={{ minHeight: 44 }} aria-label={tr('شريط الأسعار', 'Price ticker')} aria-hidden={!all.length}>
           <div className="ticker text-sm">
             {[...all, ...all].map((p, i) => (
               <Link key={`${p.id}-${i}`} to="/product/$id" params={{ id: p.id }} className="flex items-center gap-2 whitespace-nowrap">
@@ -143,8 +130,7 @@ export function HomePage() {
               </Link>
             ))}
           </div>
-        </div>
-      ) : null}
+      </div>
 
       <FeaturedDeals />
       <HomeV5 />
@@ -160,7 +146,7 @@ export function HomePage() {
           <Reveal key={s.l} delay={i * 80}>
             <Spotlight className="glass rounded-3xl p-5">
               <s.icon className="h-6 w-6 text-primary" />
-              {s.v > 0 ? <p className="mt-3 text-3xl font-bold"><CountUp value={s.v} format={(n) => (s.pct ? `${n.toFixed(1)}%` : Math.round(n).toLocaleString(locale === 'ar' ? 'ar-EG-u-nu-latn' : 'en'))} /></p> : <p className="mt-3 flex h-9 items-center text-lg font-bold text-muted">{tr('لسه بنحسب ⏳', 'Calculating ⏳')}</p>}
+              {s.v > 0 ? <p className="mt-3 min-h-9 text-3xl font-bold"><CountUp value={s.v} format={(n) => (s.pct ? `${n.toFixed(1)}%` : Math.round(n).toLocaleString(locale === 'ar' ? 'ar-EG-u-nu-latn' : 'en'))} /></p> : <p className="mt-3 flex h-9 items-center text-lg font-bold text-muted">{tr('لسه بنحسب ⏳', 'Calculating ⏳')}</p>}
               <p className="text-sm text-muted">{s.l}</p>
             </Spotlight>
           </Reveal>

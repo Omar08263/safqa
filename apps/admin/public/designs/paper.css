@@ -1,0 +1,44 @@
+/* Paper — warm grain, ink typography, stamped buttons, gazette-like cards. Grain is on the page background only. */
+html[data-design="paper"] {
+  --bg: #f3ead7; --elev: #faf4e6; --ink: #1a1510; --muted: #6a5c4a; --line: #d7c8a8; --chip: #efe4c8; --tile: #fffaf0;
+  --saffron: #8b5a2b; --palm: #3d6b4f; --clay: #8c2f1f;
+  --accent: #8b5a2b; --accent-2: #c0843c; --accent-ink: #fffaf0; --accent-text: #6a3f16;
+  --accent-soft: rgb(139 90 43 / .12); --accent-glow: rgb(139 90 43 / .25);
+  --cta: #6a3f16; --cta-2: #8b5a2b; --cta-ink: #fffaf0; --cta-text: #6a3f16; --cta-glow: rgb(106 63 22 / .3);
+  --r-sm: 2px; --r-md: 4px; --r-lg: 6px; --r-xl: 8px; --r-control: 4px; --r-card: 4px; --r-sheet: 8px; --r-chip: 2px;
+  --sh-card: 0 1px 0 rgb(255 255 255 / .7) inset, 1px 2px 0 rgb(28 22 14 / .08), 0 10px 22px -16px rgb(28 22 14 / .3);
+  --sh-focus: 0 0 0 2px #6a3f16;
+  --t-h1: 28px; --t-display: 42px; --lh-display: 50px;
+  --m-base: 180ms;
+  color-scheme: light;
+}
+html.dark[data-design="paper"] {
+  --bg: #1c1812; --elev: #2a241b; --ink: #f3ead7; --muted: #b7a890; --line: #463c2c; --chip: #3a3226; --tile: #f3ead7;
+  --accent: #e0b56a; --accent-2: #c0843c; --accent-ink: #1c1812; --accent-text: #e0b56a;
+  --cta: #e0b56a; --cta-2: #c0843c; --cta-ink: #1c1812; --cta-text: #e0b56a;
+  --sh-card: 0 1px 0 rgb(243 234 215 / .08) inset, 0 12px 28px -16px rgb(0 0 0 / .7);
+  color-scheme: dark;
+}
+html[data-design="paper"] body {
+  background-color: var(--bg);
+  background-image:
+    repeating-linear-gradient(0deg, transparent, transparent 27px, color-mix(in srgb, var(--ink) 6%, transparent) 28px),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.07'/%3E%3C/svg%3E");
+}
+html[data-design="paper"] .ds-card, html[data-design="paper"] .ds-deal, html[data-design="paper"] .glass,
+html[data-design="paper"] .page-hero, html[data-design="paper"] .ds-cat-tile {
+  background: var(--elev); border: 1px solid var(--line); box-shadow: var(--sh-card);
+}
+html[data-design="paper"] header.ds-brand, html[data-design="paper"] .bottom-bar, html[data-design="paper"] .nav-rail {
+  background: var(--elev); border-color: var(--line);
+}
+html[data-design="paper"] .btn-primary, html[data-design="paper"] .ds-cta {
+  background: var(--cta); color: var(--cta-ink); border-radius: 2px;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .25), 0 2px 0 color-mix(in srgb, var(--cta) 70%, #000);
+  font-weight: 700;
+}
+html[data-design="paper"] h1, html[data-design="paper"] h2 { font-weight: 700; }
+html[data-design="paper"] .lucide { stroke-width: 1.7; }
+html[data-design="paper"] .ds-empty::before { opacity: .15; }
+html.calm[data-design="paper"] { --m-fast: 0ms; --m-base: 0ms; --m-slow: 0ms; }
+html[data-design="paper"] .text-gradient, html[data-design="paper"] .page-hero .text-gradient { background-image: linear-gradient(100deg, var(--ink) 8%, var(--accent-text) 52%, var(--accent-2) 100%); }

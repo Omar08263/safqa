@@ -3,7 +3,7 @@
 //   apps/admin/public/tokens.css       — same variables for the Hub
 //   apps/mobile/src/lib/brand.ts       — typed tokens for React Native
 // Run: node packages/brand/build.mjs   (packages/brand/brand.test.ts fails if outputs are stale)
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -91,4 +91,12 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
     writeFileSync(join(root, f), s);
     console.log('wrote', f);
   }
+  const designSrc = join(here, 'designs');
+  for (const dest of [join(root, 'apps/web/public/designs'), join(root, 'apps/admin/public/designs')]) {
+    mkdirSync(dest, { recursive: true });
+    for (const f of readdirSync(designSrc).filter((n) => n.endsWith('.css'))) {
+      copyFileSync(join(designSrc, f), join(dest, f));
+    }
+  }
+  console.log('copied designs');
 }

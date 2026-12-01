@@ -1,0 +1,50 @@
+/* Neon Cyber — dark grid, electric cyan & magenta glow. Motion only on backgrounds. */
+html[data-design="neon"] {
+  --bg: #f3f4fb; --elev: #ffffff; --ink: #12121c; --muted: #5a5a78; --line: #c9c9e6; --chip: #ececff; --tile: #ffffff;
+  --saffron: #6d28d9; --palm: #0891b2; --clay: #db2777;
+  --accent: #7c3aed; --accent-2: #06b6d4; --accent-ink: #fff; --accent-text: #6d28d9;
+  --accent-soft: rgb(124 58 237 / .12); --accent-glow: rgb(6 182 212 / .35);
+  --cta: #7c3aed; --cta-2: #06b6d4; --cta-ink: #fff; --cta-text: #6d28d9; --cta-glow: rgb(124 58 237 / .35);
+  --r-sm: 4px; --r-md: 6px; --r-lg: 8px; --r-xl: 12px; --r-control: 6px; --r-card: 8px; --r-sheet: 10px; --r-chip: 6px;
+  --sh-card: 0 0 0 1px var(--line), 0 10px 24px -16px rgb(124 58 237 / .35);
+  --sh-focus: 0 0 0 2px #06b6d4;
+  --m-base: 160ms;
+  color-scheme: light;
+}
+html.dark[data-design="neon"] {
+  --bg: #07080d; --elev: #0e1018; --ink: #e8fbff; --muted: #7f9aa8; --line: #1c3140; --chip: #121826; --tile: #0e1018;
+  --accent: #22f0ff; --accent-2: #ff2bd6; --accent-ink: #07080d; --accent-text: #22f0ff;
+  --cta: #22f0ff; --cta-2: #ff2bd6; --cta-ink: #07080d; --cta-text: #22f0ff; --cta-glow: rgb(34 240 255 / .45);
+  --sh-card: 0 0 0 1px rgb(34 240 255 / .25), 0 0 24px -8px rgb(255 43 214 / .25);
+  --sh-focus: 0 0 0 2px #22f0ff, 0 0 12px rgb(34 240 255 / .5);
+  color-scheme: dark;
+}
+html[data-design="neon"] body {
+  background-color: var(--bg);
+  background-image: linear-gradient(var(--line) 1px, transparent 1px), linear-gradient(90deg, var(--line) 1px, transparent 1px);
+  background-size: 32px 32px;
+}
+html.dark[data-design="neon"] body {
+  background-image:
+    linear-gradient(rgb(34 240 255 / .06) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(34 240 255 / .06) 1px, transparent 1px),
+    radial-gradient(700px 400px at 90% 0%, rgb(255 43 214 / .16), transparent 60%);
+  background-size: 32px 32px, 32px 32px, auto;
+}
+html[data-design="neon"] .ds-card, html[data-design="neon"] .ds-deal, html[data-design="neon"] .glass,
+html[data-design="neon"] .page-hero, html[data-design="neon"] .ds-cat-tile {
+  background: var(--elev); border: 1px solid var(--line); box-shadow: var(--sh-card); border-radius: var(--r-card);
+}
+html[data-design="neon"] header.ds-brand, html[data-design="neon"] .bottom-bar, html[data-design="neon"] .nav-rail {
+  background: color-mix(in srgb, var(--bg) 92%, transparent); border-color: var(--line);
+}
+html[data-design="neon"] .btn-primary, html[data-design="neon"] .ds-cta {
+  background: linear-gradient(90deg, var(--cta), var(--cta-2)); color: var(--cta-ink);
+  box-shadow: 0 0 18px -2px var(--cta-glow); border-radius: var(--r-chip); font-weight: 700;
+}
+html[data-design="neon"] .t-price { color: var(--accent-text); }
+html[data-design="neon"] .lucide { stroke-width: 2.2; }
+html[data-design="neon"] .ds-empty::before { background: radial-gradient(closest-side, var(--cta-glow), transparent); }
+html[data-design="neon"] .ds-lattice { opacity: .18; background: var(--cta); }
+html.calm[data-design="neon"] { --m-fast: 0ms; --m-base: 0ms; --m-slow: 0ms; }
+html[data-design="neon"] .text-gradient, html[data-design="neon"] .page-hero .text-gradient { background-image: linear-gradient(100deg, var(--ink) 8%, var(--accent-text) 52%, var(--accent-2) 100%); }

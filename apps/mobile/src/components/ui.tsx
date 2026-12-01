@@ -8,7 +8,7 @@ import { EmptyArt } from './fx';
 import { egp, pct } from '../lib/format';
 import { LinearGradient as Gradient } from 'expo-linear-gradient';
 import type { SectionId } from '../lib/brand';
-import { radius, type as t, useAccent, useColors } from '../lib/theme';
+import { radius, type as t, useAccent, useColors, useCta } from '../lib/theme';
 
 export function Logo({ size = 36 }: { size?: number }) {
   // Phoenix & price-tag mark (transparent PNG; the small one is a bolder variant that stays legible under ~56 px).
@@ -48,7 +48,9 @@ export function Chip({ label, active, onPress, accessibilityLabel }: { label: st
  */
 export function Button({ label, onPress, kind = 'primary', icon, disabled, accessibilityLabel, section = 'deals' }: { label: string; onPress: () => void; kind?: 'primary' | 'secondary' | 'ghost' | 'palm'; icon?: string; disabled?: boolean; accessibilityLabel?: string; section?: SectionId }) {
   const c = useColors();
-  const a = useAccent(kind === 'palm' ? 'radar' : section);
+  const cta = useCta();
+  const sectionAccent = useAccent(kind === 'palm' ? 'radar' : section);
+  const a = kind === 'primary' ? cta : sectionAccent;
   const primary = kind === 'primary';
   const secondary = kind === 'secondary' || kind === 'palm';
   const fg = primary ? a.ink : secondary ? a.text : c.ink;

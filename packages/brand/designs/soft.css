@@ -1,0 +1,37 @@
+/* Soft — neumorphic: extruded surfaces, twin shadows, no hard edges. */
+html[data-design="soft"] {
+  --bg: #e6e2f0; --elev: #e6e2f0; --ink: #2c2740; --muted: #6e6788; --line: transparent; --chip: #ded9ec; --tile: #efeaf8;
+  --saffron: #7b6cff; --palm: #2fa98c; --clay: #d15b7a;
+  --accent: #7b6cff; --accent-2: #9b8cff; --accent-ink: #fff; --accent-text: #4a3db8;
+  --accent-soft: rgb(123 108 255 / .16); --accent-glow: rgb(123 108 255 / .3);
+  --cta: #7b6cff; --cta-2: #5a4ae0; --cta-ink: #fff; --cta-text: #4a3db8; --cta-glow: rgb(123 108 255 / .35);
+  --r-sm: 16px; --r-md: 20px; --r-lg: 24px; --r-xl: 32px; --r-control: 18px; --r-card: 24px; --r-sheet: 30px;
+  --sh-card: 8px 8px 16px #c9c4d6, -8px -8px 16px #ffffff;
+  --sh-focus: 0 0 0 3px rgb(123 108 255 / .3);
+  --m-base: 260ms; --m-ease: cubic-bezier(.32,.72,.24,1);
+  color-scheme: light;
+}
+html.dark[data-design="soft"] {
+  --bg: #1c1a24; --elev: #1c1a24; --ink: #efeaf8; --muted: #9a94b0; --chip: #262230; --tile: #262230;
+  --accent: #a99cff; --accent-2: #7b6cff; --accent-ink: #1c1a24; --accent-text: #cdc6ff;
+  --cta: #a99cff; --cta-2: #7b6cff; --cta-ink: #1c1a24; --cta-text: #cdc6ff;
+  --sh-card: 8px 8px 18px #121017, -6px -6px 14px #2a2634;
+  color-scheme: dark;
+}
+html[data-design="soft"] body { background: var(--bg); }
+html[data-design="soft"] .ds-card, html[data-design="soft"] .ds-deal, html[data-design="soft"] .glass,
+html[data-design="soft"] .page-hero, html[data-design="soft"] .ds-cat-tile,
+html[data-design="soft"] header.ds-brand, html[data-design="soft"] .bottom-bar, html[data-design="soft"] .nav-rail {
+  background: var(--bg); border-color: transparent; box-shadow: var(--sh-card);
+}
+html[data-design="soft"] .ds-field { background: var(--bg); border-color: transparent; box-shadow: inset 5px 5px 10px #c9c4d6, inset -5px -5px 10px #fff; }
+html.dark[data-design="soft"] .ds-field { box-shadow: inset 5px 5px 10px #121017, inset -4px -4px 8px #2a2634; }
+html[data-design="soft"] .btn-primary, html[data-design="soft"] .ds-cta {
+  background: linear-gradient(135deg, var(--cta), var(--cta-2)); color: var(--cta-ink);
+  box-shadow: 6px 6px 14px color-mix(in srgb, var(--cta) 35%, #c9c4d6), -4px -4px 10px #fff;
+  border: 0;
+}
+html[data-design="soft"] .lucide { stroke-width: 1.5; }
+html[data-design="soft"] .ds-empty::before { background: radial-gradient(closest-side, rgb(123 108 255 / .2), transparent); }
+html.calm[data-design="soft"] { --m-fast: 0ms; --m-base: 0ms; --m-slow: 0ms; }
+html[data-design="soft"] .text-gradient, html[data-design="soft"] .page-hero .text-gradient { background-image: linear-gradient(100deg, var(--ink) 8%, var(--accent-text) 52%, var(--accent-2) 100%); }

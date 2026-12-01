@@ -86,20 +86,23 @@ window.addEventListener('hashchange', () => render());
 // Same section hues as the site and the app (packages/brand/tokens.json).
 const SECTION = { dashboard: 'account', hub: 'account', payments: 'plans', codes: 'coupons', ops: 'ai', agents: 'ai', members: 'community', moderation: 'community', content: 'community', catalog: 'deals', broadcast: 'radar', settings: 'tools', connections: 'tools', events: 'deals', chats: 'community', aiorg: 'ai', offai: 'ai' };
 function lookHtml() {
-  const th = window.SafqaTheme?.get?.() || { label: 'داكن', icon: '🌙' };
-  return `<div class="look-wrap"><button class="btn s look-btn" id="lookBtn" type="button" title="الخط والثيم" aria-haspopup="dialog" aria-expanded="false">${th.icon} ${th.label} · خط</button><div class="look-panel" id="lookPanel" role="dialog" aria-label="الخط والثيم"></div></div>`;
+  const th = window.SafqaTheme?.getDesign?.() || window.SafqaTheme?.get?.() || { label: 'أوبسيديان وذهب', icon: '🌙' };
+  return `<div class="look-wrap"><button class="btn s look-btn" id="lookBtn" type="button" title="الخط والتصميم" aria-haspopup="dialog" aria-expanded="false">${th.icon} ${th.label} · خط</button><div class="look-panel" id="lookPanel" role="dialog" aria-label="الخط والتصميم"></div></div>`;
 }
 function paintLookPanel() {
   const T = window.SafqaTheme;
   if (!T) return;
-  const th = T.get();
+  const mode = T.get();
+  const des = T.getDesign ? T.getDesign() : { id: 'obsidian', icon: '🌙', label: 'أوبسيديان وذهب' };
   const fo = T.getFont();
   const btn = $('#lookBtn');
   const panel = $('#lookPanel');
-  if (btn) btn.innerHTML = `${th.icon} ${th.label} · خط`;
+  if (btn) btn.innerHTML = `${des.icon} ${des.label} · خط`;
   if (!panel) return;
-  panel.innerHTML = `<h4>الثيم</h4><div class="look-grid">${T.THEMES.map((t) => `<button type="button" class="look-opt ${t.id === th.id ? 'on' : ''}" data-skin="${t.id}"><span class="look-swatch" style="background:${t.color}"></span>${t.icon} ${t.label}</button>`).join('')}</div><h4>الخط</h4><div class="look-fonts">${T.FONTS.map((f) => `<button type="button" class="look-opt ${f.id === fo.id ? 'on' : ''}" data-font="${f.id}" style="font-family:${(f.family || 'inherit').replace(/"/g, '&quot;')}">${f.label}</button>`).join('')}</div><div class="look-preview" dir="rtl">Aa أفضل سعر 6,500 ج.م</div>`;
-  panel.querySelectorAll('[data-skin]').forEach((b) => { b.onclick = (e) => { e.stopPropagation(); T.set(b.dataset.skin); paintLookPanel(); }; });
+  const designs = T.DESIGNS || [];
+  panel.innerHTML = `<h4>نظام التصميم</h4><div class="look-grid">${designs.map((t) => `<button type="button" class="look-opt ${t.id === des.id ? 'on' : ''}" data-design="${t.id}"><span class="look-swatch" style="background:${t.color}"></span>${t.icon} ${t.label}</button>`).join('')}</div><h4>الإضاءة</h4><div class="look-grid">${T.THEMES.map((t) => `<button type="button" class="look-opt ${t.id === mode.id ? 'on' : ''}" data-mode="${t.id}"><span class="look-swatch" style="background:${t.color}"></span>${t.icon} ${t.label}</button>`).join('')}</div><h4>الخط</h4><div class="look-fonts">${T.FONTS.map((f) => `<button type="button" class="look-opt ${f.id === fo.id ? 'on' : ''}" data-font="${f.id}" style="font-family:${(f.family || 'inherit').replace(/"/g, '&quot;')}">${f.label}</button>`).join('')}</div><div class="look-preview" dir="rtl">Aa أفضل سعر 6,500 ج.م</div>`;
+  panel.querySelectorAll('[data-design]').forEach((b) => { b.onclick = (e) => { e.stopPropagation(); (T.setDesign || T.set)(b.dataset.design); paintLookPanel(); }; });
+  panel.querySelectorAll('[data-mode]').forEach((b) => { b.onclick = (e) => { e.stopPropagation(); (T.setMode || T.set)(b.dataset.mode); paintLookPanel(); }; });
   panel.querySelectorAll('[data-font]').forEach((b) => { b.onclick = (e) => { e.stopPropagation(); T.setFont(b.dataset.font); paintLookPanel(); }; });
 }
 function bindLookBtn() {

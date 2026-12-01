@@ -10,6 +10,7 @@ import { track } from '../lib/activity';
 import { AppearanceEffect } from '../lib/appearance';
 import { useLocal } from '../lib/local';
 import { usePrefs } from '../lib/prefs';
+import { scheduleDesignHydrate } from '../lib/design-sync';
 import { useSession } from '../lib/session';
 import { useTr } from '../lib/tr';
 import { useQuery } from '@tanstack/react-query';
@@ -43,10 +44,12 @@ export function Avatar({ name, size = 32 }: { name: string; size?: number }) {
 export function Shell({ children }: { children: ReactNode }) {
   const tr = useTr();
   const coarse = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
-  const { locale, setLocale, theme, toggleTheme } = usePrefs();
+  const { locale, setLocale, theme, toggleTheme, setDesign, setTheme } = usePrefs();
+  useEffect(() => { scheduleDesignHydrate((d, m) => { setDesign(d); setTheme(m); }); }, []);
   const { user, logout, client } = useSession();
   const navigate = useNavigate();
   const path = useRouterState({ select: (state) => state.location.pathname });
+  const firstPath = useRef(path);
   // Each section has its own hue (packages/brand/tokens.json → data-section on <html>).
   useEffect(() => {
     document.documentElement.dataset.section = sectionFor(path);
@@ -193,7 +196,7 @@ export function Shell({ children }: { children: ReactNode }) {
       <NavRail />
       <main id="main" className="rail-pad ds-container min-h-[100svh] py-6 sm:py-8">
         <OccasionLayer />
-        <div key={path} className="page-enter">{children}</div>
+        <div key={path} className={path === firstPath.current ? undefined : "page-enter"}>{children}</div>
       </main>
 
       <footer className="rail-pad no-print mt-16 border-t border-border/70 bg-card/40">

@@ -1,0 +1,33 @@
+/* Classic — the pre–Obsidian & Gold Safqa look (sand by day, warm charcoal by night). */
+html[data-design="classic"] {
+  --bg: #F3EEE4; --elev: #FFFAF3; --ink: #1C1915; --muted: #6E665B; --line: #E4D8C6; --chip: #EFE4D2; --tile: #FFFFFF;
+  --saffron: #C9840A; --palm: #0E6B52; --clay: #B8432F;
+  --accent: #D98A0B; --accent-2: #E4572E; --accent-ink: #1C1915; --accent-text: #874F00;
+  --accent-soft: color-mix(in srgb, #D98A0B 14%, transparent); --accent-glow: color-mix(in srgb, #D98A0B 45%, transparent);
+  --cta: #E39A12; --cta-2: #E4572E; --cta-ink: #1C1915; --cta-text: #874F00; --cta-glow: color-mix(in srgb, #E39A12 45%, transparent);
+  --r-sm: 12px; --r-md: 18px; --r-lg: 24px; --r-xl: 32px; --r-control: 14px; --r-card: 22px; --r-sheet: 28px;
+  --sh-card: 0 1px 0 rgb(255 255 255 / .6) inset, 0 1px 2px rgb(28 25 21 / .06), 0 14px 32px -22px rgb(28 25 21 / .35);
+  --sh-focus: 0 0 0 3px color-mix(in srgb, var(--cta) 35%, transparent);
+  --m-fast: 120ms; --m-base: 220ms; --m-slow: 420ms; --m-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  color-scheme: light;
+}
+html.dark[data-design="classic"] {
+  --bg: #12110E; --elev: #1C1915; --ink: #F6F0E6; --muted: #B7AB9C; --line: #322C25; --chip: #2A251E; --tile: #F7F5F1;
+  --saffron: #F0B429; --palm: #3DBE9A; --clay: #F07167;
+  --accent: #F0B429; --accent-2: #FB8A3C; --accent-ink: #1C1915; --accent-text: #F7C55A;
+  --accent-soft: color-mix(in srgb, #F0B429 16%, transparent); --accent-glow: color-mix(in srgb, #F0B429 40%, transparent);
+  --cta: #F5B524; --cta-2: #FB8A3C; --cta-ink: #1C1915; --cta-text: #F7C55A; --cta-glow: color-mix(in srgb, #F5B524 40%, transparent);
+  --sh-card: 0 1px 0 rgb(255 255 255 / .04) inset, 0 18px 40px -24px rgb(0 0 0 / .7);
+  color-scheme: dark;
+}
+html[data-design="classic"] body { background: var(--bg); }
+html[data-design="classic"] .btn-primary, html[data-design="classic"] .ds-cta {
+  background: linear-gradient(135deg, var(--cta), var(--cta-2)); color: var(--cta-ink);
+  box-shadow: 0 10px 28px -12px var(--cta-glow), inset 0 1px 0 rgb(255 255 255 / .28);
+}
+html[data-design="classic"] header.ds-brand, html[data-design="classic"] .bottom-bar, html[data-design="classic"] .nav-rail {
+  background: color-mix(in srgb, var(--elev) 86%, transparent); border-color: var(--line);
+}
+html[data-design="classic"] .ds-empty::before { background: radial-gradient(closest-side, var(--cta-glow), transparent); }
+html.calm[data-design="classic"] { --m-fast: 0ms; --m-base: 0ms; --m-slow: 0ms; }
+html[data-design="classic"] .text-gradient, html[data-design="classic"] .page-hero .text-gradient { background-image: linear-gradient(100deg, var(--ink) 8%, var(--accent-text) 52%, var(--accent-2) 100%); }

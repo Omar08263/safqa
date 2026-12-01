@@ -1,0 +1,43 @@
+/* Pharaonic — sandstone, lapis, gold leaf, cartouche shapes, lotus lattice. */
+html[data-design="pharaonic"] {
+  --bg: #e9d7b0; --elev: #f6e8c6; --ink: #2a1c0b; --muted: #7a5a2b; --line: #c9a56a; --chip: #efd9a4; --tile: #fff8e6;
+  --saffron: #c9a227; --palm: #1d6a4f; --clay: #9c2f1a;
+  --accent: #c9a227; --accent-2: #8a5a14; --accent-ink: #2a1c0b; --accent-text: #8a5a14;
+  --accent-soft: rgb(201 162 39 / .18); --accent-glow: rgb(201 162 39 / .4);
+  --cta: #d4b04a; --cta-2: #8a5a14; --cta-ink: #2a1c0b; --cta-text: #8a5a14; --cta-glow: rgb(201 162 39 / .4);
+  --r-sm: 4px; --r-md: 8px; --r-lg: 14px; --r-xl: 8px; --r-control: 8px; --r-card: 14px 14px 14px 14px; --r-sheet: 12px; --r-chip: 4px 16px;
+  --sh-card: inset 0 1px 0 rgb(255 255 255 / .45), 0 10px 28px -16px rgb(80 50 10 / .4), 0 0 0 2px #c9a56a;
+  --sh-focus: 0 0 0 3px rgb(201 162 39 / .4);
+  --m-base: 240ms;
+  color-scheme: light;
+}
+html.dark[data-design="pharaonic"] {
+  --bg: #0b1c3a; --elev: #14284c; --ink: #f3e6c4; --muted: #b7a47a; --line: #2e4a7a; --chip: #1a3260; --tile: #f3e6c4;
+  --accent: #e0c56a; --accent-2: #c9a227; --accent-ink: #0b1c3a; --accent-text: #e0c56a;
+  --cta: #e0c56a; --cta-2: #c9a227; --cta-ink: #0b1c3a; --cta-text: #e0c56a;
+  --sh-card: inset 0 1px 0 rgb(224 197 106 / .2), 0 16px 36px -20px rgb(0 0 0 / .7), 0 0 0 1px #c9a227;
+  color-scheme: dark;
+}
+html[data-design="pharaonic"] body {
+  background-color: var(--bg);
+  background-image: radial-gradient(circle at 20% 20%, color-mix(in srgb, var(--cta) 16%, transparent) 2px, transparent 3px);
+  background-size: 28px 28px;
+}
+html[data-design="pharaonic"] .ds-card, html[data-design="pharaonic"] .ds-deal, html[data-design="pharaonic"] .glass,
+html[data-design="pharaonic"] .page-hero, html[data-design="pharaonic"] .ds-cat-tile {
+  background: var(--elev); border: 2px solid var(--line); box-shadow: var(--sh-card);
+  border-radius: 12px 12px 28px 12px;
+}
+html[data-design="pharaonic"] header.ds-brand, html[data-design="pharaonic"] .bottom-bar, html[data-design="pharaonic"] .nav-rail {
+  background: var(--elev); border-color: var(--line); box-shadow: 0 2px 0 var(--cta);
+}
+html[data-design="pharaonic"] .btn-primary, html[data-design="pharaonic"] .ds-cta {
+  background: linear-gradient(180deg, var(--cta), var(--cta-2)); color: var(--cta-ink);
+  border-radius: 4px 16px; font-weight: 700; box-shadow: inset 0 1px 0 rgb(255 255 255 / .35), 0 8px 18px -10px var(--cta-glow);
+}
+html[data-design="pharaonic"] .ds-lattice { background: var(--cta); opacity: .16; }
+html[data-design="pharaonic"] .lucide { stroke-width: 2; }
+html[data-design="pharaonic"] .ds-empty::before { background: radial-gradient(closest-side, var(--cta-glow), transparent); }
+html[data-design="pharaonic"] h1, html[data-design="pharaonic"] h2 { font-weight: 700; }
+html.calm[data-design="pharaonic"] { --m-fast: 0ms; --m-base: 0ms; --m-slow: 0ms; }
+html[data-design="pharaonic"] .text-gradient, html[data-design="pharaonic"] .page-hero .text-gradient { background-image: linear-gradient(100deg, var(--ink) 8%, var(--accent-text) 52%, var(--accent-2) 100%); }

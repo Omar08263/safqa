@@ -1,0 +1,43 @@
+/* Andalusian — ivory & teal, zellige geometry, formal headings. Pattern is on the background, not the type. */
+html[data-design="andalusian"] {
+  --bg: #f4ead6; --elev: #fbf6ea; --ink: #1c2a24; --muted: #5d6b62; --line: #c9b896; --chip: #ece1c8; --tile: #fffdf7;
+  --saffron: #b45309; --palm: #0f6b5c; --clay: #9f1239;
+  --accent: #0f6b5c; --accent-2: #b45309; --accent-ink: #fff; --accent-text: #0b4f44;
+  --accent-soft: rgb(15 107 92 / .12); --accent-glow: rgb(15 107 92 / .3);
+  --cta: #0f6b5c; --cta-2: #147e6c; --cta-ink: #fff; --cta-text: #0b4f44; --cta-glow: rgb(15 107 92 / .35);
+  --r-sm: 2px; --r-md: 6px; --r-lg: 10px; --r-xl: 14px; --r-control: 6px; --r-card: 6px; --r-sheet: 10px; --r-chip: 2px;
+  --sh-card: 0 0 0 1px var(--line), 0 0 0 4px color-mix(in srgb, var(--cta) 12%, var(--elev)), 0 12px 28px -18px rgb(28 42 36 / .28);
+  --sh-focus: 0 0 0 3px rgb(15 107 92 / .3);
+  --t-h1: 28px; --t-display: 42px;
+  --m-base: 260ms;
+  color-scheme: light;
+}
+html.dark[data-design="andalusian"] {
+  --bg: #0e2a28; --elev: #163835; --ink: #f4ead6; --muted: #b7c7bf; --line: #2c5550; --chip: #1a403c; --tile: #f4ead6;
+  --accent: #3dbe9a; --accent-2: #e8b86d; --accent-ink: #0e2a28; --accent-text: #9be4cd;
+  --cta: #3dbe9a; --cta-2: #e8b86d; --cta-ink: #0e2a28; --cta-text: #9be4cd;
+  --sh-card: 0 0 0 1px #3dbe9a, 0 0 0 4px rgb(61 190 154 / .15), 0 16px 36px -20px rgb(0 0 0 / .65);
+  color-scheme: dark;
+}
+html[data-design="andalusian"] body {
+  background-color: var(--bg);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='48' viewBox='0 0 48 48'%3E%3Cpath fill='none' stroke='%230f6b5c' stroke-opacity='.14' stroke-width='1.2' d='M24 2 30 18 46 24 30 30 24 46 18 30 2 24 18 18Z'/%3E%3C/svg%3E");
+}
+html.dark[data-design="andalusian"] body {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='48' viewBox='0 0 48 48'%3E%3Cpath fill='none' stroke='%233dbe9a' stroke-opacity='.2' stroke-width='1.2' d='M24 2 30 18 46 24 30 30 24 46 18 30 2 24 18 18Z'/%3E%3C/svg%3E");
+}
+html[data-design="andalusian"] .ds-card, html[data-design="andalusian"] .ds-deal, html[data-design="andalusian"] .glass,
+html[data-design="andalusian"] .page-hero, html[data-design="andalusian"] .ds-cat-tile {
+  background: var(--elev); box-shadow: var(--sh-card); border: 1px solid var(--line);
+}
+html[data-design="andalusian"] header.ds-brand, html[data-design="andalusian"] .bottom-bar, html[data-design="andalusian"] .nav-rail {
+  background: var(--elev); border-color: var(--line); box-shadow: 0 0 0 3px color-mix(in srgb, var(--cta) 18%, transparent);
+}
+html[data-design="andalusian"] .btn-primary, html[data-design="andalusian"] .ds-cta {
+  background: linear-gradient(135deg, var(--cta), var(--cta-2)); color: var(--cta-ink); border-radius: 2px; font-weight: 700;
+}
+html[data-design="andalusian"] h1, html[data-design="andalusian"] h2 { font-weight: 700; }
+html[data-design="andalusian"] .lucide { stroke-width: 1.9; }
+html[data-design="andalusian"] .ds-empty::before { background: radial-gradient(closest-side, color-mix(in srgb, var(--cta) 30%, transparent), transparent); }
+html.calm[data-design="andalusian"] { --m-fast: 0ms; --m-base: 0ms; --m-slow: 0ms; }
+html[data-design="andalusian"] .text-gradient, html[data-design="andalusian"] .page-hero .text-gradient { background-image: linear-gradient(100deg, var(--ink) 8%, var(--accent-text) 52%, var(--accent-2) 100%); }

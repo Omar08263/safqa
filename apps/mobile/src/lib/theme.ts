@@ -1,5 +1,6 @@
 import { useColorScheme } from 'react-native';
 import { useSettings } from './store';
+import { DESIGN_COLORS } from './designs';
 
 import { brand, type SectionId } from './brand';
 
@@ -40,8 +41,33 @@ export function useAccent(section: SectionId = 'deals') {
   return { from: s.from, to: s.to, ink: s.ink, text: s.text, soft: `${s.from}24` };
 }
 
+/** Brand CTA (Obsidian & Gold in dark mode). Primary buttons use this, never a section hue. */
+export function useCta() {
+  const over = useDesignCta();
+  if (over) return over;
+  const c = brand.cta[useMode()];
+  return { from: c.from, to: c.to, ink: c.ink, text: c.text, soft: `${c.from}24` };
+}
+
 export function useColors(): Colors {
-  return palette[useSkin()];
+  const base = palette[useSkin()];
+  const { settings } = useSettings();
+  const mode = useMode();
+  const d = settings.design;
+  if (!d || d === 'obsidian' || !(d in DESIGN_COLORS)) return base;
+  const s = DESIGN_COLORS[d][mode];
+  return { bg: s.bg, card: s.card, ink: s.ink, muted: s.muted, line: s.line, chip: s.chip, primary: s.primary, palm: s.palm, clay: s.clay, onPrimary: s.onPrimary, tile: s.tile };
+}
+
+export function useDesignCta() {
+  const { settings } = useSettings();
+  const d = settings.design;
+  const m = useMode();
+  if (d && d !== 'obsidian' && d in DESIGN_COLORS) {
+    const s = DESIGN_COLORS[d][m];
+    return { from: s.ctaFrom, to: s.ctaTo, ink: s.ctaInk, text: s.ctaText, soft: `${s.ctaFrom}24` };
+  }
+  return null;
 }
 
 /** Type scale shared by every screen: 12 / 13 / 15 / 17 / 20 / 24 / 30. */

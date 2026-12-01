@@ -1,0 +1,39 @@
+/* Minimal — Apple-like: generous space, hairline rules, calm type. No letter-spacing on Arabic. */
+html[data-design="minimal"] {
+  --bg: #f5f5f7; --elev: #ffffff; --ink: #1d1d1f; --muted: #6e6e73; --line: #d2d2d7; --chip: #f5f5f7; --tile: #ffffff;
+  --saffron: #0071e3; --palm: #28cd41; --clay: #ff3b30;
+  --accent: #0071e3; --accent-2: #0077ed; --accent-ink: #fff; --accent-text: #0071e3;
+  --accent-soft: rgb(0 113 227 / .1); --accent-glow: rgb(0 113 227 / .25);
+  --cta: #0071e3; --cta-2: #147ce5; --cta-ink: #fff; --cta-text: #0071e3; --cta-glow: rgb(0 113 227 / .3);
+  --r-sm: 8px; --r-md: 12px; --r-lg: 16px; --r-xl: 22px; --r-control: 12px; --r-card: 18px; --r-sheet: 24px;
+  --sh-card: 0 1px 2px rgb(0 0 0 / .04), 0 8px 24px -16px rgb(0 0 0 / .12);
+  --sh-focus: 0 0 0 3px rgb(0 113 227 / .3);
+  --t-h1: 28px; --t-display: 44px; --lh-display: 50px; --t-body: 15px;
+  --m-base: 200ms; --m-ease: cubic-bezier(.22,1,.36,1);
+  color-scheme: light;
+}
+html.dark[data-design="minimal"] {
+  --bg: #000000; --elev: #1c1c1e; --ink: #f5f5f7; --muted: #a1a1a6; --line: #38383a; --chip: #2c2c2e; --tile: #1c1c1e;
+  --accent: #0a84ff; --accent-2: #409cff; --accent-ink: #fff; --accent-text: #0a84ff;
+  --cta: #0a84ff; --cta-2: #409cff; --cta-ink: #fff; --cta-text: #0a84ff;
+  --sh-card: 0 1px 0 rgb(255 255 255 / .04) inset, 0 12px 28px -20px rgb(0 0 0 / .8);
+  color-scheme: dark;
+}
+html[data-design="minimal"] body { background: var(--bg); }
+html[data-design="minimal"] h1, html[data-design="minimal"] h2 { font-weight: 600; }
+html[data-design="minimal"] .ds-card, html[data-design="minimal"] .ds-deal, html[data-design="minimal"] .glass,
+html[data-design="minimal"] .page-hero, html[data-design="minimal"] .ds-cat-tile {
+  background: var(--elev); border: 1px solid var(--line); box-shadow: var(--sh-card);
+}
+html[data-design="minimal"] header.ds-brand, html[data-design="minimal"] .bottom-bar, html[data-design="minimal"] .nav-rail {
+  background: color-mix(in srgb, var(--elev) 82%, transparent); border-color: var(--line);
+  -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px);
+}
+html[data-design="minimal"] .btn-primary, html[data-design="minimal"] .ds-cta {
+  background: var(--cta); color: var(--cta-ink); box-shadow: none; font-weight: 600;
+}
+html[data-design="minimal"] .ds-title::after { height: 1px; background: var(--line); }
+html[data-design="minimal"] .lucide { stroke-width: 1.6; }
+html[data-design="minimal"] .ds-empty::before { opacity: .2; }
+html.calm[data-design="minimal"] { --m-fast: 0ms; --m-base: 0ms; --m-slow: 0ms; }
+html[data-design="minimal"] .text-gradient, html[data-design="minimal"] .page-hero .text-gradient { background-image: linear-gradient(100deg, var(--ink) 8%, var(--accent-text) 52%, var(--accent-2) 100%); }

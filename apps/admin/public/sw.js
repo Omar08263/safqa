@@ -1,5 +1,5 @@
 // Admin PWA: cache the shell only. API data is never cached (it is private).
-const CACHE = 'safqa-hub-v19';
+const CACHE = 'safqa-hub-v20';
 const SHELL = ['/', '/index.html', '/theme.js', '/tokens.css', '/app.js', '/hub.js', '/asmr.js', '/owner.js', '/brain.js', '/systems.js', '/connections.js', '/connections.css', '/org.js?v=3', '/org.css?v=3', '/offline-ai.js?v=1', '/ai/worker.js', '/trust.js', '/trust.css', '/community.js', '/news.js?v=1', '/news.css?v=1', '/new-badge.css?v=1', '/community.css', '/e2e.js', '/security.js', '/styles.css', '/appearance.css', '/cmd.css?v=2', '/ds.css?v=1', '/cmd.js?v=2', '/fonts.css', '/manifest.webmanifest', '/icons/admin-192.png', '/instapay-qr.jpg', '/fonts/ibm-plex-sans-arabic/ibm-plex-sans-arabic-400.woff2', '/fonts/ibm-plex-sans-arabic/ibm-plex-sans-arabic-700.woff2'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL))); self.skipWaiting(); });
 self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE && !k.startsWith('safqa-hub-ai') && k !== 'transformers-cache').map((k) => caches.delete(k))))); self.clients.claim(); });

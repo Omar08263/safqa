@@ -6,6 +6,8 @@ import { useLocal } from '../lib/local';
 import { usePrefs } from '../lib/prefs';
 import { feedback, haptic, play, setSoundEnabled, useHaptics, useSound } from '../lib/sound';
 import { useTr } from '../lib/tr';
+import { DesignThumb } from './appearance-picker';
+import { DESIGN_IDS } from '../lib/skins';
 
 const slides = [
   {
@@ -38,7 +40,7 @@ const slides = [
 /** First-visit animated welcome (5 short cards). Sound is off unless the user turns it on. */
 export function WelcomeTour() {
   const tr = useTr();
-  const { locale, theme, setTheme } = usePrefs();
+  const { locale, theme, setTheme, design, setDesign } = usePrefs();
   const [done, setDone] = useLocal<boolean>('safqa.welcome.v4', false);
   const [legacyDone] = useLocal<boolean>('safqa.tourDone.v1', false);
   const [sound] = useSound();
@@ -117,6 +119,14 @@ export function WelcomeTour() {
                 <Choice on={sound} onClick={() => setSoundEnabled(!sound)} label={sound ? tr('أصوات: شغّالة', 'Sounds: on') : tr('أصوات: مقفولة', 'Sounds: off')} emoji={sound ? '🔊' : '🔇'} />
                 <Choice on={haptics} onClick={() => { setHaptics(!haptics); feedback('tap'); }} label={haptics ? tr('اهتزاز: شغّال', 'Haptics: on') : tr('اهتزاز: مقفول', 'Haptics: off')} emoji="📳" />
                 <Choice on={theme === 'dark'} onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')} label={theme === 'dark' ? tr('الوضع الليلي', 'Dark mode') : tr('الوضع النهاري', 'Light mode')} emoji={theme === 'dark' ? '🌙' : '☀️'} />
+              </div>
+              <p className="mt-3 text-xs font-semibold">{tr('اختار شكل الواجهة', 'Pick a look')}</p>
+              <div className="mt-1.5 flex gap-1.5 overflow-x-auto pb-1">
+                {DESIGN_IDS.map((id) => (
+                  <div key={id} className="w-[7.25rem] shrink-0">
+                    <DesignThumb id={id} mode={theme} on={design === id} onClick={() => setDesign(id)} />
+                  </div>
+                ))}
               </div>
               <p className="t-meta mt-3">{tr('تقدر تغيّر أي حاجة بعدين من الإعدادات. ', 'You can change any of this later in Settings. ')}<Link to="/plans" onClick={() => setDone(true)} className="font-semibold text-primary">{tr('شوف الباقات 👑', 'See plans 👑')}</Link></p>
             </>
