@@ -55,7 +55,8 @@ textarea.ds-field { height: auto; border-radius: var(--r-control); }
 .dark .ds-lattice { opacity: .12; }
 
 /* ---------- 6. Hero ---------- */
-.ds-hero-art { width: 100%; height: auto; display: block; overflow: visible; filter: drop-shadow(0 30px 40px rgb(28 25 21 / .18)); }
+.ds-hero-art { width: 100%; height: auto; display: block; overflow: visible; }
+.ds-hero-big { filter: drop-shadow(0 30px 40px rgb(28 25 21 / .18)); }
 .ds-hero-side { position: relative; }
 .ds-hero-mobile-art { position: absolute; inset-inline-end: -28px; top: -6px; width: 140px; opacity: .16; pointer-events: none; z-index: 0; }
 @media (min-width: 560px) { .ds-hero-mobile-art { width: 200px; opacity: .2; } }

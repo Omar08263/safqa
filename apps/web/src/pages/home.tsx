@@ -17,7 +17,7 @@ import { ProductThumb } from '../features/visuals';
 import { CountUp, Reveal, Spotlight } from '../fx/fx';
 import { track, useActivity } from '../lib/activity';
 import { useCatalog } from '../lib/catalog';
-import { greeting } from '../lib/device';
+import { greeting, useDevice } from '../lib/device';
 import { usePrefs } from '../lib/prefs';
 import { useSession } from '../lib/session';
 import { useTr } from '../lib/tr';
@@ -44,6 +44,7 @@ export function HomePage() {
   const next = calendar.data?.items[0];
   const recent = activity.views.map((v) => all.find((p) => p.id === v.id)).filter(Boolean).slice(0, 4);
   const Arrow = locale === 'ar' ? ArrowLeft : ArrowRight;
+  const device = useDevice();
   const tickerRef = useRef<HTMLDivElement>(null);
   useAutoScroll(tickerRef, 0.5, all.length > 0);
 
@@ -71,7 +72,7 @@ export function HomePage() {
         <div className="mesh" aria-hidden="true" />
         <div className="grid-bg pointer-events-none absolute inset-0" aria-hidden="true" />
         <Lattice className="ds-hero-lattice" />
-        <HeroArt className="ds-hero-mobile-art" />
+        {device === 'phone' ? <HeroArt className="ds-hero-mobile-art" /> : null}
         <div className="relative mx-auto grid max-w-[var(--layout-max)] items-center gap-10 grid-cols-[minmax(0,1fr)] md:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]">
           <div className="relative">
             <Reveal>
@@ -121,9 +122,11 @@ export function HomePage() {
             </Reveal>
           </div>
           {/* floating live cards */}
-          <div className="ds-hero-side relative hidden md:block" aria-hidden="true">
-            <HeroArt className="ds-hero-big mx-auto" />
-          </div>
+          {device !== 'phone' ? (
+            <div className="ds-hero-side relative hidden md:block" aria-hidden="true">
+              <HeroArt className="ds-hero-big mx-auto" />
+            </div>
+          ) : null}
         </div>
       </section>
 
