@@ -2,7 +2,7 @@
 // hot deals (heat), live drops (SSE + polling), votes, coupons, paste-a-link, personalised feed,
 // compare, and the priority recrawl used by the cron (hot/watched first, Keepa-style).
 import { outboundOk, safeFetch } from '../security/outbound';
-import { edgeCacheGet, edgeCachePut } from '../infra/state';
+import { edgeCacheGet, edgeCachePut, memo } from '../infra/state';
 import { aePoint } from '../infra/budget';
 import type { Env } from '../util';
 import { fail, nowIso, parseJ, rateLimit, str, uid } from '../util';
@@ -447,7 +447,7 @@ export async function feed(env: Env, sp: URLSearchParams) {
 export async function meta(env: Env) {
   const m = parseJ<Row>((await env.DB.prepare("SELECT value FROM settings WHERE key='catalog_meta'").first<{ value: string }>())?.value, {});
   const stores = (await env.DB.prepare('SELECT * FROM stores ORDER BY products DESC').all<Row>()).results;
-  const cats = (await env.DB.prepare('SELECT category, COUNT(*) n FROM catalog GROUP BY category').all<Row>()).results;
+  const cats = await memo(env, 'meta:cats', 3 * 3600, async () => (await env.DB.prepare('SELECT category, COUNT(*) n FROM catalog GROUP BY category').all<Row>()).results);
   const drops24 = (await env.DB.prepare('SELECT COUNT(*) n FROM drops WHERE at > ?').bind(new Date(Date.now() - 86400_000).toISOString()).first<{ n: number }>())?.n ?? 0;
   return {
     ...m, drops24, amazon: amazon.configured(env), noon: Boolean(env.NOON_FEED_URL),

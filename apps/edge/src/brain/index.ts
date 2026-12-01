@@ -10,7 +10,7 @@ import { aiBudgetLeft, extractJson, llm } from '../ai';
 import { storeInfo, type Ctx, type On } from '../catalog/api';
 import { health } from '../catalog/ingest';
 import * as Budget from '../infra/budget';
-import { edgeCacheGet, edgeCachePut, sget, sput } from '../infra/state';
+import { edgeCacheGet, edgeCachePut, memo, sget, sput } from '../infra/state';
 import { type Env, fail, nowIso, parseJ, rateLimit, str, uid } from '../util';
 import { type Done, diagnose, FIX_AR, type Finding, type Fix, fixKey, FORBIDDEN, planFixes, SAFE, type Signals, signature, type Spec } from './core';
 import * as SecAgents from '../security/agents';
@@ -94,7 +94,7 @@ export async function sense(env: Env, st: BrainState): Promise<Signals> {
   try { s.rateHot = await q<{ key: string; count: number }>('SELECT key, count FROM rate WHERE reset>? ORDER BY count DESC LIMIT 5', Math.floor(Date.now() / 1000)); } catch { /* */ }
   try { s.security = await SecAgents.brainSignals(env); } catch { /* */ }
   s.secrets = { jwtLen: (env.JWT_SECRET ?? '').length, corsWildcard: (env.ALLOWED_ORIGINS ?? '').split(',').some((o) => o.trim() === '*'), adminEmails: (env.ADMIN_EMAILS ?? '').split(',').filter((x) => x.includes('@')).length };
-  try { const c = (await q<{ n: number; ni: number }>('SELECT COUNT(*) AS n, SUM(CASE WHEN image IS NULL OR image=\'\' THEN 1 ELSE 0 END) AS ni FROM catalog'))[0]; if (c) s.content = { products: c.n, noImage: c.ni ?? 0, noArabic: 0 }; } catch { /* */ }
+  try { const c = (await memo(env, 'brain:content', 3 * 3600, () => q<{ n: number; ni: number }>('SELECT COUNT(*) AS n, SUM(CASE WHEN image IS NULL OR image=\'\' THEN 1 ELSE 0 END) AS ni FROM catalog')))[0]; if (c) s.content = { products: c.n, noImage: c.ni ?? 0, noArabic: 0 }; } catch { /* */ }
   try {
     const d = (n: number) => new Date(Date.now() - n * 86400_000).toISOString();
     const g = (await q<{ a: number; b: number; c: number; p: number }>(`SELECT (SELECT COUNT(*) FROM users WHERE created_at>?) a, (SELECT COUNT(*) FROM users WHERE created_at>? AND created_at<=?) b,

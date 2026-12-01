@@ -5,7 +5,7 @@
 //  • Self-healing extractor: when a page has no JSON-LD, Workers AI reads a small text excerpt once, and the CSS
 //    class that held the price is remembered per host so later reads need no AI.
 // Honest bot identity, robots.txt respected, stops on 403/429. No evasion, ever.
-import { sget, sput } from '../infra/state';
+import { memo, sget, sput } from '../infra/state';
 import * as Budget from '../infra/budget';
 import type { Env } from '../util';
 import { nowIso, parseJ } from '../util';
@@ -125,8 +125,16 @@ export async function ingestTick(env: Env): Promise<RunLog[]> {
  */
 export async function adaptiveRecrawl(env: Env, n = 4) {
   if (!(await Budget.allow(env, n * 6))) return { skipped: 'write budget' };
-  const rows = (await env.DB.prepare(`SELECT c.id, c.heat, c.checked_at, c.drop_at, c.n_offers, length(c.offers) AS olen, (SELECT COUNT(*) FROM watchlist w WHERE w.product_id=c.id) AS watchers
-    FROM catalog c WHERE c.id IN (SELECT product_id FROM watchlist) OR c.id IN (SELECT id FROM catalog ORDER BY heat DESC LIMIT 200) OR c.drop_at > ?`).bind(new Date(Date.now() - 3 * 86400_000).toISOString()).all<Row>()).results;
+  // Candidate ids memoised 1 h (index-friendly UNION, no OR over the whole catalog), then fresh rows by primary key.
+  const ids = await memo(env, 'recrawl:ids', 3600, async () => (await env.DB.prepare(`SELECT product_id AS id FROM watchlist
+    UNION SELECT id FROM (SELECT id FROM catalog ORDER BY heat DESC LIMIT 200)
+    UNION SELECT id FROM catalog WHERE drop_at IS NOT NULL AND drop_at > ?`).bind(new Date(Date.now() - 3 * 86400_000).toISOString()).all<{ id: string }>()).results.map((r) => r.id).filter(Boolean).slice(0, 600));
+  const rows: Row[] = [];
+  for (let i = 0; i < ids.length; i += 90) {
+    const part = ids.slice(i, i + 90);
+    rows.push(...(await env.DB.prepare(`SELECT c.id, c.heat, c.checked_at, c.drop_at, c.n_offers, length(c.offers) AS olen, (SELECT COUNT(*) FROM watchlist w WHERE w.product_id=c.id) AS watchers
+      FROM catalog c WHERE c.id IN (${part.map(() => '?').join(',')})`).bind(...part).all<Row>()).results);
+  }
   const now = Date.now();
   const scored = rows.map((r) => {
     let mins = r.watchers > 0 ? 60 : r.heat >= 80 ? 90 : r.heat >= 30 ? 180 : 360;
@@ -149,9 +157,10 @@ export async function adaptiveRecrawl(env: Env, n = 4) {
 
 /** Freshness + health per source, for /#/sources and the Hub dashboard. */
 export async function health(env: Env) {
-  const per = (await env.DB.prepare(`SELECT store, COUNT(*) n, MAX(checked_at) newest, MIN(checked_at) oldest,
+  // Per-store aggregate scans the whole catalog: memoised 1 h (was run by the brain every 15 min).
+  const per = await memo(env, 'health:stores', 3600, async () => (await env.DB.prepare(`SELECT store, COUNT(*) n, MAX(checked_at) newest, MIN(checked_at) oldest,
       SUM(CASE WHEN checked_at > ? THEN 1 ELSE 0 END) fresh24, SUM(CASE WHEN first_seen > ? THEN 1 ELSE 0 END) new24
-      FROM catalog GROUP BY store ORDER BY n DESC`).bind(new Date(Date.now() - 86400_000).toISOString(), new Date(Date.now() - 86400_000).toISOString()).all<Row>()).results;
+      FROM catalog GROUP BY store ORDER BY n DESC`).bind(new Date(Date.now() - 86400_000).toISOString(), new Date(Date.now() - 86400_000).toISOString()).all<Row>()).results);
   const log = parseJ<RunLog[]>(await sget(env, 'ingest:log'), []);
   const recrawl = parseJ(await sget(env, 'recrawl:last'), null);
   const st = parseJ<State>(await sget(env, 'ingest:state'), { rot: 0, deep: {}, blocked: {} });

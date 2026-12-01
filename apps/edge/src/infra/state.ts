@@ -32,6 +32,18 @@ export async function sput(env: Env, key: string, value: string, ttlSec?: number
     await env.DB.prepare('INSERT INTO kstate (key,value,exp) VALUES (?,?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value, exp=excluded.exp').bind(key, value, ttlSec ? Date.now() + ttlSec * 1000 : null).run();
   } catch { await env.KV.put(key, value, ttlSec ? { expirationTtl: Math.max(60, ttlSec) } : undefined).catch(() => undefined); }
 }
+/**
+ * Memoise an expensive aggregate (full catalog scans) in kstate for ttlSec: 1 row read per call, 1 row written
+ * per TTL. D1 free tier = 5M rows read/day; since Nov 25 the 18k-row catalog scanned every 10-15 min by crons
+ * (recrawl, health, meta, brain) burnt >5M/day and the API returned 500 until the 00:00 UTC reset.
+ */
+export async function memo<T>(env: Env, key: string, ttlSec: number, fn: () => Promise<T>): Promise<T> {
+  const hit = await sget(env, `memo:${key}`).catch(() => null);
+  if (hit) { try { return JSON.parse(hit) as T; } catch { /* recompute */ } }
+  const v = await fn();
+  await sput(env, `memo:${key}`, JSON.stringify(v), ttlSec).catch(() => undefined);
+  return v;
+}
 /** Edge-cache helper (Cache API: free, no write quota) for short-lived derived values that used KV with a 5-min TTL. */
 export async function edgeCacheGet<T>(key: string): Promise<T | null> {
   const hit = await caches.default.match(`https://cache.safqa.internal/${encodeURIComponent(key)}`).catch(() => undefined);
