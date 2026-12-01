@@ -19,6 +19,7 @@ import { ProductPage } from './pages/product';
 import { SearchFilters, SearchPage } from './pages/search';
 import { WatchlistPage } from './pages/watchlist';
 import { lazy, Suspense } from 'react';
+import { ReferralClaimer } from './f30/referral';
 
 // Feature pages are code-split so the first load stays small.
 // biome-ignore lint/suspicious/noExplicitAny: lazy pages have varied props.
@@ -81,6 +82,7 @@ const ToolsPage = lz(() => import('./pages/tools'), 'ToolsPage') as unknown as R
 const rootRoute = createRootRoute({
   component: () => (
     <Shell>
+      <ReferralClaimer />
       <Suspense fallback={<div className="skeleton mx-auto h-64 max-w-5xl rounded-3xl" aria-busy="true" />}>
         <Outlet />
       </Suspense>

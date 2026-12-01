@@ -19,6 +19,8 @@ import { downloadFile, isStaticDemo, useLocal, writeLocal } from '../lib/local';
 import { usePrefs } from '../lib/prefs';
 import { RawError, useSession } from '../lib/session';
 import { useTr } from '../lib/tr';
+import { useQuery } from '@tanstack/react-query';
+import { edge, signedInToBackend } from '../lib/edge';
 import { PasswordInput, StrengthMeter } from './login';
 
 interface Profile { avatar?: string; city?: string; phone?: string; bio?: string; favStores?: string[] }
@@ -283,7 +285,8 @@ export function ReferralPage() {
     writeLocal(keys.referral, { ...ref, code: c });
     return c;
   })();
-  const url = appUrl(`/?ref=${encodeURIComponent(code)}`);
+  const srv = useQuery({ queryKey: ['f30', 'ref'], enabled: signedInToBackend(), queryFn: () => edge<{ code: string; total: number; month: number; cap: number; perks: { inviter: number; invitee: number } }>('/api/v6/referral/mine') });
+  const url = appUrl(`/?ref=${encodeURIComponent(srv.data?.code ?? code)}`);
   return (
     <div className="space-y-6">
       <PageHeader icon={<Gift className="h-6 w-6" />} kicker={tr('شارك التوفير', 'Share the savings')} title={tr('ادعُ صاحبك', 'Invite a friend')} lede={tr('ابعت لينك الدعوة بتاعك لصحابك عشان يعرفوا السعر العادل قبل ما يشتروا.', 'Send your invite link so friends know the fair price before they buy.')} />
@@ -292,7 +295,8 @@ export function ReferralPage() {
         <p className="num mt-2 text-3xl font-bold tracking-widest text-primary" dir="ltr">{code}</p>
         <div className="mt-4 flex justify-center"><ShareBar url={url} title={tr('جرّب صفقة — اعرف السعر العادل', 'Try Safqa — know the fair price')} /></div>
         {ref.referredBy ? <p className="mt-4 text-sm text-palm">{tr(`انت جيت عن طريق دعوة: ${ref.referredBy}`, `You joined via invite: ${ref.referredBy}`)}</p> : null}
-        <p className="mt-4 text-xs text-muted">{tr('مفيش مكافآت مالية — الدعوة بتحفظ مين دعاك على جهاز صاحبك بس.', 'No cash rewards — the invite only records who invited your friend, on their device.')}</p>
+        {srv.data ? <p className="mt-4 rounded-2xl bg-palm/10 p-3 text-sm" data-qa="referral-perks">🎁 {tr(`كل صاحب يسجّل بلينكك: انت تاخد ${srv.data.perks.inviter} نقطة وهو ياخد ${srv.data.perks.invitee}. دعوت لحد دلوقتي`, `Each friend who signs up: you get ${srv.data.perks.inviter} pts, they get ${srv.data.perks.invitee}. Invited so far:`)} <bdi className="num font-bold">{srv.data.total}</bdi> · {tr('الشهر ده', 'this month')} <bdi className="num font-bold">{srv.data.month}/{srv.data.cap}</bdi></p> : <p className="mt-4 text-sm text-muted">{tr('سجّل دخول عشان دعواتك تتحسب ليك نقط', 'Sign in so invites earn you points')}</p>}
+        <p className="mt-4 text-xs text-muted">{tr('مفيش مكافآت مالية — المكافأة نقط بتعلّي رتبتك وشاراتك بس.', 'No cash rewards — points raise your rank and badges only.')}</p>
       </Card>
     </div>
   );
