@@ -57,19 +57,20 @@ class_name = "OrgDO"
 tag = "sec-v1"
 new_sqlite_classes = ["RateLimiterDO"]
 
+# «🤖 فريق الذكاء الاصطناعي»: scheduler + runtime memory (src/org/do.ts), SQLite class (free plan).
+[[migrations]]
+tag = "org-v1"
+new_sqlite_classes = ["OrgDO"]
+
 # 🔒 E2E chat: one SQLite-backed Durable Object per conversation (ciphertext only, websockets with hibernation).
 [[durable_objects.bindings]]
 name = "CHAT_DO"
 class_name = "ChatDO"
 
+# Migration order matters: org-v1 is ALREADY live (applied 1 Dec 23:41); chat-v1 must come after it or wrangler treats it as applied.
 [[migrations]]
 tag = "chat-v1"
 new_sqlite_classes = ["ChatDO"]
-
-# «🤖 فريق الذكاء الاصطناعي»: scheduler + runtime memory (src/org/do.ts), SQLite class (free plan).
-[[migrations]]
-tag = "org-v1"
-new_sqlite_classes = ["OrgDO"]
 
 [observability]
 enabled = true
