@@ -13,7 +13,7 @@
   --accent: #D98A0B;
   --accent-2: #E4572E;
   --accent-ink: #1C1915;
-  --accent-text: #874F00; /* ≥4.5:1 on sand cards #ECD7B6 (was 3.87) */
+  --accent-text: #874F00;
   --accent-soft: color-mix(in srgb, #D98A0B 14%, transparent);
   --accent-glow: color-mix(in srgb, #D98A0B 45%, transparent);
   --font-base: "IBM Plex Sans Arabic", "Segoe UI", Tahoma, sans-serif;
@@ -77,7 +77,7 @@
   --cta: #E39A12;
   --cta-2: #E4572E;
   --cta-ink: #1C1915;
-  --cta-text: #9A5B00;
+  --cta-text: #874F00;
   --cta-glow: color-mix(in srgb, #E39A12 45%, transparent);
   --layout-max: 1600px;
   --layout-gutterPhone: 16px;
@@ -113,7 +113,7 @@
   --accent: #D98A0B;
   --accent-2: #E4572E;
   --accent-ink: #1C1915;
-  --accent-text: #874F00; /* ≥4.5:1 on sand cards #ECD7B6 (was 3.87) */
+  --accent-text: #874F00;
   --accent-soft: color-mix(in srgb, #D98A0B 14%, transparent);
   --accent-glow: color-mix(in srgb, #D98A0B 45%, transparent);
 }

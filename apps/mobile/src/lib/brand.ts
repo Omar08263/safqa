@@ -88,7 +88,7 @@ export const brand = {
       "from": "#E39A12",
       "to": "#E4572E",
       "ink": "#1C1915",
-      "text": "#9A5B00"
+      "text": "#874F00"
     },
     "dark": {
       "from": "#F5B524",
@@ -139,7 +139,7 @@ export const brand = {
         "from": "#D98A0B",
         "to": "#E4572E",
         "ink": "#1C1915",
-        "text": "#9A5B00"
+        "text": "#874F00"
       },
       "dark": {
         "from": "#F0B429",
