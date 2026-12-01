@@ -152,7 +152,7 @@ export function ProductPage({ id }: { id: string }) {
             <div className={`mt-4 flex items-start gap-3 rounded-2xl p-4 text-sm ${prediction.data.recommendation === 'buy_now' ? 'bg-[var(--palm)]/12' : 'bg-primary/12'}`}>
               <TrendingDown className="mt-0.5 h-5 w-5 flex-none text-primary" />
               <div>
-                <p className="font-bold">{t('predict.title')}: {prediction.data.recommendation === 'buy_now' ? tr('اشتري دلوقتي', 'Buy now') : tr('استنى شوية', 'Wait')} <span className="text-xs font-normal text-muted">({tr('ثقة', 'confidence')} {Math.round(prediction.data.confidence * 100)}%)</span></p>
+                <p className="font-bold">{t('predict.title')} {prediction.data.recommendation === 'buy_now' ? tr('اشتري دلوقتي', 'Buy now') : tr('استنى شوية', 'Wait')} <span className="text-xs font-normal text-muted">({tr('ثقة', 'confidence')} {Math.round(prediction.data.confidence * 100)}%)</span></p>
                 <p className="mt-0.5 text-muted">{locale === 'ar' ? prediction.data.reasonAr : prediction.data.reasonEn}</p>
               </div>
             </div>
