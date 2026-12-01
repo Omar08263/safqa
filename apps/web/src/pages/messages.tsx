@@ -1,7 +1,7 @@
 // 🔒 الرسائل المشفّرة: member↔member DMs and member↔support, end-to-end encrypted in this browser.
 // Live delivery over the conversation's Durable Object websocket (typing + read receipts); history from the DO.
 import { Link } from '@tanstack/react-router';
-import { Flag, Headset, Lock, MessageSquareReply, Scale, Send, ShieldCheck, SmilePlus } from 'lucide-react';
+import { CheckCheck, Check, Flag, Headset, Lock, MessageSquareReply, Scale, Send, ShieldCheck, SmilePlus } from 'lucide-react';
 import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { PageHeader, useToast } from '../fx/fx';
 import { EDGE_URL } from '../lib/auth-tokens';
@@ -13,7 +13,7 @@ type Conv = { id: string; kind: 'dm' | 'support'; a: string; b: string; other_na
 type Info = { id: string; kind: string; me: string; a: string; b: string; other: { id: string; name: string; handle?: string } | null; devices: PeerDevice[]; ws: string };
 type Shown = WireMsg & { env: Envelope | null };
 const REACTS = ['👍', '❤️', '😂', '🔥', '😮', '🙏'];
-const timeOf = (iso: string) => new Date(iso).toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' });
+const timeOf = (iso: string) => new Date(iso).toLocaleTimeString('ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit' });
 
 async function myDevice(meId: string): Promise<Device> {
   const d = await loadDevice(`u:${meId}`);
@@ -246,11 +246,11 @@ function ConvView({ id, me, dev, onBack, onDevice }: { id: string; me: { id: str
                 {rep ? <div className="mb-1 border-s-2 border-current ps-2 text-xs opacity-80 line-clamp-2">{rep.env?.t ?? '🔒'}</div> : null}
                 {m.env ? <p className="whitespace-pre-wrap break-words">{m.env.t}</p> : <p className="text-xs opacity-80">🔒 الرسالة دي مش متشفّرة لجهازك ده (اتبعتت قبل ما تفتح من هنا)</p>}
                 <div className="mt-1 flex items-center gap-2 text-[11px] opacity-75">
-                  <bdi>{timeOf(m.at)}</bdi>{mine ? <span aria-label={m.seq <= readBy ? 'اتقرت' : 'اتبعتت'}>{m.seq <= readBy ? '✓✓' : '✓'}</span> : null}
+                  <bdi>{timeOf(m.at)}</bdi>{mine ? <span role="img" aria-label={m.seq <= readBy ? 'اتقرت' : 'اتبعتت'}>{m.seq <= readBy ? <CheckCheck className="h-3.5 w-3.5" /> : <Check className="h-3.5 w-3.5" />}</span> : null}
                   {Object.entries(rx).filter(([, w]) => w.length).map(([e, w]) => <span key={e} className="rounded-full bg-background/40 px-1.5">{e}<bdi>{w.length > 1 ? w.length : ''}</bdi></span>)}
                 </div>
                 {m.env ? (
-                  <div className="mt-1 hidden gap-1 group-hover:flex group-focus-within:flex">
+                  <div className="mt-1 flex gap-1 opacity-70 hover:opacity-100 focus-within:opacity-100">
                     <button type="button" className="rounded-full p-1 hover:bg-background/30" aria-label="رد" onClick={() => setReply(m)}><MessageSquareReply className="h-3.5 w-3.5" /></button>
                     <button type="button" className="rounded-full p-1 hover:bg-background/30" aria-label="تفاعل" onClick={() => setPicker(picker === m.id ? null : m.id)}><SmilePlus className="h-3.5 w-3.5" /></button>
                     {!mine ? <button type="button" className="rounded-full p-1 hover:bg-background/30" aria-label="بلّغ" onClick={() => setReport(m)}><Flag className="h-3.5 w-3.5" /></button> : null}
@@ -319,7 +319,7 @@ function Penalties({ appeal }: { appeal?: string }) {
         const activeNow = p.until && Date.parse(p.until) > Date.now();
         return (
           <div key={p.id} className="rounded-2xl border border-border bg-card p-4">
-            <div className="flex flex-wrap items-center gap-2"><Scale className="h-4 w-4" /><b>{PEN_AR[p.action] ?? p.action}</b>{activeNow ? <span className="rounded-full bg-destructive/10 px-2 text-xs text-destructive">سارية لحد <bdi>{new Date(p.until!).toLocaleString('ar-EG')}</bdi></span> : null}<span className="ms-auto text-xs text-muted"><bdi>{new Date(p.created_at).toLocaleDateString('ar-EG')}</bdi></span></div>
+            <div className="flex flex-wrap items-center gap-2"><Scale className="h-4 w-4" /><b>{PEN_AR[p.action] ?? p.action}</b>{activeNow ? <span className="rounded-full bg-destructive/10 px-2 text-xs text-destructive">سارية لحد <bdi>{new Date(p.until!).toLocaleString('ar-EG-u-nu-latn')}</bdi></span> : null}<span className="ms-auto text-xs text-muted"><bdi>{new Date(p.created_at).toLocaleDateString('ar-EG-u-nu-latn')}</bdi></span></div>
             <p className="mt-2 text-sm leading-6"><b>السبب:</b> {p.reason}</p>
             {p.evidence ? <p className="mt-1 rounded-xl bg-accent p-2 text-xs leading-5"><b>الدليل:</b> {p.evidence}</p> : null}
             {p.appeal_status ? <p className="mt-2 text-xs">{p.appeal_status === 'pending' ? '⏳ التظلم قيد المراجعة' : p.appeal_status === 'accepted' ? `✅ التظلم اتقبل — ${p.appeal_reply ?? ''}` : `❌ التظلم اترفض — ${p.appeal_reply ?? ''}`}</p> : open === p.id ? (

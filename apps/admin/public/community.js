@@ -12,7 +12,7 @@ export function installCommunity({ PAGES, VIEWS, api, post, esc, ago, toast }) {
   const num = (n) => `<bdi class="num">${Number(n ?? 0).toLocaleString('en-US')}</bdi>`;
   const run = async (fn) => { try { return await fn(); } catch (e) { play('no'); toast(`⚠️ ${e.message}`); return null; } };
   const local = (iso) => { if (!iso) return ''; const d = new Date(iso); const p = (x) => String(x).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`; };
-  const when = (iso) => `<bdi>${new Date(iso).toLocaleString('ar-EG', { dateStyle: 'medium', timeStyle: 'short' })}</bdi>`;
+  const when = (iso) => `<bdi>${new Date(iso).toLocaleString('ar-EG-u-nu-latn', { dateStyle: 'medium', timeStyle: 'short' })}</bdi>`;
   const ST = { active: ['ok', 'شغالة دلوقتي'], scheduled: ['warn', 'متجدولة'], draft: ['mut', 'مسودة'], ended: ['mut', 'خلصت'] };
 
   // ---------------- 🎉 events ----------------
@@ -175,16 +175,19 @@ export function installCommunity({ PAGES, VIEWS, api, post, esc, ago, toast }) {
     const sd = (m) => info.devices.find((d) => d.id === m.dev);
     const mine = info.devices.filter((d) => d.owner === 'support' && !d.revoked).map((d) => d.pub);
     const theirs = info.devices.filter((d) => d.owner !== 'support' && !d.revoked).map((d) => d.pub);
-    pane.innerHTML = `<div class="cm-row"><b>${esc(info.other?.name || 'عضو')}</b><span class="small muted">رقم الأمان: <bdi dir="ltr" class="mono">${theirs.length ? esc(await safetyNumber(mine, theirs)) : '—'}</bdi></span></div><div class="cm-thread" id="thr"></div><form class="cm-row" id="supf"><input name="t" placeholder="رد مشفّر…" maxlength="4000" required style="flex:1"><button class="btn p">إرسال 🔒</button></form>`;
+    pane.innerHTML = `<div class="cm-row"><b>${esc(info.other?.name || 'عضو')}</b><span class="small muted">رقم الأمان: <bdi dir="ltr" class="mono">${theirs.length ? esc(await safetyNumber(mine, theirs)) : '—'}</bdi></span></div><div class="cm-thread" id="thr"></div><form class="cm-row" id="supf"><input class="input" name="t" placeholder="رد مشفّر…" maxlength="4000" required style="flex:1"><button class="btn p">إرسال 🔒</button></form>`;
     const thr = pane.querySelector('#thr');
-    const show = async (m) => { const env = m.wraps ? await open(dev, id, m, sd(m)) : null; if (env?.k === 'reaction') return; const div = document.createElement('div'); div.className = `cm-bub ${m.sender === 'support' ? 'me' : ''}`; div.textContent = env ? env.t : '🔒 مش متشفّرة لجهاز الدعم ده'; const s = document.createElement('span'); s.className = 'small muted'; s.textContent = ` ${new Date(m.at).toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' })}`; div.append(s); thr.append(div); thr.scrollTop = thr.scrollHeight; };
+    const seen = new Set();
+    const bubble = (mine, text, at) => { const div = document.createElement('div'); div.className = `cm-bub ${mine ? 'me' : ''}`; div.textContent = text; const s = document.createElement('span'); s.className = 'small muted'; s.textContent = ` ${new Date(at).toLocaleTimeString('ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit' })}`; div.append(s); thr.append(div); thr.scrollTop = thr.scrollHeight; };
+    const show = async (m) => { if (seen.has(m.id)) return; seen.add(m.id); const env = m.wraps ? await open(dev, id, m, sd(m)) : null; if (env?.k === 'reaction') return; bubble(m.sender === 'support', env ? env.t : '🔒 مش متشفّرة لجهاز الدعم ده', m.at); };
     for (const m of h.items) await show(m);
     try { const ws = new WebSocket(API_WS + info.ws); ws.onmessage = (e) => { try { const j = JSON.parse(e.data); if (j.t === 'msg') { show(j.m); if (j.m.sender !== 'support') play('pop'); } } catch { /* */ } }; sockets.push(ws); } catch { /* live updates optional */ }
     pane.querySelector('#supf').onsubmit = (e) => { e.preventDefault(); const t = new FormData(e.target).get('t'); run(async () => {
       const targets = info.devices.filter((d) => !d.revoked);
       if (!targets.some((d) => d.owner !== 'support')) { toast('العضو معندوش جهاز مشفّر شغال'); return; }
       const s = await seal(dev, id, 'support', targets, { t, k: 'text' });
-      await api(`/api/v2/e2e/convs/${id}/messages?as=support`, { method: 'POST', body: JSON.stringify(s) }); e.target.reset(); play('ok');
+      const r = await api(`/api/v2/e2e/convs/${id}/messages?as=support`, { method: 'POST', body: JSON.stringify(s) }); e.target.reset(); play('ok');
+      if (r?.id && !seen.has(r.id)) { seen.add(r.id); bubble(true, String(t), r.at || Date.now()); }
     }); };
   }
   const API_WS = 'wss://safqa-api.safqaeg.workers.dev';

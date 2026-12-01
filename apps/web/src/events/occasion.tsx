@@ -2,7 +2,7 @@
 // Data: GET /api/v2/events/active (KV + edge cache, never D1). Preview: ?event-preview=<id>&t=<token> from the Hub.
 // Rules kept: decorative layer is aria-hidden + pointer-events:none; prefers-reduced-motion → still art, no motion;
 // motion/transform only on SVG pieces, never on Arabic text.
-import { Link } from '@tanstack/react-router';
+import { Link, useRouterState } from '@tanstack/react-router';
 import { X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { EDGE_URL } from '../lib/auth-tokens';
@@ -46,6 +46,9 @@ function left(endsAt: string) {
 
 export function OccasionLayer() {
   const { ev, preview } = useOccasion();
+  const path = useRouterState({ select: (s) => s.location.pathname });
+  // Full banner + deals on the home and deals pages; a compact strip everywhere else so it never crowds the page.
+  const full = path === '/' || path.startsWith('/deals') || preview;
   const [hidden, setHidden] = useState(false);
   const [, tick] = useState(0);
   useEffect(() => { if (ev && !preview && localStorage.getItem(DISMISS) === ev.id) setHidden(true); }, [ev, preview]);
@@ -84,27 +87,27 @@ export function OccasionLayer() {
           ))}
         </div>
       ) : null}
-      <section className="ev-banner no-print mb-5" aria-label={ev.name}>
+      <section className={`ev-banner no-print ${full ? 'mb-5' : 'mb-3'}`} aria-label={ev.name}>
         <div className="ev-card relative overflow-hidden rounded-3xl border border-border">
           <div className="ev-glow" aria-hidden="true" />
-          <div className="relative flex items-center gap-4 p-4 sm:p-5">
-            {Art ? <div className="ev-art flex-none" aria-hidden="true">{Art({ a, b, size: 72 })}</div> : null}
+          <div className={`relative flex items-center ${full ? 'gap-4 p-4 sm:p-5' : 'gap-3 px-3 py-2 pe-10'}`}>
+            {Art ? <div className="ev-art flex-none" aria-hidden="true">{Art({ a, b, size: full ? 72 : 36 })}</div> : null}
             <div className="min-w-0 flex-1">
               {preview ? <span className="ev-chip mb-1 inline-block rounded-full px-2 py-0.5 text-xs font-bold">👁️ وضع المعاينة — الزوار مش شايفينه</span> : null}
-              <h2 className="text-lg font-bold leading-snug sm:text-xl">{ev.banner.title}</h2>
-              {ev.banner.subtitle ? <p className="mt-1 text-sm leading-6 text-muted">{ev.banner.subtitle}</p> : null}
-              <div className="mt-2 flex flex-wrap items-center gap-2">
-                <Link to={ev.banner.href as '/'} className="ev-cta inline-flex h-9 items-center rounded-full px-4 text-sm font-bold">{ev.banner.cta}</Link>
+              <h2 className={full ? 'text-lg font-bold leading-snug sm:text-xl' : 'text-sm font-bold leading-6'}>{ev.banner.title}</h2>
+              {full && ev.banner.subtitle ? <p className="mt-1 text-sm leading-6 text-muted">{ev.banner.subtitle}</p> : null}
+              <div className={`${full ? 'mt-2' : 'mt-0.5'} flex flex-wrap items-center gap-2`}>
+                <Link to={ev.banner.href as '/'} className={`ev-cta inline-flex items-center rounded-full font-bold ${full ? 'h-9 px-4 text-sm' : 'h-7 px-3 text-xs'}`}>{ev.banner.cta}</Link>
                 {L ? <span className="text-xs text-muted">باقي <bdi className="tabular-nums">{L.d}</bdi> يوم و<bdi className="tabular-nums">{L.h}</bdi> ساعة{L.d === 0 ? <> و<bdi className="tabular-nums">{L.m}</bdi> دقيقة</> : null}</span> : null}
               </div>
             </div>
             <button type="button" className="ev-x absolute end-2 top-2 grid h-8 w-8 place-items-center rounded-full" aria-label="إخفاء المناسبة" onClick={() => { if (!preview) localStorage.setItem(DISMISS, ev.id); setHidden(true); }}><X className="h-4 w-4" /></button>
           </div>
-          {ev.deals.length ? (
+          {full && ev.deals.length ? (
             <div className="ev-deals relative flex gap-3 overflow-x-auto px-4 pb-4 sm:px-5" role="list" aria-label="عروض المناسبة">
               {ev.deals.map((d) => (
                 <Link key={d.id} to="/product/$id" params={{ id: d.id }} className="ev-deal flex w-44 flex-none flex-col rounded-2xl border border-border bg-card/90 p-2" role="listitem">
-                  {d.image ? <img src={d.image} alt="" loading="lazy" className="h-20 w-full rounded-xl bg-white object-contain" /> : <div className="h-20 rounded-xl bg-accent" />}
+                  {d.image ? <img src={d.image} alt="" loading="lazy" referrerPolicy="no-referrer" className="h-20 w-full rounded-xl bg-white object-contain" onError={(e) => { e.currentTarget.style.visibility = 'hidden'; }} /> : <div className="h-20 rounded-xl bg-accent" />}
                   <span className="mt-1 line-clamp-2 text-xs leading-5">{d.title}</span>
                   <span className="mt-auto text-sm font-bold"><bdi className="tabular-nums">{egp(d.price)}</bdi>{'\u00a0'}ج.م{d.pct ? <span className="ms-1 text-xs text-palm">−<bdi>{Math.round(d.pct)}</bdi>%</span> : null}</span>
                   {d.store ? <span className="text-[11px] text-muted">{d.store}</span> : null}
