@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { BADGES, cleanEntry, type Entry, forAudience, mergeFeed, safeImage, safeTo, SEED } from './news';
@@ -66,5 +66,14 @@ describe('merge + clean', () => {
     expect(e.badge).toBe('جديد');
     expect(e.accent).toBe('#E8B04A');
     expect(e.status).toBe('draft');
+  });
+});
+
+describe('bundled copies', () => {
+  it('the app ships the same seed as the edge (run `node apps/mobile/scripts/sync-news-seed.mjs`)', () => {
+    expect(readFileSync(join(root, 'apps/mobile/src/lib/news-seed.json'), 'utf8')).toBe(readFileSync(join(root, 'packages/shared/src/news-seed.json'), 'utf8'));
+  });
+  it('the shared badge CSS is one file (web + Hub link to it)', () => {
+    expect(existsSync(join(root, 'packages/brand/new-badge.css'))).toBe(true);
   });
 });

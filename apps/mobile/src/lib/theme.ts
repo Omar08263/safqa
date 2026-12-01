@@ -15,6 +15,7 @@ export type Skin = keyof typeof palette;
 export type Colors = { [K in keyof ReturnType<typeof core>]: string };
 
 export const faces = {
+  light: 'IBMPlexSansArabic-Light',
   regular: 'IBMPlexSansArabic',
   medium: 'IBMPlexSansArabic-Medium',
   semibold: 'IBMPlexSansArabic-SemiBold',

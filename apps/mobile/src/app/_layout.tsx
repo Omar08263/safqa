@@ -18,12 +18,14 @@ import { flagOn, initRemote } from '../lib/remote';
 import { initSfx } from '../lib/sfx';
 import { startOta } from '../lib/ota';
 import { fetchChangelog, WHATS_NEW_SEEN } from './whats-new';
+import { getNews, hydrateNews, seedSeenForNewInstall, STORY_SHOWN, storyEntries, unreadEntries } from '../lib/news';
 
 I18nManager.allowRTL(true);
 I18nManager.forceRTL(true);
 void SplashScreen.preventAutoHideAsync().catch(() => undefined);
 
 const PLEX = {
+  'IBMPlexSansArabic-Light': require('../../assets/fonts/IBMPlexSansArabic-Light.ttf'),
   IBMPlexSansArabic: require('../../assets/fonts/IBMPlexSansArabic-Regular.ttf'),
   'IBMPlexSansArabic-Medium': require('../../assets/fonts/IBMPlexSansArabic-Medium.ttf'),
   'IBMPlexSansArabic-SemiBold': require('../../assets/fonts/IBMPlexSansArabic-SemiBold.ttf'),
@@ -73,6 +75,18 @@ export default function RootLayout() {
       if (!settings.onboarded) { await AsyncStorage.setItem(WHATS_NEW_SEEN, cl.latest); return; }
       if (flagOn('whats_new', true)) setTimeout(() => router.push('/whats-new'), 900);
     })();
+    // «اعرف الجديد» (bulletin story): once per set of unread story entries, for onboarded users only.
+    void (async () => {
+      await hydrateNews();
+      if (!settings.onboarded) { await seedSeenForNewInstall(); return; }
+      if (!flagOn('news_story', true)) return;
+      const { items } = getNews();
+      const fresh = storyEntries(unreadEntries(items));
+      const key = fresh.map((e) => e.id).sort().join(',');
+      if (!fresh.length || (await AsyncStorage.getItem(STORY_SHOWN)) === key) return;
+      await AsyncStorage.setItem(STORY_SHOWN, key);
+      setTimeout(() => router.push('/news-story'), 2600);
+    })();
   }, [ready, fontsLoaded, settings.onboarded]);
 
   return (
@@ -94,6 +108,8 @@ export default function RootLayout() {
             <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
             <Stack.Screen name="onboarding" options={{ headerShown: false, animation: 'fade' }} />
             <Stack.Screen name="whats-new" options={{ headerShown: false, animation: 'fade_from_bottom', presentation: 'fullScreenModal' }} />
+            <Stack.Screen name="news" options={{ headerShown: false, animation: 'fade_from_bottom' }} />
+            <Stack.Screen name="news-story" options={{ headerShown: false, animation: 'fade_from_bottom', presentation: 'fullScreenModal' }} />
             <Stack.Screen name="product/[id]" options={{ title: 'تفاصيل المنتج' }} />
             <Stack.Screen name="item/[id]" options={{ title: 'المنتج' }} />
             <Stack.Screen name="drops" options={{ title: 'نزول الأسعار مباشر' }} />

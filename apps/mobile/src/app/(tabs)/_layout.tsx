@@ -1,5 +1,7 @@
 import { Tabs } from 'expo-router';
-import { useWindowDimensions } from 'react-native';
+import { useWindowDimensions, View } from 'react-native';
+import { NewDot } from '../../components/new-badge';
+import { useUnread } from '../../lib/news';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BellIcon, FlameIcon, HomeIcon, MenuIcon, SearchIcon } from '../../components/icons';
 import { nav } from '../../lib/feedback';
@@ -12,6 +14,7 @@ export default function TabsLayout() {
   // One brand colour for navigation everywhere (design system v2: same as the site header/rail and the Hub).
   const tint = (_s: keyof typeof brand.sections) => brand.cta[mode].text;
   const insets = useSafeAreaInsets();
+  const unread = useUnread().count;
   const { width, height } = useWindowDimensions();
   const tablet = width >= 700;
   // Tablets in landscape (and big screens) get a side rail like the site, so content uses the full width.
@@ -39,7 +42,7 @@ export default function TabsLayout() {
       <Tabs.Screen name="hot" options={{ tabBarActiveTintColor: brand.cta[mode].text, title: 'السخن', tabBarAccessibilityLabel: 'الصفقات السخنة من كل المتاجر', tabBarIcon: ({ color }) => <FlameIcon color={String(color)} /> }} />
       <Tabs.Screen name="radar" options={{ href: null }} />
       <Tabs.Screen name="watchlist" options={{ tabBarActiveTintColor: tint('radar'), title: 'المراقبة', tabBarAccessibilityLabel: 'المنتجات اللي بتراقبها', tabBarIcon: ({ color }) => <BellIcon color={String(color)} /> }} />
-      <Tabs.Screen name="more" options={{ tabBarActiveTintColor: tint('tools'), title: 'المزيد', tabBarAccessibilityLabel: 'أدوات وإعدادات', tabBarIcon: ({ color }) => <MenuIcon color={String(color)} /> }} />
+      <Tabs.Screen name="more" options={{ tabBarActiveTintColor: tint('tools'), title: 'المزيد', tabBarAccessibilityLabel: 'أدوات وإعدادات', tabBarIcon: ({ color }) => <View><MenuIcon color={String(color)} />{unread > 0 ? <NewDot size={9} style={{ position: 'absolute', top: -2, end: -4 }} /> : null}</View> }} />
     </Tabs>
   );
 }

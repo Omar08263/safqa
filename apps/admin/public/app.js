@@ -11,6 +11,7 @@ import { installOffline } from './offline-ai.js?v=1';
 import { installSecurity, otpView } from './security.js';
 import { makeApi } from './cmd.js?v=2';
 import { installTrust } from './trust.js';
+import { installNews, hubNewTag, hubMarkSeen } from './news.js?v=1';
 const API = 'https://safqa-api.safqaeg.workers.dev';
 const SITE = 'https://safqaeg.pages.dev';
 const GOOGLE_CLIENT_ID = '700154178904-k0hi0kp5v19m775u8t1bt6m6mnfhrghc.apps.googleusercontent.com';
@@ -119,7 +120,8 @@ document.addEventListener('click', (e) => {
 function shell(title, body) {
   document.documentElement.dataset.section = SECTION[page()] || 'account';
   const cur = page();
-  const nav = PAGES.map(([id, e, t]) => `<a href="#/${id}" class="${cur === id ? 'on' : ''}" title="${t}"><span class="nav-ico">${e}</span><span class="nav-lab">${t}</span>${counts[id] ? `<span class="badge">${counts[id]}</span>` : ''}</a>`).join('');
+  hubMarkSeen(cur, post);
+  const nav = PAGES.map(([id, e, t]) => `<a href="#/${id}" class="${cur === id ? 'on' : ''}" title="${t}"><span class="nav-ico">${e}</span><span class="nav-lab">${t}</span>${counts[id] ? `<span class="badge">${counts[id]}</span>` : ''}${hubNewTag(id)}</a>`).join('');
   $('#app').innerHTML = `<div class="layout"><header class="topbar"><div class="topbar-row"><div class="brand"><img src="/icons/admin-192.png" alt=""><div><b>Safqa Hub</b><small>الموقع + التطبيق + الإدارة</small></div></div><span class="sp"></span>${cmd.slotHtml()}${lookHtml()}<div class="me">${me?.picture ? `<img src="${esc(me.picture)}" alt="">` : ''}<span>${esc(me?.name || '')}</span><button class="btn s" id="logout">خروج</button></div></div><nav class="nav">${nav}</nav></header>
   <main class="main"><div class="top"><h1>${title}</h1></div><div id="view">${body}</div></main></div>`;
   $('#logout').onclick = async () => { await post('/api/auth/logout', { refreshToken: store.r }).catch(() => 0); store.set(null, null); render(); };
@@ -323,6 +325,7 @@ installOffline({ PAGES, VIEWS, api, post, esc, ago, toast });
 installSystems({ PAGES, VIEWS, api, post, esc, ago, toast });
 installConnections({ PAGES, VIEWS, api, post, esc, ago, toast });
 installCommunity({ PAGES, VIEWS, api, post, esc, ago, toast });
+installNews({ PAGES, VIEWS, api, post, esc, toast });
 installSecurity({ PAGES, VIEWS, api, post, esc, ago, toast });
 installTrust({ PAGES, VIEWS, api, post, esc, ago, toast });
 // Tabs use data-href instead of inline onclick (strict CSP: no inline script).
