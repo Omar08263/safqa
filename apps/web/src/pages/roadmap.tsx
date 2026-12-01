@@ -71,12 +71,12 @@ const SPRINT: SprintItem[] = [
     deploy: 'safqaeg.pages.dev',
     items: [
       { ar: 'قفل التنسيق: أرقام لاتينية معزولة، حروف عربي متوصلة، «ج.م» مش لازقة في السعر.', en: 'Typography lock: isolated Latin numerals, joined Arabic, no EGP collision.' },
-      { ar: 'وضع المواسم نسخة صفر: شريط عروض رأس السنة وعدّاد لـ 24 ديسمبر 2026.', en: 'Season mode v0: year-end strip and countdown to 24 Dec 2026.' },
+      { ar: 'وضع المواسم نسخة صفر: شريط عروض رأس السنة وعدّاد لـ 24 ديسمبر 2026.', en: 'Season mode v0: year-end strip and countdown to 24 Dec 2026.' },
       { ar: 'منع قفزة صفحة المنتج (CLS) وتجهيز مساحة الصورة.', en: 'Stop product-page layout jump and reserve image space.' },
     ],
     accept: [
       { ar: 'صور عند 390 و1024 من غير تقطيع حروف أو فيضان أفقي.', en: '390 and 1024 screenshots with joined letters and no overflow.' },
-      { ar: 'CLS لصفحة المنتج أقل من 0.1 في قياس جديد (كان 0.36 في 25 نوفمبر 2026).', en: 'Product CLS under 0.1 on a new run (was 0.36 on 25 Nov 2026).' },
+      { ar: 'CLS لصفحة المنتج أقل من 0.1 في قياس جديد (كان 0.36 في 25 نوفمبر 2026).', en: 'Product CLS under 0.1 on a new run (was 0.36 on 25 Nov 2026).' },
     ],
   },
   {
@@ -131,7 +131,7 @@ interface Phase {
 const PHASES: Phase[] = [
   {
     id: '2w',
-    whenAr: 'الأسبوعين الجايين · 2–15 ديسمبر 2026',
+    whenAr: 'الأسبوعين الجايين · 2–15 ديسمبر 2026',
     whenEn: 'Next 2 weeks · 2–15 Dec 2026',
     titleAr: 'ثقة، قياس، وتحكّم',
     titleEn: 'Trust, measurement, control',
@@ -145,7 +145,7 @@ const PHASES: Phase[] = [
   },
   {
     id: '1-3',
-    whenAr: 'من شهر لثلاثة · من نص ديسمبر 2026 لحد رمضان 2027',
+    whenAr: 'من شهر لثلاثة · من نص ديسمبر 2026 لحد رمضان 2027',
     whenEn: '1–3 months · mid-Dec 2026 through Ramadan 2027',
     titleAr: 'ذكاء حقيقي للمستخدم',
     titleEn: 'Real user intelligence',
@@ -188,8 +188,8 @@ const PHASES: Phase[] = [
 ];
 
 const BASELINES: { ar: string; en: string }[] = [
-  { ar: 'قياس السرعة في 25 نوفمبر 2026 (موبايل، 4G محاكى): الرئيسية أداء 56 وLCP نحو 6.6 ثواني؛ صفحة المنتج أداء 37 وCLS 0.36. سهولة الاستخدام كانت عالية (96–100).', en: 'Lighthouse on 25 Nov 2026 (mobile, simulated 4G): home performance 56, LCP about 6.6s; product performance 37, CLS 0.36. Accessibility was already high (96–100).' },
-  { ar: 'الكتالوج في بناء التوائم يوم 25 نوفمبر: 16,256 منتج و928 توائم عبر المتاجر. التاريخ السعري يبدأ نوفمبر 2026، يعني لسه قصير.', en: 'Twins build on 25 Nov: 16,256 products and 928 cross-store matches. Price history starts in Nov 2026, so it is still short.' },
+  { ar: 'قياس السرعة في 25 نوفمبر 2026 (موبايل، 4G محاكى): الرئيسية أداء 56 وLCP نحو 6.6 ثواني؛ صفحة المنتج أداء 37 وCLS 0.36. سهولة الاستخدام كانت عالية (96–100).', en: 'Lighthouse on 25 Nov 2026 (mobile, simulated 4G): home performance 56, LCP about 6.6s; product performance 37, CLS 0.36. Accessibility was already high (96–100).' },
+  { ar: 'الكتالوج في بناء التوائم يوم 25 نوفمبر: 16,256 منتج و928 توائم عبر المتاجر. التاريخ السعري يبدأ نوفمبر 2026، يعني لسه قصير.', en: 'Twins build on 25 Nov: 16,256 products and 928 cross-store matches. Price history starts in Nov 2026, so it is still short.' },
   { ar: 'متاجر الفيد الرسمي (كيمو، كمبيومارتس، تريدلاين) هي العمود الفقري. بي تك وإخواتها بتتجاب من السايت ماب بأدب. العربي بيراجع البوت بـ 404 ومش هنلف على الحظر. أمازون ونون من غير فيد رسمي، وبرنامج شركاء أمازون مش هنتابعه.', en: 'Official Shopify feeds (Kimo, Compumarts, Tradeline) are the spine. B.TECH and similar are polite sitemap crawls. El Araby returns 404 to our honest bot and we will not evade that. Amazon and noon have no official feed; Associates will not be pursued.' },
   { ar: 'التطبيق الحالي 5.3.0. أي ودجات أو باركود أصلي محتاجين نسخة 5.4.0 بعد موافقة عمر.', en: 'The live app is 5.3.0. Widgets or native barcode need 5.4.0 after Omar approves.' },
   { ar: 'مفيش عندنا أرقام زيارة أو احتفاظ لحد ما الإحصاءات الخصوصية تتفعّل — مش هنخترع أرقام.', en: 'We have no traffic or retention figures until privacy-first analytics is on — we will not invent them.' },
@@ -214,7 +214,7 @@ export function RoadmapPage() {
     <div className="space-y-10">
       <PageHeader
         icon={<Map className="h-6 w-6" />}
-        kicker={tr('خطة علنية · 1 ديسمبر 2026، توقيت القاهرة', 'Public plan · 1 Dec 2026, Africa/Cairo')}
+        kicker={tr('خطة علنية · 1 ديسمبر 2026، توقيت القاهرة', 'Public plan · 1 Dec 2026, Africa/Cairo')}
         title={tr('خارطة صفقة الكاملة', 'The full Safqa roadmap')}
         lede={tr('هنا الخطة كلها: سباق الثلاث ساعات، وبعده أسبوعين، وشهور، لحد سنة. مش مجرد وعود — كل مرحلة ليها تسليم وقياس، والأرقام اللي بنذكرها ليها تاريخ ومصدر. التفاصيل التقنية في الملفات على GitHub.', 'This is the whole plan: a three-hour sprint, then two weeks, months, and a year. Every phase has a deliverable and a measure, and every figure is dated. The technical detail lives in the GitHub docs.')}
       />
@@ -330,7 +330,7 @@ export function RoadmapPage() {
         <Reveal>
           <div>
             <h2 id="now" className="text-2xl font-bold">{tr('أين نحن الآن (أرقام مؤرّخة)', 'Where we are (dated figures)')}</h2>
-            <p className="mt-2 max-w-3xl text-[15px] leading-7 text-muted">{tr('الأرقام دي آخر قياس قدرنا نفتحه. بعضها من 25 نوفمبر 2026، وممكن يكون اتغيّر بعد نشر الخطوط والتنسيق. أي فوز جديد في السرعة لازم يتقاس من جديد.', 'These are the last measurements we could open. Some are from 25 Nov 2026 and may have shifted after later typography deploys. Any new performance win has to be measured again.')}</p>
+            <p className="mt-2 max-w-3xl text-[15px] leading-7 text-muted">{tr('الأرقام دي آخر قياس قدرنا نفتحه. بعضها من 25 نوفمبر 2026، وممكن يكون اتغيّر بعد نشر الخطوط والتنسيق. أي فوز جديد في السرعة لازم يتقاس من جديد.', 'These are the last measurements we could open. Some are from 25 Nov 2026 and may have shifted after later typography deploys. Any new performance win has to be measured again.')}</p>
             <ul className="mt-4 list-disc space-y-3 pe-5 text-[15px] leading-7">
               {BASELINES.map((b) => <li key={b.en}>{ar ? b.ar : b.en}</li>)}
             </ul>
