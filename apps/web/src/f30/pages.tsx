@@ -140,7 +140,7 @@ export function PublicProfilePage({ id }: { id: string }) {
             {m.bio ? <p className="mt-2">{m.bio}</p> : null}
             <p className="mt-2 text-sm"><bdi className="num font-bold">{(fc.data?.followers ?? 0).toLocaleString('en-US')}</bdi> {tr('متابع', 'followers')} · <bdi className="num font-bold">{(fc.data?.following ?? 0).toLocaleString('en-US')}</bdi> {tr('بيتابع', 'following')}</p>
           </div>
-          <FollowButton kind="user" target={m.id} label={m.name} />
+          <FollowButton kind="user" target={m.id} />
         </div>
       </header>
       <Card>

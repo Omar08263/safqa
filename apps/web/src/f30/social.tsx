@@ -15,7 +15,7 @@ export function FollowButton({ kind, target, label, compact = false }: { kind: F
   const click = () => {
     if (!signedInToBackend()) { toast(tr('سجّل دخول الأول عشان تتابع', 'Sign in to follow'), 'info'); return; }
     t.mutate({ kind, target }, {
-      onSuccess: (r) => toast(r.following ? tr(`بقيت متابع ${label ?? target} — عروضه هتظهرلك في «متابعاتي»`, `Following ${label ?? target}`) : tr('لغيت المتابعة', 'Unfollowed'), 'success'),
+      onSuccess: (r) => toast(r.following ? (label ? tr(`بقيت متابع ${label} — عروضه هتظهرلك في «متابعاتي»`, `Following ${label}`) : tr('بقيت متابع ✓', 'Following ✓')) : tr('لغيت المتابعة', 'Unfollowed'), 'success'),
       onError: (e: Error) => toast(e.message, 'error'),
     });
   };
@@ -23,7 +23,7 @@ export function FollowButton({ kind, target, label, compact = false }: { kind: F
     <button type="button" onClick={click} disabled={t.isPending} aria-pressed={on} data-qa={`follow-${kind}`}
       className={`press inline-flex items-center gap-1.5 rounded-full border font-bold ${compact ? 'px-3 py-1 text-xs' : 'px-4 py-2 text-sm'} ${on ? 'border-transparent bg-foreground text-background' : 'border-border bg-card'}`}>
       {on ? <UserCheck className="h-4 w-4" /> : <UserPlus className="h-4 w-4" />}
-      {on ? tr('متابَع', 'Following') : tr('تابع', 'Follow')}
+      {on ? tr('متابَع', 'Following') : tr('تابع', 'Follow')}{label ? <bdi className="max-w-[9rem] truncate">{label}</bdi> : null}
       {n > 0 ? <bdi className="num opacity-70">{n.toLocaleString('en-US')}</bdi> : null}
     </button>
   );
