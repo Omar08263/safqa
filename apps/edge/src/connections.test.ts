@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { _resetConnState, buildConn, callConn, capReached, chatViaConnections, cleanHeaders, cleanPaths, connUrl, flushUsage, maskKey, notifyViaConnections, pathAllowed, publicConn, readDoc, rpmAllow, testConn, usageOf, writeDoc, type Conn } from './connections';
+import { _resetConnState, buildConn, callConn, capReached, chatViaConnections, cleanHeaders, cleanPaths, connUrl, flushUsage, isDeepseekConn, maskKey, notifyViaConnections, pathAllowed, providerById, publicConn, readDoc, rpmAllow, testConn, usageOf, writeDoc, type Conn } from './connections';
 import { open } from './security/crypto';
 import { b64url } from './util';
 
@@ -63,6 +63,13 @@ describe('SSRF guard on connection URLs', () => {
     expect(connUrl('https://api.example.com/v1/')).toBe('https://api.example.com/v1');
     expect(connUrl('https://API.Example.com:443/x')).toBe('https://api.example.com/x');
   });
+
+  it('allows the official DeepSeek and typical OpenAI-compatible https hosts', () => {
+    expect(connUrl('https://api.deepseek.com/chat/completions')).toBe('https://api.deepseek.com/chat/completions');
+    expect(connUrl('https://api.deepseek.com/')).toBe('https://api.deepseek.com');
+    expect(connUrl('https://api.numes.ai/api/v1')).toBe('https://api.numes.ai/api/v1');
+  });
+
   it.each([
     'http://api.example.com', 'https://127.0.0.1/x', 'https://169.254.169.254/latest', 'https://[::1]/', 'https://localhost/', 'https://metadata.google.internal/',
     'https://10.0.0.1/', 'https://2130706433/', 'https://0x7f000001/', 'https://a.b.internal/', 'https://x.nip.io/', 'https://127.0.0.1.sslip.io/', 'https://api.example.com:8443/',
@@ -230,5 +237,18 @@ describe('wiring', () => {
     expect((await readDoc(env, true)).items).toEqual([]);
     expect(await notifyViaConnections(env, 'x')).toBe(0);
     expect(await chatViaConnections(env, 'agent', [], 1, 0)).toBeNull();
+  });
+});
+
+describe('DeepSeek connection match', () => {
+  it('registers the official provider and matches by name or host', () => {
+    const p = providerById('deepseek');
+    expect(p?.base).toBe('https://api.deepseek.com');
+    expect(p?.model).toBe('deepseek-chat');
+    expect(p?.aiKind).toBe('openai');
+    expect(isDeepseekConn({ provider: 'deepseek', name: 'x', baseUrl: 'https://api.deepseek.com' })).toBe(true);
+    expect(isDeepseekConn({ provider: 'openai_compat', name: 'Deepseek', baseUrl: 'https://api.numes.ai/api/v1' })).toBe(true);
+    expect(isDeepseekConn({ provider: 'openai_compat', name: 'other', baseUrl: 'https://api.deepseek.com/v1' })).toBe(true);
+    expect(isDeepseekConn({ provider: 'groq', name: 'fast', baseUrl: 'https://api.groq.com/openai/v1' })).toBe(false);
   });
 });

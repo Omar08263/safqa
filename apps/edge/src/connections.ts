@@ -40,6 +40,7 @@ export const PROVIDERS: ProviderDef[] = [
   { id: 'groq', emoji: '⚡', nameAr: 'Groq', keyOnly: true, base: 'https://api.groq.com/openai/v1', auth: 'bearer', model: 'llama-3.3-70b-versatile', purposes: AI, aiKind: 'openai', keyRequired: true, hint: 'مفتاح من console.groq.com (باقة مجانية)' },
   { id: 'openrouter', emoji: '🛣️', nameAr: 'OpenRouter', keyOnly: true, base: 'https://openrouter.ai/api/v1', auth: 'bearer', model: 'meta-llama/llama-3.3-70b-instruct:free', purposes: AI, aiKind: 'openai', keyRequired: true, hint: 'مفتاح من openrouter.ai (فيه موديلات مجانية)' },
   { id: 'huggingface', emoji: '🤗', nameAr: 'Hugging Face', keyOnly: true, base: 'https://router.huggingface.co/v1', auth: 'bearer', model: 'meta-llama/Llama-3.3-70B-Instruct', purposes: AI, aiKind: 'openai', keyRequired: true, hint: 'توكن Hugging Face (Inference Providers)' },
+  { id: 'deepseek', emoji: '🐋', nameAr: 'DeepSeek', keyOnly: true, base: 'https://api.deepseek.com', auth: 'bearer', model: 'deepseek-chat', purposes: AI, aiKind: 'openai', keyRequired: true, hint: 'مفتاح من platform.deepseek.com (OpenAI-compatible)' },
   { id: 'telegram', emoji: '✈️', nameAr: 'بوت تيليجرام', keyOnly: true, base: 'https://api.telegram.org', auth: 'path', purposes: ['notify'], keyRequired: true, targetLabel: 'Chat ID اللي هتوصله الإشعارات', hint: 'توكن البوت من @BotFather + رقم الشات' },
   { id: 'ntfy', emoji: '🔔', nameAr: 'ntfy (إشعار موبايل)', keyOnly: true, base: 'https://ntfy.sh', auth: 'bearer', purposes: ['notify'], keyRequired: false, targetLabel: 'اسم القناة (topic)', hint: 'القناة بس كفاية؛ التوكن اختياري للقنوات المحمية' },
   { id: 'resend', emoji: '📧', nameAr: 'Resend (إيميل)', keyOnly: true, base: 'https://api.resend.com', auth: 'bearer', purposes: ['email'], keyRequired: true, targetLabel: 'إيميل المستلم الافتراضي', fromLabel: 'المُرسل (From)', hint: 'مفتاح من resend.com' },
@@ -180,6 +181,7 @@ async function loadUsage(env: Env) {
   if (Date.now() - U.loadedAt > TTL) { U.base = await readUse(env); U.loadedAt = Date.now(); }
 }
 export const usageOf = (id: string): Rec => merge(merge(U.base[id], U.inflight[id]), U.delta[id]);
+export async function usageFor(env: Env, id: string): Promise<Rec> { await loadUsage(env); return usageOf(id); }
 function note(id: string, ok: boolean, ms: number, status: number | null, err: string | null) {
   const d = (U.delta[id] ??= blank());
   d.calls++; if (!ok) d.errors++;
@@ -360,7 +362,7 @@ export async function callConn(env: Env, conn: Conn, o: CallOpts): Promise<CallR
 /** Provider-appropriate harmless request for «جرّب الاتصال». */
 export async function testConn(env: Env, conn: Conn) {
   const t: Record<string, CallOpts> = {
-    openai: { path: '/models', test: true }, groq: { path: '/models', test: true }, openrouter: { path: '/models', test: true }, huggingface: { path: '/models', test: true }, openai_compat: { path: '/models', test: true },
+    openai: { path: '/models', test: true }, groq: { path: '/models', test: true }, openrouter: { path: '/models', test: true }, huggingface: { path: '/models', test: true }, deepseek: { path: '/models', test: true }, openai_compat: { path: '/models', test: true },
     gemini: { path: '/models', query: { pageSize: '1' }, test: true }, telegram: { path: '/getMe', test: true }, ntfy: { path: '/v1/health', test: true }, resend: { path: '/domains', test: true },
   };
   const r = await callConn(env, conn, t[conn.provider] ?? { path: '/', test: true });
@@ -388,6 +390,35 @@ export async function workersAiAllowed(env: Env): Promise<boolean> { return (awa
 
 const USES_OF_KIND: Record<string, Use[]> = { ops: ['hub', 'brain'], agent: ['agents', 'site', 'app'], moderation: ['site', 'agents'], appeal: ['site', 'agents'], digest: ['site', 'app'], headline: ['site', 'app'] };
 type Msg = { role: 'system' | 'user' | 'assistant'; content: string };
+
+/** A connection Omar labelled or typed as DeepSeek (official provider, name, or api.deepseek.com). Never returns the key. */
+export function isDeepseekConn(c: Pick<Conn, 'provider' | 'name' | 'baseUrl'>): boolean {
+  let host = '';
+  try { host = new URL(c.baseUrl).hostname.toLowerCase(); } catch { /* ignore */ }
+  return c.provider === 'deepseek' || /deepseek/i.test(c.name) || /(^|\.)deepseek\.com$/.test(host);
+}
+export function connHost(c: Pick<Conn, 'baseUrl'>): string {
+  try { return new URL(c.baseUrl).hostname.toLowerCase(); } catch { return ''; }
+}
+export async function findDeepseekConn(env: Env): Promise<Conn | null> {
+  const doc = await readDoc(env);
+  if (doc.kill) return null;
+  const items = doc.items.filter((c) => c.enabled && c.keySealed && isDeepseekConn(c));
+  items.sort((a, b) => Number(b.provider === 'deepseek') - Number(a.provider === 'deepseek') || a.priority - b.priority);
+  return items[0] ?? null;
+}
+export async function chatViaConn(env: Env, conn: Conn, messages: Msg[], maxTokens: number, temperature: number): Promise<{ text: string; model: string } | null> {
+  const def = providerById(conn.provider);
+  const model = conn.model || def?.model || 'deepseek-chat';
+  if (def?.aiKind === 'gemini') return null;
+  const r = await callConn(env, conn, { path: '/chat/completions', json: { model, messages, max_tokens: maxTokens, temperature } });
+  if (!r.ok) return null;
+  const j = r.json as { choices?: { message?: { content?: string } }[] } | undefined;
+  const text = (j?.choices?.[0]?.message?.content ?? '').trim();
+  return text ? { text, model: `${conn.provider}:${model}` } : null;
+}
+
+
 /** Chat completion through the owner's enabled AI connections, in priority order. null → use Workers AI. */
 export async function chatViaConnections(env: Env, kind: string, messages: Msg[], maxTokens: number, temperature: number): Promise<{ text: string; model: string } | null> {
   let list: Conn[];

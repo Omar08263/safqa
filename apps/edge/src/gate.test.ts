@@ -1,7 +1,9 @@
-import { describe, expect, it } from 'vitest';
-import { DAILY_CAP, gateEnabled, localJudge, looksLikeInjection, newCode, normalizeCode } from './gate';
+import { beforeEach, describe, expect, it } from 'vitest';
+
+import { _resetGateCfg, DAILY_CAP, gateEnabled, localJudge, looksLikeInjection, newCode, normalizeCode } from './gate';
 
 describe('gate', () => {
+  beforeEach(() => _resetGateCfg());
   it('mints well-formed, unique, look-alike-free codes', () => {
     const a = newCode(); const b = newCode();
     expect(a).toMatch(/^SAFQA-[A-HJKMNP-Z2-9]{4}-[A-HJKMNP-Z2-9]{4}-[A-HJKMNP-Z2-9]{4}$/);
@@ -19,10 +21,33 @@ describe('gate', () => {
   });
   it('kill switch defaults to ON and turns off with 0/off', async () => {
     const kv = (v: string | null) => ({ KV: { get: async () => v } }) as never;
-    expect(await gateEnabled(kv(null))).toBe(true);
-    expect(await gateEnabled(kv('1'))).toBe(true);
-    expect(await gateEnabled(kv('0'))).toBe(false);
-    expect(await gateEnabled(kv('off'))).toBe(false);
+    for (const [flag, on] of [[null, true], ['1', true], ['0', false], ['off', false]] as const) {
+      _resetGateCfg();
+      expect(await gateEnabled(kv(flag))).toBe(on);
+    }
     expect(DAILY_CAP).toBe(8);
+  });
+});
+
+import { codePrefix, DEFAULT_CFG, doormanSys, parseCfg, SAFETY_RULES } from './gate';
+
+describe('gate config', () => {
+  it('clamps and defaults comfortably', () => {
+    expect(parseCfg({})).toMatchObject({ enabled: true, provider: 'auto', deepseekCap: 300, dailyCap: 8, passScore: 7, needWins: 2, codeTtlHours: 24, persona: '' });
+    expect(parseCfg({ provider: 'deepseek', deepseekCap: 50, dailyCap: 3, passScore: 9, needWins: 1, codeTtlHours: 12, persona: '  كن هادئ  ', enabled: false })).toMatchObject({ provider: 'deepseek', deepseekCap: 50, dailyCap: 3, passScore: 9, needWins: 1, codeTtlHours: 12, persona: 'كن هادئ', enabled: false });
+    expect(parseCfg({ provider: 'nope', passScore: 2, dailyCap: 999, deepseekCap: -1, needWins: 0, codeTtlHours: 0 }).provider).toBe('auto');
+    expect(parseCfg({ passScore: 2 }).passScore).toBe(5);
+    expect(parseCfg({ passScore: 99 }).passScore).toBe(9);
+    expect(parseCfg({ dailyCap: 999 }).dailyCap).toBe(50);
+    expect(parseCfg({ enabled: 'off' }).enabled).toBe(false);
+  });
+  it('keeps hard safety rules even with a custom persona', () => {
+    const s = doormanSys('انت حارس لطيف');
+    expect(s.startsWith('انت حارس لطيف')).toBe(true);
+    expect(s).toContain(SAFETY_RULES.slice(0, 40));
+    expect(doormanSys('')).toContain('حارس بوابة صفقة');
+  });
+  it('shows only a prefix of an invite code', () => {
+    expect(codePrefix('SAFQA-ABCD-EFGH-IJKL')).toBe('SAFQA-ABCD-••••-••••');
   });
 });
