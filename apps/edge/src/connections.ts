@@ -417,8 +417,21 @@ export function completionText(json: unknown, raw = ''): string {
     const c0 = Array.isArray(choices) ? choices[0] as Record<string, unknown> | undefined : undefined;
     const msg = (c0?.message && typeof c0.message === 'object' ? c0.message : c0?.delta) as Record<string, unknown> | undefined;
     const content = msg?.content ?? msg?.reasoning_content ?? c0?.text ?? c0?.content;
-    if (typeof content === 'string') return content.trim();
-    if (Array.isArray(content)) return content.map((p) => (typeof p === 'string' ? p : (p && typeof p === 'object' ? String((p as { text?: string; content?: string }).text ?? (p as { content?: string }).content ?? '') : ''))).join('').trim();
+    if (typeof content === 'string' && content.trim()) return content.trim();
+    if (Array.isArray(content)) {
+      const joined = content.map((p) => (typeof p === 'string' ? p : (p && typeof p === 'object' ? String((p as { text?: string; content?: string }).text ?? (p as { content?: string }).content ?? '') : ''))).join('').trim();
+      if (joined) return joined;
+    }
+    const harvest = (obj: Record<string, unknown> | undefined) => {
+      if (!obj) return '';
+      for (const [k, v] of Object.entries(obj)) {
+        if (k === 'role' || k === 'name' || k === 'finish_reason' || k === 'index') continue;
+        if (typeof v === 'string' && v.trim()) return v.trim();
+      }
+      return '';
+    };
+    const harvested = harvest(msg) || harvest(c0);
+    if (harvested) return harvested;
     for (const k of ['output_text', 'output', 'response', 'text', 'content', 'answer', 'result']) {
       if (typeof inner[k] === 'string' && (inner[k] as string).trim()) return (inner[k] as string).trim();
     }
@@ -434,7 +447,7 @@ export async function chatViaConn(env: Env, conn: Conn, messages: Msg[], maxToke
   const r = await callConn(env, conn, { path: '/chat/completions', json: { model, messages, max_tokens: maxTokens, temperature } });
   if (!r.ok) return null;
   const text = completionText(r.json, r.text);
-  if (!text) console.log('conn chat empty', conn.provider, r.status, r.json && typeof r.json === 'object' ? Object.keys(r.json as object) : typeof r.json);
+  if (!text) { const j = r.json as { choices?: Record<string, unknown>[] } | undefined; const c0 = j?.choices?.[0]; const msg = c0?.message as Record<string, unknown> | undefined; console.log('conn chat empty', conn.provider, r.status, 'n', Array.isArray(j?.choices) ? j!.choices!.length : -1, 'c0', c0 ? Object.keys(c0) : null, 'msg', msg ? Object.keys(msg) : null, 'ctype', msg ? typeof msg.content : null); }
   return text ? { text, model: `${conn.provider}:${model}` } : null;
 }
 
