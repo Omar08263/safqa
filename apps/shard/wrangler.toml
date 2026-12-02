@@ -1,0 +1,9 @@
+name = "safqa-shard"
+main = "src/index.ts"
+compatibility_date = "2025-01-01"
+account_id = "8d3e5f42d1547fe22364454f6a57dcf8"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "safqa2"
+database_id = "c1024e3f-7d1d-4c4e-9a0a-f96c3f52e9f9"

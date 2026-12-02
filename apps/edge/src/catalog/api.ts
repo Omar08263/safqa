@@ -11,6 +11,7 @@ import * as amazon from './amazon';
 import * as amz from './amazon-page';
 import { aiExtract, healedSelector } from './ingest';
 import { dealDna, fakeDiscount, seasonAdvice } from './insights';
+import { mergeCardRows, SHARD_STORES, shardMeta, shardProduct, shardSearch, tursoCounts, unionProductRows } from './shard';
 import { markDirty } from '../failover/dirty';
 import { writeOrQueue } from '../failover/tiers';
 import { verifyJwt } from '../util';
@@ -146,8 +147,18 @@ export async function search(env: Env, sp: URLSearchParams) {
   } else {
     const order = sort === 'price' ? 'c.price ASC' : sort === '-price' ? 'c.price DESC' : sort === 'drop' ? 'c.drop_at DESC' : sort === 'new' ? 'c.first_seen DESC' : 'c.heat DESC';
     rows = (await env.DB.prepare(`SELECT ${CARD_COLS} FROM catalog c WHERE 1=1${where} ${sort === 'drop' ? 'AND c.drop_at IS NOT NULL' : ''} ORDER BY ${order} LIMIT ? OFFSET ?`).bind(...binds, limit + 1, page * limit).all<Row>()).results;
+    // Shard-store browse (noon/amazon/azzam/wayup live on the second shard): page 0 merges shard rows.
+    if (store && SHARD_STORES.has(store) && page === 0) {
+      const srows = await shardSearch(env, '', store, limit + 1).catch(() => [] as Row[]);
+      if (srows.length) rows = mergeCardRows(rows, srows);
+    }
     const more = rows.length > limit;
     return { items: rows.slice(0, limit).map(toCard), page, more, total: null, fuzzy: false };
+  }
+  // Merge second-shard results (heavy catalogues) into text search; main-only on any shard failure.
+  if (!store || SHARD_STORES.has(store)) {
+    const srows = await shardSearch(env, qRaw, store, 200).catch(() => [] as Row[]);
+    if (srows.length) rows = mergeCardRows(rows, srows);
   }
   if (sort === 'price') rows.sort((a, b) => a.price - b.price);
   else if (sort === '-price') rows.sort((a, b) => b.price - a.price);
@@ -160,7 +171,12 @@ const count = (rows: Row[], k: string) => Object.entries(rows.reduce<Record<stri
 
 // ---------------- product ----------------
 export async function product(env: Env, id: string, exec?: ExecutionContext) {
-  const r = await env.DB.prepare('SELECT * FROM catalog WHERE id=?').bind(id).first<Row>();
+  const [mainRow, shardRow] = await Promise.all([
+    env.DB.prepare('SELECT * FROM catalog WHERE id=?').bind(id).first<Row>(),
+    shardProduct(env, id).catch(() => null),
+  ]);
+  // Cross-shard comparison: same product id in both shards -> union the offers.
+  const r = mainRow && shardRow ? unionProductRows(mainRow, shardRow) : (mainRow ?? shardRow);
   if (!r) return null;
   const similar = (await env.DB.prepare(`SELECT ${CARD_COLS} FROM catalog WHERE category=? AND id<>? AND brand IS ? AND price < 1000000 ORDER BY heat DESC LIMIT 8`).bind(r.category, id, r.brand).all<Row>()).results;
   // Refresh on view (Keepa-style): a stale Shopify offer is re-read right away in the background.
@@ -502,13 +518,19 @@ export async function meta(env: Env) {
   const live = await env.DB.prepare('SELECT COUNT(*) AS products, COALESCE(SUM(n_offers),0) AS offers FROM catalog').first<{ products: number; offers: number }>();
   const storeCounts = (await env.DB.prepare('SELECT store, COUNT(*) AS n FROM catalog GROUP BY store').all<Row>()).results;
   const countByStore = new Map(storeCounts.map((r) => [String(r.store), Number(r.n)]));
+  // Second shard (sutoor safqa2) counts merged in; Turso shadow counts for dual-write parity.
+  const sm = await shardMeta(env).catch(() => null);
+  if (sm) for (const s of sm.stores) countByStore.set(String(s.store), (countByStore.get(String(s.store)) ?? 0) + Number(s.n));
+  const turso = await tursoCounts(env).catch(() => null);
   const stores = (await env.DB.prepare('SELECT * FROM stores ORDER BY products DESC').all<Row>()).results;
   const cats = await memo(env, 'meta:cats', 3 * 3600, async () => (await env.DB.prepare('SELECT category, COUNT(*) n FROM catalog GROUP BY category').all<Row>()).results);
   const drops24 = (await env.DB.prepare('SELECT COUNT(*) n FROM drops WHERE at > ?').bind(new Date(Date.now() - 86400_000).toISOString()).first<{ n: number }>())?.n ?? 0;
   return {
     ...m,
-    products: live?.products ?? 0,
-    offers: live?.offers ?? 0,
+    products: (live?.products ?? 0) + (sm?.products ?? 0),
+    offers: (live?.offers ?? 0) + (sm?.offers ?? 0),
+    shard: sm ? { products: sm.products, offers: sm.offers } : null,
+    tursoShadow: turso,
     at: new Date().toISOString(),
     drops24, amazon: amazon.configured(env), noon: Boolean(env.NOON_FEED_URL),
     stores: stores.map((s) => ({ ...storeInfo(s.id), kind: s.kind, products: countByStore.get(String(s.id)) ?? s.products ?? 0, lastCrawl: s.last_crawl })),

@@ -4,6 +4,10 @@ export interface Env {
   KV: KVNamespace;
   OBS?: AnalyticsEngineDataset;
   HUNTER_TOKEN?: string;
+  SHARD_API?: string;
+  SHARD_TOKEN?: string;
+  TURSO_DB_URL?: string;
+  TURSO_DB_TOKEN?: string;
   AI: Ai;
   ALLOWED_ORIGINS: string;
   GOOGLE_CLIENT_ID: string;
