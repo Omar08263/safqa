@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { _resetConnState, buildConn, callConn, capReached, chatViaConnections, cleanHeaders, cleanPaths, connUrl, flushUsage, isDeepseekConn, maskKey, notifyViaConnections, pathAllowed, providerById, publicConn, readDoc, rpmAllow, testConn, usageOf, writeDoc, type Conn } from './connections';
+import { _resetConnState, buildConn, callConn, capReached, chatViaConnections, cleanHeaders, cleanPaths, connUrl, flushUsage, completionText, isDeepseekConn, maskKey, notifyViaConnections, pathAllowed, providerById, publicConn, readDoc, rpmAllow, testConn, usageOf, writeDoc, type Conn } from './connections';
 import { open } from './security/crypto';
 import { b64url } from './util';
 
@@ -250,5 +250,15 @@ describe('DeepSeek connection match', () => {
     expect(isDeepseekConn({ provider: 'openai_compat', name: 'Deepseek', baseUrl: 'https://api.numes.ai/api/v1' })).toBe(true);
     expect(isDeepseekConn({ provider: 'openai_compat', name: 'other', baseUrl: 'https://api.deepseek.com/v1' })).toBe(true);
     expect(isDeepseekConn({ provider: 'groq', name: 'fast', baseUrl: 'https://api.groq.com/openai/v1' })).toBe(false);
+  });
+});
+
+describe('completionText', () => {
+  it('reads OpenAI, array-content, and wrapped data shapes', () => {
+    expect(completionText({ choices: [{ message: { content: '  hi  ' } }] })).toBe('hi');
+    expect(completionText({ choices: [{ message: { content: [{ type: 'text', text: 'ahlan' }] } }] })).toBe('ahlan');
+    expect(completionText({ data: { choices: [{ message: { content: 'ok' } }] } })).toBe('ok');
+    expect(completionText({ output_text: 'yo' })).toBe('yo');
+    expect(completionText(null, '{"choices":[{"message":{"content":"from-raw"}}]}')).toBe('from-raw');
   });
 });

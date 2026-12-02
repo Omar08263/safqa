@@ -407,14 +407,34 @@ export async function findDeepseekConn(env: Env): Promise<Conn | null> {
   items.sort((a, b) => Number(b.provider === 'deepseek') - Number(a.provider === 'deepseek') || a.priority - b.priority);
   return items[0] ?? null;
 }
+export function completionText(json: unknown, raw = ''): string {
+  const take = (j: unknown): string => {
+    if (typeof j === 'string') return j.trim();
+    if (!j || typeof j !== 'object') return '';
+    const o = j as Record<string, unknown>;
+    const inner = o.data && typeof o.data === 'object' && !('choices' in o) ? o.data as Record<string, unknown> : o;
+    const choices = inner.choices;
+    const c0 = Array.isArray(choices) ? choices[0] as Record<string, unknown> | undefined : undefined;
+    const msg = (c0?.message && typeof c0.message === 'object' ? c0.message : c0?.delta) as Record<string, unknown> | undefined;
+    const content = msg?.content ?? msg?.reasoning_content ?? c0?.text ?? c0?.content;
+    if (typeof content === 'string') return content.trim();
+    if (Array.isArray(content)) return content.map((p) => (typeof p === 'string' ? p : (p && typeof p === 'object' ? String((p as { text?: string; content?: string }).text ?? (p as { content?: string }).content ?? '') : ''))).join('').trim();
+    for (const k of ['output_text', 'output', 'response', 'text', 'content', 'answer', 'result']) {
+      if (typeof inner[k] === 'string' && (inner[k] as string).trim()) return (inner[k] as string).trim();
+    }
+    return '';
+  };
+  return take(json) || (() => { try { return take(JSON.parse(raw)); } catch { return ''; } })();
+}
+
 export async function chatViaConn(env: Env, conn: Conn, messages: Msg[], maxTokens: number, temperature: number): Promise<{ text: string; model: string } | null> {
   const def = providerById(conn.provider);
   const model = conn.model || def?.model || 'deepseek-chat';
   if (def?.aiKind === 'gemini') return null;
   const r = await callConn(env, conn, { path: '/chat/completions', json: { model, messages, max_tokens: maxTokens, temperature } });
   if (!r.ok) return null;
-  const j = r.json as { choices?: { message?: { content?: string } }[] } | undefined;
-  const text = (j?.choices?.[0]?.message?.content ?? '').trim();
+  const text = completionText(r.json, r.text);
+  if (!text) console.log('conn chat empty', conn.provider, r.status, r.json && typeof r.json === 'object' ? Object.keys(r.json as object) : typeof r.json);
   return text ? { text, model: `${conn.provider}:${model}` } : null;
 }
 
