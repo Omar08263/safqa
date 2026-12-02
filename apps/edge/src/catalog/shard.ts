@@ -136,12 +136,17 @@ export async function tursoCounts(env: Env): Promise<{ products: number; offers:
 
 // ---------------- Turso catalog reads (Phase ب cutover, flag-gated, 2026-12-02) ----------------
 // Heavy catalog (identity + current offers) from Turso; hot fields (heat/low/med30/drop/votes)
-// stay on D1 and are merged by enrichHot(). Mode from KV 'turso:read': off (default) | shadow | on.
+// stay on D1 and are merged by enrichHot(). Mode from D1 settings key 'turso_read': off (default)
+// | shadow | on — toggled by one settings UPDATE (instant rollback), memoised 60 s; any read
+// failure (e.g. D1 read-quota outage) safely means 'off'.
 // Every call is raced at 1000 ms and best-effort: any failure -> caller falls back to the D1 path.
 export type TursoReadMode = 'off' | 'shadow' | 'on';
 export async function tursoReadMode(env: Env): Promise<TursoReadMode> {
   if (!env.TURSO_DB_URL || !env.TURSO_DB_TOKEN) return 'off';
-  const v = await withinMs(memo(env, 'turso:read-mode', 60, async () => (await env.KV.get('turso:read')) ?? 'off').catch(() => 'off'), 300, 'off');
+  const v = await withinMs(memo(env, 'turso:read-mode', 60, async () => {
+    const r = await env.DB.prepare("SELECT value FROM settings WHERE key='turso_read'").first<{ value: string }>();
+    return r?.value ?? 'off';
+  }).catch(() => 'off'), 300, 'off');
   return v === 'on' || v === 'shadow' ? v : 'off';
 }
 
