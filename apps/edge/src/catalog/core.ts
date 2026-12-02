@@ -150,6 +150,13 @@ export function matchKey(o: { title: string; brand?: string | null; gtin?: strin
   // (and "PlayStation Portal" vs "Returnal PS5") merged into one product — wrong photo,
   // wrong price, wrong offers (Omar's video, 2026-12-02). Add up to two content words.
   else if (digitToks === 1) toks = [...toks, ...all.filter((w) => !toks.includes(w)).slice(0, 2)].slice(0, 7);
+  // Arabic-only titles leave almost no Latin tokens ("…30 قرص" -> just "30"), so unrelated
+  // products collided on the bare number (six different Chefaa medicines merged, 2026-12-02).
+  // When Latin evidence is thin, the Arabic words themselves distinguish the product.
+  if (s.tokens.length < 3) {
+    const arToks = normAr(o.title).split(' ').filter((w) => /[\u0600-\u06FF]/.test(w) && w.length > 1);
+    if (arToks.length) toks = [...toks, ...arToks.slice(0, 3)];
+  }
   const cond = condition(o.title);
   return `t:${brand}:${toks.sort().join('-')}:${s.storageGb ?? ''}:${s.ramGb ?? ''}${cond === 'new' ? '' : `:${cond}`}`;
 }
@@ -167,7 +174,8 @@ export function similarity(a: string, b: string): number {
  * collisions attaching a different product's offer (wrong photo/price). Too little signal
  * (<2 tokens on either side) returns 1 so a merge is never blocked on thin evidence. */
 export function titleOverlap(a: string, b: string): number {
-  const A = new Set(parseSpecs(a).tokens), B = new Set(parseSpecs(b).tokens);
+  const tokSet = (t: string) => new Set([...parseSpecs(t).tokens, ...normAr(t).split(' ').filter((w) => /[\u0600-\u06FF]/.test(w) && w.length > 1)]);
+  const A = tokSet(a), B = tokSet(b);
   if (A.size < 2 || B.size < 2) return 1;
   let inter = 0;
   for (const x of A) if (B.has(x)) inter++;

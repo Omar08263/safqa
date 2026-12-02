@@ -25,6 +25,14 @@ describe('v5 catalog core', () => {
     expect(matchKey({ title: 'Sony PlayStation 5 Console' })).not.toBe(matchKey({ title: 'Sony DualSense Wireless Controller for PlayStation 5' }));
     // Same product, different store wording: still one key.
     expect(matchKey({ title: 'Sony PlayStation Portal Remote Player For PS5 - White' })).toBe(matchKey({ title: 'PlayStation Portal Remote Player for PS5', brand: 'Sony' }));
+    // Accessories "for" a model must not merge with the model itself.
+    expect(matchKey({ title: 'Apple iPhone 15 Pro Max 5G' })).not.toBe(matchKey({ title: 'Front Phone Screen Protector Privacy iPhone 15 Pro Max' }));
+    // Bare-number collisions across unrelated products.
+    expect(matchKey({ title: 'PartyBox 600 Portable Bluetooth Speaker With Mic - Black' })).not.toBe(matchKey({ title: 'French Coffee Maker 600 Ml' }));
+    expect(matchKey({ title: 'Fresh Built In Stainless Steel Cook Top - 5 Burners' })).not.toBe(matchKey({ title: 'Fresh Top Loading Washing Machine 5 Kg White' }));
+    // Arabic-only titles: the Arabic words distinguish products that share only a number.
+    expect(matchKey({ title: 'بلومفيل اقراص فيتامين للشعر والبشرة | 30 قرص' })).not.toBe(matchKey({ title: 'سيلينيوم اقراص مكمل غذائي | 30 قرص' }));
+    expect(matchKey({ title: 'حذاء اكتف رجالي فاشون - اسود' })).not.toBe(matchKey({ title: 'شبشب صابع اكتف رجالي' }));
     // Healthy keys are unchanged (no id churn for multi-token models).
     expect(matchKey({ title: 'Samsung Galaxy A55 5G 256GB' })).toBe('t:samsung:a55-galaxy:256:');
     expect(matchKey({ title: 'Apple iPhone 15 Pro 256GB Natural Titanium' })).toBe(matchKey({ title: 'iPhone 15 Pro, 256 GB - Natural Titanium', brand: 'Apple' }));
