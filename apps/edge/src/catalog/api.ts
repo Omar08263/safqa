@@ -495,12 +495,23 @@ export async function feed(env: Env, sp: URLSearchParams) {
 }
 export async function meta(env: Env) {
   const m = parseJ<Row>((await env.DB.prepare("SELECT value FROM settings WHERE key='catalog_meta'").first<{ value: string }>())?.value, {});
+  // Live headline counts (2026-12-02, Omar's order): the catalog_meta blob is a
+  // stale snapshot (frozen 2026-11-25) — products/offers/per-store counts are
+  // computed from the catalog itself on every call so the homepage counter is
+  // always real. The blob only carries any extra legacy fields.
+  const live = await env.DB.prepare('SELECT COUNT(*) AS products, COALESCE(SUM(n_offers),0) AS offers FROM catalog').first<{ products: number; offers: number }>();
+  const storeCounts = (await env.DB.prepare('SELECT store, COUNT(*) AS n FROM catalog GROUP BY store').all<Row>()).results;
+  const countByStore = new Map(storeCounts.map((r) => [String(r.store), Number(r.n)]));
   const stores = (await env.DB.prepare('SELECT * FROM stores ORDER BY products DESC').all<Row>()).results;
   const cats = await memo(env, 'meta:cats', 3 * 3600, async () => (await env.DB.prepare('SELECT category, COUNT(*) n FROM catalog GROUP BY category').all<Row>()).results);
   const drops24 = (await env.DB.prepare('SELECT COUNT(*) n FROM drops WHERE at > ?').bind(new Date(Date.now() - 86400_000).toISOString()).first<{ n: number }>())?.n ?? 0;
   return {
-    ...m, drops24, amazon: amazon.configured(env), noon: Boolean(env.NOON_FEED_URL),
-    stores: stores.map((s) => ({ ...storeInfo(s.id), kind: s.kind, products: s.products, lastCrawl: s.last_crawl })),
+    ...m,
+    products: live?.products ?? 0,
+    offers: live?.offers ?? 0,
+    at: new Date().toISOString(),
+    drops24, amazon: amazon.configured(env), noon: Boolean(env.NOON_FEED_URL),
+    stores: stores.map((s) => ({ ...storeInfo(s.id), kind: s.kind, products: countByStore.get(String(s.id)) ?? s.products ?? 0, lastCrawl: s.last_crawl })),
     categories: CATEGORIES.map((c) => ({ slug: c.slug, nameAr: c.ar, nameEn: c.en, emoji: c.emoji, n: cats.find((x) => x.category === c.slug)?.n ?? 0 })),
   };
 }
