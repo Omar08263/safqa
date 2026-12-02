@@ -109,6 +109,16 @@ const ipKey = async (env: Env, req: Request) => {
   const net = ip.includes(':') ? ip.split(':').slice(0, 4).join(':') : ip;
   return (await sha256(`${net}|${env.JWT_SECRET}`)).slice(0, 24);
 };
+
+export function parseScore(raw: string | null | undefined): number | null {
+  if (!raw) return null;
+  const s = Number(extractJsonLoose<{ score?: number }>(raw)?.score);
+  if (Number.isFinite(s)) return Math.max(0, Math.min(10, s));
+  const m = raw.match(/(?:score\s*[:=]\s*)?(\d+(?:\.\d+)?)/i);
+  if (!m) return null;
+  const n = Number(m[1]);
+  return n >= 0 && n <= 10 ? n : null;
+}
 function extractJsonLoose<T>(t: string): T | null {
   const m = t.match(/\{[\s\S]*\}/);
   if (!m) return null;
@@ -280,10 +290,11 @@ export function registerGate(on: On, d: Deps) {
       const chatBlock = history.slice(-6).map((m) => `${m.role === 'user' ? 'زائر' : 'حارس'}: ${m.content.replace(/<\/?chat>/gi, '')}`).join('\n');
       let score = localJudge(last.content);
       if (via !== 'local') {
-        const raw = await brain.call([{ role: 'system', content: JUDGE_SYS }, { role: 'user', content: `<chat>\n${chatBlock}\n</chat>\nآخر رسالة من الزائر: «${last.content.replace(/[«»]/g, '')}»` }], 40, 0);
-        const s = Number(extractJsonLoose<{ score?: number }>(raw ?? '')?.score);
-        if (raw && Number.isFinite(s)) { score = Math.max(0, Math.min(10, s)); via = brain.viaNow; }
-        else { via = 'local'; score = localJudge(last.content); }
+        const raw = await brain.call([{ role: 'system', content: JUDGE_SYS }, { role: 'user', content: `<chat>\n${chatBlock}\n</chat>\nآخر رسالة من الزائر: «${last.content.replace(/[«»]/g, '')}»` }], 80, 0);
+        const parsed = parseScore(raw);
+        if (raw) via = brain.viaNow;
+        if (parsed != null) score = parsed;
+        else if (!raw) { via = 'local'; await stat(c.env, 'ai:local'); }
       } else await stat(c.env, 'ai:local');
       const pass = score >= cfg.passScore;
       if (pass) { w = await bump(c.env, `gate:win:${day}:${ik}`, ttl).catch(() => 1); await stat(c.env, 'wins'); }

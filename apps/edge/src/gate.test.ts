@@ -29,7 +29,7 @@ describe('gate', () => {
   });
 });
 
-import { codePrefix, DEFAULT_CFG, doormanSys, parseCfg, SAFETY_RULES } from './gate';
+import { codePrefix, DEFAULT_CFG, doormanSys, parseCfg, parseScore, SAFETY_RULES } from './gate';
 
 describe('gate config', () => {
   it('clamps and defaults comfortably', () => {
@@ -49,5 +49,16 @@ describe('gate config', () => {
   });
   it('shows only a prefix of an invite code', () => {
     expect(codePrefix('SAFQA-ABCD-EFGH-IJKL')).toBe('SAFQA-ABCD-••••-••••');
+  });
+});
+
+describe('parseScore', () => {
+  it('accepts JSON, loose numbers, and rejects out-of-range', () => {
+    expect(parseScore('{"score": 8}')).toBe(8);
+    expect(parseScore('score: 7')).toBe(7);
+    expect(parseScore('7')).toBe(7);
+    expect(parseScore('أقدر أقيمها 6 من 10')).toBe(6);
+    expect(parseScore('99')).toBeNull();
+    expect(parseScore('')).toBeNull();
   });
 });
