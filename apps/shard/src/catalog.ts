@@ -3,7 +3,7 @@
 import { aePoint } from './budget';
 import type { Env } from './util';
 import { nowIso, parseJ } from './util';
-import { categorize, condition, guessBrand, matchKey, productId, rowHeat, searchText, type Extracted } from './core';
+import { categorize, condition, guessBrand, matchKey, normAr, productId, rowHeat, searchText, titleOverlap, type Extracted } from './core';
 
 // biome-ignore lint/suspicious/noExplicitAny: D1 rows.
 export type Row = Record<string, any>;
@@ -72,12 +72,21 @@ export async function saveOffers(env: Env, r: Row, offers: Offer[]): Promise<{ c
 
 export async function upsertOffer(env: Env, ex: Extracted, url: string, storeId: string, src: string): Promise<{ id: string; created: boolean }> {
   const brand = guessBrand(ex.title, ex.brand);
-  const key = matchKey({ title: ex.title, brand, gtin: ex.gtin, mpn: ex.mpn });
-  const id = await productId(key);
+  let key = matchKey({ title: ex.title, brand, gtin: ex.gtin, mpn: ex.mpn });
+  let id = await productId(key);
   const now = nowIso();
   if (!ex.price || ex.price >= MAX_SANE_PRICE) throw new Error('implausible_price');
   const offer: Offer = { s: storeId, u: url, p: ex.price!, l: ex.listPrice ?? null, k: ex.inStock === false ? 0 : 1, t: now, src, h: [[Math.floor(Date.now() / 60000), ex.price!]], ...(ex.image ? { i: String(ex.image).slice(0, 400) } : {}) };
-  const r = await env.DB.prepare('SELECT * FROM catalog WHERE id=?').bind(id).first<Row>();
+  let r = await env.DB.prepare('SELECT * FROM catalog WHERE id=?').bind(id).first<Row>();
+  // Merge guard (2026-12-02, Omar's video): a title-key collision must not attach a different
+  // product's offer to this row (wrong photo/price/offers on the page). New URL + near-zero
+  // title overlap -> keep them apart under the fine key. GTIN/MPN keys are never second-guessed.
+  if (r && key.startsWith('t:') && !parseJ<Offer[]>(r.offers, []).some((o) => o.u === url) && titleOverlap(ex.title, r.title) < 0.2) {
+    const fine = `${key}|${normAr(ex.title).split(' ').sort().join('-').slice(0, 160)}`;
+    const fid = await productId(fine);
+    const fr = await env.DB.prepare('SELECT * FROM catalog WHERE id=?').bind(fid).first<Row>();
+    if (fr) { r = fr; id = fid; } else { key = fine; id = fid; r = null; }
+  }
   if (r) {
     const all = parseJ<Offer[]>(r.offers, []);
     const prev = all.find((o) => o.u === url);

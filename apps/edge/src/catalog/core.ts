@@ -143,7 +143,13 @@ export function matchKey(o: { title: string; brand?: string | null; gtin?: strin
   // Model-ish tokens (contain a digit, or are product-line words) identify the product across stores;
   // marketing words ("frameless", "fhd") differ per store and are ignored when model tokens exist.
   let toks = all.filter((w) => /\d/.test(w) || MODEL_WORDS.has(w)).slice(0, 7);
-  if (toks.filter((w) => /\d/.test(w)).length === 0) toks = all.slice(0, 6);
+  const digitToks = toks.filter((w) => /\d/.test(w)).length;
+  if (digitToks === 0) toks = all.slice(0, 6);
+  // A single digit token ("5", "ps5") does not identify a product on its own: without the
+  // distinguishing words, "PlayStation 5 Console" and "PlayStation 5 DualSense Controller"
+  // (and "PlayStation Portal" vs "Returnal PS5") merged into one product — wrong photo,
+  // wrong price, wrong offers (Omar's video, 2026-12-02). Add up to two content words.
+  else if (digitToks === 1) toks = [...toks, ...all.filter((w) => !toks.includes(w)).slice(0, 2)].slice(0, 7);
   const cond = condition(o.title);
   return `t:${brand}:${toks.sort().join('-')}:${s.storageGb ?? ''}:${s.ramGb ?? ''}${cond === 'new' ? '' : `:${cond}`}`;
 }
@@ -155,6 +161,17 @@ export function similarity(a: string, b: string): number {
   let inter = 0;
   for (const x of A) if (B.has(x)) inter++;
   return inter / Math.min(A.size, B.size);
+}
+
+/** Jaccard overlap (0..1) of two titles' content tokens — merge guard against coarse-key
+ * collisions attaching a different product's offer (wrong photo/price). Too little signal
+ * (<2 tokens on either side) returns 1 so a merge is never blocked on thin evidence. */
+export function titleOverlap(a: string, b: string): number {
+  const A = new Set(parseSpecs(a).tokens), B = new Set(parseSpecs(b).tokens);
+  if (A.size < 2 || B.size < 2) return 1;
+  let inter = 0;
+  for (const x of A) if (B.has(x)) inter++;
+  return inter / (A.size + B.size - inter);
 }
 
 // Rule-based categorisation over the normalised title + breadcrumbs. Order matters (specific first).

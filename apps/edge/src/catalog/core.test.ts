@@ -18,6 +18,17 @@ describe('v5 catalog core', () => {
     expect(a).toBe(b);
     expect(a).not.toBe(c);
   });
+  it('keeps single-model-token products apart (PlayStation collisions, 2026-12-02)', () => {
+    // A bare "5"/"ps5" token must not merge different products into one row.
+    expect(matchKey({ title: 'PlayStation 5 Console' })).not.toBe(matchKey({ title: 'PlayStation 5 DualSense Controller White' }));
+    expect(matchKey({ title: 'Sony PlayStation Portal Remote Player For PS5 - White' })).not.toBe(matchKey({ title: 'Returnal PS5', brand: 'Sony' }));
+    expect(matchKey({ title: 'Sony PlayStation 5 Console' })).not.toBe(matchKey({ title: 'Sony DualSense Wireless Controller for PlayStation 5' }));
+    // Same product, different store wording: still one key.
+    expect(matchKey({ title: 'Sony PlayStation Portal Remote Player For PS5 - White' })).toBe(matchKey({ title: 'PlayStation Portal Remote Player for PS5', brand: 'Sony' }));
+    // Healthy keys are unchanged (no id churn for multi-token models).
+    expect(matchKey({ title: 'Samsung Galaxy A55 5G 256GB' })).toBe('t:samsung:a55-galaxy:256:');
+    expect(matchKey({ title: 'Apple iPhone 15 Pro 256GB Natural Titanium' })).toBe(matchKey({ title: 'iPhone 15 Pro, 256 GB - Natural Titanium', brand: 'Apple' }));
+  });
   it('prefers GTIN when present', () => {
     expect(matchKey({ title: 'x', gtin: '0194253401234' })).toBe(matchKey({ title: 'something else', gtin: '0194253401234' }));
   });
