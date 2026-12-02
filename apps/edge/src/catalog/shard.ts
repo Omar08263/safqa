@@ -39,15 +39,18 @@ export async function shardMeta(env: Env): Promise<ShardMeta | null> {
   }).catch(() => null), 300, null);
 }
 
-export async function shardSearch(env: Env, q: string, store: string | null, limit = 200): Promise<Row[]> {
+export async function shardSearch(env: Env, q: string, store: string | null, limit = 200, budgetMs = 1000): Promise<Row[]> {
   const sp = new URLSearchParams({ q, limit: String(limit) });
   if (store) sp.set('store', store);
-  const j = (await withinMs(shardFetch(env, `/api/v5/search?${sp}`), 400, null)) as { rows?: Row[] } | null;
+  // 2026-12-02: race budget 400->1000 ms. The failover deadline is 2500 ms now (was 900 when
+  // 400 was chosen); a slow shard worker silently emptied shard-store searches (amazon-eg = 0
+  // results intermittently, Omar's video 14:12). 1000 ms still leaves >1 s of headroom.
+  const j = (await withinMs(shardFetch(env, `/api/v5/search?${sp}`), budgetMs, null)) as { rows?: Row[] } | null;
   return j?.rows ?? [];
 }
 
-export async function shardProduct(env: Env, id: string): Promise<Row | null> {
-  const j = (await withinMs(shardFetch(env, `/api/v5/product/${encodeURIComponent(id)}`), 400, null)) as { row?: Row } | null;
+export async function shardProduct(env: Env, id: string, budgetMs = 1000): Promise<Row | null> {
+  const j = (await withinMs(shardFetch(env, `/api/v5/product/${encodeURIComponent(id)}`), budgetMs, null)) as { row?: Row } | null;
   return j?.row ?? null;
 }
 

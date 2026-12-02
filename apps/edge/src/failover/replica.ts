@@ -13,7 +13,8 @@
 import { DurableObject } from 'cloudflare:workers';
 import type { Env } from '../util';
 import { parseJ } from '../util';
-import { CARD_COLS, observe, productView, submitLink, vote } from '../catalog/api';
+import { CARD_COLS, observe, productView, submitLink, toCard, vote } from '../catalog/api';
+import { SHARD_STORES, shardMeta, shardProduct, shardSearch, unionProductRows } from '../catalog/shard';
 import * as amazon from '../catalog/amazon';
 import * as M from './memquery';
 import { takeDirty } from './dirty';
@@ -91,15 +92,15 @@ export class CatalogReplicaDO extends DurableObject<Env> {
     const sp = new URLSearchParams(qs);
     const at = new Date(this.kget<number>('lastSync', this.loadedAt)).toISOString();
     const ok = (o: unknown) => ({ status: 200, body: JSON.stringify(o), at });
-    if (path === '/api/v5/search') return ok(M.search(m, sp));
+    if (path === '/api/v5/search') return ok(await this.searchMerged(m, sp));
     if (path === '/api/v5/deals') return ok(M.deals(m, sp));
     if (path === '/api/v5/suggest') return ok(M.suggest(m, sp));
     if (path === '/api/v5/feed') return ok(M.feed(m, sp));
-    if (path === '/api/v5/meta') return ok(this.metaView(m));
+    if (path === '/api/v5/meta') return ok(await this.metaMerged(m));
     if (path === '/api/v5/drops') return ok(M.drops(m, this.kget<Row[]>('drops', []), Number(sp.get('since') ?? 0) || 0, Math.min(Number(sp.get('limit') ?? 30) || 30, 60)));
-    if (path === '/api/v5/compare') return ok({ items: (sp.get('ids') ?? '').split(',').slice(0, 4).map((id) => this.productOf(m, id)).filter(Boolean) });
+    if (path === '/api/v5/compare') return ok({ items: (await Promise.all((sp.get('ids') ?? '').split(',').slice(0, 4).map((id) => this.productMerged(m, id)))).filter(Boolean) });
     const pm = /^\/api\/v5\/product\/([^/]+)$/.exec(path);
-    if (pm) { const p = this.productOf(m, decodeURIComponent(pm[1]!)); return p ? ok(p) : { status: 404, body: JSON.stringify({ error: { code: 'not_found', message: 'المنتج مش موجود' } }), at }; }
+    if (pm) { const p = await this.productMerged(m, decodeURIComponent(pm[1]!)); return p ? ok(p) : { status: 404, body: JSON.stringify({ error: { code: 'not_found', message: 'المنتج مش موجود' } }), at }; }
     return null;
   }
   private metaView(m: M.Mem) { return M.meta(m, this.kget<Row>('catalogMeta', {}), this.kget<Row[]>('stores', []), this.kget<Row[]>('drops', []), { amazon: amazon.configured(this.env), noon: Boolean(this.env.NOON_FEED_URL) }); }
@@ -107,6 +108,49 @@ export class CatalogReplicaDO extends DurableObject<Env> {
     const r = m.byId.get(id); if (!r) return null;
     const d = this.bucket(bucketOf(id))[id];
     return productView(this.env, { ...r, offers: d?.[0] ?? '[]', specs: d?.[1] ?? null }, M.similar(m, r), null);
+  }
+  // 2026-12-02 (Omar: amazon products appear/disappear): the replica syncs ONLY the main DB,
+  // so shard stores (noon/amazon-eg/azzam/wayup — live on sutoor safqa2) were invisible on this
+  // tier: store search = 0, product = 404, counter short by the shard total. The shard's own
+  // quota is alive during a main-D1 outage, so merge shard rows here exactly like the primary.
+  private async searchMerged(m: M.Mem, sp: URLSearchParams) {
+    const base = M.search(m, sp);
+    const store = sp.get('store');
+    const page = Math.max(0, Number(sp.get('page') ?? 0) || 0);
+    if (page !== 0 || (store && !SHARD_STORES.has(store))) return base;
+    const q = sp.get('q') ?? '';
+    const limit = Math.min(Number(sp.get('limit') ?? 40) || 40, 100);
+    const srows = await shardSearch(this.env, q, store, q ? 200 : limit + 1, 1000).catch(() => [] as Row[]);
+    if (!srows.length) return base;
+    const seen = new Set((base.items as { id: string }[]).map((x) => x.id));
+    const extra = srows.map(toCard).filter((c) => !seen.has(c.id));
+    if (!extra.length) return base;
+    return { ...base, items: [...base.items, ...extra].slice(0, limit), more: base.more || base.items.length + extra.length > limit, total: base.total == null ? null : base.total + extra.length };
+  }
+  private async productMerged(m: M.Mem, id: string) {
+    const r = m.byId.get(id);
+    const srow = await shardProduct(this.env, id, 1000).catch(() => null);
+    if (!r && !srow) return null;
+    if (r && srow) {
+      const d = this.bucket(bucketOf(id))[id];
+      const merged = unionProductRows({ ...r, offers: d?.[0] ?? '[]', specs: d?.[1] ?? null }, srow);
+      return productView(this.env, merged, M.similar(m, merged), null);
+    }
+    if (srow) return productView(this.env, srow, M.similar(m, srow), null);
+    return this.productOf(m, id);
+  }
+  private async metaMerged(m: M.Mem) {
+    const base = this.metaView(m);
+    const sm = await shardMeta(this.env).catch(() => null);
+    if (!sm) return base;
+    const byStore = new Map(sm.stores.map((s) => [String(s.store), Number(s.n)]));
+    return {
+      ...base,
+      products: (Number((base as Row).products) || 0) + sm.products,
+      offers: (Number((base as Row).offers) || 0) + sm.offers,
+      shard: { products: sm.products, offers: sm.offers },
+      stores: (base.stores as Row[]).map((s) => ({ ...s, products: (Number(s.products) || 0) + (byStore.get(String(s.id)) ?? 0) })),
+    };
   }
 
   // ---------------- write queue ----------------

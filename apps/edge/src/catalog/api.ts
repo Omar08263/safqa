@@ -92,8 +92,13 @@ async function cached(req: Request, ttl: number, fn: () => Promise<unknown>, exe
   if (hit) return hit;
   const body = await fn();
   const res = new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': `public, max-age=${ttl}` } });
-  const put = cache.put(key, res.clone());
-  if (exec) exec.waitUntil(put); else await put;
+  // 2026-12-02: never edge-cache an empty items list — a transient empty (shard race lost /
+  // tier flap) stuck for the full TTL and showed «0 نتيجة» for shard stores (Omar's video).
+  const emptyItems = Array.isArray((body as { items?: unknown })?.items) && ((body as { items: unknown[] }).items.length === 0);
+  if (!emptyItems) {
+    const put = cache.put(key, res.clone());
+    if (exec) exec.waitUntil(put); else await put;
+  }
   return res;
 }
 
