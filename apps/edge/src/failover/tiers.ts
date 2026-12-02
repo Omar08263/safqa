@@ -14,7 +14,7 @@ import { takeDirty } from './dirty';
 import * as Ext from './ext';
 
 export const D1_DEADLINE_MS = 2500; // 2026-12-02: 900 ms was too tight for multi-query handlers (meta/product) — deadline misses served the stale Nov-25 counter and 503'd brand-new products (no fallback tier has them yet). Frontend allows 8 s; the breaker still skips D1 instantly once open.
-export const TIER_DEADLINE_MS = 450;
+export const TIER_DEADLINE_MS = 1500; // 2026-12-02: 450 ms lost cold replica-DO wakes during the D1 read-quota outage -> meta fell through to the Nov-25 static snapshot (229 products). Frontend allows 8 s; breaker skips D1 instantly while open, so the chain stays fast.
 export const EXT_DEADLINE_MS = 900; // external DBs sit late in the chain; a far region (Upstash ~1 s from some PoPs) still gets a fair chance
 export const STATIC_ORIGIN = 'https://safqaeg.pages.dev';
 
