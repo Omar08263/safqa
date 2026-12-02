@@ -18,6 +18,7 @@ type Msg = { role: 'user' | 'assistant'; content: string };
 export const DAILY_CAP = 8;
 export const NEED_WINS = 2;
 export const PASS_SCORE = 7;
+export const GLOBAL_AI_CAP = 400; // AI-backed turns per Cairo day for everyone; beyond that the strict local rules judge (protects the free AI quota)
 const CODE_TTL = 24 * 3600;
 const TOKEN_TTL = 30 * 24 * 3600;
 const ALPHA = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // no look-alikes
@@ -57,10 +58,11 @@ const JUDGE_SYS = `إنت حكم صارم جدًا. بتقيّم آخر رسال
 export async function gateEnabled(env: Env): Promise<boolean> {
   try { const v = (await env.KV.get('gate_enabled'))?.trim().toLowerCase(); return !(v === '0' || v === 'off' || v === 'false' || v === 'no'); } catch { return true; }
 }
-const ipKey = async (env: Env, req: Request) => (await sha256(`${clientIp(req) ?? 'x'}|${env.JWT_SECRET}`)).slice(0, 24);
+const ipKey = async (env: Env, req: Request) => { const ip = clientIp(req) ?? 'x'; const net = ip.includes(':') ? ip.split(':').slice(0, 4).join(':') : ip; /* IPv6 → /64 */ return (await sha256(`${net}|${env.JWT_SECRET}`)).slice(0, 24); };
 
-async function judge(env: Env, history: Msg[], last: string): Promise<{ score: number; ai: boolean }> {
+async function judge(env: Env, history: Msg[], last: string, useAi = true): Promise<{ score: number; ai: boolean }> {
   const t = history.slice(-6).map((m) => `${m.role === 'user' ? 'زائر' : 'حارس'}: ${m.content.replace(/<\/?chat>/gi, '')}`).join('\n');
+  if (!useAi) return { score: localJudge(last), ai: false };
   try {
     const out = (await env.AI.run((env.CHAT_FALLBACK_MODEL || env.CHAT_MODEL) as keyof AiModels, { messages: [{ role: 'system', content: JUDGE_SYS }, { role: 'user', content: `<chat>\n${t}\n</chat>\nآخر رسالة من الزائر: «${last.replace(/[«»]/g, '')}»` }], max_tokens: 40, temperature: 0 } as never)) as { response?: unknown };
     const j = extractJsonLoose<{ score?: number }>(typeof out.response === 'string' ? out.response : JSON.stringify(out.response ?? ''));
@@ -122,7 +124,8 @@ export function registerGate(on: On, d: Deps) {
     let w = 0;
     if (looksLikeInjection(last.content)) { reply = INJ_REPLY; }
     else {
-      const j = await judge(c.env, history, last.content);
+      const useAi = (await bump(c.env, `gate:ai:${day}`, ttl).catch(() => 1)) <= GLOBAL_AI_CAP;
+      const j = await judge(c.env, history, last.content, useAi);
       ai = j.ai;
       const pass = j.score >= PASS_SCORE;
       if (pass) w = await bump(c.env, `gate:win:${day}:${ik}`, ttl).catch(() => 1);
