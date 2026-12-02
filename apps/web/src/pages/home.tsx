@@ -34,6 +34,12 @@ export function HomePage() {
   const calendar = useQuery({ queryKey: ['calendar'], queryFn: () => client.calendar() });
   const catalog = useCatalog();
   const v5meta = useV5Meta().data;
+  // Store chips come from the LIVE catalog meta (every registered store + real product
+  // counts), never the static demo snapshot — the snapshot froze 10 stores with stale
+  // «هيكل فقط»/«محاولة أولى» labels and hid Amazon/Noon entirely (Omar, 2026-12-02).
+  const storeChips = v5meta?.stores?.length
+    ? [...v5meta.stores].sort((a, b) => b.products - a.products).map((s) => ({ slug: s.slug, nameAr: s.nameAr, nameEn: s.nameEn, label: s.products > 0 ? tr(`${s.products.toLocaleString('en')} منتج`, `${s.products.toLocaleString('en')} products`) : tr('⏳ بيتجهز', '⏳ Getting ready') }))
+    : (stores.data?.items ?? []).map((s) => ({ slug: s.slug, nameAr: s.nameAr, nameEn: s.nameEn, label: t(`status.${s.adapterStatus}`) }));
   const all = catalog.data?.items ?? [];
   const offers = all.reduce((n, p) => n + p.offerCount, 0);
   const fakeCount = (deals.data?.suspicious ?? []).length;
@@ -243,11 +249,11 @@ export function HomePage() {
         <SectionTitle title={t('stores.title')} to="/stores" more={tr('مقارنة المتاجر', 'Compare stores')} />
         <p className="-mt-2 mb-4 max-w-3xl text-sm leading-6 text-muted">{t('stores.note')}</p>
         <div className="flex flex-wrap gap-2">
-          {(stores.data?.items ?? []).map((store) => (
+          {storeChips.map((store) => (
             <Link key={store.slug} to="/search" search={{ store: store.slug }} className="glass lift inline-flex items-center gap-2 rounded-full py-2 pe-4 ps-2 text-sm">
               <StoreMark name={localized(locale, { ar: store.nameAr, en: store.nameEn })} slug={store.slug} size={24} />
               {localized(locale, { ar: store.nameAr, en: store.nameEn })}
-              <span className="ms-2 text-xs text-muted">{t(`status.${store.adapterStatus}`)}</span>
+              <span className="ms-2 text-xs text-muted">{store.label}</span>
             </Link>
           ))}
         </div>

@@ -129,7 +129,7 @@ export function StoresPage() {
   const total = rows.reduce((n, s) => n + s.products, 0);
   return (
     <div>
-      <PageHeader icon={<Store className="h-6 w-6" />} title={tr('مقارنة المتاجر', 'Store comparison')} lede={tr('كل متجر صفقة بتقرا أسعاره فعلًا النهارده: عدد المنتجات، مصدر البيانات، وآخر فحص. أمازون ونون بالرابط اللي تلزقه بس.', 'Every store Safqa really reads today: products, data source and last check. Amazon and noon only via links you paste.')} />
+      <PageHeader icon={<Store className="h-6 w-6" />} title={tr('مقارنة المتاجر', 'Store comparison')} lede={tr('كل متجر صفقة بتقرا أسعاره فعلًا النهارده: عدد المنتجات، مصدر البيانات، وآخر فحص.', 'Every store Safqa really reads today: products, data source and last check.')} />
       {meta.isPending ? <div className="skeleton h-64 w-full rounded-3xl" /> : (
         <div className="overflow-x-auto rounded-3xl border border-border bg-card">
           <table className="w-full min-w-[780px] text-sm">
@@ -141,7 +141,7 @@ export function StoresPage() {
                   <td className="p-3">{s.products > 0 ? <span className="num font-bold">{s.products.toLocaleString('en')}</span> : <span className="text-muted">{s.slug === 'elaraby' ? tr('⏸️ متوقف (رافض البوتات)', '⏸️ Paused (refuses bots)') : tr('⏳ بيتجهز', '⏳ Getting ready')}</span>}</td>
                   <td className="p-3"><StoreRatingCell store={s.slug} /><button type="button" onClick={() => setRate(rate === s.slug ? null : s.slug)} className="press mt-1 text-xs font-bold text-primary underline-offset-2 hover:underline">{tr('قيّم المتجر', 'Rate store')}</button></td>
                   <td className="p-3">{s.products > 0 && total ? <div className="flex items-center gap-2"><div className="h-2 w-20 overflow-hidden rounded-full bg-accent"><div className="h-full rounded-full bg-[var(--palm)]" style={{ width: `${Math.max(3, Math.round((s.products / total) * 100))}%` }} /></div><span className="num">{Math.round((s.products / total) * 100)}%</span></div> : <span className="text-muted">—</span>}</td>
-                  <td className="p-3 text-xs text-muted">{s.kind === 'feed' ? tr('فيد المتجر العام', 'Public store feed') : tr('Sitemap + schema.org', 'Sitemap + schema.org')}</td>
+                  <td className="p-3 text-xs text-muted">{s.kind === 'feed' ? tr('فيد المتجر العام', 'Public store feed') : s.kind === 'hunter' || s.kind === 'shard' ? tr('صيّاد صفقة', 'Safqa hunter') : tr('Sitemap + schema.org', 'Sitemap + schema.org')}</td>
                   <td className="p-3 text-xs text-muted">{s.lastCrawl ? ago(s.lastCrawl, ar) : '—'}</td>
                 </tr>{rate === s.slug ? <tr><td colSpan={6} className="p-3"><RateStoreForm store={s.slug} name={s.nameAr} onDone={() => setRate(null)} /></td></tr> : null}</Fragment>
               ))}
