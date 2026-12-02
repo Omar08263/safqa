@@ -17,9 +17,13 @@ async function goto(page: import('@playwright/test').Page, url: string) {
   }
   await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 90_000 });
   const dialog = page.locator('div[role="dialog"][aria-modal="true"]:not([aria-label="بوابة صفقة"])').first();
-  for (let i = 0; i < 8; i++) {
+  for (let i = 0; i < 10; i++) {
     if (!(await dialog.isVisible().catch(() => false))) break;
     await page.keyboard.press('Escape').catch(() => {});
+    await page.waitForTimeout(600);
+    if (!(await dialog.isVisible().catch(() => false))) break;
+    await page.getByRole('button', { name: 'اقفل' }).first().click().catch(() => {});
+    await page.getByText('تخطي', { exact: true }).first().click().catch(() => {});
     await page.waitForTimeout(600);
   }
 }
