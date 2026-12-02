@@ -1,0 +1,7 @@
+node_modules/
+test-results/
+playwright-report/
+results.json
+evidence-home.png
+discover.mjs
+discover2.mjs
