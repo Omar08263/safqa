@@ -66,8 +66,8 @@ export function registerHunter(on: On) {
     authed(c.env, c.req);
     const store = str(c.url.searchParams.get('store'), 40);
     const limit = Math.min(500, Number(c.url.searchParams.get('limit') ?? 200) || 200);
-    const rows = (await c.env.DB.prepare(`SELECT c.url, c.heat, c.checked_at, (SELECT COUNT(*) FROM watchlist w WHERE w.product_id=c.id) AS watchers
-      FROM catalog c WHERE c.store=? ORDER BY watchers DESC, c.heat DESC, c.checked_at ASC LIMIT ?`).bind(store, limit).all<{ url: string; heat: number; checked_at: string; watchers: number }>()).results;
+    const rows = (await c.env.DB.prepare(`SELECT c.url, c.heat, c.checked_at, c.price, (SELECT COUNT(*) FROM watchlist w WHERE w.product_id=c.id) AS watchers
+      FROM catalog c WHERE c.store=? ORDER BY watchers DESC, c.heat DESC, c.checked_at ASC LIMIT ?`).bind(store, limit).all<{ url: string; heat: number; checked_at: string; price: number | null; watchers: number }>()).results;
     return { store, budget: await Budget.report(c.env), urls: rows };
   });
 

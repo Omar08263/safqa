@@ -56,7 +56,7 @@ async function batch(env: Env, req: Request) {
 async function plan(env: Env, url: URL) {
   const store = str(url.searchParams.get('store'), 40);
   const limit = Math.min(500, Number(url.searchParams.get('limit') ?? 200) || 200);
-  const rows = (await env.DB.prepare('SELECT url, heat, checked_at FROM catalog WHERE store=? ORDER BY heat DESC, checked_at ASC LIMIT ?').bind(store, limit).all<{ url: string; heat: number; checked_at: string }>()).results;
+  const rows = (await env.DB.prepare('SELECT url, heat, checked_at, price FROM catalog WHERE store=? ORDER BY heat DESC, checked_at ASC LIMIT ?').bind(store, limit).all<{ url: string; heat: number; checked_at: string; price: number | null }>()).results;
   return { store, budget: await Budget.report(env), urls: rows.map((r) => ({ ...r, watchers: 0 })) };
 }
 
