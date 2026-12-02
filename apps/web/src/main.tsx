@@ -15,6 +15,7 @@ import {
   captureGoogleRedirectFromLocation,
   completeGoogleRedirectLogin,
 } from './lib/google-oauth';
+import { Gate } from './gate/Gate';
 import { PrefsProvider } from './lib/prefs';
 import { SessionProvider } from './lib/session';
 import './styles.css';
@@ -80,7 +81,7 @@ createRoot(root).render(
       <PrefsProvider>
         <SessionProvider>
           <ToastProvider>
-            <RouterProvider router={router} />
+            <Gate><RouterProvider router={router} /></Gate>
           </ToastProvider>
         </SessionProvider>
       </PrefsProvider>

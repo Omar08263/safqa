@@ -10,6 +10,7 @@ import * as T from './telegram';
 import { registerHub, statsCached } from './hub';
 import { bustMicro, d1QuotaMessage, isD1Quota, jobKind, startJob } from './jobs';
 import { registerOwnerTools } from './owner-tools';
+import { registerGate } from './gate';
 import { brainTick, registerBrain } from './brain';
 import { autopilotTick, notifyOwner } from './autopilot';
 import { tierById } from './tiers';
@@ -78,6 +79,7 @@ async function needOwner(c: Ctx): Promise<Authed> {
 const body = (c: Ctx, max?: number) => readJson<Record<string, any>>(c.req, max);
 registerHub(on, { need, needAdmin, body });
 registerOwnerTools(on, { needAdmin, body });
+registerGate(on, { needAdmin });
 registerBrain(on, { needAdmin, body });
 registerConnections(on, { needAdmin, body });
 registerE2E(on, { need, needAdmin, body });
