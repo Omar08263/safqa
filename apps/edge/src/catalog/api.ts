@@ -8,6 +8,7 @@ import type { Env } from '../util';
 import { fail, nowIso, parseJ, rateLimit, str, uid } from '../util';
 import { CATEGORIES, canonicalUrl, categorize, categoryBySlug, condition, extractProduct, guessBrand, matchKey, normAr, normQuery, plausibleEgp, predict, productId, rowHeat, searchText, type Extracted } from './core';
 import * as amazon from './amazon';
+import * as amz from './amazon-page';
 import { aiExtract, healedSelector } from './ingest';
 import { dealDna, fakeDiscount, seasonAdvice } from './insights';
 import { markDirty } from '../failover/dirty';
@@ -207,6 +208,14 @@ export const UA = 'SafqaBot/5.0 (+https://safqaeg.pages.dev/about; price compari
 async function readOffer(env: Env, o: Offer): Promise<{ price: number | null; inStock: boolean | null; listPrice?: number | null } | 'blocked' | null> {
   const u = new URL(o.u);
   if (HUNTER_ONLY.has(o.s)) return null; // hunter-only store: keep the last known price, no live fetch
+  if (o.s === 'amazon-eg') { // polite path only: 6 h cache, 1 req / 3 s, stops on any bot check
+    const asin = amz.asinFromPath(u.pathname);
+    if (!asin) return null;
+    const a = await amz.fetchProduct(env, asin);
+    if (a.status === 'blocked') return 'blocked';
+    if (a.status === 'notfound') return { price: null, inStock: false };
+    return a.status === 'ok' ? { price: a.product.price, inStock: a.product.inStock, listPrice: a.product.listPrice } : null;
+  }
   if (!(await robotsOk(env, u))) return null;
   if (SHOPIFY.has(o.s)) {
     const r = await fetch(`${u.origin}${u.pathname}.js`, { headers: { 'user-agent': UA, accept: 'application/json' }, cf: { cacheTtl: 600 } } as RequestInit);
@@ -379,6 +388,11 @@ export async function submitLink(env: Env, rawUrl: string, userKey: string) {
   const url = canonicalUrl(u.toString());
   const storeId = storeFromHost(u.hostname) ?? 'user';
   const sid = uid('sub_');
+  if (amz.isAmazonHost(u.hostname)) return submitAmazon(env, u.toString(), userKey, sid);
+  if (storeId === 'noon') { // noon refuses bot connections: dormant, no request is made
+    await env.DB.prepare('INSERT INTO submissions (id,url,user_key,status,product_id,note,created_at) VALUES (?,?,?,?,?,?,?)').bind(sid, url, userKey, 'blocked', null, 'noon dormant', nowIso()).run();
+    return { status: 'blocked', message: 'نون بيقفل القراءة الآلية، وإحنا مش بنتحايل على ده. استنّى موافقتهم الرسمية أو استخدم إضافة صفقة للمتصفح.' };
+  }
   const record = async (status: string, productId: string | null, note: string) => { await env.DB.prepare('INSERT INTO submissions (id,url,user_key,status,product_id,note,created_at) VALUES (?,?,?,?,?,?,?)').bind(sid, url, userKey, status, productId, note, nowIso()).run(); };
   // Already tracked?
   const known = await env.DB.prepare('SELECT id FROM catalog WHERE url=? LIMIT 1').bind(url).first<{ id: string }>();
@@ -393,9 +407,7 @@ export async function submitLink(env: Env, rawUrl: string, userKey: string) {
     const r = await safeFetch(url, { headers: { 'user-agent': UA, accept: 'text/html', 'accept-language': 'ar,en;q=0.8' } });
     if (!r || r.status === 403 || r.status === 429 || r.status === 503) {
       await record('blocked', null, `status ${r?.status ?? 'network'}`);
-      return { status: 'blocked', message: storeId === 'amazon-eg' || storeId === 'noon'
-        ? 'أمازون/نون بيقفلوا القراءة الآلية، وإحنا مش بنتحايل على ده. الحل الرسمي: Amazon Creators API ونون عن طريق برنامج الأفلييت (متجهّزين أول ما المفاتيح تتسجّل)، أو إضافة صفقة للمتصفح.'
-        : 'المتجر رفض الطلب الآلي — مش هنحاول نتخفّى. جرّب إضافة صفقة للمتصفح.' };
+      return { status: 'blocked', message: 'المتجر رفض الطلب الآلي — مش هنحاول نتخفّى. جرّب إضافة صفقة للمتصفح.' };
     }
     if (!r.ok) { await record('error', null, `status ${r.status}`); return { status: 'error', message: `المتجر رد بـ ${r.status}` }; }
     ex = await extractFromResponse(r, env);
@@ -405,6 +417,22 @@ export async function submitLink(env: Env, rawUrl: string, userKey: string) {
   const saved = await upsertOffer(env, ex, url, storeId, via === 'page' ? 'jsonld' : 'api');
   await record('added', saved.id, via);
   return { status: saved.created ? 'added' : 'merged', productId: saved.id, via };
+}
+/** Amazon.eg link (amazon.eg / amzn.eu / amzn.to): polite on-demand read (see amazon-page.ts), stored as a real product. */
+async function submitAmazon(env: Env, raw: string, userKey: string, sid: string) {
+  const record = async (status: string, productId: string | null, note: string, url = raw) => { await env.DB.prepare('INSERT INTO submissions (id,url,user_key,status,product_id,note,created_at) VALUES (?,?,?,?,?,?,?)').bind(sid, url.slice(0, 500), userKey, status, productId, note, nowIso()).run(); };
+  const ra = await amz.resolveAsin(env, raw);
+  if (!('asin' in ra)) { await record(ra.status, null, 'amazon-page'); return { status: ra.status, message: ra.message }; }
+  const url = `https://www.amazon.eg/dp/${ra.asin}`;
+  const r = await amz.fetchProduct(env, ra.asin);
+  if (r.status !== 'ok') { await record(r.status, null, 'amazon-page', url); return { status: r.status, message: r.message }; }
+  const known = await env.DB.prepare('SELECT id FROM catalog WHERE url=? LIMIT 1').bind(url).first<{ id: string }>();
+  if (known && r.cached) { await record('known', known.id, 'amazon-page cached', url); return { status: 'known', productId: known.id, via: 'amazon-page', fetchedAt: r.product.fetchedAt }; }
+  const p = r.product;
+  const ex: Extracted = { title: p.title, price: p.price, listPrice: p.listPrice, currency: 'EGP', image: p.image, inStock: p.inStock, crumbs: [], source: 'amazon-page' };
+  const saved = await upsertOffer(env, ex, url, 'amazon-eg', p.priceKind === 'buybox' ? 'amazon-page' : 'amazon-lowest');
+  await record('added', saved.id, 'amazon-page', url);
+  return { status: saved.created ? 'added' : 'merged', productId: saved.id, via: 'amazon-page', priceKind: p.priceKind, fetchedAt: p.fetchedAt, title: p.title, priceEgp: p.price };
 }
 /** Extension: the user's browser read the product from the page they are viewing. Labelled as user-reported. */
 export async function observe(env: Env, b: Row, userKey: string) {

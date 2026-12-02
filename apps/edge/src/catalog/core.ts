@@ -191,7 +191,7 @@ export function categorize(title: string, crumbs: string[] = [], productType?: s
 export interface Extracted {
   title: string; brand?: string | null; sku?: string | null; gtin?: string | null; mpn?: string | null; image?: string | null;
   price: number | null; listPrice?: number | null; currency?: string | null; inStock?: boolean | null; crumbs: string[];
-  rating?: number | null; reviews?: number | null; source: 'jsonld' | 'og' | 'feed' | 'api' | 'user';
+  rating?: number | null; reviews?: number | null; source: 'jsonld' | 'og' | 'feed' | 'api' | 'user' | 'amazon-page';
 }
 
 const num = (v: unknown): number | null => {

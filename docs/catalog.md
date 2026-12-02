@@ -10,8 +10,8 @@ comes from a public, sanctioned source. We never disguise the crawler, rotate pr
 | Kimo Store, Compumarts, Tradeline | Shopify storefront feed `/products.json` (public, 250/page) | Full catalogue each run (≈17k items). Prices from the feed, images from Shopify CDN (`?width=` thumbnails). |
 | 2B, Raya Shop, Sigma, El Badr, B.TECH, Jumia (electronics only) | `sitemap.xml` + schema.org JSON-LD / OpenGraph on product pages | robots.txt parsed (incl. `Crawl-delay`), ≥2.5 s between requests per host, a budget per run, incremental refresh (new pages first, then stale >3 days or `lastmod` moved). |
 | El Araby | **disabled** | Answers HTTP 404 to every request from our honestly-identified bot. We do not evade it. |
-| Amazon.eg | Amazon **Creators API** (official) | Dormant until keys exist (see below). Pasted Amazon links get an honest "needs the official API" message. |
-| noon | noon affiliate feed (`NOON_FEED_URL`) | Dormant until the affiliate programme approves us. noon blocks bots and we never disguise the crawler. |
+| Amazon.eg | **On-demand paste-a-link read** of the public `/dp/{ASIN}` page (`apps/edge/src/catalog/amazon-page.ts`), plus the **Creators API** (official, dormant until keys exist) | Only for links users paste (`amazon.eg`, `amzn.eu`, `amzn.to`, `a.co`). See *Amazon.eg on-demand read* below. No crawling/sweeps of Amazon. |
+| noon | noon affiliate feed (`NOON_FEED_URL`) | **Dormant**: noon refuses our connection (even `robots.txt`), so pasted noon links make no request and answer honestly. Waits for the affiliate programme or a written permission/feed. |
 | Users | Paste-a-link (`/#/add`) and the browser extension | Worker reads the public page only if robots allows; extension sends the product the **user** is viewing, only when they press the button. Labelled "user-reported". |
 
 Crawler identity: `SafqaBot/5.0 (+https://safqaeg.pages.dev/about; price comparison; contact via site)`.
@@ -65,6 +65,22 @@ write changed rows (hash-skip), so a daily refresh of 16k products costs a few t
 2. Once approved, copy the product-feed URL (CSV/XML) they give you.
 3. `npx wrangler secret put NOON_FEED_URL`, and set it for the box importer too (env `NOON_FEED_URL`).
 
+## Amazon.eg on-demand read
+
+What happens when someone pastes an Amazon link (`POST /api/v5/submit`):
+
+1. **Resolve**: `amazon.eg/.../dp/ASIN` is read locally; `amzn.eu` / `amzn.to` / `a.co` cost one gated request whose `Location` header is read (redirect not followed), cached 24 h. Anything that is not amazon.eg is refused.
+2. **robots.txt (strict, cached 24 h)**: `404` = no rules; any other failure = do not fetch. `/dp/ASIN` is allowed today.
+3. **Polite**: honest `SafqaBot` UA, **max 1 request / 3 s** to Amazon (global, KV gate; a short gap is waited out), **400 requests/day** cap, results cached **6 h** in KV (`amz:p:ASIN`), so watching a product never re-fetches inside 6 h.
+4. **Hard stop**: HTTP 403/429/503, a captcha / "Robot Check" page, or `api-services-support@amazon` sets a **1 h circuit breaker** (`amz:blocked`); no request is made while it is open and nothing is retried. The user gets the honest message.
+5. **Parse (pure, no DOM)**: title (`#productTitle`), ASIN, image (`#landingImage`, largest), availability, and the price **only from the buy-box blocks** (`corePriceDisplay_desktop_feature_div`, `corePrice_feature_div`, `apex_desktop`, ...; prefers `priceToPay`, ignores strike-through list price). Carousels, "customers also viewed" and bestseller price spans are never read. Example: `B0GWK4B45N` shows `35,999` and `28,498`; `28,498` belongs to another ASIN (`B0GRBND7VB`) in a carousel.
+6. **No featured offer**: some pages have no buy box (`لا تتوفر عروض مميزة`). Then the price is the cheapest *new* offer from other sellers (`(2) جديد من 35,999`) and the offer is stored with `source = amazon-lowest` instead of `amazon-page` (buy-box price).
+7. **Store**: saved as a normal product (store `amazon-eg`, canonical URL `https://www.amazon.eg/dp/ASIN`, offer time = fetch time) and shown in price history. The existing refresh cron re-reads it through the same gate (so at most every 6 h).
+
+Tests: `apps/edge/src/catalog/amazon-page.test.ts` with a real saved page excerpt (`fixtures/amazon-eg-B0GWK4B45N-no-buybox.html`) and a synthetic buy-box page.
+
+Parsing references we compared (we wrote a small dependency-free parser because Workers have a tight CPU budget): [scrapinghub/extruct](https://github.com/scrapinghub/extruct) and [scrapinghub/price-parser](https://github.com/scrapinghub/price-parser) (Python, same ideas: microdata/JSON-LD + price normalisation), [indix/web-auto-extractor](https://github.com/indix/web-auto-extractor), [StNick/pricepatrol-parser](https://github.com/StNick/pricepatrol-parser). Anything whose value is evading blocks was rejected.
+
 ## Freshness, measured honestly (Nov 25, 2026)
 
 | Source | How | Realistic freshness |
@@ -74,7 +90,7 @@ write changed rows (hash-skip), so a daily refresh of 16k products costs a few t
 | 2B, Raya, Sigma, El Badr, Jumia (sitemaps) | Box crawler `deploy/catalog/crawl.ts`, a few hundred pages per run, ≥2.5 s apart | Whenever a crawl runs (manual or scheduled on the box), so **hours to days** |
 | B.TECH | safqa-hunter streams its 45 MB sitemap (60,861 product URLs) and reads schema.org JSON-LD; 3,000 pages/day | **Backfill ~20 days**, then daily |
 | El Araby | Sitemap (6,369 products) returns 200, but every product page returns `404 Not Found` to SafqaBot. A Magento GraphQL endpoint answers, but using it to get around their UA block would be evasion. | **Disabled.** Path: ask El Araby for a feed or permission. |
-| Amazon.eg | Associates tag on outbound links (active when `AMAZON_PARTNER_TAG` is set). The Creators API needs final Associates acceptance **plus 10 qualified sales in the trailing 30 days**. Pasted links and the extension work today. Keepa has no amazon.eg. | **On demand** until API eligibility |
+| Amazon.eg | Pasted links are read on demand (polite, robots-checked, 6 h cache, circuit breaker). Associates tag on outbound links (active when `AMAZON_PARTNER_TAG` is set). The Creators API needs final Associates acceptance **plus 10 qualified sales in the trailing 30 days**. Keepa has no amazon.eg. | **On demand**, 6 h per product |
 | noon | The noon affiliate program (affiliates.noon.com) gives links/coupons, not a feed, and its terms list UAE & KSA as territory. Partner APIs cover sellers' own catalogue only. Pasted links and the extension. | **On demand**. noon blocks bots and we never disguise the crawler. |
 
 Budget: D1 free tier is 100k writes/day. Ingestion is capped at about 14 writes per tick, and each cron invocation stays within about 50 queries.
