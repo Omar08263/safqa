@@ -33,10 +33,12 @@ async function shardFetch(env: Env, path: string): Promise<unknown | null> {
 export interface ShardMeta { products: number; offers: number; stores: { store: string; n: number }[] }
 export async function shardMeta(env: Env): Promise<ShardMeta | null> {
   if (!env.SHARD_API || !env.SHARD_TOKEN) return null;
+  // 2026-12-02: race 300->1000 ms (memoised 300 s, so amortised) — at 300 ms the shard count
+  // intermittently vanished from the counter (22,080 shown instead of 23,718, Omar's video).
   return withinMs(memo(env, 'shard:meta', 300, async () => {
     const j = (await shardFetch(env, '/api/v5/meta')) as ShardMeta | null;
     return j && typeof j.products === 'number' ? j : null;
-  }).catch(() => null), 300, null);
+  }).catch(() => null), 1000, null);
 }
 
 export async function shardSearch(env: Env, q: string, store: string | null, limit = 200, budgetMs = 1000): Promise<Row[]> {
