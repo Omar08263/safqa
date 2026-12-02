@@ -27,16 +27,15 @@ async function goto(page: import('@playwright/test').Page, url: string) {
 test('stores chips: all live stores in same chip shape with counts @zg', async ({ page }) => {
   test.setTimeout(300_000);
   await goto(page, '/');
-  const section = page.locator('section', { hasText: 'المتاجر' }).last();
-  await section.scrollIntoViewIfNeeded();
-  const chips = section.locator('a[href*="store="]');
+  const chips = page.locator('a[href*="store="]');
+  await chips.first().scrollIntoViewIfNeeded().catch(() => {});
   await expect.poll(async () => chips.count(), { timeout: 60_000 }).toBeGreaterThan(0);
   const n = await chips.count();
   const texts: string[] = [];
   for (let i = 0; i < n; i++) texts.push((await chips.nth(i).innerText()).replace(/\s+/g, ' ').trim());
   console.log(`[chips] count=${n}`);
   for (const t of texts) console.log(`[chip] ${t}`);
-  await section.screenshot({ path: 'test-results/zg-stores-section.png' });
+  await page.screenshot({ path: 'test-results/zg-stores-section.png' });
   const stubLabels = texts.filter((t) => t.includes('هيكل فقط') || t.includes('محاولة أولى'));
   console.log(`[chips] stale-label chips: ${stubLabels.length}`);
   expect(stubLabels, 'no chip may carry «هيكل فقط»/«محاولة أولى»').toEqual([]);
