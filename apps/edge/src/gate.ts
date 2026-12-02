@@ -190,7 +190,7 @@ async function revokeCode(env: Env, hash: string) {
   await dropMeta(env, hash);
 }
 
-type Brain = { via: Via; readonly viaNow: Via; call: (msgs: Msg[], maxTokens: number, temperature: number) => Promise<string | null> };
+type Brain = { via: Via; call: (msgs: Msg[], maxTokens: number, temperature: number) => Promise<{ text: string | null; via: Via }> };
 async function pickBrain(env: Env, cfg: GateCfg): Promise<Brain> {
   const ttl = secsToCairoMidnight() + 3600;
   const tryDeepseek = async (): Promise<string | null | false> => {
@@ -233,18 +233,18 @@ async function pickBrain(env: Env, cfg: GateCfg): Promise<Brain> {
     return null;
   };
   let current: Via = via0;
-  const call = async (msgs: Msg[], maxTokens: number, temperature: number): Promise<string | null> => {
+  const call = async (msgs: Msg[], maxTokens: number, temperature: number): Promise<{ text: string | null; via: Via }> => {
     const chain: Via[] = current === 'local' ? ['local'] : [current, ...usable.filter((v) => v !== current)];
     for (let i = 0; i < chain.length; i++) {
       const v = chain[i];
       const text = await runOne(v, msgs, maxTokens, temperature);
-      if (text) { if (i > 0) await stat(env, 'fallback'); current = v; return text; }
+      if (text) { if (i > 0) await stat(env, 'fallback'); current = v; return { text, via: v }; }
       if (v !== 'local') await stat(env, 'fallback');
     }
     current = 'local';
-    return null;
+    return { text: null, via: 'local' };
   };
-  return { via: via0, get viaNow() { return current; }, call };
+  return { via: via0, call };
 }
 
 async function deepseekInfo(env: Env, cfg: GateCfg) {
@@ -290,21 +290,20 @@ export function registerGate(on: On, d: Deps) {
       const chatBlock = history.slice(-6).map((m) => `${m.role === 'user' ? 'زائر' : 'حارس'}: ${m.content.replace(/<\/?chat>/gi, '')}`).join('\n');
       let score = localJudge(last.content);
       if (via !== 'local') {
-        const raw = await brain.call([{ role: 'system', content: JUDGE_SYS }, { role: 'user', content: `<chat>\n${chatBlock}\n</chat>\nآخر رسالة من الزائر: «${last.content.replace(/[«»]/g, '')}»` }], 80, 0);
-        const parsed = parseScore(raw);
-        if (raw) via = brain.viaNow;
+        const judged = await brain.call([{ role: 'system', content: JUDGE_SYS }, { role: 'user', content: `<chat>\n${chatBlock}\n</chat>\nآخر رسالة من الزائر: «${last.content.replace(/[«»]/g, '')}»` }], 80, 0);
+        via = judged.via;
+        const parsed = parseScore(judged.text);
         if (parsed != null) score = parsed;
-        else if (!raw) { via = 'local'; await stat(c.env, 'ai:local'); }
+        else if (!judged.text) await stat(c.env, 'ai:local');
       } else await stat(c.env, 'ai:local');
       const pass = score >= cfg.passScore;
       if (pass) { w = await bump(c.env, `gate:win:${day}:${ik}`, ttl).catch(() => 1); await stat(c.env, 'wins'); }
       else w = await countOf(c.env, `gate:win:${day}:${ik}`);
       if (via !== 'local') {
-        const raw = await brain.call([{ role: 'system', content: doormanSys(cfg.persona) }, ...history.slice(-6), { role: 'system', content: `[[حكم الحكم على آخر رسالة: ${pass ? 'مقتنع' : 'مش مقتنع'}]]` }], 160, 0.7);
-        const t = (raw ?? '').trim();
+        const spoken = await brain.call([{ role: 'system', content: doormanSys(cfg.persona) }, ...history.slice(-6), { role: 'system', content: `[[حكم الحكم على آخر رسالة: ${pass ? 'مقتنع' : 'مش مقتنع'}]]` }], 160, 0.7);
+        const t = (spoken.text ?? '').trim();
+        if (t) via = spoken.via;
         reply = t && !/SAFQA|[A-Z0-9]{4}-[A-Z0-9]{4}/.test(t) ? t.slice(0, 500) : (pass ? pick(LOCAL_YES) : pick(LOCAL_NO));
-        if (t) via = brain.viaNow;
-        if (!t) { reply = pass ? pick(LOCAL_YES) : pick(LOCAL_NO); }
       } else reply = pass ? pick(LOCAL_YES) : pick(LOCAL_NO);
     }
     let code: string | undefined;
