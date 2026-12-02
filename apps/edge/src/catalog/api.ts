@@ -524,10 +524,19 @@ export async function meta(env: Env) {
   // 2026-12-02 (later): every query below is independent — run them ALL in
   // parallel. Sequential awaits took 400–900+ ms and deadline misses served
   // the stale counter from fallback tiers.
-  const [blobRow, live, storeCountsRes, sm, turso, storesRes, cats, drops24Res, tiers] = await Promise.all([
+  // Live counts are full-catalog scans (~44k row-reads per compute) — memoised 60 s in
+  // kstate (1 row read) so the counter stays real within a minute without burning the
+  // 5M/day free read quota (exhausted 2026-12-02 ~10:30 UTC by per-call scans + plan reads).
+  const liveCountsP = memo(env, 'meta:live', 60, async () => {
+    const [l, sc] = await Promise.all([
+      env.DB.prepare('SELECT COUNT(*) AS products, COALESCE(SUM(n_offers),0) AS offers FROM catalog').first<{ products: number; offers: number }>(),
+      env.DB.prepare('SELECT store, COUNT(*) AS n FROM catalog GROUP BY store').all<Row>(),
+    ]);
+    return { products: l?.products ?? 0, offers: l?.offers ?? 0, stores: sc.results.map((r) => ({ store: String(r.store), n: Number(r.n) })) };
+  });
+  const [blobRow, liveCounts, sm, turso, storesRes, cats, drops24Res, tiers] = await Promise.all([
     env.DB.prepare("SELECT value FROM settings WHERE key='catalog_meta'").first<{ value: string }>(),
-    env.DB.prepare('SELECT COUNT(*) AS products, COALESCE(SUM(n_offers),0) AS offers FROM catalog').first<{ products: number; offers: number }>(),
-    env.DB.prepare('SELECT store, COUNT(*) AS n FROM catalog GROUP BY store').all<Row>(),
+    liveCountsP,
     shardMeta(env).catch(() => null),
     tursoCounts(env).catch(() => null),
     env.DB.prepare('SELECT * FROM stores ORDER BY products DESC').all<Row>(),
@@ -536,15 +545,15 @@ export async function meta(env: Env) {
     tiersInfo(env).catch(() => ({ A: 0, B: 0, at: null as string | null })),
   ]);
   const m = parseJ<Row>(blobRow?.value, {});
-  const countByStore = new Map(storeCountsRes.results.map((r) => [String(r.store), Number(r.n)]));
+  const countByStore = new Map(liveCounts.stores.map((r) => [r.store, r.n]));
   // Second shard (sutoor safqa2) counts merged in; Turso shadow counts for dual-write parity.
   if (sm) for (const s of sm.stores) countByStore.set(String(s.store), (countByStore.get(String(s.store)) ?? 0) + Number(s.n));
   const stores = storesRes.results;
   const drops24 = drops24Res?.n ?? 0;
   return {
     ...m,
-    products: (live?.products ?? 0) + (sm?.products ?? 0),
-    offers: (live?.offers ?? 0) + (sm?.offers ?? 0),
+    products: liveCounts.products + (sm?.products ?? 0),
+    offers: liveCounts.offers + (sm?.offers ?? 0),
     shard: sm ? { products: sm.products, offers: sm.offers } : null,
     tursoShadow: turso,
     tiers,

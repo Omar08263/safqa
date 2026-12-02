@@ -66,8 +66,21 @@ export function registerHunter(on: On) {
     authed(c.env, c.req);
     const store = str(c.url.searchParams.get('store'), 40);
     const limit = Math.min(500, Number(c.url.searchParams.get('limit') ?? 200) || 200);
-    const rows = (await c.env.DB.prepare(`SELECT c.id, c.url, c.heat, c.checked_at, c.price, (SELECT COUNT(*) FROM watchlist w WHERE w.product_id=c.id) AS watchers
-      FROM catalog c WHERE c.store=? ORDER BY watchers DESC, c.heat DESC, c.checked_at ASC LIMIT ?`).bind(store, limit).all<{ id: string; url: string; heat: number; checked_at: string; price: number | null; watchers: number }>()).results;
+    // 2026-12-02 read-quota fix: the old correlated watchers subquery + ORDER BY watchers
+    // forced a full store scan + one subquery probe per row on EVERY call (~13k row-reads
+    // for a 6.7k-row store). The hot lane calls this every 60 s per store — it burnt the
+    // whole 5M/day free read quota by ~10:30 UTC. Now: index-ordered page via
+    // catalog_store_heat (store, heat DESC, checked_at) reads ≈ LIMIT rows, and watchers
+    // are counted in ONE bounded query for just the returned ids.
+    const base = (await c.env.DB.prepare(`SELECT c.id, c.url, c.heat, c.checked_at, c.price
+      FROM catalog c WHERE c.store=? ORDER BY c.heat DESC, c.checked_at ASC LIMIT ?`).bind(store, limit).all<{ id: string; url: string; heat: number; checked_at: string; price: number | null }>()).results;
+    const watchersById = new Map<string, number>();
+    if (base.length) {
+      const marks = base.map(() => '?').join(',');
+      const w = (await c.env.DB.prepare(`SELECT product_id, COUNT(*) AS n FROM watchlist WHERE product_id IN (${marks}) GROUP BY product_id`).bind(...base.map((r) => r.id)).all<{ product_id: string; n: number }>()).results;
+      for (const r of w) watchersById.set(r.product_id, r.n);
+    }
+    const rows = base.map((r) => ({ ...r, watchers: watchersById.get(r.id) ?? 0 }));
     // Heat tiers (Phase 0): A (volatile/top-heat) first, then B, then the rest — the instant lane
     // spends its cycles where prices actually move.
     const tiers = await tierMap(c.env).catch(() => ({} as Record<string, string>));
