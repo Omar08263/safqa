@@ -2,7 +2,7 @@
 // hot deals (heat), live drops (SSE + polling), votes, coupons, paste-a-link, personalised feed,
 // compare, and the priority recrawl used by the cron (hot/watched first, Keepa-style).
 import { outboundOk, safeFetch } from '../security/outbound';
-import { edgeCacheGet, edgeCachePut, memo } from '../infra/state';
+import { edgeCacheGet, edgeCachePut, memo, sget, sput } from '../infra/state';
 import { aePoint } from '../infra/budget';
 import type { Env } from '../util';
 import { fail, nowIso, parseJ, rateLimit, str, uid } from '../util';
@@ -531,12 +531,44 @@ export async function meta(env: Env) {
     offers: (live?.offers ?? 0) + (sm?.offers ?? 0),
     shard: sm ? { products: sm.products, offers: sm.offers } : null,
     tursoShadow: turso,
+    tiers: await tiersInfo(env).catch(() => ({ A: 0, B: 0, at: null })),
     at: new Date().toISOString(),
     drops24, amazon: amazon.configured(env), noon: Boolean(env.NOON_FEED_URL),
     stores: stores.map((s) => ({ ...storeInfo(s.id), kind: s.kind, products: countByStore.get(String(s.id)) ?? s.products ?? 0, lastCrawl: s.last_crawl })),
     categories: CATEGORIES.map((c) => ({ slug: c.slug, nameAr: c.ar, nameEn: c.en, emoji: c.emoji, n: cats.find((x) => x.category === c.slug)?.n ?? 0 })),
   };
 }
+// ---------------- heat tiers (Phase 0, final plan 2026-12-02) ----------------
+// Nightly tiers seeded from REAL drop history: A = volatile (>=3 drops/30d) or top-3% heat,
+// B = >=1 drop/30d. Everything else is C/D (batch hunts cover it). Stored in kstate; the hunter
+// plan orders A first so the instant lane spends its cycles where prices actually move.
+export async function computeTiers(env: Env): Promise<{ A: number; B: number; at: string }> {
+  const prev = parseJ<{ at?: string }>(await sget(env, 'tiers:v1'), {});
+  if (prev.at && Date.now() - Date.parse(prev.at) < 20 * 3600_000) {
+    const cur = parseJ<{ map?: Record<string, string> }>(await sget(env, 'tiers:v1'), {});
+    const vals = Object.values(cur.map ?? {});
+    return { A: vals.filter((v) => v === 'A').length, B: vals.filter((v) => v === 'B').length, at: prev.at };
+  }
+  const drops30 = (await env.DB.prepare('SELECT product_id, COUNT(*) n FROM drops WHERE at > ? GROUP BY product_id').bind(new Date(Date.now() - 30 * 86400_000).toISOString()).all<{ product_id: string; n: number }>()).results;
+  const total = (await env.DB.prepare('SELECT COUNT(*) n FROM catalog').first<{ n: number }>())?.n ?? 0;
+  const heatTop = (await env.DB.prepare('SELECT id FROM catalog ORDER BY heat DESC LIMIT ?').bind(Math.max(50, Math.round(total * 0.03))).all<{ id: string }>()).results;
+  const map: Record<string, string> = {};
+  for (const r of drops30) map[r.product_id] = r.n >= 3 ? 'A' : 'B';
+  for (const r of heatTop) map[r.id] = 'A';
+  const at = nowIso();
+  await sput(env, 'tiers:v1', JSON.stringify({ at, map }));
+  const vals = Object.values(map);
+  return { A: vals.filter((v) => v === 'A').length, B: vals.filter((v) => v === 'B').length, at };
+}
+export async function tierMap(env: Env): Promise<Record<string, string>> {
+  return memo(env, 'tiers:map', 3600, async () => parseJ<{ map?: Record<string, string> }>(await sget(env, 'tiers:v1'), {}).map ?? {}).catch(() => ({}));
+}
+export async function tiersInfo(env: Env): Promise<{ A: number; B: number; at: string | null }> {
+  const t = parseJ<{ at?: string; map?: Record<string, string> }>(await sget(env, 'tiers:v1'), {});
+  const vals = Object.values(t.map ?? {});
+  return { A: vals.filter((v) => v === 'A').length, B: vals.filter((v) => v === 'B').length, at: t.at ?? null };
+}
+
 export async function drops(env: Env, since: number, limit = 30) {
   const rows = (await env.DB.prepare(`SELECT d.id AS drop_id, d.old, d.new, d.pct, d.at, d.store AS drop_store, ${CARD_COLS.split(',').map((x) => `c.${x}`).join(',')} FROM drops d JOIN catalog c ON c.id=d.product_id WHERE d.id > ? ORDER BY d.id DESC LIMIT ?`).bind(since, limit).all<Row>()).results;
   return { items: rows.map((r) => ({ dropId: r.drop_id, old: r.old, new: r.new, pct: r.pct, at: r.at, store: storeInfo(r.drop_store), product: toCard(r) })), last: rows[0]?.drop_id ?? since };

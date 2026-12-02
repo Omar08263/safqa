@@ -10,12 +10,20 @@ type Row = Record<string, any>;
 
 export const SHARD_STORES = new Set(['noon', 'amazon-eg', 'azzam', 'wayup']);
 
+/** Race a best-effort external call against a short budget: failover gives the primary handler
+ *  only 900 ms (D1_DEADLINE_MS) — a slow shard/Turso fetch must NEVER push meta/search/product
+ *  past it, or stale fallback tiers get served instead of live data (regression 2026-12-02). */
+async function withinMs<T>(p: Promise<T>, ms: number, fallback: T): Promise<T> {
+  let t: ReturnType<typeof setTimeout>;
+  return Promise.race([p, new Promise<T>((res) => { t = setTimeout(() => res(fallback), ms); })]).finally(() => clearTimeout(t));
+}
+
 async function shardFetch(env: Env, path: string): Promise<unknown | null> {
   if (!env.SHARD_API || !env.SHARD_TOKEN) return null;
   try {
     const r = await fetch(`${env.SHARD_API}${path}`, {
       headers: { authorization: `Bearer ${env.SHARD_TOKEN}` },
-      signal: AbortSignal.timeout(2500),
+      signal: AbortSignal.timeout(1200),
     });
     if (!r.ok) return null;
     return await r.json();
@@ -25,21 +33,21 @@ async function shardFetch(env: Env, path: string): Promise<unknown | null> {
 export interface ShardMeta { products: number; offers: number; stores: { store: string; n: number }[] }
 export async function shardMeta(env: Env): Promise<ShardMeta | null> {
   if (!env.SHARD_API || !env.SHARD_TOKEN) return null;
-  return memo(env, 'shard:meta', 60, async () => {
+  return withinMs(memo(env, 'shard:meta', 300, async () => {
     const j = (await shardFetch(env, '/api/v5/meta')) as ShardMeta | null;
     return j && typeof j.products === 'number' ? j : null;
-  }).catch(() => null);
+  }).catch(() => null), 300, null);
 }
 
 export async function shardSearch(env: Env, q: string, store: string | null, limit = 200): Promise<Row[]> {
   const sp = new URLSearchParams({ q, limit: String(limit) });
   if (store) sp.set('store', store);
-  const j = (await shardFetch(env, `/api/v5/search?${sp}`)) as { rows?: Row[] } | null;
+  const j = (await withinMs(shardFetch(env, `/api/v5/search?${sp}`), 400, null)) as { rows?: Row[] } | null;
   return j?.rows ?? [];
 }
 
 export async function shardProduct(env: Env, id: string): Promise<Row | null> {
-  const j = (await shardFetch(env, `/api/v5/product/${encodeURIComponent(id)}`)) as { row?: Row } | null;
+  const j = (await withinMs(shardFetch(env, `/api/v5/product/${encodeURIComponent(id)}`), 400, null)) as { row?: Row } | null;
   return j?.row ?? null;
 }
 
@@ -103,7 +111,7 @@ async function tursoQuery(env: Env, sql: string): Promise<unknown[][] | null> {
       method: 'POST',
       headers: { authorization: `Bearer ${env.TURSO_DB_TOKEN}`, 'content-type': 'application/json' },
       body: JSON.stringify({ requests: [{ type: 'execute', stmt: { sql } }, { type: 'close' }] }),
-      signal: AbortSignal.timeout(4000),
+      signal: AbortSignal.timeout(1200),
     });
     if (!r.ok) return null;
     const j = (await r.json()) as { results?: { response?: { result?: { rows?: { value: unknown }[][] } } }[] };
@@ -114,9 +122,9 @@ async function tursoQuery(env: Env, sql: string): Promise<unknown[][] | null> {
 
 export async function tursoCounts(env: Env): Promise<{ products: number; offers: number } | null> {
   if (!env.TURSO_DB_URL || !env.TURSO_DB_TOKEN) return null;
-  return memo(env, 'turso:counts', 300, async () => {
+  return withinMs(memo(env, 'turso:counts', 900, async () => {
     const rows = await tursoQuery(env, 'SELECT (SELECT COUNT(*) FROM products), (SELECT COUNT(*) FROM offers)');
     if (!rows?.length) return null;
     return { products: Number(rows[0]![0]) || 0, offers: Number(rows[0]![1]) || 0 };
-  }).catch(() => null);
+  }).catch(() => null), 300, null);
 }

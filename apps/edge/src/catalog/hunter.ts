@@ -7,7 +7,7 @@ import { sget, sput } from '../infra/state';
 import type { Env } from '../util';
 import { fail, nowIso, parseJ, str, timingSafeEqual } from '../util';
 import { canonicalUrl, plausibleEgp, type Extracted } from './core';
-import { storeFromHost, upsertOffer, type On } from './api';
+import { storeFromHost, tierMap, upsertOffer, type On } from './api';
 import { aiExtract } from './ingest';
 
 const MAX_BATCH = 6; // free plan: ≤50 D1 queries per invocation; an upsert costs ~2-6
@@ -66,9 +66,14 @@ export function registerHunter(on: On) {
     authed(c.env, c.req);
     const store = str(c.url.searchParams.get('store'), 40);
     const limit = Math.min(500, Number(c.url.searchParams.get('limit') ?? 200) || 200);
-    const rows = (await c.env.DB.prepare(`SELECT c.url, c.heat, c.checked_at, c.price, (SELECT COUNT(*) FROM watchlist w WHERE w.product_id=c.id) AS watchers
-      FROM catalog c WHERE c.store=? ORDER BY watchers DESC, c.heat DESC, c.checked_at ASC LIMIT ?`).bind(store, limit).all<{ url: string; heat: number; checked_at: string; price: number | null; watchers: number }>()).results;
-    return { store, budget: await Budget.report(c.env), urls: rows };
+    const rows = (await c.env.DB.prepare(`SELECT c.id, c.url, c.heat, c.checked_at, c.price, (SELECT COUNT(*) FROM watchlist w WHERE w.product_id=c.id) AS watchers
+      FROM catalog c WHERE c.store=? ORDER BY watchers DESC, c.heat DESC, c.checked_at ASC LIMIT ?`).bind(store, limit).all<{ id: string; url: string; heat: number; checked_at: string; price: number | null; watchers: number }>()).results;
+    // Heat tiers (Phase 0): A (volatile/top-heat) first, then B, then the rest — the instant lane
+    // spends its cycles where prices actually move.
+    const tiers = await tierMap(c.env).catch(() => ({} as Record<string, string>));
+    const rank = (id: string) => (tiers[id] === 'A' ? 0 : tiers[id] === 'B' ? 1 : 2);
+    rows.sort((a, b) => rank(a.id) - rank(b.id) || b.watchers - a.watchers || b.heat - a.heat);
+    return { store, budget: await Budget.report(c.env), urls: rows.map((r) => ({ ...r, tier: tiers[r.id] ?? 'C' })) };
   });
 
   /** AI self-healing: given a page's price-like text candidates, return the selector/price (Workers AI, daily-capped). */

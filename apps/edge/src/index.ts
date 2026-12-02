@@ -912,6 +912,8 @@ export default {
       exec.waitUntil((async () => {
         await ensureState(env);
         if (!(await D1G.backgroundAllowed(env))) { console.log('d1guard: ingest/recrawl/smart skipped'); await Budget.flush(env, true); return; }
+        // Nightly heat tiers (Phase 0): recomputed once a day (~03:00 Cairo) from real drop history.
+        if (cairoH === 3 && d.getUTCMinutes() < 10) { Budget.setJob('tiers'); await V5.computeTiers(env).catch((e) => console.log('tiers', String(e))); }
         Budget.setJob('ingest'); await Ingest.ingestTick(env).catch((e) => console.log('ingest', String(e)));
         Budget.setJob('recrawl'); await Ingest.adaptiveRecrawl(env, 3).catch((e) => console.log('recrawl', String(e)));
         Budget.setJob('smart'); await Smart.smartTick(env, d).catch((e) => console.log('smart', String(e)));
