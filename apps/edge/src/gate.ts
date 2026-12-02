@@ -4,7 +4,7 @@
 //                             convinced = score ≥ 7 on 2 turns → the Worker (never the model) mints a one-time code.
 //  - POST /api/gate/redeem   { code }    → signed unlock token (typ:"gate", never accepted as an access token)
 //  - Hub: GET/POST /api/v2/admin/gate (kill switch = KV `gate_enabled`, default ON), POST /api/v2/admin/gate/codes.
-// Free-tier friendly: state lives in KV (one write per chat turn), codes are stored hashed with a TTL.
+// State: the kill switch is KV; counters + one-time codes live in D1's `rate` table (atomic, strongly consistent; codes hashed).
 import { authenticate } from './auth';
 import { clientIp } from './security/guard';
 import { cairoDay, type Env, fail, rateLimit, readJson, sha256, signJwt, uid, verifyJwt } from './util';
@@ -14,7 +14,6 @@ type Ctx = { env: Env; req: Request; url: URL; p: string[] };
 type On = (method: string, path: string, h: (c: any) => unknown) => void;
 type Deps = { needAdmin: (c: any) => Promise<string> };
 type Msg = { role: 'user' | 'assistant'; content: string };
-type State = { n: number; w: number; minted?: boolean };
 
 export const DAILY_CAP = 8;
 export const NEED_WINS = 2;
@@ -79,8 +78,21 @@ async function doorman(env: Env, history: Msg[], verdict: boolean): Promise<stri
     return t.slice(0, 500);
   } catch (e) { console.log('gate doorman failed', String(e).slice(0, 120)); return null; }
 }
-async function storeCode(env: Env, code: string, src: string, ttl: number) {
-  await env.KV.put(`gate:code:${await sha256(normalizeCode(code))}`, JSON.stringify({ at: Date.now(), src }), { expirationTtl: ttl });
+/** Atomic per-key counter in D1's `rate` table (strongly consistent, unlike KV reads). Returns the new count. */
+async function bump(env: Env, key: string, ttlSec: number): Promise<number> {
+  const now = Math.floor(Date.now() / 1000);
+  const r = await env.DB.prepare('INSERT INTO rate (key,count,reset) VALUES (?1,1,?2) ON CONFLICT(key) DO UPDATE SET count = CASE WHEN reset <= ?3 THEN 1 ELSE count + 1 END, reset = CASE WHEN reset <= ?3 THEN ?2 ELSE reset END RETURNING count')
+    .bind(key, now + ttlSec, now).first<{ count: number }>();
+  return Number(r?.count ?? 1);
+}
+const secsToCairoMidnight = () => { const t = new Date(Date.now() + 2 * 3600_000); return Math.max(60, 86400 - (t.getUTCHours() * 3600 + t.getUTCMinutes() * 60 + t.getUTCSeconds())); };
+/** One-time codes live hashed in `rate` (count=1, reset=expiry); redeeming is one atomic DELETE … RETURNING. */
+async function storeCode(env: Env, code: string, _src: string, ttl: number) {
+  await env.DB.prepare('INSERT OR REPLACE INTO rate (key,count,reset) VALUES (?,1,?)').bind(`gate:code:${await sha256(normalizeCode(code))}`, Math.floor(Date.now() / 1000) + ttl).run();
+}
+async function takeCode(env: Env, code: string): Promise<boolean> {
+  const r = await env.DB.prepare('DELETE FROM rate WHERE key=? AND reset>? RETURNING key').bind(`gate:code:${await sha256(normalizeCode(code))}`, Math.floor(Date.now() / 1000)).first();
+  return !!r;
 }
 
 // ---------------------------------------------------------------- routes
@@ -99,30 +111,33 @@ export function registerGate(on: On, d: Deps) {
     const history: Msg[] = (Array.isArray(b.messages) ? b.messages : []).filter((m) => (m?.role === 'user' || m?.role === 'assistant') && typeof m.content === 'string').slice(-8).map((m) => ({ role: m.role, content: m.content.slice(0, 400) }));
     const last = [...history].reverse().find((m) => m.role === 'user');
     if (!last || last.content.trim().length < 2) fail(400, 'invalid_body', 'اكتب رسالة الأول');
-    const key = `gate:u:${cairoDay()}:${await ipKey(c.env, c.req)}`;
-    const st: State = (await c.env.KV.get(key, 'json').catch(() => null)) ?? { n: 0, w: 0 };
-    if (st.n >= DAILY_CAP) return { ok: false, capped: true, left: 0, reply: 'خلّصت محاولاتك النهارده 🌙 جرّب تاني بكرة وأنا هنا مستنيك.' };
-    st.n++;
+    const ik = await ipKey(c.env, c.req);
+    const day = cairoDay();
+    const ttl = secsToCairoMidnight() + 3600;
+    let n: number;
+    try { n = await bump(c.env, `gate:cap:${day}:${ik}`, ttl); } catch (e) { console.log('gate cap store down', String(e).slice(0, 100)); n = 1; /* D1 unavailable → fail open on the cap, AI budget still bounds us */ }
+    if (n > DAILY_CAP) return { ok: false, capped: true, left: 0, reply: 'خلّصت محاولاتك النهارده 🌙 جرّب تاني بكرة وأنا هنا مستنيك.' };
     let reply = '';
-    let score = 0;
     let ai = true;
+    let w = 0;
     if (looksLikeInjection(last.content)) { reply = INJ_REPLY; }
     else {
       const j = await judge(c.env, history, last.content);
-      score = j.score; ai = j.ai;
-      const pass = score >= PASS_SCORE;
-      if (pass) st.w++;
+      ai = j.ai;
+      const pass = j.score >= PASS_SCORE;
+      if (pass) w = await bump(c.env, `gate:win:${day}:${ik}`, ttl).catch(() => 1);
+      else w = Number((await c.env.DB.prepare('SELECT count FROM rate WHERE key=? AND reset>?').bind(`gate:win:${day}:${ik}`, Math.floor(Date.now() / 1000)).first<{ count: number }>().catch(() => null))?.count ?? 0);
       reply = (ai ? await doorman(c.env, history, pass) : null) ?? (pass ? pick(LOCAL_YES) : pick(LOCAL_NO));
     }
     let code: string | undefined;
-    if (st.w >= NEED_WINS && !st.minted) {
-      code = newCode();
-      await storeCode(c.env, code, 'ai', CODE_TTL);
-      st.minted = true;
-      reply = '🎉 اقتنعت. استحقيت دعوة. الكود ده يتستخدم مرة واحدة وصالح 24 ساعة:';
-    } else if (st.w >= NEED_WINS && st.minted) reply = 'خدت دعوتك النهارده. استخدم الكود اللي معاك، أو ارجع بكرة.';
-    await c.env.KV.put(key, JSON.stringify(st), { expirationTtl: 90_000 }).catch(() => undefined);
-    return { ok: true, reply, left: Math.max(0, DAILY_CAP - st.n), progress: Math.min(st.w, NEED_WINS), need: NEED_WINS, ai, ...(code ? { code } : {}) };
+    if (w >= NEED_WINS) {
+      const first = (await bump(c.env, `gate:mint:${day}:${ik}`, ttl).catch(() => 0)) === 1;
+      if (first) {
+        const x = newCode();
+        try { await storeCode(c.env, x, 'ai', CODE_TTL); code = x; reply = '🎉 اقتنعت. استحقيت دعوة. الكود ده يتستخدم مرة واحدة وصالح 24 ساعة:'; } catch { reply = 'اقتنعت، بس البوابة مشغولة دلوقتي. ارجع كمّل كلامك بعد شوية.'; await c.env.DB.prepare('DELETE FROM rate WHERE key=?').bind(`gate:mint:${day}:${ik}`).run().catch(() => undefined); }
+      } else reply = 'خدت دعوتك النهارده. استخدم الكود اللي معاك، أو ارجع بكرة.';
+    }
+    return { ok: true, reply, left: Math.max(0, DAILY_CAP - n), progress: Math.min(w, NEED_WINS), need: NEED_WINS, ai, ...(code ? { code } : {}) };
   });
 
   on('POST', '/api/gate/redeem', async (c: Ctx) => {
@@ -131,10 +146,7 @@ export function registerGate(on: On, d: Deps) {
     const { code } = await readJson<{ code?: string }>(c.req, 2000).catch(() => ({ code: '' }));
     const n = normalizeCode(String(code ?? ''));
     if (n.length < 8) fail(400, 'bad_code', 'الكود مش صحيح');
-    const k = `gate:code:${await sha256(n)}`;
-    const hit = await c.env.KV.get(k);
-    if (!hit) fail(400, 'bad_code', 'الكود غلط أو استُخدم قبل كده أو انتهت صلاحيته');
-    await c.env.KV.delete(k); // one-time
+    if (!(await takeCode(c.env, n).catch(() => false))) fail(400, 'bad_code', 'الكود غلط أو استُخدم قبل كده أو انتهت صلاحيته');
     return { ok: true, token: await signJwt({ typ: 'gate', jti: uid('g') }, c.env.JWT_SECRET, TOKEN_TTL) };
   });
 
