@@ -447,7 +447,11 @@ export async function chatViaConn(env: Env, conn: Conn, messages: Msg[], maxToke
   const r = await callConn(env, conn, { path: '/chat/completions', json: { model, messages, max_tokens: maxTokens, temperature } });
   if (!r.ok) return null;
   const text = completionText(r.json, r.text);
-  if (!text) { const j = r.json as { choices?: Record<string, unknown>[] } | undefined; const c0 = j?.choices?.[0]; const msg = c0?.message as Record<string, unknown> | undefined; console.log('conn chat empty', conn.provider, r.status, 'n', Array.isArray(j?.choices) ? j!.choices!.length : -1, 'c0', c0 ? Object.keys(c0) : null, 'msg', msg ? Object.keys(msg) : null, 'ctype', msg ? typeof msg.content : null); }
+  if (!text) {
+    const redact = (v: unknown): unknown => typeof v === 'string' ? `str:${v.length}` : Array.isArray(v) ? v.map(redact) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v as object).map(([k, x]) => [k, redact(x)])) : v;
+    const j = r.json as { choices?: unknown[] } | undefined;
+    console.log('conn chat empty', conn.provider, r.status, redact(j?.choices?.[0] ?? j));
+  }
   return text ? { text, model: `${conn.provider}:${model}` } : null;
 }
 

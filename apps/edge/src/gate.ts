@@ -1,5 +1,6 @@
 // «بوابة صفقة»: invite gate with a strict AI doorman. Hub config lives in one KV JSON (`gate:cfg`, 15 s cache).
 // DeepSeek (Omar's «الربط والمفاتيح» connection, or the official provider) never has its key logged or returned.
+import { textOf } from './ai';
 import { authenticate } from './auth';
 import { chatViaConn, connHost, findDeepseekConn, providerById, usageFor, workersAiAllowed } from './connections';
 import { clientIp } from './security/guard';
@@ -212,9 +213,10 @@ async function pickBrain(env: Env, cfg: GateCfg): Promise<Brain> {
     if (via === 'workers') {
       try {
         await bump(env, `gate:ai:${cairoDay()}`, ttl).catch(() => 0);
-        const out = (await env.AI.run((temperature === 0 ? (env.CHAT_FALLBACK_MODEL || env.CHAT_MODEL) : env.CHAT_MODEL) as keyof AiModels, { messages: msgs, max_tokens: maxTokens, temperature } as never)) as { response?: unknown };
-        const t = typeof out.response === 'string' ? out.response.trim() : '';
+        const out = await env.AI.run((temperature === 0 ? (env.CHAT_FALLBACK_MODEL || env.CHAT_MODEL) : env.CHAT_MODEL) as keyof AiModels, { messages: msgs, max_tokens: maxTokens, temperature } as never);
+        const t = textOf(out).trim();
         if (t) { await stat(env, 'ai:workers'); return t; }
+        console.log('gate workers empty', typeof out, out && typeof out === 'object' ? Object.keys(out as object) : '');
       } catch (e) { console.log('gate workers failed', String(e).slice(0, 120)); }
       return null;
     }
