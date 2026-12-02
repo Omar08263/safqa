@@ -22,7 +22,7 @@ CHECKS = {
     "mega-hunt (hourly)": ("workflow", "Omar08263/safqa-hunter:safqa-mega-hunt.yml", 150),
     "feed-hunt (2h)": ("workflow", "Omar08263/safqa-hunter:safqa-feed-hunt.yml", 300),
     "hot-lane (24/7 loop)": ("workflow-live", "Omar08263/safqa-hunter:safqa-hot-lane.yml", 450),
-    "deals-radar (30m)": ("file", str(Path.home() / "workspace/deals-radar/prices.db"), 90),
+    "deals-radar (30m)": ("file", str(Path.home() / "workspace/deals-radar/runs.log"), 90),
     "win-gateway (6h)": ("file", str(Path.home() / "workspace/make-fun/win-gateway/state.json"), 450),
 }
 
@@ -68,7 +68,22 @@ def ntfy(title: str, body: str) -> int:
         with urllib.request.urlopen(req, timeout=30) as r:
             return r.status
     except Exception:
-        return 0
+        pass
+    # VM egress blocks ntfy.sh directly — fall back to the proven InstaBox
+    # poster (deals-radar/alert.py), which also verifies delivery.
+    poster = Path.home() / "workspace/deals-radar/alert.py"
+    if poster.exists():
+        import subprocess
+        try:
+            out = subprocess.run(
+                ["python3", str(poster), title, body.replace("\n", " | ")],
+                capture_output=True, text=True, timeout=360,
+            ).stdout
+            if "post: True" in out:
+                return 200
+        except Exception:
+            pass
+    return 0
 
 
 def main() -> int:
@@ -81,6 +96,7 @@ def main() -> int:
             state = {}
     now = datetime.now(timezone.utc)
     print(f"watchdog — {now.isoformat()}")
+    new_stale = []
     for name, (kind, target, max_age) in CHECKS.items():
         try:
             if kind == "workflow":
@@ -95,11 +111,20 @@ def main() -> int:
             print(f"  {name}: check error {type(e).__name__}")
         stale = age is None or age > max_age
         print(f"  {name}: age={age if age is None else round(age, 1)}min max={max_age} -> {'STALE' if stale else 'ok'}")
-        was = state.get(name, False)
-        if stale and not was:
-            st = ntfy("Safqa watchdog: silent job stale", f"{name} stale (age {age} min, limit {max_age}) — {now.isoformat()}")
-            print(f"    ALERT -> ntfy HTTP {st}")
-        state[name] = stale
+        if stale and not state.get(name, False):
+            new_stale.append((name, age, max_age))
+        if not stale:
+            state[name] = False
+    if new_stale:
+        body = " | ".join(
+            f"{name} stale (age {round(age, 1) if age is not None else '?'} min, limit {max_age})"
+            for name, age, max_age in new_stale
+        ) + f" — {now.isoformat()}"
+        st = ntfy("Safqa watchdog: silent job stale", body)
+        print(f"  ALERT x{len(new_stale)} -> ntfy HTTP {st}")
+        if st == 200:  # only mark alerted after real delivery; else retry next run
+            for name, _, _ in new_stale:
+                state[name] = True
     STATE.write_text(json.dumps(state, indent=1))
     return 0
 

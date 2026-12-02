@@ -66,7 +66,22 @@ def ntfy(title: str, body: str, priority: str = "high") -> int:
         with urllib.request.urlopen(req, timeout=30) as r:
             return r.status
     except Exception:
-        return 0
+        pass
+    # VM egress blocks ntfy.sh directly — fall back to the proven InstaBox
+    # poster (deals-radar/alert.py), which also verifies delivery.
+    poster = Path.home() / "workspace/deals-radar/alert.py"
+    if poster.exists():
+        import subprocess
+        try:
+            out = subprocess.run(
+                ["python3", str(poster), title, body.replace("\n", " | ")],
+                capture_output=True, text=True, timeout=360,
+            ).stdout
+            if "post: True" in out:
+                return 200
+        except Exception:
+            pass
+    return 0
 
 
 def main() -> int:
@@ -95,16 +110,22 @@ def main() -> int:
             for th in THRESHOLDS:
                 key = f"{day}|{name}|{metric}|{th}"
                 if pct >= th and not state.get(key):
-                    state[key] = True
-                    alerts.append((name, metric, val, pct, th))
-    STATE.write_text(json.dumps(state, indent=1))
-    for name, metric, val, pct, th in alerts:
+                    alerts.append((key, name, metric, val, pct, th))
+    if alerts:
+        lines = [
+            f"{name} {metric}: {val:,} ({pct:.1f}% of daily free cap {CAPS[metric]:,}) [>={th}%]"
+            for _, name, metric, val, pct, th in alerts
+        ]
         st = ntfy(
-            f"Safqa D1 quota {th}% — {name}",
-            f"{name} {metric}: {val:,} ({pct:.1f}% of daily free cap {CAPS[metric]:,}) — {day} UTC",
-            priority="urgent" if th >= 95 else "high",
+            "Safqa D1 quota warning",
+            " | ".join(lines) + f" — {day} UTC",
+            priority="urgent" if any(th >= 95 for *_, th in alerts) else "high",
         )
-        print(f"  ALERT {name} {metric} >= {th}% -> ntfy HTTP {st}")
+        print(f"  ALERT x{len(alerts)} -> ntfy HTTP {st}")
+        if st == 200:  # only mark sent after real delivery; else retry next run
+            for key, *_ in alerts:
+                state[key] = True
+    STATE.write_text(json.dumps(state, indent=1))
     if not alerts:
         print("  no new threshold crossings")
     return 0
