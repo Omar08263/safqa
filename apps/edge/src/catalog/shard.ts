@@ -11,7 +11,7 @@ type Row = Record<string, any>;
 export const SHARD_STORES = new Set(['noon', 'amazon-eg', 'azzam', 'wayup']);
 
 /** Race a best-effort external call against a short budget: failover gives the primary handler
- *  only 900 ms (D1_DEADLINE_MS) — a slow shard/Turso fetch must NEVER push meta/search/product
+ *  only D1_DEADLINE_MS (2500 ms) — a slow shard/Turso fetch must NEVER push meta/search/product
  *  past it, or stale fallback tiers get served instead of live data (regression 2026-12-02). */
 async function withinMs<T>(p: Promise<T>, ms: number, fallback: T): Promise<T> {
   let t: ReturnType<typeof setTimeout>;

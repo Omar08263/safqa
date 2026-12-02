@@ -13,7 +13,7 @@ import { lastGoodKey } from '../infra/d1guard';
 import { takeDirty } from './dirty';
 import * as Ext from './ext';
 
-export const D1_DEADLINE_MS = 900;
+export const D1_DEADLINE_MS = 2500; // 2026-12-02: 900 ms was too tight for multi-query handlers (meta/product) — deadline misses served the stale Nov-25 counter and 503'd brand-new products (no fallback tier has them yet). Frontend allows 8 s; the breaker still skips D1 instantly once open.
 export const TIER_DEADLINE_MS = 450;
 export const EXT_DEADLINE_MS = 900; // external DBs sit late in the chain; a far region (Upstash ~1 s from some PoPs) still gets a fair chance
 export const STATIC_ORIGIN = 'https://safqaeg.pages.dev';

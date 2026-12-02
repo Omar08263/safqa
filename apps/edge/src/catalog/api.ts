@@ -171,6 +171,10 @@ const count = (rows: Row[], k: string) => Object.entries(rows.reduce<Record<stri
 
 // ---------------- product ----------------
 export async function product(env: Env, id: string, exec?: ExecutionContext) {
+  // 2026-12-02: war query only needs the id — run it concurrently with the row fetch
+  // instead of after similar (sequential round-trips pushed new products past the
+  // failover deadline -> 503 -> "حصلت لخبطة" on the product page).
+  const warP = env.DB.prepare('SELECT COUNT(DISTINCT store) s, COUNT(*) n FROM drops WHERE product_id=? AND at > ?').bind(id, new Date(Date.now() - 14 * 86400_000).toISOString()).first<{ s: number; n: number }>().then((w) => (w && w.s >= 2 && w.n >= 3 ? { stores: w.s, drops: w.n } : null)).catch(() => null);
   const [mainRow, shardRow] = await Promise.all([
     env.DB.prepare('SELECT * FROM catalog WHERE id=?').bind(id).first<Row>(),
     shardProduct(env, id).catch(() => null),
@@ -178,10 +182,13 @@ export async function product(env: Env, id: string, exec?: ExecutionContext) {
   // Cross-shard comparison: same product id in both shards -> union the offers.
   const r = mainRow && shardRow ? unionProductRows(mainRow, shardRow) : (mainRow ?? shardRow);
   if (!r) return null;
-  const similar = (await env.DB.prepare(`SELECT ${CARD_COLS} FROM catalog WHERE category=? AND id<>? AND brand IS ? AND price < 1000000 ORDER BY heat DESC LIMIT 8`).bind(r.category, id, r.brand).all<Row>()).results;
+  const [similarRes, war] = await Promise.all([
+    env.DB.prepare(`SELECT ${CARD_COLS} FROM catalog WHERE category=? AND id<>? AND brand IS ? AND price < 1000000 ORDER BY heat DESC LIMIT 8`).bind(r.category, id, r.brand).all<Row>(),
+    warP,
+  ]);
+  const similar = similarRes.results;
   // Refresh on view (Keepa-style): a stale Shopify offer is re-read right away in the background.
   if (exec && r.checked_at && Date.now() - Date.parse(r.checked_at) > 6 * 3600_000) exec.waitUntil(refreshProduct(env, r).catch(() => null));
-  const war = await env.DB.prepare('SELECT COUNT(DISTINCT store) s, COUNT(*) n FROM drops WHERE product_id=? AND at > ?').bind(id, new Date(Date.now() - 14 * 86400_000).toISOString()).first<{ s: number; n: number }>().then((w) => (w && w.s >= 2 && w.n >= 3 ? { stores: w.s, drops: w.n } : null));
   return productView(env, r, similar, war);
 }
 /** Pure product page JSON from a full catalog row (shared by D1 and the failover replica). */
@@ -510,28 +517,37 @@ export async function feed(env: Env, sp: URLSearchParams) {
   return { items, personalised: cats.length + brands.length > 0 };
 }
 export async function meta(env: Env) {
-  const m = parseJ<Row>((await env.DB.prepare("SELECT value FROM settings WHERE key='catalog_meta'").first<{ value: string }>())?.value, {});
   // Live headline counts (2026-12-02, Omar's order): the catalog_meta blob is a
   // stale snapshot (frozen 2026-11-25) — products/offers/per-store counts are
   // computed from the catalog itself on every call so the homepage counter is
   // always real. The blob only carries any extra legacy fields.
-  const live = await env.DB.prepare('SELECT COUNT(*) AS products, COALESCE(SUM(n_offers),0) AS offers FROM catalog').first<{ products: number; offers: number }>();
-  const storeCounts = (await env.DB.prepare('SELECT store, COUNT(*) AS n FROM catalog GROUP BY store').all<Row>()).results;
-  const countByStore = new Map(storeCounts.map((r) => [String(r.store), Number(r.n)]));
+  // 2026-12-02 (later): every query below is independent — run them ALL in
+  // parallel. Sequential awaits took 400–900+ ms and deadline misses served
+  // the stale counter from fallback tiers.
+  const [blobRow, live, storeCountsRes, sm, turso, storesRes, cats, drops24Res, tiers] = await Promise.all([
+    env.DB.prepare("SELECT value FROM settings WHERE key='catalog_meta'").first<{ value: string }>(),
+    env.DB.prepare('SELECT COUNT(*) AS products, COALESCE(SUM(n_offers),0) AS offers FROM catalog').first<{ products: number; offers: number }>(),
+    env.DB.prepare('SELECT store, COUNT(*) AS n FROM catalog GROUP BY store').all<Row>(),
+    shardMeta(env).catch(() => null),
+    tursoCounts(env).catch(() => null),
+    env.DB.prepare('SELECT * FROM stores ORDER BY products DESC').all<Row>(),
+    memo(env, 'meta:cats', 3 * 3600, async () => (await env.DB.prepare('SELECT category, COUNT(*) n FROM catalog GROUP BY category').all<Row>()).results),
+    env.DB.prepare('SELECT COUNT(*) n FROM drops WHERE at > ?').bind(new Date(Date.now() - 86400_000).toISOString()).first<{ n: number }>(),
+    tiersInfo(env).catch(() => ({ A: 0, B: 0, at: null as string | null })),
+  ]);
+  const m = parseJ<Row>(blobRow?.value, {});
+  const countByStore = new Map(storeCountsRes.results.map((r) => [String(r.store), Number(r.n)]));
   // Second shard (sutoor safqa2) counts merged in; Turso shadow counts for dual-write parity.
-  const sm = await shardMeta(env).catch(() => null);
   if (sm) for (const s of sm.stores) countByStore.set(String(s.store), (countByStore.get(String(s.store)) ?? 0) + Number(s.n));
-  const turso = await tursoCounts(env).catch(() => null);
-  const stores = (await env.DB.prepare('SELECT * FROM stores ORDER BY products DESC').all<Row>()).results;
-  const cats = await memo(env, 'meta:cats', 3 * 3600, async () => (await env.DB.prepare('SELECT category, COUNT(*) n FROM catalog GROUP BY category').all<Row>()).results);
-  const drops24 = (await env.DB.prepare('SELECT COUNT(*) n FROM drops WHERE at > ?').bind(new Date(Date.now() - 86400_000).toISOString()).first<{ n: number }>())?.n ?? 0;
+  const stores = storesRes.results;
+  const drops24 = drops24Res?.n ?? 0;
   return {
     ...m,
     products: (live?.products ?? 0) + (sm?.products ?? 0),
     offers: (live?.offers ?? 0) + (sm?.offers ?? 0),
     shard: sm ? { products: sm.products, offers: sm.offers } : null,
     tursoShadow: turso,
-    tiers: await tiersInfo(env).catch(() => ({ A: 0, B: 0, at: null })),
+    tiers,
     at: new Date().toISOString(),
     drops24, amazon: amazon.configured(env), noon: Boolean(env.NOON_FEED_URL),
     stores: stores.map((s) => ({ ...storeInfo(s.id), kind: s.kind, products: countByStore.get(String(s.id)) ?? s.products ?? 0, lastCrawl: s.last_crawl })),
@@ -588,7 +604,7 @@ async function userKey(c: Ctx, authenticate: (env: Env, req: Request) => Promise
   return `a:${Array.from(new Uint8Array(d).slice(0, 8), (x) => x.toString(16).padStart(2, '0')).join('')}`;
 }
 export function register(on: On, authenticate: (env: Env, req: Request) => Promise<{ user: { id: string } } | null>) {
-  on('GET', '/api/v5/meta', (c) => cached(c.req, 300, () => meta(c.env), c.exec));
+  on('GET', '/api/v5/meta', (c) => cached(c.req, 30, () => meta(c.env), c.exec)); // 30 s (was 300): Omar's counter must always be real
   on('GET', '/api/v5/search', (c) => cached(c.req, 120, () => search(c.env, c.url.searchParams), c.exec));
   on('GET', '/api/v5/suggest', (c) => cached(c.req, 300, async () => { const sp = new URLSearchParams({ q: c.url.searchParams.get('q') ?? '', limit: '8' }); const r = await search(c.env, sp); return { items: r.items.map((x) => ({ id: x.id, title: x.titleAr, image: x.image, price: x.lowestPriceEgp, store: x.bestOffer.store.nameAr })), fuzzy: r.fuzzy }; }, c.exec));
   on('GET', '/api/v5/deals', (c) => cached(c.req, 120, () => search(c.env, new URLSearchParams({ cat: c.url.searchParams.get('cat') ?? '', sort: c.url.searchParams.get('sort') ?? 'heat', limit: c.url.searchParams.get('limit') ?? '40', page: c.url.searchParams.get('page') ?? '0', instock: '1' })), c.exec));
