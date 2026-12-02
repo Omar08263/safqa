@@ -133,3 +133,117 @@ export async function tursoCounts(env: Env): Promise<{ products: number; offers:
     return { products: Number(rows[0]![0]) || 0, offers: Number(rows[0]![1]) || 0 };
   }).catch(() => null), 300, null);
 }
+
+// ---------------- Turso catalog reads (Phase ب cutover, flag-gated, 2026-12-02) ----------------
+// Heavy catalog (identity + current offers) from Turso; hot fields (heat/low/med30/drop/votes)
+// stay on D1 and are merged by enrichHot(). Mode from KV 'turso:read': off (default) | shadow | on.
+// Every call is raced at 1000 ms and best-effort: any failure -> caller falls back to the D1 path.
+export type TursoReadMode = 'off' | 'shadow' | 'on';
+export async function tursoReadMode(env: Env): Promise<TursoReadMode> {
+  if (!env.TURSO_DB_URL || !env.TURSO_DB_TOKEN) return 'off';
+  const v = await withinMs(memo(env, 'turso:read-mode', 60, async () => (await env.KV.get('turso:read')) ?? 'off').catch(() => 'off'), 300, 'off');
+  return v === 'on' || v === 'shadow' ? v : 'off';
+}
+
+type TArg = { type: string; value?: unknown };
+const targ = (v: unknown): TArg =>
+  v === null || v === undefined ? { type: 'null' }
+    : typeof v === 'number' ? (Number.isInteger(v) ? { type: 'integer', value: String(v) } : { type: 'float', value: v })
+      : { type: 'text', value: String(v) };
+
+async function tursoQueryArgs(env: Env, sql: string, args: unknown[]): Promise<unknown[][] | null> {
+  if (!env.TURSO_DB_URL || !env.TURSO_DB_TOKEN) return null;
+  try {
+    const r = await fetch(`${env.TURSO_DB_URL}/v2/pipeline`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${env.TURSO_DB_TOKEN}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ requests: [{ type: 'execute', stmt: { sql, args: args.map(targ) } }, { type: 'close' }] }),
+      signal: AbortSignal.timeout(1200),
+    });
+    if (!r.ok) return null;
+    const j = (await r.json()) as { results?: { type?: string; response?: { result?: { rows?: { value: unknown }[][] } } }[] };
+    if (j.results?.[0]?.type === 'error') return null;
+    const rows = j.results?.[0]?.response?.result?.rows;
+    return rows ? rows.map((row) => row.map((c) => c.value)) : null;
+  } catch { return null; }
+}
+
+export interface TursoSearchOpts { q: string; store: string | null; cat: string | null; min: number; max: number; cond: string | null; inStock: boolean; limit: number }
+/** Pure SQL builder (unit-tested): cheapest offers first; JS dedupes per product. */
+export function buildTursoSearchSql(o: TursoSearchOpts): { sql: string; args: unknown[] } {
+  const filt: string[] = ['o.price < 1000000']; const args: unknown[] = [];
+  if (o.store) { filt.push('o.store=?'); args.push(o.store); }
+  if (o.cat) { filt.push('p.category=?'); args.push(o.cat); }
+  if (o.min) { filt.push('o.price>=?'); args.push(o.min); }
+  if (o.max) { filt.push('o.price<=?'); args.push(o.max); }
+  if (o.cond) { filt.push('p.cond=?'); args.push(o.cond); }
+  if (o.inStock) filt.push('o.in_stock=1');
+  const tokens = o.q.split(' ').map((w) => w.trim()).filter((w) => w.length >= 2).slice(0, 6);
+  for (const t of tokens) { filt.push('(p.title LIKE ? OR p.title_ar LIKE ?)'); args.push(`%${t}%`, `%${t}%`); }
+  const sql = `SELECT p.id,p.title,p.title_ar,p.brand,p.category,p.image,p.gtin,p.cond,p.first_seen,p.updated_at,o.store,o.url,o.price,o.list_price,o.in_stock,o.updated_at,(SELECT COUNT(*) FROM offers x WHERE x.product_id=p.id) FROM products p JOIN offers o ON o.product_id=p.id WHERE ${filt.join(' AND ')} ORDER BY o.price ASC LIMIT 400`;
+  return { sql, args };
+}
+
+/** Shape raw Turso join rows into D1 CARD_COLS-shaped rows (hot fields null until enrichHot). Pure. */
+export function shapeTursoRows(raw: unknown[][]): Row[] {
+  const byId = new Map<string, Row>();
+  for (const r of raw) {
+    const id = String(r[0]);
+    if (byId.has(id)) continue; // price ASC order: first = cheapest offer
+    byId.set(id, {
+      id, title: r[1], title_ar: r[2], brand: r[3], category: r[4], image: r[5], gtin: r[6], cond: r[7],
+      first_seen: r[8], updated_at: r[9], store: r[10], url: r[11], price: Number(r[12]), list_price: r[13] == null ? null : Number(r[13]),
+      in_stock: Number(r[14]) || 0, checked_at: r[15], n_offers: Number(r[16]) || 1,
+      low: null, med30: null, drop_pct: null, drop_at: null, heat: 0, hot: 0, cold: 0,
+    });
+  }
+  return [...byId.values()];
+}
+
+export async function tursoSearchRows(env: Env, o: TursoSearchOpts): Promise<Row[] | null> {
+  const { sql, args } = buildTursoSearchSql(o);
+  const raw = await withinMs(tursoQueryArgs(env, sql, args), 1000, null);
+  return raw ? shapeTursoRows(raw) : null;
+}
+
+/** Synthesize a D1-catalog-shaped row from Turso product + offers (offers JSON, single-point history). Pure. */
+export function shapeTursoProductRow(p: unknown[], offers: unknown[][]): Row | null {
+  if (!p?.length || !offers.length) return null;
+  const offs = offers.map((o) => {
+    const at = String(o[6] ?? p[10] ?? '');
+    const mins = Math.floor((Date.parse(at) || Date.now()) / 60000);
+    return { s: String(o[1]), u: String(o[2]), p: Number(o[3]), l: o[4] == null ? null : Number(o[4]), k: Number(o[5]) ? 1 : 0, t: at, src: 'crawl', h: [[mins, Number(o[3])]] as [number, number][] };
+  }).sort((a, b) => a.p - b.p);
+  const best = offs.find((o) => o.k) ?? offs[0]!;
+  return {
+    id: p[0], mkey: p[1], title: p[2], title_ar: p[3], brand: p[4], category: p[5], image: p[6], gtin: p[7], cond: p[8],
+    first_seen: p[9], updated_at: p[10], price: best.p, list_price: best.l, store: best.s, url: best.u,
+    n_offers: offs.length, in_stock: offs.some((o) => o.k) ? 1 : 0, offers: JSON.stringify(offs),
+    low: best.p, med30: null, drop_pct: null, drop_at: null, heat: 0, hot: 0, cold: 0, views: 0, specs: null,
+    checked_at: offs.map((o) => o.t).sort().at(-1) ?? p[10],
+  };
+}
+
+export async function tursoProductRow(env: Env, id: string): Promise<Row | null> {
+  const [p, offers] = await Promise.all([
+    withinMs(tursoQueryArgs(env, 'SELECT id,mkey,title,title_ar,brand,category,image,gtin,cond,first_seen,updated_at FROM products WHERE id=?', [id]), 1000, null),
+    withinMs(tursoQueryArgs(env, 'SELECT product_id,store,url,price,list_price,in_stock,updated_at FROM offers WHERE product_id=?', [id]), 1000, null),
+  ]);
+  if (!p?.length || !offers) return null;
+  return shapeTursoProductRow(p[0]!, offers);
+}
+
+/** Merge D1 hot fields (heat/low/med30/drop/votes/checked_at) into Turso-shaped rows. Best-effort. */
+export async function enrichHot(env: Env, rows: Row[]): Promise<Row[]> {
+  if (!rows.length) return rows;
+  try {
+    const ids = rows.map((r) => String(r.id));
+    const hot: Row[] = (await env.DB.prepare(`SELECT id,heat,low,med30,drop_pct,drop_at,hot,cold,checked_at FROM catalog WHERE id IN (${ids.map(() => '?').join(',')})`).bind(...ids).all<Row>()).results ?? [];
+    const byId = new Map<string, Row>(hot.map((h: Row) => [String(h.id), h]));
+    for (const r of rows) {
+      const h = byId.get(String(r.id));
+      if (h) { r.heat = h.heat; r.low = h.low; r.med30 = h.med30; r.drop_pct = h.drop_pct; r.drop_at = h.drop_at; r.hot = h.hot; r.cold = h.cold; r.checked_at = h.checked_at ?? r.checked_at; }
+    }
+  } catch { /* D1 unavailable (quota): serve Turso-only rows */ }
+  return rows;
+}

@@ -11,7 +11,7 @@ import * as amazon from './amazon';
 import * as amz from './amazon-page';
 import { aiExtract, healedSelector } from './ingest';
 import { dealDna, fakeDiscount, seasonAdvice } from './insights';
-import { mergeCardRows, SHARD_STORES, shardMeta, shardProduct, shardSearch, tursoCounts, unionProductRows } from './shard';
+import { enrichHot, mergeCardRows, SHARD_STORES, shardMeta, shardProduct, shardSearch, tursoCounts, tursoProductRow, tursoReadMode, tursoSearchRows, unionProductRows } from './shard';
 import { markDirty } from '../failover/dirty';
 import { writeOrQueue } from '../failover/tiers';
 import { verifyJwt } from '../util';
@@ -121,6 +121,26 @@ export async function search(env: Env, sp: URLSearchParams) {
   const limit = Math.min(Number(sp.get('limit') ?? 40) || 40, 100);
   const page = Math.max(0, Number(sp.get('page') ?? 0) || 0);
   let rows: Row[] = []; let fuzzy = false;
+  // Phase ب Turso read cutover (KV 'turso:read': off|shadow|on, default off — 2026-12-02).
+  // 'on': Turso heavy catalog + D1 hot-field enrichment; any failure/empty falls back to the D1 path below.
+  const tmode = await tursoReadMode(env).catch(() => 'off' as const);
+  const trows = tmode !== 'off' ? await tursoSearchRows(env, { q: qRaw, store, cat, min, max, cond, inStock, limit }).catch(() => null) : null;
+  if (tmode === 'on' && trows?.length) {
+    rows = await enrichHot(env, trows);
+    if (!qRaw) {
+      if (store && SHARD_STORES.has(store) && page === 0) {
+        const srows = await shardSearch(env, '', store, limit + 1).catch(() => [] as Row[]);
+        if (srows.length) rows = mergeCardRows(rows, srows);
+      }
+      if (sort === 'price') rows.sort((a, b) => a.price - b.price);
+      else if (sort === '-price') rows.sort((a, b) => b.price - a.price);
+      else if (sort === 'drop') rows.sort((a, b) => String(b.drop_at ?? '').localeCompare(String(a.drop_at ?? '')));
+      else if (sort === 'new') rows.sort((a, b) => String(b.first_seen ?? '').localeCompare(String(a.first_seen ?? '')));
+      else rows.sort((a, b) => (b.heat ?? 0) - (a.heat ?? 0));
+      const more = rows.length > limit;
+      return { items: rows.slice(0, limit).map(toCard), page, more, total: null, fuzzy: false };
+    }
+  }
   const filt: string[] = []; const binds: unknown[] = [];
   if (cat) { filt.push('c.category=?'); binds.push(cat); }
   if (store) { filt.push('c.store=?'); binds.push(store); }
@@ -131,7 +151,7 @@ export async function search(env: Env, sp: URLSearchParams) {
   filt.push(`c.price < ${MAX_SANE_PRICE}`);
   const where = ` AND ${filt.join(' AND ')}`;
   const q = qRaw ? normQuery(qRaw) : '';
-  if (q) {
+  if (!rows.length && q) {
     const words = q.split(' ').filter((w) => w.length >= 3);
     const short = q.split(' ').filter((w) => w.length > 0 && w.length < 3);
     if (words.length) {
@@ -149,7 +169,7 @@ export async function search(env: Env, sp: URLSearchParams) {
     } else {
       rows = (await env.DB.prepare(`SELECT ${CARD_COLS} FROM catalog c WHERE (c.title LIKE ? OR c.title_ar LIKE ?)${where} ORDER BY heat DESC LIMIT 200`).bind(`%${q}%`, `%${q}%`, ...binds).all<Row>()).results;
     }
-  } else {
+  } else if (!rows.length) {
     const order = sort === 'price' ? 'c.price ASC' : sort === '-price' ? 'c.price DESC' : sort === 'drop' ? 'c.drop_at DESC' : sort === 'new' ? 'c.first_seen DESC' : 'c.heat DESC';
     rows = (await env.DB.prepare(`SELECT ${CARD_COLS} FROM catalog c WHERE 1=1${where} ${sort === 'drop' ? 'AND c.drop_at IS NOT NULL' : ''} ORDER BY ${order} LIMIT ? OFFSET ?`).bind(...binds, limit + 1, page * limit).all<Row>()).results;
     // Shard-store browse (noon/amazon/azzam/wayup live on the second shard): page 0 merges shard rows.
@@ -170,6 +190,11 @@ export async function search(env: Env, sp: URLSearchParams) {
   else if (sort === 'heat') rows.sort((a, b) => b.heat - a.heat);
   else if (sort === 'drop') rows.sort((a, b) => (b.drop_pct ?? 0) - (a.drop_pct ?? 0));
   const facets = { categories: count(rows, 'category'), stores: count(rows, 'store') };
+  if (tmode === 'shadow') {
+    const tById = new Map((trows ?? []).map((r) => [String(r.id), r]));
+    const diffs = rows.filter((r) => { const t = tById.get(String(r.id)); return t && Number(t.price) !== Number(r.price); }).length;
+    console.log('[turso-shadow] search', JSON.stringify({ q: qRaw, store, d1: rows.length, turso: trows?.length ?? null, priceDiffs: diffs }));
+  }
   return { items: rows.slice(page * limit, page * limit + limit).map(toCard), page, more: rows.length > (page + 1) * limit, total: rows.length, fuzzy, query: q, facets };
 }
 const count = (rows: Row[], k: string) => Object.entries(rows.reduce<Record<string, number>>((a, r) => { const v = r[k] ?? 'other'; a[v] = (a[v] ?? 0) + 1; return a; }, {})).sort((a, b) => b[1] - a[1]).slice(0, 12).map(([id, n]) => ({ id, n }));
@@ -180,12 +205,19 @@ export async function product(env: Env, id: string, exec?: ExecutionContext) {
   // instead of after similar (sequential round-trips pushed new products past the
   // failover deadline -> 503 -> "حصلت لخبطة" on the product page).
   const warP = env.DB.prepare('SELECT COUNT(DISTINCT store) s, COUNT(*) n FROM drops WHERE product_id=? AND at > ?').bind(id, new Date(Date.now() - 14 * 86400_000).toISOString()).first<{ s: number; n: number }>().then((w) => (w && w.s >= 2 && w.n >= 3 ? { stores: w.s, drops: w.n } : null)).catch(() => null);
-  const [mainRow, shardRow] = await Promise.all([
+  const tmode = await tursoReadMode(env).catch(() => 'off' as const);
+  const [mainRow, shardRow, tursoRow] = await Promise.all([
     env.DB.prepare('SELECT * FROM catalog WHERE id=?').bind(id).first<Row>(),
     shardProduct(env, id).catch(() => null),
+    tmode !== 'off' ? tursoProductRow(env, id).catch(() => null) : Promise.resolve(null),
   ]);
+  if (tmode === 'shadow' && tursoRow && mainRow && Number(tursoRow.price) !== Number(mainRow.price)) {
+    console.log('[turso-shadow] product price diff', JSON.stringify({ id, d1: mainRow.price, turso: tursoRow.price }));
+  }
   // Cross-shard comparison: same product id in both shards -> union the offers.
-  const r = mainRow && shardRow ? unionProductRows(mainRow, shardRow) : (mainRow ?? shardRow);
+  let r = mainRow && shardRow ? unionProductRows(mainRow, shardRow) : (mainRow ?? shardRow);
+  // Phase ب: Turso heavy catalog fills products D1 lacks (or unions offers when both have it).
+  if (tmode === 'on' && tursoRow) r = r ? unionProductRows(r, tursoRow) : tursoRow;
   if (!r) return null;
   const [similarRes, war] = await Promise.all([
     env.DB.prepare(`SELECT ${CARD_COLS} FROM catalog WHERE category=? AND id<>? AND brand IS ? AND price < 1000000 ORDER BY heat DESC LIMIT 8`).bind(r.category, id, r.brand).all<Row>(),
