@@ -11,7 +11,7 @@ import { storeFromHost, tierMap, upsertOffer, type On } from './api';
 import { aiExtract } from './ingest';
 
 const MAX_BATCH = 6; // free plan: ≤50 D1 queries per invocation; an upsert costs ~2-6
-const ROWS_PER_ITEM = 6; // worst case: new product = row + pk + 2 heat indexes + FTS (+ drop/event)
+const ROWS_PER_ITEM = 10; // worst case: new product = row + pk + 2 heat indexes + FTS (+ drop/event) + counters deltas (2026-12-03 audit B-06: was 6, stale after counters)
 
 function authed(env: Env, req: Request) {
   const h = req.headers.get('authorization') ?? '';

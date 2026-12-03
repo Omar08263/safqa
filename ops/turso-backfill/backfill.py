@@ -59,7 +59,7 @@ def build_requests(rows):
     reqs = []
     for r in rows:
         reqs.append({"type": "execute", "stmt": {
-            "sql": "INSERT INTO products (id,mkey,title,title_ar,brand,category,image,gtin,cond,first_seen,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING",
+            "sql": "INSERT INTO products (id,mkey,title,title_ar,brand,category,image,gtin,cond,first_seen,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET title=excluded.title, title_ar=excluded.title_ar, brand=excluded.brand, category=excluded.category, image=excluded.image, updated_at=excluded.updated_at WHERE products.title IS NOT excluded.title OR products.title_ar IS NOT excluded.title_ar OR products.category IS NOT excluded.category OR products.image IS NOT excluded.image",
             "args": [arg(r["id"]), arg(r.get("mkey") or r["id"]), arg((r.get("title") or "")[:200]), arg(r.get("title_ar")), arg(r.get("brand")), arg(r.get("category")), arg(r.get("image")), arg(r.get("gtin")), arg(r.get("cond") or "new"), arg(r.get("first_seen")), arg(r.get("updated_at"))]}})
         offers = []
         try:

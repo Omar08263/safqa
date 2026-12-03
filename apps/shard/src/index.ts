@@ -8,7 +8,7 @@ import { canonicalUrl, normQuery, plausibleEgp, type Extracted } from './core';
 import { CARD_COLS, MAX_SANE_PRICE, storeFromHost, upsertOffer, type Row } from './catalog';
 
 const MAX_BATCH = 6;
-const ROWS_PER_ITEM = 6;
+const ROWS_PER_ITEM = 10; // audit 2026-12-03 (B-06): was 6, stale after counters deltas
 
 function authed(env: Env, req: Request) {
   const h = req.headers.get('authorization') ?? '';
@@ -71,6 +71,9 @@ async function search(env: Env, url: URL) {
   const qRaw = str(url.searchParams.get('q') ?? '', 120);
   const store = url.searchParams.get('store');
   const limit = Math.min(Number(url.searchParams.get('limit') ?? 100) || 100, 300);
+  // Audit 2026-12-03 (A-23): honour sort=price so "cheapest" browse sees the shard's
+  // cheapest rows, not only its hottest 200. FTS text search keeps rank order.
+  const order = url.searchParams.get('sort') === 'price' ? 'c.price ASC' : 'c.heat DESC';
   const cols = `${CARD_COLS},offers`;
   const ccols = cols.split(',').map((x) => `c.${x}`).join(',');
   const filt = [`c.price < ${MAX_SANE_PRICE}`]; const binds: unknown[] = [];
@@ -84,10 +87,10 @@ async function search(env: Env, url: URL) {
       const strict = words.map(ftsQuote).join(' AND ');
       rows = (await env.DB.prepare(`SELECT ${ccols} FROM catalog_fts f JOIN catalog c ON c.rowid=f.rowid WHERE catalog_fts MATCH ?${where} ORDER BY rank LIMIT ?`).bind(strict, ...binds, limit).all<Row>()).results;
     } else {
-      rows = (await env.DB.prepare(`SELECT ${ccols} FROM catalog c WHERE (c.title LIKE ? OR c.title_ar LIKE ?)${where} ORDER BY c.heat DESC LIMIT ?`).bind(`%${q}%`, `%${q}%`, ...binds, limit).all<Row>()).results;
+      rows = (await env.DB.prepare(`SELECT ${ccols} FROM catalog c WHERE (c.title LIKE ? OR c.title_ar LIKE ?)${where} ORDER BY ${order} LIMIT ?`).bind(`%${q}%`, `%${q}%`, ...binds, limit).all<Row>()).results;
     }
   } else {
-    rows = (await env.DB.prepare(`SELECT ${ccols} FROM catalog c WHERE 1=1${where} ORDER BY c.heat DESC LIMIT ?`).bind(...binds, limit).all<Row>()).results;
+    rows = (await env.DB.prepare(`SELECT ${ccols} FROM catalog c WHERE 1=1${where} ORDER BY ${order} LIMIT ?`).bind(...binds, limit).all<Row>()).results;
   }
   return { rows, query: q };
 }

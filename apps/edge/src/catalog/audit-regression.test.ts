@@ -76,3 +76,10 @@ describe('audit: counters category key (B-05a)', () => {
     expect(deltasForCreate('noon', 'phones')).toContainEqual(['cat:phones', 1]);
   });
 });
+
+describe('audit: matchKey word-order independence (A-13)', () => {
+  const k = (title: string) => matchKey({ title, brand: null });
+  it('marketing word position does not change the key', () => {
+    expect(k('Bundle PlayStation 5 Console Slim')).toBe(k('PlayStation 5 Console Slim Bundle'));
+  });
+});

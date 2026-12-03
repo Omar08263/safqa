@@ -61,7 +61,7 @@ export function ProfilePage() {
         const next = await raw<typeof user>('/api/auth/me', 'PATCH', { name });
         if (next) setUser(next);
       } catch (err) {
-        if (err instanceof RawError && err.status === 404) toast(tr('اتحفظت بياناتك ✓', 'Your details were saved ✓'), 'info');
+        if (err instanceof RawError && err.status === 404) toast(tr('اتحفظت بياناتك — الاسم لسه زي ما هو', 'Details saved — your name is unchanged'), 'info');
         else throw err;
       }
     }
@@ -76,7 +76,7 @@ export function ProfilePage() {
       e.currentTarget.reset();
       setPw('');
     } catch (err) {
-      toast(err instanceof RawError && err.status === 404 ? tr('جرّب تاني بعد شوية', 'Try again in a bit') : tr('الباسورد الحالي غلط', 'Current password is wrong'), 'error');
+      toast(err instanceof RawError && err.status === 404 ? tr('تغيير الباسورد مش متاح هنا', 'Password change is not available here') : tr('الباسورد الحالي غلط', 'Current password is wrong'), 'error');
     }
   }
   async function logoutAll() {

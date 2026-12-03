@@ -14,7 +14,8 @@ import { DurableObject } from 'cloudflare:workers';
 import type { Env } from '../util';
 import { parseJ } from '../util';
 import { CARD_COLS, observe, productView, submitLink, toCard, tursoEmptyFallback, vote } from '../catalog/api';
-import { diversifyByStore, SHARD_STORES, shardMeta, shardProduct, shardSearch, unionProductRows } from '../catalog/shard';
+import { normAr } from '../catalog/core';
+import { diversifyByStore, SHARD_STORES, shardMeta, shardProduct, shardSearch, tursoSearchRows, unionProductRows } from '../catalog/shard';
 import * as amazon from '../catalog/amazon';
 import * as M from './memquery';
 import { takeDirty } from './dirty';
@@ -188,8 +189,14 @@ export class CatalogReplicaDO extends DurableObject<Env> {
     const base = M.feed(m, sp);
     const srows = await shardSearch(this.env, '', null, 100, 1000).catch(() => [] as Row[]);
     if (!srows.length) return base;
+    // Audit 2026-12-03 (A-24): shard rows must obey the same feed semantics as the base
+    // feed — max price and the user's cats/brands — not just in_stock.
+    const max = Number(sp.get('max') ?? 0) || 0;
+    const cats = (sp.get('cats') ?? '').split(',').filter(Boolean).slice(0, 5);
+    const brands = (sp.get('brands') ?? '').split(',').map((b) => normAr(b)).filter(Boolean).slice(0, 5);
+    const personalised = cats.length + brands.length > 0;
     const seen = new Set((base.items as { id: string }[]).map((x) => x.id));
-    const items = [...base.items, ...srows.filter((r) => r.in_stock).map(toCard).filter((c) => !seen.has(c.id))]
+    const items = [...base.items, ...srows.filter((r) => r.in_stock && (!max || r.price <= max) && (!personalised || cats.includes(String(r.category)) || brands.includes(normAr(r.brand)))).map(toCard).filter((c) => !seen.has(c.id))]
       .sort((a, b) => Number(b.v5?.heat ?? 0) - Number(a.v5?.heat ?? 0)).slice(0, 40);
     return { ...base, items };
   }

@@ -75,7 +75,7 @@ export function VerifyPage() {
         ))}
       </div>
 
-      {err === 'login' ? <LoginNeeded /> : err || !me ? <Card className="flex items-center gap-2"><Loader2 className="h-4 w-4 animate-spin" />{tr('بنحسب حالتك…', 'Checking…')}</Card> : (
+      {err === 'login' ? <LoginNeeded /> : err ? <Card className="flex items-center gap-3"><span className="text-sm text-muted">{tr('حالتك مش ظاهرة دلوقتي', 'Your status is not showing right now')}</span><Button variant="secondary" onClick={() => reload()}>{tr('جرّب تاني', 'Try again')}</Button></Card> : !me ? <Card className="flex items-center gap-2"><Loader2 className="h-4 w-4 animate-spin" />{tr('بنحسب حالتك…', 'Checking…')}</Card> : (
         <div className="grid gap-6 lg:grid-cols-[1.2fr_1fr] [&>*]:min-w-0">
           <Card>
             <div className="flex flex-wrap items-center gap-3">

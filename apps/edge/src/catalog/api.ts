@@ -259,7 +259,7 @@ export async function search(env: Env, sp: URLSearchParams) {
     if (page === 0 && !sp.get('cursor') && (!store || SHARD_STORES.has(store))) {
       const pool = store ? limit + 1 : 200;
       rows = (await env.DB.prepare(`SELECT ${CARD_COLS} FROM catalog c WHERE 1=1${where} ${sort === 'drop' ? 'AND c.drop_at IS NOT NULL' : ''} ORDER BY ${order} LIMIT ?`).bind(...binds, pool).all<Row>()).results;
-      const srows = await shardSearch(env, '', store, pool).catch(() => [] as Row[]);
+      const srows = await shardSearch(env, '', store, pool, 1000, sort).catch(() => [] as Row[]);
       if (srows.length) rows = mergeCardRows(rows, srows);
       if (sort === 'drop') rows = rows.filter((r) => r.drop_at);
       if (sort === 'price') rows.sort((a, b) => a.price - b.price);
@@ -731,11 +731,17 @@ export async function meta(env: Env) {
   // Category counts come from the existing 3 h memo (no extra scan); the 6-hourly
   // reconcileCounters() in the cron corrects any staleness.
   if (!liveCounts.fromCounters) {
-    seedCounters(env, {
-      products: liveCounts.products, offers: liveCounts.offers,
-      stores: liveCounts.stores.map((s) => [s.store, s.n] as [string, number]),
-      cats: catsMemo.map((r) => [String(r.category ?? 'other'), Number(r.n)] as [string, number]),
-    }, 1).catch(() => undefined);
+    // Audit 2026-12-03 (A-15/B-05c): guard the self-seed with a KV flag so concurrent
+    // meta() calls don't race absolute SETs over fresh bumps. One seed per 10 min max.
+    const seedFlag = await env.KV.get('counters:seeding').catch(() => null);
+    if (!seedFlag) {
+      await env.KV.put('counters:seeding', new Date().toISOString(), { expirationTtl: 600 }).catch(() => undefined);
+      seedCounters(env, {
+        products: liveCounts.products, offers: liveCounts.offers,
+        stores: liveCounts.stores.map((s) => [s.store, s.n] as [string, number]),
+        cats: catsMemo.map((r) => [String(r.category ?? 'other'), Number(r.n)] as [string, number]),
+      }, 1).catch(() => undefined);
+    }
   }
   const m = parseJ<Row>(blobRow?.value, {});
   const countByStore = new Map(liveCounts.stores.map((r) => [r.store, r.n]));

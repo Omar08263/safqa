@@ -127,7 +127,7 @@ export function LoginPage() {
       }
     } catch (caught) {
       if (caught instanceof RawError && caught.status === 404)
-        setError(tr('جرّب تاني بعد شوية', 'Try again in a bit'));
+        setError(tr('استعادة الباسورد مش متاحة هنا', 'Password recovery is not available here'));
       else setError(caught instanceof ApiError || caught instanceof RawError || caught instanceof Error ? caught.message : tr('جرّب تاني بعد شوية', 'Try again in a bit'));
     } finally {
       setPending(false);

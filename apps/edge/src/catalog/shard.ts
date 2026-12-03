@@ -41,9 +41,12 @@ export async function shardMeta(env: Env): Promise<ShardMeta | null> {
   }).catch(() => null), 1000, null);
 }
 
-export async function shardSearch(env: Env, q: string, store: string | null, limit = 200, budgetMs = 1000): Promise<Row[]> {
+export async function shardSearch(env: Env, q: string, store: string | null, limit = 200, budgetMs = 1000, sort?: string): Promise<Row[]> {
   const sp = new URLSearchParams({ q, limit: String(limit) });
   if (store) sp.set('store', store);
+  // Audit 2026-12-03 (A-23): pass the sort through — without it the shard always
+  // heat-sorts, so "cheapest" browse could miss the shard's cheapest product.
+  if (sort) sp.set('sort', sort);
   // 2026-12-02: race budget 400->1000 ms. The failover deadline is 2500 ms now (was 900 when
   // 400 was chosen); a slow shard worker silently emptied shard-store searches (amazon-eg = 0
   // results intermittently, Omar's video 14:12). 1000 ms still leaves >1 s of headroom.
