@@ -110,6 +110,13 @@ export default {
     env.DB = Budget.metered(env.DB);
     const url = new URL(req.url);
     const path = url.pathname;
+    // Stale-on-error edge cache for the read endpoints the main site merges (2026-12-03):
+    // when this shard's D1 read quota is exhausted, reads throw and the main site merged
+    // the 500 as "store is empty" («0 نتيجة» for amazon-eg/noon, Omar's report). The last
+    // good copy (24 h) is served instead — stale real data beats an empty store.
+    const edgeCache = (caches as unknown as { default: Cache }).default;
+    const cacheable = req.method === 'GET' && (path === '/api/v5/meta' || path === '/api/v5/search' || path === '/api/v5/drops' || path.startsWith('/api/v5/product/'));
+    const cacheKey = new Request(url.toString());
     try {
       let out: unknown;
       if (path === '/' || path === '/health') out = { ok: true, shard: 'safqa2', at: nowIso() };
@@ -122,10 +129,15 @@ export default {
       else if (path === '/api/v5/drops' && req.method === 'GET') { authed(env, req); out = await drops(env, url); }
       else fail(404, 'not_found', 'no such route');
       ctx.waitUntil(Budget.flush(env, true).catch(() => undefined));
+      if (cacheable) ctx.waitUntil(edgeCache.put(cacheKey, new Response(JSON.stringify(out), { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'public, max-age=86400' } })).catch(() => undefined));
       return json(out);
     } catch (e) {
       ctx.waitUntil(Budget.flush(env, true).catch(() => undefined));
       if (e instanceof HttpError) return json({ error: e.code, message: e.message }, e.status);
+      if (cacheable) {
+        const hit = await edgeCache.match(cacheKey).catch(() => undefined);
+        if (hit) { const h = new Headers(hit.headers); h.set('x-safqa-stale', '1'); return new Response(hit.body, { status: 200, headers: h }); }
+      }
       return json({ error: 'internal', message: String(e).slice(0, 200) }, 500);
     }
   },

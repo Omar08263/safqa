@@ -14,7 +14,7 @@ import { DurableObject } from 'cloudflare:workers';
 import type { Env } from '../util';
 import { parseJ } from '../util';
 import { CARD_COLS, observe, productView, submitLink, toCard, vote } from '../catalog/api';
-import { diversifyByStore, SHARD_STORES, shardMeta, shardProduct, shardSearch, unionProductRows } from '../catalog/shard';
+import { diversifyByStore, SHARD_STORES, shardMeta, shardProduct, shardSearch, tursoSearchRows, unionProductRows } from '../catalog/shard';
 import * as amazon from '../catalog/amazon';
 import * as M from './memquery';
 import { takeDirty } from './dirty';
@@ -139,11 +139,24 @@ export class CatalogReplicaDO extends DurableObject<Env> {
       else if (sort === 'new') items.sort((a, b) => String(b.v5?.firstSeen ?? '').localeCompare(String(a.v5?.firstSeen ?? '')));
       else items.sort((a, b) => heatOf(b) - heatOf(a));
       const pageItems = !store && sort === 'heat' ? diversifyByStore(items, limit, storeOf, heatOf) : items.slice(0, limit);
+      // Empty store browse on this tier (2026-12-03): the replica memory holds main-DB rows
+      // only, so a failed shard merge showed «0 نتيجة» for stocked shard stores. Turso holds
+      // the full catalog — serve from it before ever returning an empty store.
+      if (!pageItems.length && store) {
+        const trows = await tursoSearchRows(this.env, { q: '', store, cat: cat ?? null, min, max, cond: cond ?? null, inStock, limit }).catch(() => null);
+        if (trows?.length) return { ...base, items: trows.slice(0, limit).map(toCard), page, more: trows.length > limit };
+      }
       return { ...base, items: pageItems, page, more: items.length > limit };
     }
     const base = M.search(m, sp);
     const srows = await shardSearch(this.env, q, store, 200, 1000).catch(() => [] as Row[]);
-    if (!srows.length) return base;
+    if (!srows.length) {
+      if (!(base.items as unknown[]).length && (store || q)) {
+        const trows = await tursoSearchRows(this.env, { q, store, cat: sp.get('cat') || sp.get('category'), min: Number(sp.get('min') ?? 0) || 0, max: Number(sp.get('max') ?? 0) || 0, cond: sp.get('cond'), inStock: sp.get('instock') === '1', limit }).catch(() => null);
+        if (trows?.length) return { ...base, items: trows.slice(0, limit).map(toCard), more: trows.length > limit, total: trows.length };
+      }
+      return base;
+    }
     const seen = new Set((base.items as { id: string }[]).map((x) => x.id));
     const extra = srows.map(toCard).filter((c) => !seen.has(c.id));
     if (!extra.length) return base;

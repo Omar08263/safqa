@@ -159,6 +159,18 @@ function scoreSim(q: string, text: string): number {
   const T = normAr(text); let hit = 0; for (const g of A) if (T.includes(g)) hit++;
   return hit / A.size;
 }
+/** Last-resort Turso fallback for an empty store/text result (2026-12-03, Omar: amazon-eg
+ * store search showed «0 نتيجة»). Shard stores (amazon-eg/noon/azzam/wayup) live on the
+ * sutoor D1 shard; when that shard's read quota is exhausted (or the shard fetch loses its
+ * race) the merge silently yields zero rows and the UI shows an empty store that actually
+ * has thousands of products. Turso holds the full heavy catalog (main + shard stores), so
+ * an empty result is retried against Turso before it is ever returned. Best-effort: any
+ * Turso failure returns [] and the caller serves the empty result exactly as before. */
+export async function tursoEmptyFallback(env: Env, o: { q: string; store: string | null; cat: string | null; min: number; max: number; cond: string | null; inStock: boolean; limit: number }, prefetched?: Row[] | null): Promise<Row[]> {
+  const trows = prefetched?.length ? prefetched : await tursoSearchRows(env, o).catch(() => null);
+  if (!trows?.length) return [];
+  return enrichHot(env, trows);
+}
 export async function search(env: Env, sp: URLSearchParams) {
   const qRaw = str(sp.get('q') ?? '', 120);
   const cat = sp.get('cat') || sp.get('category');
@@ -245,6 +257,12 @@ export async function search(env: Env, sp: URLSearchParams) {
       const pageRows = !store && sort !== 'price' && sort !== '-price' && sort !== 'drop' && sort !== 'new'
         ? diversifyByStore(rows, limit, (r) => String(r.store ?? ''), (r) => Number(r.heat ?? 0))
         : rows.slice(0, limit);
+      // Empty store browse must never reach the UI while the store is stocked (2026-12-03):
+      // main D1 holds ~0 rows for shard stores, so a failed shard merge = «0 نتيجة».
+      if (!pageRows.length && store) {
+        const fb = await tursoEmptyFallback(env, { q: '', store, cat, min, max, cond, inStock, limit }, trows);
+        if (fb.length) return { items: fb.slice(0, limit).map(toCard), page, more: fb.length > limit, total: null, fuzzy: false, nextCursor: null };
+      }
       return { items: pageRows.map(toCard), page, more, total: null, fuzzy: false, nextCursor: null };
     }
     // Pages > 0 (and any cursor client): keyset when a cursor is supplied — reads only
@@ -271,6 +289,11 @@ export async function search(env: Env, sp: URLSearchParams) {
   else if (sort === '-price') rows.sort((a, b) => b.price - a.price);
   else if (sort === 'heat') rows.sort((a, b) => b.heat - a.heat);
   else if (sort === 'drop') rows.sort((a, b) => (b.drop_pct ?? 0) - (a.drop_pct ?? 0));
+  // Empty text/store result: retry against Turso before returning «0 نتيجة» (2026-12-03).
+  if (!rows.length && (store || q)) {
+    const fb = await tursoEmptyFallback(env, { q: qRaw, store, cat, min, max, cond, inStock, limit }, trows);
+    if (fb.length) rows = fb;
+  }
   const facets = { categories: count(rows, 'category'), stores: count(rows, 'store') };
   if (tmode === 'shadow') {
     const tById = new Map((trows ?? []).map((r) => [String(r.id), r]));
