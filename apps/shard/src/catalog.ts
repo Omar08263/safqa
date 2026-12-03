@@ -3,7 +3,7 @@
 import { aePoint } from './budget';
 import type { Env } from './util';
 import { nowIso, parseJ } from './util';
-import { categorize, condition, guessBrand, matchKey, normAr, productId, rowHeat, searchText, titleOverlap, type Extracted } from './core';
+import { categorize, condition, guessBrand, matchKey, normAr, productId, rowHeat, searchText, hasDistinguishingDiff, titleOverlap, type Extracted } from './core';
 
 // biome-ignore lint/suspicious/noExplicitAny: D1 rows.
 export type Row = Record<string, any>;
@@ -81,7 +81,7 @@ export async function upsertOffer(env: Env, ex: Extracted, url: string, storeId:
   // Merge guard (2026-12-02, Omar's video): a title-key collision must not attach a different
   // product's offer to this row (wrong photo/price/offers on the page). New URL + near-zero
   // title overlap -> keep them apart under the fine key. GTIN/MPN keys are never second-guessed.
-  if (r && key.startsWith('t:') && !parseJ<Offer[]>(r.offers, []).some((o) => o.u === url) && titleOverlap(ex.title, r.title) < 0.2) {
+  if (r && key.startsWith('t:') && !parseJ<Offer[]>(r.offers, []).some((o) => o.u === url)  && (titleOverlap(ex.title, r.title) < 0.2 || hasDistinguishingDiff(ex.title, r.title))) {
     const fine = `${key}|${normAr(ex.title).split(' ').sort().join('-').slice(0, 160)}`;
     const fid = await productId(fine);
     const fr = await env.DB.prepare('SELECT * FROM catalog WHERE id=?').bind(fid).first<Row>();

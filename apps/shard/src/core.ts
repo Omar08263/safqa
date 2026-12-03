@@ -182,6 +182,20 @@ export function titleOverlap(a: string, b: string): number {
   return inter / (A.size + B.size - inter);
 }
 
+/** Words that, when present in one title but not the other, mark a DIFFERENT product even
+ *  when the coarse match key collides and title overlap is high (audit 2026-12-03:
+ *  "Bosch Series 4 Washing Machine Front Load" vs "Top Load" share key + 0.75 overlap).
+ *  Checked on raw normalised words (parseSpecs drops some of these). Colours are NOT here:
+ *  colour variants of one model merging is acceptable for price comparison. */
+const DISTINGUISHING = new Set(['front', 'top', 'split', 'window', 'twin', 'single', 'double', 'king', 'queen', 'portable', 'امامي', 'علوي', 'سبليت', 'شباك', 'مفرد', 'مزدوج']);
+export function hasDistinguishingDiff(a: string, b: string): boolean {
+  const words = (t: string) => new Set(normAr(t).split(' ').filter((w) => w.length > 1));
+  const A = words(a), B = words(b);
+  for (const w of A) if (!B.has(w) && DISTINGUISHING.has(w)) return true;
+  for (const w of B) if (!A.has(w) && DISTINGUISHING.has(w)) return true;
+  return false;
+}
+
 // Rule-based categorisation over the normalised title + breadcrumbs. Order matters (specific first).
 const RULES: [string, RegExp][] = [
   ['accessories', /\b(bag|backpack|laptop bag|deskmat|mouse ?pad|touch screen pen|stylus pen|case|cover|screen protector|glass protector|tempered|strap|band for|holder|stand|cable|adapter|charger|charging|power ?bank|hub|dock|sleeve|pouch|skin|stylus|pen tip|lanyard|grip|mount|tripod|selfie|memory card|micro ?sd|sd card|flash ?drive|usb drive|otg)\b|جراب|اسكرينه|حمايه|شاحن|كابل|باور بانك|حامل|استاند|كفر/],

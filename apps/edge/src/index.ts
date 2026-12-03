@@ -898,7 +898,10 @@ export default {
         return json({ error: { code: e.code, message: e.message } }, e.status, { ...ch, ...sh });
       }
       if (isD1Quota(e)) exec.waitUntil(D1G.markExhausted(env, e).catch(() => undefined));
-      if (lgKey) { const lg = await lastGood(isD1Quota(e) ? 'd1-quota' : 'error').catch(() => null); if (lg) { console.log('served last-good', url.pathname, String(e).slice(0, 200)); flush(); return lg; } }
+      // Audit 2026-12-03 (B-11): the exception path previously served last-good of ANY age
+      // (up to the 7-day KV TTL) as a fresh 200. Bound it to 24 h: older than that, the
+      // failover tiers / error path are more honest than day-old prices presented as live.
+      if (lgKey) { const lg = await lastGood(isD1Quota(e) ? 'd1-quota' : 'error', 24 * 3600_000).catch(() => null); if (lg) { console.log('served last-good', url.pathname, String(e).slice(0, 200)); flush(); return lg; } }
       if (isD1Quota(e)) {
         // The free D1 daily row quota ran out: say so (and when it resets) instead of a generic 500 that looks like a frozen Hub.
         flush();

@@ -6,7 +6,7 @@ import { edgeCacheGet, edgeCachePut, memo, sget, sput } from '../infra/state';
 import { aePoint } from '../infra/budget';
 import type { Env } from '../util';
 import { fail, nowIso, parseJ, rateLimit, str, uid } from '../util';
-import { CATEGORIES, canonicalUrl, categorize, categoryBySlug, condition, extractProduct, guessBrand, matchKey, normAr, normQuery, plausibleEgp, predict, productId, rowHeat, searchText, titleOverlap, type Extracted } from './core';
+import { CATEGORIES, canonicalUrl, categorize, categoryBySlug, condition, extractProduct, guessBrand, matchKey, normAr, normQuery, plausibleEgp, predict, productId, rowHeat, searchText, hasDistinguishingDiff, titleOverlap, type Extracted } from './core';
 import * as amazon from './amazon';
 import * as amz from './amazon-page';
 import { aiExtract, healedSelector } from './ingest';
@@ -122,7 +122,14 @@ export function decodeCursor(raw: string | null | undefined, sort: string): Brow
   if (!raw) return null;
   try {
     const c = JSON.parse(atob(raw.replace(/-/g, '+').replace(/_/g, '/'))) as BrowseCursor;
-    if (!c || c.s !== sort || typeof c.id !== 'string' || (typeof c.v !== 'number' && typeof c.v !== 'string')) return null;
+    if (!c || c.s !== sort || typeof c.id !== 'string' || !c.id || c.id.length > 64) return null;
+    // Audit 2026-12-03 (B-09): the cursor value type must match the sort column. A string
+    // v on a numeric sort (price/heat) makes SQLite's type ordering (`heat < 'abc'` is true
+    // for every row) pin the client on page 1 forever, burning D1 reads — the exact cost
+    // keyset cursors exist to avoid. Reject mismatched cursors (fall back to page 1 once).
+    const numericSort = sort === 'price' || sort === '-price' || (sort !== 'drop' && sort !== 'new');
+    if (numericSort) { if (typeof c.v !== 'number' || !Number.isFinite(c.v)) return null; }
+    else if (typeof c.v !== 'string') return null;
     return c;
   } catch { return null; }
 }
@@ -595,7 +602,7 @@ export async function upsertOffer(env: Env, ex: Extracted, url: string, storeId:
   // product's offer to this row (wrong photo/price/offers on the page). New URL + near-zero
   // title overlap -> keep them apart under the fine key (same shape applyPage uses). GTIN/MPN
   // keys are strong identifiers and are never second-guessed.
-  if (r && key.startsWith('t:') && !parseJ<Offer[]>(r.offers, []).some((o) => o.u === url) && titleOverlap(ex.title, r.title) < 0.2) {
+  if (r && key.startsWith('t:') && !parseJ<Offer[]>(r.offers, []).some((o) => o.u === url)  && (titleOverlap(ex.title, r.title) < 0.2 || hasDistinguishingDiff(ex.title, r.title))) {
     const fine = `${key}|${normAr(ex.title).split(' ').sort().join('-').slice(0, 160)}`;
     const fid = await productId(fine);
     const fr = await env.DB.prepare('SELECT * FROM catalog WHERE id=?').bind(fid).first<Row>();

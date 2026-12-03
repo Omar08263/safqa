@@ -52,9 +52,12 @@ export async function bump(env: Env, deltas: [string, number][]): Promise<void> 
   try { await env.DB.batch(live.map(([k, d]) => env.DB.prepare(UPSERT).bind(k, d))); } catch { /* reconcile fixes drift */ }
 }
 
-/** Deltas for a brand-new catalog row (upsertOffer create path: n_offers = 1). Pure. */
-export function deltasForCreate(store: string, category: string): [string, number][] {
-  return [['products', 1], ['offers', 1], [`store:${store}`, 1], [`cat:${category}`, 1]];
+/** Deltas for a brand-new catalog row (upsertOffer create path: n_offers = 1). Pure.
+ *  Audit 2026-12-03 (B-05a): categorize() returns null when no rule matches; the key must
+ *  be `cat:other` (as reconcile/seed write it), never `cat:null` — the null key was an
+ *  orphan that meta() could not display and nothing ever deleted. */
+export function deltasForCreate(store: string, category: string | null): [string, number][] {
+  return [['products', 1], ['offers', 1], [`store:${store}`, 1], [`cat:${category || 'other'}`, 1]];
 }
 
 /** Deltas for saveOffers() rewriting an existing row: offer-count change + best-store move. Pure. */
@@ -69,7 +72,11 @@ export function deltasForSave(old: { n_offers?: unknown; store?: unknown }, newO
 
 /** Write absolute counter values + seed flag (source: 1 = exact D1 scan, 2 = Turso bootstrap). */
 export async function seedCounters(env: Env, v: { products: number; offers: number; stores: [string, number][]; cats: [string, number][] }, source: 1 | 2): Promise<void> {
+  // Audit 2026-12-03 (B-05b): absolute seeding must first wipe the table — otherwise
+  // store/cat keys that vanished from the catalog (e.g. after merge-repair) keep their
+  // stale counts forever, since SET only overwrites keys present in the new scan.
   const stmts = [
+    env.DB.prepare('DELETE FROM catalog_counters'),
     env.DB.prepare(SET).bind('products', v.products),
     env.DB.prepare(SET).bind('offers', v.offers),
     ...v.stores.map(([s, n]) => env.DB.prepare(SET).bind(`store:${s}`, n)),
