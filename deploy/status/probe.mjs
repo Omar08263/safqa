@@ -10,7 +10,11 @@ const UA = 'SafqaPulse/1 (+https://safqaeg.pages.dev/status)';
 const CHECKS = [
   { id: 'site', name: 'الموقع', nameEn: 'Website', url: 'https://safqaeg.pages.dev/', expect: (r, t) => r.status === 200 && t.includes('صفقة') },
   { id: 'product', name: 'صفحات المنتجات + كارت المشاركة', nameEn: 'Product pages + share card', url: 'https://safqaeg.pages.dev/p/p661a1c3904a9824f974a', expect: (r, t) => r.status === 200 && t.includes('application/ld+json') },
-  { id: 'api', name: 'واجهة البرمجة (API)', nameEn: 'API', url: 'https://safqa-api.safqaeg.workers.dev/api/health', expect: (r, t) => r.status === 200 && t.includes('"ok":true') },
+  // User-experience probe: a real catalog read through the failover tiers must answer with real
+  // products. (The old /api/health ok:true check marked the API down whenever the D1 free quota
+  // was exhausted, even while users were served fine from replica/static tiers — 2026-12-03.
+  // The D1 budget itself is displayed honestly on /status from /api/v6/status.)
+  { id: 'api', name: 'واجهة البرمجة (API)', nameEn: 'API', url: 'https://safqa-api.safqaeg.workers.dev/api/v5/meta', expect: (r, t) => { if (r.status !== 200) return false; try { return (JSON.parse(t).products ?? 0) > 0; } catch { return false; } } },
   { id: 'catalog', name: 'الكتالوج والأسعار', nameEn: 'Catalog & prices', url: 'https://safqa-api.safqaeg.workers.dev/api/v5/deals?limit=1', expect: (r, t) => r.status === 200 && t.includes('"items"') },
   { id: 'hub', name: 'لوحة التحكم Safqa Hub', nameEn: 'Safqa Hub', url: 'https://safqa-admin.pages.dev/', expect: (r) => r.status === 200 },
   { id: 'app', name: 'تحميل التطبيق (APK)', nameEn: 'App download (APK)', url: 'https://github.com/Omar08263/safqa/releases/latest/download/safqa.apk', range: true, expect: (r) => r.status === 200 || r.status === 206 }, // real download (first byte); api.github.com 403s unauthenticated runners

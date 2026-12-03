@@ -23,7 +23,10 @@ export async function edgeUp(force = false): Promise<boolean> {
     const t = setTimeout(() => ctl.abort(), 8000);
     const r = await (realFetch ?? fetch)(`${EDGE_URL}/api/health`, { signal: ctl.signal });
     clearTimeout(t);
-    healthy = r.ok;
+    // Health is liveness (always 200 now); "up" for forwarded account calls still requires the
+    // real DB — during D1 quota exhaustion the demo engine keeps serving locally as before.
+    const body = r.ok ? (await r.json().catch(() => null)) as { db?: string } | null : null;
+    healthy = r.ok && body?.db === 'd1';
   } catch {
     healthy = false;
   }

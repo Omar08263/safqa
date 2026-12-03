@@ -41,11 +41,21 @@ export async function uptimeTick(env: Env, d: Date) {
   if (!(await systemOn(env, 'uptime'))) return null;
   const hist = fixFalse((await env.KV.get<Hist>(KEY, 'json')) ?? { points: {}, incidents: [] });
   const at = d.toISOString();
-  // The API itself is up (we are running); record it as such with the D1 read latency.
+  // The 'api' check measures what a user experiences: a real catalog read through the failover
+  // tiers (/api/v5/meta must answer 200 with real products). A raw D1 probe alone marked the API
+  // down all day while users were served fine from replica/static tiers (2026-12-03). The D1
+  // state stays honest on the page via the budget card (/api/v6/status d1 field) and in the
+  // incident note when the user-facing read actually fails.
   const t0 = Date.now();
-  // A real 1-row read: `SELECT 1` reads 0 rows and kept passing while D1's daily read quota was exhausted (API 500s).
   let dbOk = true; try { await env.DB.prepare('SELECT key FROM kstate LIMIT 1').first(); } catch { dbOk = false; }
-  const res = [{ id: 'api', ok: dbOk, ms: Date.now() - t0, code: dbOk ? 200 : 503 }, ...(await Promise.all(CHECKS.map(probe)))];
+  let metaOk = false, metaCode = 0;
+  try {
+    const r = await fetch('https://safqa-api.safqaeg.workers.dev/api/v5/meta', { headers: { 'user-agent': UA }, signal: AbortSignal.timeout(15000) });
+    metaCode = r.status;
+    if (r.ok) { const j = (await r.json()) as { products?: number }; metaOk = (j.products ?? 0) > 0; }
+  } catch { metaOk = false; }
+  const apiRes = { id: 'api', ok: metaOk, ms: Date.now() - t0, code: metaCode || (metaOk ? 200 : 503), note: metaOk ? undefined : `واجهة البرمجة (API) وقاعدة البيانات: قراءة الكتالوج فشلت (${metaCode || 'timeout'})${dbOk ? '' : ' — D1 مش بيرد (حصة/عطل)'}` };
+  const res = [apiRes, ...(await Promise.all(CHECKS.map(probe)))];
   const week = Date.now() - 7 * 86400_000;
   for (const r of res) {
     const pts = (hist.points[r.id] ??= []);
@@ -53,7 +63,7 @@ export async function uptimeTick(env: Env, d: Date) {
     hist.points[r.id] = pts.filter((p) => Date.parse(p[0]) > week);
     const open = hist.incidents.find((x) => x.id === r.id && !x.until);
     const name = r.id === 'api' ? 'واجهة البرمجة (API) وقاعدة البيانات' : CHECKS.find((c) => c.id === r.id)!.name;
-    if (!r.ok && !open) hist.incidents.unshift({ id: r.id, at, until: null, note: `${name}: ${r.code || 'timeout'}` });
+    if (!r.ok && !open) hist.incidents.unshift({ id: r.id, at, until: null, note: (r as { note?: string }).note ?? `${name}: ${r.code || 'timeout'}` });
     if (r.ok && open) open.until = at;
   }
   hist.incidents = hist.incidents.slice(0, 50);

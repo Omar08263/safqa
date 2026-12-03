@@ -6,6 +6,7 @@ import { SYSTEMS, systemById, systemFlags } from './registry';
 import { registerNtfy } from './ntfy';
 import { uptimeSummary } from './uptime';
 import { cached, storeInfo } from '../catalog/api';
+import { shardProduct, tursoProductRow, tursoReadMode, unionProductRows } from '../catalog/shard';
 
 type On = (m: string, path: string, h: (c: any) => unknown) => void;
 
@@ -44,9 +45,19 @@ export function registerSystems(on: On, d: { needAdmin: (c: any) => Promise<stri
     return { ok: true, items: await health(c.env) };
   });
   // 🪧 Read-only share card for link previews / rich results (never triggers a recrawl or a write).
+  // Reads the same sources as the product page (main D1 + shard + Turso when on), each best-effort:
+  // a main-D1-only read returned found:false for shard products and during D1 quota exhaustion,
+  // which blanked every share card (the /status «صفحات المنتجات + كارت المشاركة» red, 2026-12-03).
   on('GET', '/api/v6/card/:id', (c) => cached(c.req, 1800, async () => {
     const id = str(c.p[0], 40);
-    const r = await c.env.DB.prepare('SELECT id,title,title_ar,brand,image,price,list_price,store,url,in_stock,n_offers,offers,low,category,checked_at,updated_at FROM catalog WHERE id=?').bind(id).first<Record<string, any>>();
+    const tmode = await tursoReadMode(c.env).catch(() => 'off' as const);
+    const [mainRow, shardRow, tursoRow] = await Promise.all([
+      c.env.DB.prepare('SELECT id,title,title_ar,brand,image,price,list_price,store,url,in_stock,n_offers,offers,low,category,checked_at,updated_at FROM catalog WHERE id=?').bind(id).first<Record<string, any>>().catch(() => null),
+      shardProduct(c.env, id).catch(() => null),
+      tmode === 'on' ? tursoProductRow(c.env, id).catch(() => null) : Promise.resolve(null),
+    ]);
+    let r = mainRow && shardRow ? unionProductRows(mainRow, shardRow) : (mainRow ?? shardRow);
+    if (tmode === 'on' && tursoRow) r = r ? unionProductRows(r, tursoRow) : tursoRow;
     if (!r) return { found: false };
     let offers: { s: string; p: number; k: number; u: string }[] = [];
     try { offers = JSON.parse(r.offers || '[]'); } catch { /* */ }

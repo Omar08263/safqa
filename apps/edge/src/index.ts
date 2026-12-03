@@ -92,10 +92,13 @@ registerOrg(on as never, { needAdmin: needAdmin as never, body: body as never })
 registerFeatures30(on, { need, body });
 
 // ---------------- meta ----------------
-on('GET', '/api/health', async (c) => { const u = await D1G.usage(c.env).catch(() => null); const down = u?.level === 'critical'; return { ok: !down, db: down ? 'd1_quota' : 'd1', edge: true, at: nowIso(), ai: (await aiBudgetLeft(c.env)) > 0, d1: u ? { readPct: u.readPct, writePct: u.writePct, level: u.level } : null }; });
+// Health must never 503 on D1 quota: it is the liveness probe every page and monitor calls.
+// ok=true means "the Worker answers users" (reads may come from failover tiers); the D1 state
+// stays honest in `db` + `d1` fields (the /status budget card shows the same numbers).
+on('GET', '/api/health', async (c) => { const u = await D1G.usage(c.env).catch(() => null); const down = u?.level === 'critical'; return { ok: true, db: down ? 'd1_quota' : 'd1', edge: true, at: nowIso(), ai: (await aiBudgetLeft(c.env).catch(() => 1)) > 0, d1: u ? { readPct: u.readPct, writePct: u.writePct, level: u.level } : null }; });
 on('GET', '/api/v2/status', async (c) => ({
   ok: true, snapshot: parseJ((await c.env.DB.prepare("SELECT value FROM settings WHERE key='snapshot_meta'").first<{ value: string }>())?.value, null),
-  aiAvailable: (await aiBudgetLeft(c.env)) > 0, telegram: T.tgEnabled(c.env) ? `https://t.me/${T.BOT_USERNAME}` : null, models: { chat: c.env.CHAT_MODEL, vision: c.env.VISION_MODEL },
+  aiAvailable: (await aiBudgetLeft(c.env).catch(() => 1)) > 0, telegram: T.tgEnabled(c.env) ? `https://t.me/${T.BOT_USERNAME}` : null, models: { chat: c.env.CHAT_MODEL, vision: c.env.VISION_MODEL },
 }));
 on('GET', '/api/v2/tiers', (c) => pay.tiersPublic(c.env));
 on('GET', '/api/v2/rules', () => ({ rules: allRules, escalation, version: C.RULES_VERSION }));

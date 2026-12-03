@@ -92,13 +92,17 @@ async function cached(req: Request, ttl: number, fn: () => Promise<unknown>, exe
   const hit = await cache.match(key);
   if (hit) return hit;
   const body = await fn();
-  const res = new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': `public, max-age=${ttl}` } });
   // 2026-12-02: never edge-cache an empty items list — a transient empty (shard race lost /
   // tier flap) stuck for the full TTL and showed «0 نتيجة» for shard stores (Omar's video).
   const emptyItems = Array.isArray((body as { items?: unknown })?.items) && ((body as { items: unknown[] }).items.length === 0);
   // 2026-12-03: never edge-cache an error-shaped body either (product/drops joined this cache).
   const errorBody = body != null && typeof body === 'object' && 'error' in (body as Record<string, unknown>);
-  if (!emptyItems && !errorBody) {
+  // 2026-12-03: a {found:false} miss (share card during D1 quota exhaustion / shard-only product)
+  // must not stick for the full TTL anywhere — not here, not in downstream edge caches.
+  const notFound = body != null && typeof body === 'object' && (body as { found?: unknown }).found === false;
+  const noStore = emptyItems || errorBody || notFound;
+  const res = new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': noStore ? 'no-store' : `public, max-age=${ttl}` } });
+  if (!noStore) {
     const put = cache.put(key, res.clone());
     if (exec) exec.waitUntil(put); else await put;
   }
