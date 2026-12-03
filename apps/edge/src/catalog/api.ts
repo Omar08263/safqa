@@ -173,16 +173,17 @@ export async function tursoEmptyFallback(env: Env, o: { q: string; store: string
   // 2500 ms failover deadline still holds.
   const trows = prefetched?.length ? prefetched : await tursoSearchRows(env, o, 1800).catch(() => null);
   // Stale-on-error (2026-12-03): even at 1800 ms Turso occasionally misses from far PoPs
-  // (1-in-10 fresh computes still returned 0). Every successful fallback is kept in the
-  // edge cache for 6 h; a failed fetch serves that copy instead of an empty store.
+  // (1-in-10 fresh computes still returned 0). Every successful fallback is kept for 24 h
+  // in kstate/KV (global, unlike the per-PoP edge cache — one success warms every PoP);
+  // a failed fetch serves that copy instead of an empty store.
   const key = `turso-fb:${o.store ?? ''}|${o.q}|${o.cat ?? ''}|${o.min}|${o.max}|${o.cond ?? ''}|${o.inStock ? 1 : 0}`;
   if (trows?.length) {
     const rows = await enrichHot(env, trows);
-    await edgeCachePut(key, rows, 6 * 3600).catch(() => undefined);
+    await sput(env, key, JSON.stringify(rows), 24 * 3600).catch(() => undefined);
     return rows;
   }
-  const stale = await edgeCacheGet<Row[]>(key).catch(() => null);
-  return stale?.length ? stale : [];
+  const stale = parseJ<Row[]>(await sget(env, key).catch(() => null), []);
+  return stale.length ? stale : [];
 }
 export async function search(env: Env, sp: URLSearchParams) {
   const qRaw = str(sp.get('q') ?? '', 120);
