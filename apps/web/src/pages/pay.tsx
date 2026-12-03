@@ -105,7 +105,7 @@ export function PayPage() {
         <Card>
           <div className="flex flex-wrap items-center gap-3">
             <p className="text-lg font-bold">{t.emoji} {t.ar}</p>
-            <select value={months} onChange={(e) => { setMonths(Number(e.target.value)); setPayment(null); }} className="rounded-xl border border-border bg-transparent px-3 py-2">
+            <select aria-label={tr('مدة الاشتراك بالأشهر', 'Subscription length in months')} value={months} onChange={(e) => { setMonths(Number(e.target.value)); setPayment(null); }} className="rounded-xl border border-border bg-transparent px-3 py-2">
               {[1, 3, 6, 12].map((m) => <option key={m} value={m}>{m} {tr('شهر', 'mo')}</option>)}
             </select>
             <p className="text-xl font-black">{codeMsg?.amount != null ? <><s className="text-muted">{list}</s> {codeMsg.amount}</> : list} ج</p>

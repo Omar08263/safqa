@@ -101,7 +101,7 @@ export function CommunityPage() {
             </Card>
             <div className="flex flex-wrap items-center gap-2">
               <label className="flex flex-1 items-center gap-2 rounded-full border border-border bg-card px-3"><Search className="h-4 w-4 text-muted" /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder={tr('دوّر في المنشورات', 'Search posts')} className="h-9 flex-1 bg-transparent text-sm outline-none" /></label>
-              <select value={sort} onChange={(e) => setSort(e.target.value as 'new')} className="h-9 rounded-full border border-border bg-card px-3 text-sm"><option value="hot">{tr('الأكثر تفاعل 🔥', 'Hot 🔥')}</option><option value="new">{tr('الأحدث', 'Newest')}</option></select>
+              <select aria-label={tr('ترتيب المنشورات', 'Sort posts')} value={sort} onChange={(e) => setSort(e.target.value as 'new')} className="h-9 rounded-full border border-border bg-card px-3 text-sm"><option value="hot">{tr('الأكثر تفاعل 🔥', 'Hot 🔥')}</option><option value="new">{tr('الأحدث', 'Newest')}</option></select>
             </div>
             {posts.map((p, i) => <PostCard key={p.id} postId={p.id} state={state} products={products} me={me ?? null} index={i} />)}
             {posts.length === 0 ? <p className="py-10 text-center text-muted">{tr('مفيش منشورات هنا لسه', 'No posts yet')}</p> : null}
