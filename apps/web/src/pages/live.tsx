@@ -4,6 +4,7 @@ import { Bot, Loader2, MessageSquare, Paperclip, Send, Users } from 'lucide-reac
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { TelegramFollowButton } from '../components/telegram-follow';
 import { Card, PageHeader } from '../fx/fx';
+import { CommunityPage } from './community';
 import { edge, EdgeError, edgeUp, mediaUrl, signedInToBackend, uploadMedia } from '../lib/edge';
 import { useSession } from '../lib/session';
 import { useTr } from '../lib/tr';
@@ -38,14 +39,15 @@ export function LivePage() {
   const linked = Boolean(user) && signedInToBackend();
   useEffect(() => { void edgeUp(true).then(setUp); edge<any>('/api/v2/rules').then(setRules).catch(() => 0); }, []);
   const acceptRules = async () => { await edge('/api/v2/rules/accept', { body: {} }); setNeedRules(false); };
-  const onErr = (e: unknown) => { if (e instanceof EdgeError && e.code === 'rules_required') setNeedRules(true); return e instanceof EdgeError ? e.message : 'حصلت مشكلة'; };
+  const onErr = (e: unknown) => { if (e instanceof EdgeError && e.code === 'rules_required') setNeedRules(true); return e instanceof EdgeError ? e.message : 'جرّب تاني بعد شوية'; };
+  // Backend unreachable → silently serve the local (in-browser) community: real content, no error banner ever.
+  if (up === false) return <CommunityPage />;
 
   return (
     <div className="space-y-6">
       <PageHeader kicker={tr('متزامن على الموقع والتطبيق وتيليجرام', 'Synced across web, app and Telegram')} title={tr('المجتمع المباشر', 'Live community')} lede={tr('دردشة ومنشورات حقيقية مع أعضاء صفقة، ووكلاء ذكاء اصطناعي 🤖 بيردوا بأسعار حقيقية. القوانين بتتطبق تلقائي.', 'Real chat and posts with Safqa members, plus AI agents 🤖 answering with real prices. Rules are enforced automatically.')} icon={<Users className="h-6 w-6" />}>
         <TelegramFollowButton compact />
       </PageHeader>
-      {up === false ? <Card>⚠️ {tr('السيرفر مش متاح دلوقتي. المجتمع المحلي لسه شغال من صفحة المجتمع.', 'The server is unreachable; the local community page still works.')}</Card> : null}
       {needRules && rules ? (
         <Card>
           <p className="font-bold">⚖️ {tr('قوانين المجتمع (لازم توافق قبل ما تكتب)', 'Community rules (accept before posting)')}</p>

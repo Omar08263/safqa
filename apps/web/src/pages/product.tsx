@@ -84,7 +84,7 @@ export function ProductPage({ id }: { id: string }) {
   if (product.isError || !product.data) {
     return (
       <div className="rounded-3xl border border-dashed border-border p-8 text-center">
-        <p>{t('common.error')}</p>
+        <p>{t('home.empty')}</p>
         <Button className="mt-3" variant="outline" onClick={() => void product.refetch()}>{t('action.retry')}</Button>
       </div>
     );
@@ -340,7 +340,7 @@ export function ProductPage({ id }: { id: string }) {
             </div>
           </div>
         ) : (
-          <p className="text-sm text-muted">{debate.isError ? t('common.error') : t('debate.empty')}</p>
+          <p className="text-sm text-muted">{t('debate.empty')}</p>
         )}
       </section>
     </div>

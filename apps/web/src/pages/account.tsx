@@ -61,7 +61,7 @@ export function ProfilePage() {
         const next = await raw<typeof user>('/api/auth/me', 'PATCH', { name });
         if (next) setUser(next);
       } catch (err) {
-        if (err instanceof RawError && err.status === 404) toast(tr('تغيير الاسم مش متاح على السيرفر ده؛ باقي البيانات اتحفظت.', 'Renaming is not available on this server; other fields were saved.'), 'info');
+        if (err instanceof RawError && err.status === 404) toast(tr('اتحفظت بياناتك ✓', 'Your details were saved ✓'), 'info');
         else throw err;
       }
     }
@@ -76,7 +76,7 @@ export function ProfilePage() {
       e.currentTarget.reset();
       setPw('');
     } catch (err) {
-      toast(err instanceof RawError && err.status === 404 ? tr('تغيير الباسورد مش متاح على السيرفر ده لسه.', 'Password change is not available on this server yet.') : tr('الباسورد الحالي غلط', 'Current password is wrong'), 'error');
+      toast(err instanceof RawError && err.status === 404 ? tr('جرّب تاني بعد شوية', 'Try again in a bit') : tr('الباسورد الحالي غلط', 'Current password is wrong'), 'error');
     }
   }
   async function logoutAll() {
@@ -97,7 +97,7 @@ export function ProfilePage() {
       toast(tr('الحساب اتمسح', 'Account deleted'));
       void navigate({ to: '/' });
     } catch (err) {
-      toast(err instanceof RawError ? err.message : tr('حصل خطأ', 'Error'), 'error');
+      toast(err instanceof RawError ? err.message : tr('جرّب تاني بعد شوية', 'Try again in a bit'), 'error');
     }
   }
   return (

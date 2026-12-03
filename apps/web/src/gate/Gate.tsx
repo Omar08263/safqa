@@ -21,7 +21,7 @@ async function call<T>(path: string, body: unknown, auth = false): Promise<T> {
   try {
     const r = await rawFetch(`${EDGE_URL}${path}`, { method: 'POST', headers, body: JSON.stringify(body), signal: ctl.signal });
     const j = (await r.json().catch(() => ({}))) as T & { error?: { message?: string }; message?: string };
-    if (!r.ok) throw new Error(j?.error?.message || j?.message || 'حصلت مشكلة، جرّب تاني');
+    if (!r.ok) throw new Error(j?.error?.message || j?.message || 'جرّب تاني');
     return j;
   } finally { clearTimeout(t); }
 }

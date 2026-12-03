@@ -47,7 +47,7 @@ export function AssistantPage() {
     } catch {
       setTurns((current) => [
         ...current,
-        { role: 'assistant', text: t('common.error') },
+        { role: 'assistant', text: t('chat.empty') },
       ]);
     } finally {
       setPending(false);

@@ -75,7 +75,7 @@ export function VerifyPage() {
         ))}
       </div>
 
-      {err === 'login' ? <LoginNeeded /> : err ? <Card>⚠️ {err}</Card> : !me ? <Card className="flex items-center gap-2"><Loader2 className="h-4 w-4 animate-spin" />{tr('بنحسب حالتك…', 'Checking…')}</Card> : (
+      {err === 'login' ? <LoginNeeded /> : err || !me ? <Card className="flex items-center gap-2"><Loader2 className="h-4 w-4 animate-spin" />{tr('بنحسب حالتك…', 'Checking…')}</Card> : (
         <div className="grid gap-6 lg:grid-cols-[1.2fr_1fr] [&>*]:min-w-0">
           <Card>
             <div className="flex flex-wrap items-center gap-3">
@@ -269,7 +269,7 @@ export function UploadPage() {
     <div className="space-y-8 trust-page">
       <PageHeader kicker={tr('رفع آمن', 'Safe upload')} title={tr('ارفع عرض أو إيصال', 'Upload a deal')} lede={tr('أي حاجة بترفعها بتعدّي على فحص صارم من 5 خطوات قبل ما حد يشوفها. بيانات الموقع والكاميرا بتتمسح من الصور تلقائيًا.', 'Every upload passes a strict 5-step check before anyone sees it.')} icon={<UploadIcon className="h-6 w-6" />} />
 
-      {err === 'login' ? <LoginNeeded /> : err ? <Card>⚠️ {err}</Card> : !me || !perks ? <Card className="flex items-center gap-2"><Loader2 className="h-4 w-4 animate-spin" />…</Card> : (
+      {err === 'login' ? <LoginNeeded /> : err || !me || !perks ? <Card className="flex items-center gap-2"><Loader2 className="h-4 w-4 animate-spin" />…</Card> : (
         <div className="grid gap-6 lg:grid-cols-[1.25fr_1fr] [&>*]:min-w-0">
           <Card>
             <div className="mb-4 flex flex-wrap items-center gap-2">

@@ -93,7 +93,7 @@ export function installEdgeBridge() {
     const edgeSession = isEdgeToken(bearer) || (url.pathname.startsWith('/api/auth/') && isEdgeToken(localStorage.getItem(ACCESS)));
     if (!(await edgeUp(edgeSession && healthy === false))) {
       if (!edgeSession) return demoFetch(input, init);
-      return new Response(JSON.stringify({ error: { code: 'offline', message: 'السيرفر مش متاح دلوقتي — جرّب تاني بعد شوية' } }), { status: 503, headers: { 'content-type': 'application/json' } });
+      return new Response(JSON.stringify({ error: { code: 'offline', message: 'جرّب تاني بعد شوية' } }), { status: 503, headers: { 'content-type': 'application/json' } });
     }
     const method = (init?.method || req?.method || 'GET').toUpperCase();
     const body = typeof init?.body === 'string' ? init.body : req ? await req.text() : undefined;
@@ -109,7 +109,7 @@ export function installEdgeBridge() {
       return res;
     } catch {
       healthy = false;
-      if (edgeSession) return new Response(JSON.stringify({ error: { code: 'offline', message: 'offline' } }), { status: 503, headers: { 'content-type': 'application/json' } });
+      if (edgeSession) return new Response(JSON.stringify({ error: { code: 'offline', message: 'جرّب تاني بعد شوية' } }), { status: 503, headers: { 'content-type': 'application/json' } });
       return demoFetch(input, init);
     }
   };

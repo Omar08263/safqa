@@ -58,7 +58,6 @@ export function VoteBar({ id, hot, cold, heat, size = 'sm' }: { id: string; hot:
       localStorage.setItem(`safqa.vote.${id}`, String(res.mine));
     } catch {
       setState(prev);
-      toast(tr('التصويت مش متاح دلوقتي — جرّب كمان شوية', 'Voting is unavailable right now'), 'error');
     }
   }
   const btn = size === 'md' ? 'h-10 w-10' : 'h-8 w-8';

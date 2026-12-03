@@ -333,7 +333,7 @@ export function AddLinkPage() {
         <input value={url} onChange={(e) => setUrl(e.target.value)} type="url" required inputMode="url" placeholder="https://…" dir="ltr" className="h-12 min-w-0 flex-1 rounded-full border border-border bg-card px-5" aria-label={tr('رابط المنتج', 'Product link')} />
         <button type="submit" disabled={m.isPending} className="press h-12 rounded-full bg-primary px-6 font-bold text-primary-foreground">{m.isPending ? tr('بنقرا الصفحة…', 'Reading…') : tr('تابع السعر', 'Track it')}</button>
       </form>
-      {m.isError ? <p className="rounded-2xl bg-destructive/10 p-4 text-sm text-destructive">{tr('حصلت مشكلة — اتأكد إن الرابط صح وجرّب تاني', 'Something went wrong; check the link')}</p> : null}
+      {m.isError ? <p className="rounded-2xl bg-destructive/10 p-4 text-sm text-destructive">{tr('اتأكد إن الرابط صح وجرّب تاني', 'Check the link and try again')}</p> : null}
       {res ? (
         <div className={`flex items-start gap-3 rounded-2xl p-4 ${ok ? 'bg-palm/10 text-palm' : 'bg-accent'}`}>
           {ok ? <CheckCircle2 className="mt-0.5 h-5 w-5 flex-none" /> : <XCircle className="mt-0.5 h-5 w-5 flex-none text-destructive" />}

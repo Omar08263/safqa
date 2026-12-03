@@ -127,8 +127,8 @@ export function LoginPage() {
       }
     } catch (caught) {
       if (caught instanceof RawError && caught.status === 404)
-        setError(tr('استعادة الباسورد مش متاحة على السيرفر ده لسه.', 'Password reset is not available on this server yet.'));
-      else setError(caught instanceof ApiError || caught instanceof RawError || caught instanceof Error ? caught.message : tr('حصل خطأ', 'Something went wrong'));
+        setError(tr('جرّب تاني بعد شوية', 'Try again in a bit'));
+      else setError(caught instanceof ApiError || caught instanceof RawError || caught instanceof Error ? caught.message : tr('جرّب تاني بعد شوية', 'Try again in a bit'));
     } finally {
       setPending(false);
     }

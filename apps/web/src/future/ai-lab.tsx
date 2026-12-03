@@ -41,7 +41,7 @@ export function BrainCard({ compact = false }: { compact?: boolean }) {
               <Download className="h-4 w-4" /> {s.status === 'error' ? tr('جرّب تاني', 'Try again') : tr('نزّله وشغّله', 'Download and run')}
             </button>
           )}
-          {s.status === 'error' && <p className="mt-2 text-xs text-red-500">{tr('حصلت مشكلة', 'Something went wrong')}: {s.error}. {tr('البحث العادي شغّال عادي.', 'Normal search still works.')}</p>}
+          {s.status === 'error' && <p className="mt-2 text-xs text-muted">{tr('البحث العادي شغّال عادي.', 'Normal search still works.')}</p>}
           {s.status === 'unsupported' && <p className="mt-2 text-xs text-muted">{tr('المتصفح ده مش بيدعم تشغيل النماذج — هنستخدم الذكاء السحابي.', 'This browser can’t run models, so we use cloud AI instead.')}</p>}
         </div>
       </div>
@@ -139,7 +139,7 @@ function OfflineChat() {
         ) : (
           <button type="button" data-sfx="magic" className="press mt-3 inline-flex items-center gap-2 rounded-full bg-gradient-to-l from-amber-500 to-pink-500 px-4 py-2 text-sm font-bold text-white" onClick={() => void startLlm()}><Cpu className="h-4 w-4" /> {l.status === 'error' ? tr('جرّب تاني', 'Try again') : tr('شغّل المساعد الأوفلاين', 'Start the offline assistant')}</button>
         )}
-        {l.status === 'error' && <p className="mt-2 text-xs text-red-500">{l.error}</p>}
+
       </div>
     );
   }

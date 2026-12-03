@@ -3,7 +3,7 @@ import { Check, Copy, ExternalLink, Loader2, ShieldCheck, Ticket, Upload } from 
 import { useEffect, useState } from 'react';
 import { TelegramFollowButton } from '../components/telegram-follow';
 import { Card, PageHeader } from '../fx/fx';
-import { compressImage, edge, EdgeError, edgeUp, type EdgeTier, type PayInfo, type Payment, signedInToBackend } from '../lib/edge';
+import { compressImage, edge, EdgeError, type EdgeTier, type PayInfo, type Payment, signedInToBackend } from '../lib/edge';
 import { useSession } from '../lib/session';
 import { useTr } from '../lib/tr';
 
@@ -32,7 +32,6 @@ export function PayPage() {
   const { user } = useSession();
   const [tiers, setTiers] = useState<EdgeTier[]>([]);
   const [pay, setPay] = useState<PayInfo | null>(null);
-  const [up, setUp] = useState<boolean | null>(null);
   const [tier, setTier] = useState<EdgeTier['id']>(() => (new URLSearchParams(window.location.search).get('tier') as EdgeTier['id']) || 'gold');
   const [months, setMonths] = useState(1);
   const [codeOpen, setCodeOpen] = useState(false);
@@ -48,8 +47,7 @@ export function PayPage() {
   const linked = signedInToBackend();
 
   useEffect(() => {
-    void edgeUp(true).then(setUp);
-    edge<{ tiers: EdgeTier[]; pay: PayInfo }>('/api/v2/tiers').then((r) => { setTiers(r.tiers); setPay(r.pay); }).catch(() => setUp(false));
+    edge<{ tiers: EdgeTier[]; pay: PayInfo }>('/api/v2/tiers').then((r) => { setTiers(r.tiers); setPay(r.pay); }).catch(() => 0);
   }, []);
   useEffect(() => { if (linked) edge<{ items: Payment[] }>('/api/v2/payments/mine').then((r) => setMine(r.items)).catch(() => 0); }, [linked, result]);
 
@@ -80,7 +78,7 @@ export function PayPage() {
       const img = await compressImage(file, 1400, 0.82);
       const r = await edge<Payment>(`/api/v2/payments/${payment.id}/receipt`, { body: { image: img.b64, mime: img.mime, txnRef: txn } });
       setResult(r); setPayment(null); setFile(null); setTxn('');
-    } catch (e) { setErr(e instanceof EdgeError ? e.message : 'حصلت مشكلة في الرفع'); }
+    } catch (e) { setErr(e instanceof EdgeError ? e.message : 'جرّب تاني بعد شوية'); }
     setBusy(false);
   }
 
@@ -89,7 +87,6 @@ export function PayPage() {
       <PageHeader kicker={tr('الباقات والدفع', 'Plans & payment')} title={tr('رقّي باقتك بإنستاباي', 'Upgrade with InstaPay')} lede={tr('حوّل المبلغ بالظبط على إنستاباي واكتب كود الدفع في الملاحظة، وارفع صورة الإيصال. وكيل ذكاء اصطناعي 🤖 بيراجع الإيصال فورًا، وصاحب الموقع بيأكد.', 'Transfer the exact amount via InstaPay with your payment code in the note, then upload the receipt. An AI agent 🤖 checks it instantly and the owner confirms.')} icon={<ShieldCheck className="h-6 w-6" />}>
         <TelegramFollowButton compact />
       </PageHeader>
-      {up === false ? <Card><p>⚠️ {tr('الدفع محتاج السيرفر وهو مش متاح دلوقتي — جرّب كمان شوية.', 'Payments need the server, which is unreachable right now.')}</p></Card> : null}
       {!user || !linked ? <Card><p className="font-semibold">{tr('سجّل دخول الأول عشان باقتك تتربط بحسابك على الموقع والتطبيق وتيليجرام.', 'Sign in first so your plan syncs across web, app and Telegram.')}</p><a href="/login" className="press mt-3 inline-flex rounded-full bg-primary px-4 py-2 font-semibold text-primary-foreground">{tr('تسجيل الدخول', 'Sign in')}</a>{user && !linked ? <p className="t-meta mt-2">{tr('حسابك الحالي محفوظ في المتصفح بس — اخرج وادخل تاني بنفس الإيميل والباسورد وهيتنقل للسيرفر تلقائي.', 'Your current account lives only in this browser — sign out and back in and it moves to the server automatically.')}</p> : null}</Card> : null}
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
