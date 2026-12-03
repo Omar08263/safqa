@@ -4,6 +4,7 @@ import { memo } from '../infra/state';
 import type { Env } from '../util';
 import { parseJ } from '../util';
 import type { Offer } from './api';
+import { canonicalUrl } from './core';
 
 // biome-ignore lint/suspicious/noExplicitAny: D1 rows.
 type Row = Record<string, any>;
@@ -106,15 +107,26 @@ export function diversifyByStore<T>(items: T[], limit: number, storeOf: (x: T) =
 export function unionOfferLists(a: Offer[], b: Offer[]): Offer[] {
   const byUrl = new Map<string, Offer>();
   for (const o of [...a, ...b]) {
-    const prev = byUrl.get(o.u);
-    if (!prev || String(o.t) > String(prev.t)) byUrl.set(o.u, o);
+    // Audit 2026-12-03 (C-3): dedupe by canonical URL (Turso rows carry raw URLs with
+    // tracking params — the same real offer appeared twice), and merge price histories
+    // instead of discarding the loser's (its points feed the historic low).
+    const key = canonicalUrl(o.u);
+    const prev = byUrl.get(key);
+    if (!prev) { byUrl.set(key, { ...o, u: key }); continue; }
+    const winner = String(o.t) > String(prev.t) ? o : prev;
+    const loser = winner === o ? prev : o;
+    const hist = new Map<number, number>();
+    for (const [t, v] of [...(loser.h ?? []), ...(winner.h ?? [])]) hist.set(t, v);
+    byUrl.set(key, { ...winner, u: key, h: [...hist.entries()].sort((x, y) => x[0] - y[0]) as Offer['h'] });
   }
   return [...byUrl.values()];
 }
 
 export function bestOffer(offers: Offer[]): Offer | null {
   const live = offers.filter((o) => o.k && o.src !== 'user');
-  const pool = live.length ? live : offers.filter((o) => o.src !== 'user');
+  // Audit C-3: user-only offer sets must still produce a headline (previously null,
+  // so a cheaper/in-stock shard offer stayed invisible).
+  const pool = live.length ? live : offers.filter((o) => o.src !== 'user').length ? offers.filter((o) => o.src !== 'user') : offers;
   if (!pool.length) return null;
   return pool.reduce((x, y) => (y.p < x.p ? y : x));
 }

@@ -10,7 +10,7 @@ import { sget, sput } from './state';
 
 export const READ_CAP = 5_000_000;
 export const WRITE_CAP = Budget.CAP;
-export type Level = 'ok' | 'warn' | 'throttle' | 'critical';
+export type Level = 'ok' | 'warn' | 'throttle' | 'critical' | 'unknown';
 export interface Usage { day: string; reads: number; writes: number; readPct: number; writePct: number; pct: number; level: Level; source: 'metered' | 'analytics'; at: string }
 
 export const levelOf = (pct: number, exhausted = false): Level => (exhausted || pct >= 95 ? 'critical' : pct >= 80 ? 'throttle' : pct >= 60 ? 'warn' : 'ok');
@@ -56,14 +56,17 @@ export async function usage(env: Env): Promise<Usage> {
   if (cache && Date.now() - cache.at < 60_000 && cache.u.day === Budget.day()) return cache.u;
   const day = Budget.day();
   // The usage queries themselves hit D1: a quota error there latches "exhausted" for this isolate.
-  const miss = (e: unknown) => { Budget.noteLimit(e); return 0; };
+  // Audit 2026-12-03 (C-2): a metering failure must read as "unknown", never as 0% usage —
+  // health derived db:'d1' from level ok and edgeUp trusted a dead D1.
+  let meterFailed = false;
+  const miss = (e: unknown) => { Budget.noteLimit(e); meterFailed = true; return 0; };
   const [mw, mr, an, ex] = await Promise.all([Budget.usedToday(env).catch(miss), Budget.readsToday(env).catch(miss), analytics(env, day), sharedExhausted(env, day)]);
   // Metering starts at the first deploy of the day; when D1 itself reports the quota gone, report it as 100% (not 0%).
   const rEx = Budget.readsExhausted() || ex.includes('read'), wEx = Budget.exhausted() || ex.includes('write');
   const reads = rEx ? READ_CAP : Math.max(mr, an?.reads ?? 0), writes = wEx ? WRITE_CAP : Math.max(mw, an?.writes ?? 0);
   const readPct = Math.round((reads / READ_CAP) * 1000) / 10, writePct = Math.round((writes / WRITE_CAP) * 1000) / 10;
   const pct = Math.max(readPct, writePct);
-  const u: Usage = { day, reads, writes, readPct, writePct, pct, level: levelOf(pct, rEx || wEx), source: an ? 'analytics' : 'metered', at: new Date().toISOString() };
+  const u: Usage = { day, reads, writes, readPct, writePct, pct, level: meterFailed && !an && !rEx && !wEx ? 'unknown' : levelOf(pct, rEx || wEx), source: an ? 'analytics' : 'metered', at: new Date().toISOString() };
   cache = { at: Date.now(), u };
   return u;
 }
@@ -93,7 +96,12 @@ const keyCount = new Map<string, Set<string>>();
 export function lastGoodKey(url: URL): string | null {
   if (!LAST_GOOD.has(url.pathname)) return null;
   const qs = [...url.searchParams.entries()].filter(([k]) => k !== 't' && k !== '_').sort().map(([k, v]) => `${k}=${v}`).join('&');
-  return `lg:${url.pathname}?${qs}`.slice(0, 400);
+  const full = `lg:${url.pathname}?${qs}`;
+  // Audit 2026-12-03 (C-5.5): a plain 400-char slice let two different long queries
+  // collide on one key (one body served for the other). Suffix a short hash when truncating.
+  if (full.length <= 400) return full;
+  let h = 0; for (let i = 0; i < full.length; i++) h = (h * 31 + full.charCodeAt(i)) >>> 0;
+  return `${full.slice(0, 390)}#${h.toString(36)}`;
 }
 export async function saveLastGood(env: Env, key: string, body: string) {
   const now = Date.now();

@@ -83,3 +83,12 @@ describe('audit: matchKey word-order independence (A-13)', () => {
     expect(k('Bundle PlayStation 5 Console Slim')).toBe(k('PlayStation 5 Console Slim Bundle'));
   });
 });
+
+describe('audit C-6ب: distinguishing guard needs both sides', () => {
+  it('marketing asymmetry does not split', () => {
+    expect(hasDistinguishingDiff('Anker PowerCore 10000 Power Bank', 'Anker PowerCore 10000 Portable Power Bank')).toBe(false);
+  });
+  it('opposing variants still split', () => {
+    expect(hasDistinguishingDiff('Bosch Series 4 Washing Machine Front Load', 'Bosch Series 4 Washing Machine Top Load')).toBe(true);
+  });
+});

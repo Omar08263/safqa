@@ -30,6 +30,9 @@ export async function readCounters(env: Env): Promise<Counters | null> {
     const byKey = new Map(rows.map((r) => [String(r.key), Number(r.n) || 0]));
     const seededAt = byKey.get('seeded_at');
     if (!seededAt) return null;
+    // Audit 2026-12-03 (C-1): a seed older than 24 h with no reconcile since is not live
+    // truth — fall back to the memo scan instead of serving stale counters forever.
+    if (Date.now() - seededAt * 1000 > 24 * 3600_000) return null;
     const stores = new Map<string, number>(); const cats = new Map<string, number>();
     for (const [k, n] of byKey) {
       if (k.startsWith('store:')) stores.set(k.slice(6), n);

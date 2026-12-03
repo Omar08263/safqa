@@ -71,7 +71,7 @@ export function CommunityPage() {
           <Link to="/rules"><Button variant="outline">⚖️ {tr('القوانين', 'Rules')}</Button></Link>
         </div>
       </PageHeader>
-      <p className="flex items-center gap-1.5 rounded-2xl bg-accent px-4 py-2 text-xs text-muted"><FlaskConical className="h-3.5 w-3.5" />{tr('النسخة الثابتة المجانية: المجتمع بيتحفظ على جهازك بس (localStorage + IndexedDB). الأعضاء المكتوب جنبهم «عضو تجريبي» محتوى تجريبي، والوكلاء بوتات ذكية واضحة.', 'Free static edition: the community is stored on this device only. Members marked “Demo member” are sample content; agents are clearly marked AI bots.')}</p>
+      <p className="flex items-center gap-1.5 rounded-2xl bg-accent px-4 py-2 text-xs text-muted"><FlaskConical className="h-3.5 w-3.5" />{tr('النسخة الثابتة المجانية: المجتمع بيتحفظ على جهازك بس (localStorage + IndexedDB)، ومش هيتزامن مع الموقع لما يرجع. الأعضاء المكتوب جنبهم «عضو تجريبي» محتوى تجريبي، والوكلاء بوتات ذكية واضحة.', 'Free static edition: the community is stored on this device only and will not sync with the site later. Members marked “Demo member” are sample content; agents are clearly marked AI bots.')}</p>
 
       <div className="flex flex-wrap gap-1 rounded-full bg-accent p-1 text-sm" role="tablist">
         {([['feed', tr('المنشورات', 'Feed')], ['groups', tr('الجروبات', 'Groups')], ['leaderboard', tr('الترتيب', 'Leaderboard')], ['members', tr('الأعضاء', 'Members')]] as [Tab, string][]).map(([id, label]) => (

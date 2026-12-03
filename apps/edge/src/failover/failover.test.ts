@@ -76,9 +76,15 @@ describe('serveRead tiers', () => {
   });
   it('replica down → KV snapshot', async () => {
     const env = envWith({ serve: async () => { throw new Error('DO overloaded'); } }) as { KV: ReturnType<typeof kv> };
-    await env.KV.put(T.kvKey(url.pathname, url.searchParams), '{"items":[3]}', { metadata: { at: 1 } });
+    await env.KV.put(T.kvKey(url.pathname, url.searchParams), '{"items":[3]}', { metadata: { at: Date.now() } });
     const r = await T.serveRead(env as never, exec, url, quota);
     expect(r.headers.get('x-safqa-tier')).toBe('kv');
+  });
+  it('stale KV copy (>24h) is not served as live (audit C-5.1)', async () => {
+    const env = envWith({ serve: async () => { throw new Error('DO overloaded'); } }) as { KV: ReturnType<typeof kv> };
+    await env.KV.put(T.kvKey(url.pathname, url.searchParams), '{"items":[3]}', { metadata: { at: Date.now() - 25 * 3600_000 } });
+    const r = await T.serveRead(env as never, exec, url, quota);
+    expect(r.headers.get('x-safqa-tier')).not.toBe('kv');
   });
   it('slow D1 is cut at the deadline', async () => {
     const rep = { serve: async () => ({ status: 200, body: '{}', at: 'now' }) };

@@ -70,7 +70,9 @@ async function tierKv(env: Env, url: URL): Promise<Served | null> {
   const keys = [kvKey(url.pathname, url.searchParams), lastGoodKey(url)].filter(Boolean) as string[];
   for (const k of keys) {
     const v = await within(env.KV.getWithMetadata<{ at: number }>(k, 'text'), TIER_DEADLINE_MS).catch(() => null);
-    if (v?.value) return { res: jsonRes(v.value, 200, 'kv', { 'x-safqa-data-at': new Date(v.metadata?.at ?? 0).toISOString() }), tier: 'kv' };
+    // Audit 2026-12-03 (C-5.1): never serve a last-good copy older than 24 h as if live —
+    // this tier previously had no age bound (up to the 7-day KV TTL).
+    if (v?.value && !(v.metadata?.at && Date.now() - v.metadata.at > 24 * 3600_000)) return { res: jsonRes(v.value, 200, 'kv', { 'x-safqa-data-at': new Date(v.metadata?.at ?? 0).toISOString() }), tier: 'kv' };
   }
   return null;
 }

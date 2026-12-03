@@ -95,7 +95,7 @@ registerFeatures30(on, { need, body });
 // Health must never 503 on D1 quota: it is the liveness probe every page and monitor calls.
 // ok=true means "the Worker answers users" (reads may come from failover tiers); the D1 state
 // stays honest in `db` + `d1` fields (the /status budget card shows the same numbers).
-on('GET', '/api/health', async (c) => { const u = await D1G.usage(c.env).catch(() => null); const down = u?.level === 'critical'; return { ok: true, db: down ? 'd1_quota' : 'd1', edge: true, at: nowIso(), ai: (await aiBudgetLeft(c.env).catch(() => 1)) > 0, d1: u ? { readPct: u.readPct, writePct: u.writePct, level: u.level } : null }; });
+on('GET', '/api/health', async (c) => { const u = await D1G.usage(c.env).catch(() => null); const down = u?.level === 'critical'; return { ok: true, db: down ? 'd1_quota' : u?.level === 'unknown' || !u ? 'unknown' : 'd1', edge: true, at: nowIso(), ai: (await aiBudgetLeft(c.env).catch(() => 0)) > 0, d1: u ? { readPct: u.readPct, writePct: u.writePct, level: u.level } : null }; });
 on('GET', '/api/v2/status', async (c) => ({
   ok: true, snapshot: parseJ((await c.env.DB.prepare("SELECT value FROM settings WHERE key='snapshot_meta'").first<{ value: string }>())?.value, null),
   aiAvailable: (await aiBudgetLeft(c.env).catch(() => 1)) > 0, telegram: T.tgEnabled(c.env) ? `https://t.me/${T.BOT_USERNAME}` : null, models: { chat: c.env.CHAT_MODEL, vision: c.env.VISION_MODEL },
@@ -881,7 +881,9 @@ export default {
         // 36,030 catalog), so once D1 quota died the short-circuit served the replica's
         // undercount as "last good" and the counter regressed. Replica is a fallback tier;
         // it must never overwrite the last complete D1 snapshot.
-        if (lgKey && res.status === 200) { const tier = res.headers.get('x-safqa-tier'); if (!tier || tier === 'd1' || tier === 'd1-probe') { const copy = res.clone(); exec.waitUntil(copy.text().then((t) => D1G.saveLastGood(env, lgKey, t)).catch(() => undefined)); } }
+        // Audit C-5.2/C-5.3: never save event-stream bodies (SSE text later served as JSON),
+        // and never save a meta body whose shard timed out ("shard":null undercounts).
+        if (lgKey && res.status === 200 && !(res.headers.get('content-type') ?? '').includes('text/event-stream')) { const tier = res.headers.get('x-safqa-tier'); if (!tier || tier === 'd1' || tier === 'd1-probe') { const copy = res.clone(); exec.waitUntil(copy.text().then((t) => (url.pathname === '/api/v5/meta' && t.includes('"shard":null') ? undefined : D1G.saveLastGood(env, lgKey, t))).catch(() => undefined)); } }
         const headers = new Headers(res.headers);
         headers.set('server-timing', `app;dur=${Date.now() - t0}`);
         for (const [k, v] of Object.entries(sh)) if (!headers.has(k)) headers.set(k, v);

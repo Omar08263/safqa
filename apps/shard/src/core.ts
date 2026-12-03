@@ -194,9 +194,13 @@ const DISTINGUISHING = new Set(['front', 'top', 'split', 'window', 'twin', 'sing
 export function hasDistinguishingDiff(a: string, b: string): boolean {
   const words = (t: string) => new Set(normAr(t).split(' ').filter((w) => w.length > 1));
   const A = words(a), B = words(b);
-  for (const w of A) if (!B.has(w) && DISTINGUISHING.has(w)) return true;
-  for (const w of B) if (!A.has(w) && DISTINGUISHING.has(w)) return true;
-  return false;
+  // Audit 2026-12-03 (C-6ب): split only when BOTH titles carry distinguishing words and
+  // they differ (Front Load vs Top Load). Mere asymmetry — a marketing word like
+  // "portable" on one side only — is the same product and must still merge.
+  const da = [...A].filter((w) => DISTINGUISHING.has(w));
+  const db = [...B].filter((w) => DISTINGUISHING.has(w));
+  if (!da.length || !db.length) return false;
+  return da.some((w) => !B.has(w)) || db.some((w) => !A.has(w));
 }
 
 // Rule-based categorisation over the normalised title + breadcrumbs. Order matters (specific first).
