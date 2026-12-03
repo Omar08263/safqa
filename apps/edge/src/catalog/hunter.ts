@@ -9,6 +9,7 @@ import { fail, nowIso, parseJ, str, timingSafeEqual } from '../util';
 import { canonicalUrl, plausibleEgp, type Extracted } from './core';
 import { storeFromHost, tierMap, upsertOffer, type On } from './api';
 import { aiExtract } from './ingest';
+import { ovConfigured, ovMode, ovReplay, ovStats, ovWrite, type OvItem } from './neon-overflow';
 
 const MAX_BATCH = 6; // free plan: ≤50 D1 queries per invocation; an upsert costs ~2-6
 const ROWS_PER_ITEM = 10; // worst case: new product = row + pk + 2 heat indexes + FTS (+ drop/event) + counters deltas (2026-12-03 audit B-06: was 6, stale after counters)
@@ -22,26 +23,44 @@ function authed(env: Env, req: Request) {
   if (!env.HUNTER_TOKEN || !ok) fail(401, 'unauthorized', 'hunter token required');
 }
 
+/** Cron trickle: replay a few queued overflow items when the D1 budget has room. Never throws. */
+export async function drainOverflow(env: Env, limit = 6): Promise<{ replayed: number; failed: number; remaining: number | null } | null> {
+  if (!ovConfigured(env) || Budget.exhausted()) return null;
+  const used = await Budget.usedToday(env);
+  const room = Math.max(0, Math.floor((Budget.BG_CAP - used) / ROWS_PER_ITEM));
+  if (room <= 0) return null;
+  Budget.setJob('overflow');
+  return ovReplay(env, Math.min(limit, room), async (item) => {
+    const saved = await upsertOffer(env, item.ex, item.url, item.store, 'overflow-replay');
+    return Boolean(saved?.id);
+  });
+}
+
 export function registerHunter(on: On) {
   on('GET', '/api/v5/budget', async (c) => Budget.report(c.env));
 
-  /** Budget-aware ingest of up to 6 items the store itself published. */
+  /** Budget-aware ingest of up to 6 items the store itself published.
+   *  Phase C (2026-12-03): when the D1 write budget is dead, valid items go to the Neon
+   *  overflow queue (status 'overflow') instead of being dropped; a replay drain writes
+   *  them through upsertOffer once budget returns. Any Neon failure falls back to the
+   *  previous budget-stop response — the hunt never fails because of overflow. */
   on('POST', '/api/v5/hunter/batch', async (c) => {
     authed(c.env, c.req);
     Budget.setJob('hunter');
     const b = (await c.req.json().catch(() => ({}))) as { store?: string; items?: Record<string, unknown>[] };
     const items = (b.items ?? []).slice(0, MAX_BATCH);
     const used = await Budget.usedToday(c.env);
-    const room = Math.floor((Budget.BG_CAP - used) / ROWS_PER_ITEM);
-    if (room <= 0 || Budget.exhausted()) return { ok: false, budget: true, used, bgCap: Budget.BG_CAP, accepted: 0, results: [] };
+    const room = Math.max(0, Math.floor((Budget.BG_CAP - used) / ROWS_PER_ITEM));
     const results: { url: string; status: string; id?: string }[] = [];
     const paused = parseJ<Record<string, number>>(await sget(c.env, 'src:paused'), {}); // paused by العقل الرئيسي (bad extractor)
     if (b.store && (paused[b.store] ?? 0) > Date.now()) return { ok: false, paused: true, until: new Date(paused[b.store]!).toISOString(), accepted: 0, results };
-    for (const it of items.slice(0, room)) {
+    // Validate everything first (results stay 1:1 aligned with items for the sink).
+    const valid: (OvItem & { idx: number })[] = [];
+    items.forEach((it, idx) => {
       const url = canonicalUrl(str(it.url, 600));
-      let host = ''; try { host = new URL(url).hostname; } catch { results.push({ url, status: 'bad_url' }); continue; }
+      let host = ''; try { host = new URL(url).hostname; } catch { results[idx] = { url, status: 'bad_url' }; return; }
       const store = storeFromHost(host);
-      if (!store || (b.store && store !== b.store)) { results.push({ url, status: 'unknown_store' }); continue; }
+      if (!store || (b.store && store !== b.store)) { results[idx] = { url, status: 'unknown_store' }; return; }
       const price = Number(it.price);
       const ex: Extracted = {
         title: str(it.title, 200), brand: str(it.brand, 60) || null, price: Number.isFinite(price) ? price : null,
@@ -49,16 +68,74 @@ export function registerHunter(on: On) {
         image: str(it.image, 600) || null, inStock: it.inStock !== false, gtin: str(it.gtin, 20) || null, mpn: str(it.mpn, 40) || null,
         crumbs: Array.isArray(it.crumbs) ? (it.crumbs as unknown[]).map((x) => str(x, 60)).slice(0, 6) : [], source: 'jsonld',
       } as Extracted;
-      if (!ex.title || !ex.price || !/EGP|LE|جنيه/i.test(ex.currency ?? '') || !plausibleEgp(ex.price)) { results.push({ url, status: 'rejected' }); continue; }
+      if (!ex.title || !ex.price || !/EGP|LE|جنيه/i.test(ex.currency ?? '') || !plausibleEgp(ex.price)) { results[idx] = { url, status: 'rejected' }; return; }
+      valid.push({ idx, ex, url, store });
+    });
+    const canOverflow = ovConfigured(c.env);
+    const overflowTail = async (tail: (OvItem & { idx: number })[]): Promise<boolean> => {
+      if (!tail.length) return true;
+      if (!canOverflow) return false;
+      const w = await ovWrite(c.env, tail);
+      if (!w.ok && w.accepted === 0) return false;
+      for (const t of tail.slice(0, w.accepted)) results[t.idx] = { url: t.url, status: 'overflow' };
+      return w.accepted === tail.length;
+    };
+    if ((room <= 0 || Budget.exhausted()) && valid.length) {
+      if (await overflowTail(valid)) {
+        return { ok: true, overflow: true, accepted: valid.length, used, bgCap: Budget.BG_CAP, results: items.map((_, i) => results[i] ?? { url: '', status: 'rejected' }) };
+      }
+      return { ok: false, budget: true, used, bgCap: Budget.BG_CAP, accepted: 0, results: [] };
+    }
+    let d1Count = 0;
+    const d1Accepted: (OvItem & { idx: number })[] = [];
+    for (const v of valid) {
+      if (d1Count >= room) break;
       try {
-        const saved = await upsertOffer(c.env, ex, url, store, 'hunter');
-        results.push({ url, status: saved.created ? 'created' : 'merged', id: saved.id });
+        const saved = await upsertOffer(c.env, v.ex, v.url, v.store, 'hunter');
+        results[v.idx] = { url: v.url, status: saved.created ? 'created' : 'merged', id: saved.id };
+        d1Accepted.push(v);
+        d1Count++;
       } catch (e) {
-        if (Budget.exhausted()) return { ok: false, budget: true, exhausted: true, accepted: results.length, results };
+        if (Budget.exhausted()) {
+          const rest = valid.slice(valid.indexOf(v));
+          if (await overflowTail(rest)) break;
+          const done = items.map((_, i) => results[i]).filter(Boolean);
+          return { ok: false, budget: true, exhausted: true, accepted: done.length, results: done };
+        }
         throw e;
       }
     }
-    return { ok: true, accepted: results.length, skippedForBudget: Math.max(0, items.length - room), used: await Budget.usedToday(c.env), bgCap: Budget.BG_CAP, results };
+    const tail = valid.filter((v) => !results[v.idx]);
+    let overflowed = 0;
+    if (tail.length && await overflowTail(tail)) overflowed = tail.length;
+    // mirror-test: dual-write D1-accepted items too (live write/read verification only).
+    if (canOverflow && ovMode(c.env) === 'mirror-test' && d1Accepted.length) await ovWrite(c.env, d1Accepted).catch(() => null);
+    const aligned = items.map((_, i) => results[i]).filter(Boolean);
+    return { ok: true, accepted: aligned.length, overflowed, skippedForBudget: Math.max(0, tail.length - overflowed), used: await Budget.usedToday(c.env), bgCap: Budget.BG_CAP, results: aligned };
+  });
+
+  /** Neon overflow queue status (counts only). */
+  on('GET', '/api/v5/hunter/overflow/status', async (c) => {
+    authed(c.env, c.req);
+    if (!ovConfigured(c.env)) return { configured: false, mode: ovMode(c.env) };
+    return { configured: true, mode: ovMode(c.env), ...(await ovStats(c.env)) };
+  });
+
+  /** Replay queued overflow items into D1 (budget-aware, oldest first). */
+  on('POST', '/api/v5/hunter/overflow/replay', async (c) => {
+    authed(c.env, c.req);
+    Budget.setJob('overflow');
+    if (!ovConfigured(c.env)) return { ok: false, configured: false };
+    const b = (await c.req.json().catch(() => ({}))) as { limit?: number };
+    const used = await Budget.usedToday(c.env);
+    const room = Math.max(0, Math.floor((Budget.BG_CAP - used) / ROWS_PER_ITEM));
+    if (room <= 0 || Budget.exhausted()) return { ok: false, budget: true, used, bgCap: Budget.BG_CAP };
+    const limit = Math.max(1, Math.min(Number(b.limit ?? 6) || 6, room));
+    const r = await ovReplay(c.env, limit, async (item) => {
+      const saved = await upsertOffer(c.env, item.ex, item.url, item.store, 'overflow-replay');
+      return Boolean(saved?.id);
+    });
+    return { ok: true, ...r, used: await Budget.usedToday(c.env), bgCap: Budget.BG_CAP };
   });
 
   /** Priority plan for a store: product URLs we already track, most valuable / stalest first (watched > hot > stale). */

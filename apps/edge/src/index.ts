@@ -605,7 +605,7 @@ on('POST', '/api/v2/telegram/link', async (c) => {
 // ---------------- admin ----------------
 on('GET', '/api/v2/admin/whoami', async (c) => ({ admin: await needAdmin(c) }));
 // 🔀 DB failover (docs/db-failover.md): status is public (no secrets); simulate/sync/export are owner-only.
-on('GET', '/api/v6/failover', async (c) => failoverStatus(c.env));
+on('GET', '/api/v6/failover', async (c) => failoverStatus(c.env, c.url.searchParams.get('ov') === '1'));
 on('POST', '/api/v2/owner/failover/simulate', async (c) => {
   const who = await needAdmin(c);
   const b = (await readJson(c.req).catch(() => ({}))) as { minutes?: number };
@@ -614,12 +614,14 @@ on('POST', '/api/v2/owner/failover/simulate', async (c) => {
 });
 on('POST', '/api/v2/owner/failover/sync', async (c) => { await needAdmin(c); const b = (await readJson(c.req).catch(() => ({}))) as { full?: boolean; kv?: boolean }; const r = FO.replica(c.env); if (!r) fail(501, 'no_replica', 'replica not bound'); const bb = b as { ext?: boolean; extAll?: boolean }; if (bb.ext || bb.extAll) return r!.extSync({ all: Boolean(bb.extAll) }); return r!.tick({ forceFull: Boolean(b.full), forceKv: Boolean(b.kv) }); });
 on('GET', '/api/v2/owner/failover/export', async (c) => { await needAdmin(c); const r = FO.replica(c.env); if (!r) fail(501, 'no_replica', 'replica not bound'); return (await r!.exportPart(c.url.searchParams.get('part') ?? '', c.url.searchParams.get('b') ?? '')) ?? fail(404, 'empty', 'replica has no data yet'); });
-async function failoverStatus(env: Env) {
+async function failoverStatus(env: Env, withOv = false) {
   const rep = FO.replica(env);
   const [breaker, replica, queueTier, extS] = await Promise.all([FOB.snapshot(env), rep ? FO.within(rep.status(), 800).catch((e) => ({ error: String(e).slice(0, 80) })) : null, Promise.resolve(FO.servingTier()), rep ? FO.within(rep.extStatus(), 800).catch(() => null) : null]);
   const ext = ExtT.STORES.map((s) => ({ id: s.id, label: s.label, free: s.free, configured: s.configured(env), order: ExtT.orderedStores(env).findIndex((o) => o.id === s.id) + 1 || null, health: extS?.providers?.[s.id] ?? null, breaker: ExtT.breakers()[s.id] ?? null }));
   const serving = breaker.state === 'closed' ? 'd1' : (replica && 'products' in replica && replica.products > 0) ? 'replica' : 'kv/static';
-  return { serving, breaker, replica, lastServed: { tier: queueTier.tier, at: queueTier.at ? new Date(queueTier.at).toISOString() : null }, latencyMs: FO.latency(), ext, mirrors: (env.FO_MIRRORS ?? '').split(',').map((x) => x.trim()).filter(Boolean).map((u) => { try { return new URL(u).host; } catch { return u; } }), tiers: ['d1', 'replica', 'kv', 'static', ...ExtT.orderedStores(env).map((x) => x.id), ...(env.FO_MIRRORS ? ['mirror'] : []), 'client'], deadlines: { d1: FO.D1_DEADLINE_MS, tier: FO.TIER_DEADLINE_MS } };
+  // Phase C: Neon overflow queue counts — only on ?ov=1 so plain status polls never wake Neon.
+  const overflow = withOv ? await (async () => { try { const { ovConfigured, ovMode, ovStats } = await import('./catalog/neon-overflow'); return ovConfigured(env) ? { configured: true, mode: ovMode(env), ...(await FO.within(ovStats(env), 4000)) } : { configured: false, mode: ovMode(env) }; } catch (e) { return { configured: true, error: String(e).slice(0, 120) }; } })() : undefined;
+  return { serving, breaker, replica, ...(overflow ? { overflow } : {}), lastServed: { tier: queueTier.tier, at: queueTier.at ? new Date(queueTier.at).toISOString() : null }, latencyMs: FO.latency(), ext, mirrors: (env.FO_MIRRORS ?? '').split(',').map((x) => x.trim()).filter(Boolean).map((u) => { try { return new URL(u).host; } catch { return u; } }), tiers: ['d1', 'replica', 'kv', 'static', ...ExtT.orderedStores(env).map((x) => x.id), ...(env.FO_MIRRORS ? ['mirror'] : []), 'client'], deadlines: { d1: FO.D1_DEADLINE_MS, tier: FO.TIER_DEADLINE_MS } };
 }
 on('GET', '/api/v2/admin/stats', async (c) => { await needAdmin(c); return statsCached(c.env); });
 on('GET', '/api/v2/admin/payments', async (c) => { await needAdmin(c); return admin.listPayments(c.env, c.url.searchParams.get('status') ?? 'all'); });
@@ -967,6 +969,8 @@ export default {
       const bgOk = await D1G.backgroundAllowed(env);
       await D1G.alertIfNeeded(env, notifyOwner).catch((e) => console.log('d1guard alert', String(e)));
       if (bgOk) await autopilotTick(env, d).catch((e) => console.log('autopilot', String(e)));
+      // Phase C: Neon overflow trickle-replay (budget-gated inside; no-ops when unconfigured/dead).
+      if (bgOk) await Hunter.drainOverflow(env, 6).catch((e) => console.log('overflow drain', String(e)));
       await uptimeTick(env, d).catch((e) => console.log('uptime', String(e)));
       if (d.getUTCMinutes() % 30 < 10) await orgTick(rawEnv); // AI organisation heartbeat (the OrgDO also self-schedules)
       await T.drainOutbox(env);

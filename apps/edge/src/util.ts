@@ -52,6 +52,7 @@ export interface Env {
   /** 🌍 Optional external failover tiers (secrets; see src/failover/ext.ts). Each provider switches on when its secrets exist. */
   TURSO_URL?: string; TURSO_TOKEN?: string;
   NEON_DATABASE_URL?: string;
+  NEON_OVERFLOW_MODE?: string; // 'off' | 'auto' (default) | 'mirror-test' — catalog/neon-overflow.ts
   SUPABASE_URL?: string; SUPABASE_SERVICE_KEY?: string;
   UPSTASH_REDIS_REST_URL?: string; UPSTASH_REDIS_REST_TOKEN?: string;
   /** Comma list overriding the tier order, e.g. "neon,turso,upstash". */

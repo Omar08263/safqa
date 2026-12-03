@@ -92,6 +92,9 @@ head_sampling_rate = 1
 crons = ["*/10 * * * *", "5-55/10 * * * *", "2,17,32,47 * * * *"]
 
 [vars]
+# Phase C (2026-12-03): Neon write-overflow when D1 budget is dead. 'auto' = overflow only;
+# 'mirror-test' also dual-writes D1-accepted items (live verification only); 'off' disables.
+NEON_OVERFLOW_MODE = "auto"
 ALLOWED_ORIGINS = "https://safqaeg.pages.dev,https://preview.safqaeg.pages.dev,https://safqa-admin.pages.dev,http://localhost:47321,http://localhost:5173,capacitor://localhost,https://localhost"
 GOOGLE_CLIENT_ID = "700154178904-k0hi0kp5v19m775u8t1bt6m6mnfhrghc.apps.googleusercontent.com"
 INSTAPAY_ADDRESS = "om3r0@instapay"
