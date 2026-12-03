@@ -3,12 +3,15 @@
 # HEAD == origin/main and the tree is clean — in Actions the checkout is exact).
 # Needs repo secrets: CLOUDFLARE_API_TOKEN (Workers Scripts Edit + D1 + KV on
 # the safqaeg account). Account id is not a secret (same as deploy-pages).
+# NOTE (2026-12-03): the current CLOUDFLARE_API_TOKEN secret is Pages-scoped —
+# wrangler deploy fails with "No access to the specified service". Until the
+# secret is replaced with a Workers-scoped token, this workflow is manual-only
+# and production deploys go through the card-free cf_put_multipart.py API path
+# (see goals/safqa-price-engine d1-quota-apply.md). Do not re-add the push
+# trigger until the secret scope is fixed (permanently-red runs hide real ones).
 name: deploy-edge
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths: ['apps/edge/**', 'deploy/edge/**', '.github/workflows/deploy-edge.yml']
 permissions: { contents: read }
 concurrency:
   group: deploy-edge
