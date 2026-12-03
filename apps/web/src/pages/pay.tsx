@@ -1,5 +1,5 @@
 // Memberships checkout with InstaPay + discount codes, on the real backend.
-import { Check, Copy, ExternalLink, Loader2, ShieldCheck, Ticket, Upload } from 'lucide-react';
+import { Check, Copy, ExternalLink, Loader2, RefreshCw, ShieldCheck, Ticket, Upload } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { TelegramFollowButton } from '../components/telegram-follow';
 import { Card, PageHeader } from '../fx/fx';
@@ -31,6 +31,8 @@ export function PayPage() {
   const tr = useTr();
   const { user } = useSession();
   const [tiers, setTiers] = useState<EdgeTier[]>([]);
+  const [tiersState, setTiersState] = useState<'loading' | 'ok' | 'failed'>('loading');
+  const [tiersRetry, setTiersRetry] = useState(0);
   const [pay, setPay] = useState<PayInfo | null>(null);
   const [tier, setTier] = useState<EdgeTier['id']>(() => (new URLSearchParams(window.location.search).get('tier') as EdgeTier['id']) || 'gold');
   const [months, setMonths] = useState(1);
@@ -46,9 +48,24 @@ export function PayPage() {
   const [result, setResult] = useState<Payment | null>(null);
   const linked = signedInToBackend();
 
+  // A-07 (قرار «الأفضل» 2026-12-03): فشل جلب الباقات لا يُعرض فراغًا صامتًا أبدًا —
+  // تلميح محايد + إعادة محاولة تلقائية بتراجع، وبلا أي رسالة «سيرفر غير متاح».
   useEffect(() => {
-    edge<{ tiers: EdgeTier[]; pay: PayInfo }>('/api/v2/tiers').then((r) => { setTiers(r.tiers); setPay(r.pay); }).catch(() => 0);
-  }, []);
+    let alive = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const load = (attempt: number) => {
+      edge<{ tiers: EdgeTier[]; pay: PayInfo }>('/api/v2/tiers')
+        .then((r) => { if (!alive) return; setTiers(r.tiers); setPay(r.pay); setTiersState('ok'); })
+        .catch(() => {
+          if (!alive) return;
+          setTiersState('failed');
+          if (attempt < 5) timer = setTimeout(() => load(attempt + 1), Math.min(2000 * 2 ** attempt, 15000));
+        });
+    };
+    setTiersState('loading');
+    load(0);
+    return () => { alive = false; if (timer) clearTimeout(timer); };
+  }, [tiersRetry]);
   useEffect(() => { if (linked) edge<{ items: Payment[] }>('/api/v2/payments/mine').then((r) => setMine(r.items)).catch(() => 0); }, [linked, result]);
 
   const t = tiers.find((x) => x.id === tier);
@@ -88,6 +105,15 @@ export function PayPage() {
         <TelegramFollowButton compact />
       </PageHeader>
       {!user || !linked ? <Card><p className="font-semibold">{tr('سجّل دخول الأول عشان باقتك تتربط بحسابك على الموقع والتطبيق وتيليجرام.', 'Sign in first so your plan syncs across web, app and Telegram.')}</p><a href="/login" className="press mt-3 inline-flex rounded-full bg-primary px-4 py-2 font-semibold text-primary-foreground">{tr('تسجيل الدخول', 'Sign in')}</a>{user && !linked ? <p className="t-meta mt-2">{tr('حسابك الحالي محفوظ في المتصفح بس — اخرج وادخل تاني بنفس الإيميل والباسورد وهيتنقل للسيرفر تلقائي.', 'Your current account lives only in this browser — sign out and back in and it moves to the server automatically.')}</p> : null}</Card> : null}
+
+      {tiersState === 'loading' ? (
+        <Card><p className="inline-flex items-center gap-2 font-semibold"><Loader2 className="h-4 w-4 animate-spin" />{tr('بنحمّل الباقات…', 'Loading plans…')}</p></Card>
+      ) : tiersState === 'failed' && !tiers.length ? (
+        <Card>
+          <p className="font-semibold">{tr('لسه بنجهّز الباقات — بنعيد المحاولة تلقائيًا، وتقدر تجرب دلوقتي.', 'Still preparing the plans — retrying automatically, or try now.')}</p>
+          <button type="button" onClick={() => setTiersRetry((n) => n + 1)} className="press mt-3 inline-flex items-center gap-1.5 rounded-full bg-primary px-4 py-2 font-semibold text-primary-foreground"><RefreshCw className="h-4 w-4" />{tr('جرّب تاني', 'Retry')}</button>
+        </Card>
+      ) : null}
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {tiers.map((x) => (
