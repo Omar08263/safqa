@@ -1,0 +1,10 @@
+title = "Safqa gitleaks config"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Triaged 2026-12-03: catalog/media JSON snapshots (product hashes/CDN URLs) + localStorage key-name constants + test fixtures. All false positives, no real credentials."
+paths = [
+  '''deploy/live/.*\.json''',
+]

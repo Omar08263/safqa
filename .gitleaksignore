@@ -1,0 +1,7 @@
+# Triaged false positives 2026-12-03: localStorage key-name constants + test fixtures (no real credentials)
+05c99c03b3f2c223561a7efd379978929b5ecce6:apps/mobile/src/app/(tabs)/search.tsx:generic-api-key:14
+05c99c03b3f2c223561a7efd379978929b5ecce6:apps/web/src/components/agents-runtime.tsx:generic-api-key:26
+05c99c03b3f2c223561a7efd379978929b5ecce6:apps/web/src/components/agents-runtime.tsx:generic-api-key:29
+05c99c03b3f2c223561a7efd379978929b5ecce6:packages/agents/src/provider.test.ts:generic-api-key:182
+e514fc7dc8c8b74c5efa2e23e5031fb8a8736c85:apps/edge/src/connections.test.ts:generic-api-key:16
+f466c848e5c03a766a87748847c864daf8e734d4:apps/web/src/news/news-page.tsx:generic-api-key:21
