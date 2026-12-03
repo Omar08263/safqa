@@ -9,7 +9,9 @@ const DATA = process.argv[2] || 'status-data';
 const UA = 'SafqaPulse/1 (+https://safqaeg.pages.dev/status)';
 const CHECKS = [
   { id: 'site', name: 'الموقع', nameEn: 'Website', url: 'https://safqaeg.pages.dev/', expect: (r, t) => r.status === 200 && t.includes('صفقة') },
-  { id: 'product', name: 'صفحات المنتجات + كارت المشاركة', nameEn: 'Product pages + share card', url: 'https://safqaeg.pages.dev/p/p661a1c3904a9824f974a', expect: (r, t) => r.status === 200 && t.includes('application/ld+json') },
+  // Dynamic target: the old fixed product id was re-keyed away by the merge-repair, so the check
+  // measured a dead URL. Resolve the current top deal's id at probe time (see probeProduct below).
+  { id: 'product', name: 'صفحات المنتجات + كارت المشاركة', nameEn: 'Product pages + share card', url: 'https://safqaeg.pages.dev/p/p39da220c22786eeec61c', expect: (r, t) => r.status === 200 && t.includes('application/ld+json') },
   // User-experience probe: a real catalog read through the failover tiers must answer with real
   // products. (The old /api/health ok:true check marked the API down whenever the D1 free quota
   // was exhausted, even while users were served fine from replica/static tiers — 2026-12-03.
@@ -31,6 +33,23 @@ async function probe(c) {
   }
 }
 
+// Product check probes a product that exists NOW (top deal), not a fixed id that can be re-keyed.
+async function probeProduct() {
+  const t0 = Date.now();
+  try {
+    const dr = await fetch('https://safqa-api.safqaeg.workers.dev/api/v5/deals?limit=1', { headers: { 'user-agent': UA }, signal: AbortSignal.timeout(20000) });
+    if (!dr.ok) return { id: 'product', ok: false, ms: Date.now() - t0, code: dr.status };
+    const dj = await dr.json();
+    const id = dj.items?.[0]?.id;
+    if (!id) return { id: 'product', ok: false, ms: Date.now() - t0, code: 0 };
+    const r = await fetch(`https://safqaeg.pages.dev/p/${id}`, { headers: { 'user-agent': UA, accept: '*/*' }, redirect: 'follow', signal: AbortSignal.timeout(20000) });
+    const text = await r.text();
+    return { id: 'product', ok: r.status === 200 && text.includes('application/ld+json'), ms: Date.now() - t0, code: r.status };
+  } catch (e) {
+    return { id: 'product', ok: false, ms: Date.now() - t0, code: 0, err: String(e).slice(0, 120) };
+  }
+}
+
 const dir = join(DATA, 'status'); mkdirSync(dir, { recursive: true });
 const hp = join(dir, 'history.json');
 const hist = existsSync(hp) ? JSON.parse(readFileSync(hp, 'utf8')) : { points: {}, incidents: [] };
@@ -39,9 +58,9 @@ const APK_FALSE_UNTIL = Date.parse('2026-11-25T05:16:00Z');
 for (const p of hist.points?.app ?? []) if (!p[2] && Date.parse(p[0]) < APK_FALSE_UNTIL) p[2] = 1;
 for (const i of hist.incidents ?? []) if (i.id === 'app' && Date.parse(i.at) < APK_FALSE_UNTIL) { i.note = 'تحميل التطبيق (APK): إنذار خاطئ — اتحل'; i.until ??= new Date(APK_FALSE_UNTIL).toISOString(); }
 const at = new Date().toISOString();
-let results = await Promise.all(CHECKS.map(probe));
+let results = await Promise.all(CHECKS.map((c) => (c.id === 'product' ? probeProduct() : probe(c))));
 // One retry for failures (transient network blips shouldn't page anyone).
-results = await Promise.all(results.map(async (r, i) => (r.ok ? r : probe(CHECKS[i]))));
+results = await Promise.all(results.map(async (r, i) => (r.ok ? r : (CHECKS[i].id === 'product' ? probeProduct() : probe(CHECKS[i])))));
 const week = Date.now() - 7 * 86400_000, day = Date.now() - 86400_000;
 for (const r of results) {
   const pts = (hist.points[r.id] ??= []);

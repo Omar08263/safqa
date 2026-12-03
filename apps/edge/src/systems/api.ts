@@ -7,6 +7,7 @@ import { registerNtfy } from './ntfy';
 import { uptimeSummary } from './uptime';
 import { cached, storeInfo } from '../catalog/api';
 import { shardProduct, tursoProductRow, tursoReadMode, unionProductRows } from '../catalog/shard';
+import { replica } from '../failover/tiers';
 
 type On = (m: string, path: string, h: (c: any) => unknown) => void;
 
@@ -58,7 +59,21 @@ export function registerSystems(on: On, d: { needAdmin: (c: any) => Promise<stri
     ]);
     let r = mainRow && shardRow ? unionProductRows(mainRow, shardRow) : (mainRow ?? shardRow);
     if (tmode === 'on' && tursoRow) r = r ? unionProductRows(r, tursoRow) : tursoRow;
-    if (!r) return { found: false };
+    if (!r) {
+      // Last resort: the failover replica DO — it serves product pages during D1 outages, so the
+      // share card must read from it too (products only in replica/last-good tiers, 2026-12-03).
+      const served = await replica(c.env)?.serve(`/api/v5/product/${encodeURIComponent(id)}`, '').catch(() => null);
+      if (served && served.status === 200) {
+        try {
+          const v = JSON.parse(served.body) as Record<string, any>;
+          if (v && v.id === id) {
+            return { found: true, id: v.id, title: v.titleAr || v.titleEn, titleEn: v.titleEn, brand: v.brand, image: v.image, price: v.lowestPriceEgp, listPrice: v.bestOffer?.listPriceEgp ?? null, low: v.v5?.low ?? null, category: v.category?.slug ?? null, inStock: Boolean(v.bestOffer?.inStock),
+              checkedAt: v.v5?.checkedAt ?? null, offers: (Array.isArray(v.offers) ? v.offers : []).slice(0, 8).map((o: any) => ({ store: o.store?.nameEn ?? '', storeAr: o.store?.nameAr ?? '', price: o.priceEgp, inStock: Boolean(o.inStock), url: o.url })) };
+          }
+        } catch { /* fall through to found:false */ }
+      }
+      return { found: false };
+    }
     let offers: { s: string; p: number; k: number; u: string }[] = [];
     try { offers = JSON.parse(r.offers || '[]'); } catch { /* */ }
     return { found: true, id: r.id, title: r.title_ar || r.title, titleEn: r.title, brand: r.brand, image: r.image, price: r.price, listPrice: r.list_price, low: r.low, category: r.category, inStock: Boolean(r.in_stock),

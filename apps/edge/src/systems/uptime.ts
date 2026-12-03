@@ -10,7 +10,7 @@ type Pt = [string, number, 0 | 1];
 interface Hist { points: Record<string, Pt[]>; incidents: { id: string; at: string; until: string | null; note: string }[] }
 const CHECKS: { id: string; name: string; nameEn: string; url: string; range?: boolean; ok: (s: number, t: string) => boolean }[] = [
   { id: 'site', name: 'الموقع', nameEn: 'Website', url: 'https://safqaeg.pages.dev/', ok: (s, t) => s === 200 && t.includes('صفقة') },
-  { id: 'product', name: 'صفحات المنتجات + كارت المشاركة', nameEn: 'Product pages + share card', url: 'https://safqaeg.pages.dev/p/p661a1c3904a9824f974a', ok: (s, t) => s === 200 && t.includes('application/ld+json') },
+  { id: 'product', name: 'صفحات المنتجات + كارت المشاركة', nameEn: 'Product pages + share card', url: 'https://safqaeg.pages.dev/p/p39da220c22786eeec61c', ok: (s, t) => s === 200 && t.includes('application/ld+json') },
   { id: 'catalog', name: 'الكتالوج والأسعار', nameEn: 'Catalog & prices', url: 'https://safqa-api.safqaeg.workers.dev/api/v5/meta', ok: (s, t) => s === 200 && t.length > 20 },
   { id: 'hub', name: 'لوحة التحكم Safqa Hub', nameEn: 'Safqa Hub', url: 'https://safqa-admin.pages.dev/', ok: (s) => s === 200 },
   // The real download a phone makes: GET the latest release asset (GitHub 302 → signed CDN), first byte only.
@@ -25,6 +25,23 @@ async function probe(c: (typeof CHECKS)[number]) {
     const t = c.range ? (await r.body?.cancel(), '') : await r.text();
     return { id: c.id, ok: c.ok(r.status, t), ms: Date.now() - t0, code: r.status };
   } catch { return { id: c.id, ok: false, ms: Date.now() - t0, code: 0 }; }
+}
+
+// The product check must probe a product that exists NOW: the old fixed id was re-keyed away by
+// the merge-repair, so the check measured a dead URL (36% red) while real product pages worked.
+// Take the current top deal's id, then require its share card (ld+json) — the real user path.
+async function probeProduct() {
+  const t0 = Date.now();
+  try {
+    const dr = await fetch('https://safqa-api.safqaeg.workers.dev/api/v5/deals?limit=1', { headers: { 'user-agent': UA }, signal: AbortSignal.timeout(15000) });
+    if (!dr.ok) return { id: 'product', ok: false, ms: Date.now() - t0, code: dr.status };
+    const dj = (await dr.json()) as { items?: { id?: string }[] };
+    const id = dj.items?.[0]?.id;
+    if (!id) return { id: 'product', ok: false, ms: Date.now() - t0, code: 0 };
+    const r = await fetch(`https://safqaeg.pages.dev/p/${id}`, { headers: { 'user-agent': UA, accept: '*/*' }, redirect: 'follow', signal: AbortSignal.timeout(15000) });
+    const t = await r.text();
+    return { id: 'product', ok: r.status === 200 && t.includes('application/ld+json'), ms: Date.now() - t0, code: r.status };
+  } catch { return { id: 'product', ok: false, ms: Date.now() - t0, code: 0 }; }
 }
 
 // APK monitor false alarms (api.github.com 403 from shared Cloudflare IPs) before the checker fix: the real
@@ -55,7 +72,8 @@ export async function uptimeTick(env: Env, d: Date) {
     if (r.ok) { const j = (await r.json()) as { products?: number }; metaOk = (j.products ?? 0) > 0; }
   } catch { metaOk = false; }
   const apiRes = { id: 'api', ok: metaOk, ms: Date.now() - t0, code: metaCode || (metaOk ? 200 : 503), note: metaOk ? undefined : `واجهة البرمجة (API) وقاعدة البيانات: قراءة الكتالوج فشلت (${metaCode || 'timeout'})${dbOk ? '' : ' — D1 مش بيرد (حصة/عطل)'}` };
-  const res = [apiRes, ...(await Promise.all(CHECKS.map(probe)))];
+  const [productRes, ...restRes] = await Promise.all([probeProduct(), ...CHECKS.filter((c) => c.id !== 'product').map(probe)]);
+  const res = [apiRes, productRes, ...restRes];
   const week = Date.now() - 7 * 86400_000;
   for (const r of res) {
     const pts = (hist.points[r.id] ??= []);
