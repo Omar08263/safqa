@@ -14,10 +14,11 @@ export function HomeV5() {
   const tr = useTr();
   const { locale } = usePrefs();
   const meta = useV5Meta();
-  // 16 slots (was 8): deals are store-diversity ranked (every store's #1 before any #2), so
-  // 16 slots surface the best product of the top ~16 stores — amazon-eg/noon included — instead
-  // of 8 slots that one hot store could fill alone (Omar, 2026-12-03).
-  const hot = useQuery({ queryKey: ['v5', 'home-hot'], queryFn: () => v5.deals({ sort: 'heat', limit: 16 }), retry: 1, staleTime: 120_000 });
+  // 24 slots (was 8): deals are store-diversity ranked (every store's #1 before any #2), so
+  // 24 slots surface the best product of every store with products — amazon-eg ranks 19th by
+  // its #1 heat (127) and noon 6th (288), verified live 2026-12-03 — instead of 8 slots that
+  // one hot store could fill alone (Omar, 2026-12-03).
+  const hot = useQuery({ queryKey: ['v5', 'home-hot'], queryFn: () => v5.deals({ sort: 'heat', limit: 24 }), retry: 1, staleTime: 120_000 });
   const ints = topInterests();
   const feed = useQuery({
     queryKey: ['v5', 'feed', ints.cats.join(','), ints.brands.join(',')],
