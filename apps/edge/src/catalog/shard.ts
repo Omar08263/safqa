@@ -180,14 +180,14 @@ const targ = (v: unknown): TArg =>
     : typeof v === 'number' ? (Number.isInteger(v) ? { type: 'integer', value: String(v) } : { type: 'float', value: v })
       : { type: 'text', value: String(v) };
 
-async function tursoQueryArgs(env: Env, sql: string, args: unknown[]): Promise<unknown[][] | null> {
+async function tursoQueryArgs(env: Env, sql: string, args: unknown[], timeoutMs = 1200): Promise<unknown[][] | null> {
   if (!env.TURSO_DB_URL || !env.TURSO_DB_TOKEN) return null;
   try {
     const r = await fetch(`${env.TURSO_DB_URL}/v2/pipeline`, {
       method: 'POST',
       headers: { authorization: `Bearer ${env.TURSO_DB_TOKEN}`, 'content-type': 'application/json' },
       body: JSON.stringify({ requests: [{ type: 'execute', stmt: { sql, args: args.map(targ) } }, { type: 'close' }] }),
-      signal: AbortSignal.timeout(1200),
+      signal: AbortSignal.timeout(timeoutMs),
     });
     if (!r.ok) return null;
     const j = (await r.json()) as { results?: { type?: string; response?: { result?: { rows?: { value: unknown }[][] } } }[] };
@@ -229,9 +229,9 @@ export function shapeTursoRows(raw: unknown[][]): Row[] {
   return [...byId.values()];
 }
 
-export async function tursoSearchRows(env: Env, o: TursoSearchOpts): Promise<Row[] | null> {
+export async function tursoSearchRows(env: Env, o: TursoSearchOpts, budgetMs = 1000): Promise<Row[] | null> {
   const { sql, args } = buildTursoSearchSql(o);
-  const raw = await withinMs(tursoQueryArgs(env, sql, args), 1000, null);
+  const raw = await withinMs(tursoQueryArgs(env, sql, args, budgetMs + 200), budgetMs, null);
   return raw ? shapeTursoRows(raw) : null;
 }
 

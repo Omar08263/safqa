@@ -167,7 +167,11 @@ function scoreSim(q: string, text: string): number {
  * an empty result is retried against Turso before it is ever returned. Best-effort: any
  * Turso failure returns [] and the caller serves the empty result exactly as before. */
 export async function tursoEmptyFallback(env: Env, o: { q: string; store: string | null; cat: string | null; min: number; max: number; cond: string | null; inStock: boolean; limit: number }, prefetched?: Row[] | null): Promise<Row[]> {
-  const trows = prefetched?.length ? prefetched : await tursoSearchRows(env, o).catch(() => null);
+  // 1800 ms budget (vs the usual 1000): this is the last resort before «0 نتيجة», and Turso
+  // (Frankfurt) intermittently answers in >1 s from far PoPs — at 1000 ms the fallback itself
+  // flaked (48 then 0, measured 2026-12-03). The shard fails fast on quota errors, so the
+  // 2500 ms failover deadline still holds.
+  const trows = prefetched?.length ? prefetched : await tursoSearchRows(env, o, 1800).catch(() => null);
   if (!trows?.length) return [];
   return enrichHot(env, trows);
 }
