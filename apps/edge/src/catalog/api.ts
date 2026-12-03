@@ -166,24 +166,29 @@ function scoreSim(q: string, text: string): number {
  * has thousands of products. Turso holds the full heavy catalog (main + shard stores), so
  * an empty result is retried against Turso before it is ever returned. Best-effort: any
  * Turso failure returns [] and the caller serves the empty result exactly as before. */
-export async function tursoEmptyFallback(env: Env, o: { q: string; store: string | null; cat: string | null; min: number; max: number; cond: string | null; inStock: boolean; limit: number }, prefetched?: Row[] | null): Promise<Row[]> {
+export async function tursoEmptyFallback(env: Env, o: { q: string; store: string | null; cat: string | null; min: number; max: number; cond: string | null; inStock: boolean; limit: number }, prefetched?: Row[] | null, budgetMs = 1800): Promise<Row[]> {
   // 1800 ms budget (vs the usual 1000): this is the last resort before «0 نتيجة», and Turso
   // (Frankfurt) intermittently answers in >1 s from far PoPs — at 1000 ms the fallback itself
   // flaked (48 then 0, measured 2026-12-03). The shard fails fast on quota errors, so the
-  // 2500 ms failover deadline still holds.
-  const trows = prefetched?.length ? prefetched : await tursoSearchRows(env, o, 1800).catch(() => null);
+  // 2500 ms failover deadline still holds. The replica tier passes a smaller budget (its
+  // tier deadline is 1500 ms).
+  const trows = prefetched?.length ? prefetched : await tursoSearchRows(env, o, budgetMs).catch(() => null);
   // Stale-on-error (2026-12-03): even at 1800 ms Turso occasionally misses from far PoPs
   // (1-in-10 fresh computes still returned 0). Every successful fallback is kept for 24 h
-  // in kstate/KV (global, unlike the per-PoP edge cache — one success warms every PoP);
-  // a failed fetch serves that copy instead of an empty store.
+  // in KV directly (global + independent of the D1 quota — one success warms every PoP;
+  // kstate was tried first but sput writes D1 while sget falls back to KV on D1 errors,
+  // so the copy could be written where it is never read). Writes throttled to 1/hour/key
+  // (KV free tier = 1,000 writes/day); a failed fetch serves the copy, not an empty store.
   const key = `turso-fb:${o.store ?? ''}|${o.q}|${o.cat ?? ''}|${o.min}|${o.max}|${o.cond ?? ''}|${o.inStock ? 1 : 0}`;
+  const kvGet = async (): Promise<string | null> => { try { return (await env.KV?.get(key)) ?? null; } catch { return null; } };
   if (trows?.length) {
     const rows = await enrichHot(env, trows);
-    await sput(env, key, JSON.stringify(rows), 24 * 3600).catch(() => undefined);
+    const prev = parseJ<{ at: number }>(await kvGet(), { at: 0 });
+    if (Date.now() - (prev.at || 0) > 3600_000) await env.KV?.put(key, JSON.stringify({ at: Date.now(), rows }), { expirationTtl: 24 * 3600 }).catch(() => undefined);
     return rows;
   }
-  const stale = parseJ<Row[]>(await sget(env, key).catch(() => null), []);
-  return stale.length ? stale : [];
+  const stale = parseJ<{ rows: Row[] }>(await kvGet(), { rows: [] });
+  return stale.rows?.length ? stale.rows : [];
 }
 export async function search(env: Env, sp: URLSearchParams) {
   const qRaw = str(sp.get('q') ?? '', 120);

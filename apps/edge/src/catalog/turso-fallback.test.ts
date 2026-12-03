@@ -22,6 +22,7 @@ function mockEnv(dbRows: unknown[] = []) {
     DB: { prepare: () => stmt, batch: async () => [] },
     TURSO_DB_URL: 'https://turso.test',
     TURSO_DB_TOKEN: 'test-token',
+    KV: { get: async () => null, put: async () => undefined },
   } as never;
 }
 
