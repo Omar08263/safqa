@@ -25,7 +25,7 @@ function authed(env: Env, req: Request) {
 
 /** Cron trickle: replay a few queued overflow items when the D1 budget has room. Never throws. */
 export async function drainOverflow(env: Env, limit = 6): Promise<{ replayed: number; failed: number; remaining: number | null } | null> {
-  if (!ovConfigured(env) || Budget.exhausted()) return null;
+  if (!ovConfigured(env) || Budget.exhausted() || Budget.readsExhausted()) return null;
   const used = await Budget.usedToday(env);
   const room = Math.max(0, Math.floor((Budget.BG_CAP - used) / ROWS_PER_ITEM));
   if (room <= 0) return null;
@@ -80,7 +80,10 @@ export function registerHunter(on: On) {
       for (const t of tail.slice(0, w.accepted)) results[t.idx] = { url: t.url, status: 'overflow' };
       return w.accepted === tail.length;
     };
-    if ((room <= 0 || Budget.exhausted()) && valid.length) {
+    // D1 unusable either way (write budget dead OR read quota dead — 2026-12-03 live case:
+    // read quota at 122% made every upsertOffer SELECT throw, batches failed, items dropped).
+    const d1Dead = () => room <= 0 || Budget.exhausted() || Budget.readsExhausted();
+    if (d1Dead() && valid.length) {
       if (await overflowTail(valid)) {
         return { ok: true, overflow: true, accepted: valid.length, used, bgCap: Budget.BG_CAP, results: items.map((_, i) => results[i] ?? { url: '', status: 'rejected' }) };
       }
@@ -96,7 +99,7 @@ export function registerHunter(on: On) {
         d1Accepted.push(v);
         d1Count++;
       } catch (e) {
-        if (Budget.exhausted()) {
+        if (Budget.exhausted() || Budget.readsExhausted()) {
           const rest = valid.slice(valid.indexOf(v));
           if (await overflowTail(rest)) break;
           const done = items.map((_, i) => results[i]).filter(Boolean);
@@ -130,6 +133,7 @@ export function registerHunter(on: On) {
     const used = await Budget.usedToday(c.env);
     const room = Math.max(0, Math.floor((Budget.BG_CAP - used) / ROWS_PER_ITEM));
     if (room <= 0 || Budget.exhausted()) return { ok: false, budget: true, used, bgCap: Budget.BG_CAP };
+    if (Budget.readsExhausted()) return { ok: false, budget: true, readsExhausted: true, used, bgCap: Budget.BG_CAP };
     const limit = Math.max(1, Math.min(Number(b.limit ?? 6) || 6, room));
     const r = await ovReplay(c.env, limit, async (item) => {
       const saved = await upsertOffer(c.env, item.ex, item.url, item.store, 'overflow-replay');
