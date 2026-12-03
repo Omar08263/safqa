@@ -825,10 +825,14 @@ export default {
     const flush = () => { if (Sec.shouldFlush()) exec.waitUntil(Sec.flushSec(env).catch(() => 0)); };
     const sh = securityHeaders(url.pathname);
     const lgKey = req.method === 'GET' ? D1G.lastGoodKey(url) : null;
-    const lastGood = async (why: string) => {
+    const lastGood = async (why: string, maxAgeMs = Infinity) => {
       if (!lgKey) return null;
       const lg = await D1G.readLastGood(env, lgKey);
-      return lg ? new Response(lg.body, { status: 200, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-safqa-cache': `last-good; ${why}; at=${new Date(lg.at).toISOString()}`, 'x-safqa-tier': 'kv-lastgood', ...ch, ...sh } }) : null;
+      // Age bound (2026-12-03): an unbounded last-good froze the pre-fix meta (amazon/noon
+      // chips at 0) for hours at critical quota — the short-circuit below never let a fresh
+      // replica body replace it. Stale copies fall through to the failover tiers instead.
+      if (!lg || Date.now() - lg.at > maxAgeMs) return null;
+      return new Response(lg.body, { status: 200, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-safqa-cache': `last-good; ${why}; at=${new Date(lg.at).toISOString()}`, 'x-safqa-tier': 'kv-lastgood', ...ch, ...sh } });
     };
     try {
       const blocked = await guard(env, req, url, ch);
@@ -854,7 +858,7 @@ export default {
           out = json({ accepted: true, jobId: job.id, kind: job.kind, label: job.label, status: job.status, poll: `/api/v2/hub/jobs/${job.id}` }, 202);
         } else {
           // 🛡️ D1 guard: at ≥95% of the daily quota, public lists come from the last-good copy (no D1 rows read).
-          if (lgKey && FOB.state() === 'closed' && (await FO.within(D1G.usage(env), 300).catch(() => ({ level: 'unknown' }))).level === 'critical') { const lg = await lastGood('d1-budget'); if (lg) { flush(); return lg; } }
+          if (lgKey && FOB.state() === 'closed' && (await FO.within(D1G.usage(env), 300).catch(() => ({ level: 'unknown' }))).level === 'critical') { const lg = await lastGood('d1-budget', 10 * 60_000); if (lg) { flush(); return lg; } }
           if (FO.isFailoverRead(req.method, url.pathname)) {
             // 🔀 D1 → replica DO → KV snapshot → static Pages snapshot; breaker skips a dead D1 instantly.
             out = await FO.serveRead(env, exec, url, async () => { const o = await h({ req, env, url, p: match.slice(1), exec }); return o instanceof Response ? o : json(o); });
@@ -865,7 +869,9 @@ export default {
         if (out instanceof Response && out.status === 101) return out; // websocket upgrade (E2E chat) passes through untouched
         if (Budget.hasPending()) exec.waitUntil(Budget.flush(env).catch(() => undefined));
         const res = out instanceof Response ? out : json(out);
-        if (lgKey && res.status === 200) { const copy = res.clone(); exec.waitUntil(copy.text().then((t) => D1G.saveLastGood(env, lgKey, t)).catch(() => undefined)); }
+        // Only primary/replica bodies may become last-good (2026-12-03): saving an ext/static
+        // tier body poisoned the copy with pre-fix data that then short-circuited fresh tiers.
+        if (lgKey && res.status === 200) { const tier = res.headers.get('x-safqa-tier'); if (!tier || tier === 'd1' || tier === 'd1-probe' || tier === 'replica') { const copy = res.clone(); exec.waitUntil(copy.text().then((t) => D1G.saveLastGood(env, lgKey, t)).catch(() => undefined)); } }
         const headers = new Headers(res.headers);
         headers.set('server-timing', `app;dur=${Date.now() - t0}`);
         for (const [k, v] of Object.entries(sh)) if (!headers.has(k)) headers.set(k, v);
