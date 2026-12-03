@@ -17,7 +17,7 @@ export interface FakeInfo { flag: boolean; kind?: string; ar: string; en: string
 export interface SeasonInfo { ar: string; en: string; days: number | null; active: { id: string; ar: string; en: string } | null; next?: { id: string; ar: string; en: string; from: string } }
 export type V5Product = V5Card & { dna?: { score: number; grade: string; factors: DnaFactor[] }; fake?: FakeInfo; season?: SeasonInfo; war?: { stores: number; drops: number } | null; specs: Record<string, unknown>; offers: V5Offer[]; history: { at: string; price: number; store: string }[]; series: { at: string; price: number }[]; prediction: Prediction; similar: V5Card[]; votes: { hot: number; cold: number } };
 export interface V5Meta { products?: number; offers?: number; stores: { slug: string; nameAr: string; nameEn: string; domain: string; kind: string; products: number; lastCrawl: string | null }[]; categories: { slug: string; nameAr: string; nameEn: string; emoji: string; n: number }[]; at?: string; drops24: number; amazon: boolean; noon: boolean }
-export interface SearchRes { items: V5Card[]; page: number; more: boolean; total: number | null; fuzzy: boolean; query?: string; facets?: { categories: { id: string; n: number }[]; stores: { id: string; n: number }[] } }
+export interface SearchRes { items: V5Card[]; page: number; more: boolean; total: number | null; fuzzy: boolean; query?: string; facets?: { categories: { id: string; n: number }[]; stores: { id: string; n: number }[] }; /** keyset cursor for the next browse page (2026-12-03); null = use page/OFFSET */ nextCursor?: string | null }
 export interface Drop { dropId: number; old: number; new: number; pct: number; at: string; store: { slug: string; nameAr: string; nameEn: string }; product: V5Card }
 
 export interface NotifyPrefs { opted_in: number; mode: 'instant' | 'digest' | 'off'; quiet_start: number; quiet_end: number; digest_hour: number; min_drop: number; max_per_day: number; auto_track: number }
@@ -43,9 +43,9 @@ const qs = (o: Record<string, string | number | boolean | undefined | null>) => 
 
 export const v5 = {
   meta: () => get<V5Meta>('/api/v5/meta'),
-  search: (o: { q?: string; cat?: string; store?: string; sort?: string; min?: number; max?: number; cond?: string; instock?: boolean; page?: number; limit?: number }) => get<SearchRes>(`/api/v5/search?${qs(o)}`),
+  search: (o: { q?: string; cat?: string; store?: string; sort?: string; min?: number; max?: number; cond?: string; instock?: boolean; page?: number; limit?: number; cursor?: string }) => get<SearchRes>(`/api/v5/search?${qs(o)}`),
   suggest: (q: string) => get<{ items: { id: string; title: string; image: string | null; price: number; store: string }[]; fuzzy: boolean }>(`/api/v5/suggest?${qs({ q })}`),
-  deals: (o: { cat?: string; sort?: string; page?: number; limit?: number }) => get<SearchRes>(`/api/v5/deals?${qs(o)}`),
+  deals: (o: { cat?: string; sort?: string; page?: number; limit?: number; cursor?: string }) => get<SearchRes>(`/api/v5/deals?${qs(o)}`),
   feed: (o: { cats?: string; brands?: string; max?: number }) => get<{ items: V5Card[]; personalised: boolean }>(`/api/v5/feed?${qs(o)}`),
   product: (id: string) => takeEarly<V5Product>(id) ?? get<V5Product>(`/api/v5/product/${id}`),
   compare: (ids: string[]) => get<{ items: V5Product[] }>(`/api/v5/compare?ids=${ids.join(',')}`),
@@ -73,11 +73,14 @@ export const v5 = {
 export const useV5Meta = () => useQuery({ queryKey: ['v5', 'meta'], queryFn: v5.meta, staleTime: 5 * 60_000, retry: 1 });
 export const useV5Product = (id: string) => useQuery({ queryKey: ['v5', 'product', id], queryFn: () => v5.product(id), enabled: Boolean(id), retry: 1, refetchInterval: 60_000 });
 export function useV5Deals(cat: string | undefined, sort: string) {
+  // Keyset paging (2026-12-03): page 0/1 keep the server's pool/OFFSET semantics;
+  // from page 2 on, the server's nextCursor drives keyset queries (no OFFSET scan).
+  type PageParam = { page: number; cursor?: string };
   return useInfiniteQuery({
     queryKey: ['v5', 'deals', cat ?? '', sort],
-    queryFn: ({ pageParam }) => v5.deals({ cat, sort, page: pageParam, limit: 24 }),
-    initialPageParam: 0,
-    getNextPageParam: (last) => (last.more ? last.page + 1 : undefined),
+    queryFn: ({ pageParam }: { pageParam: PageParam }) => v5.deals({ cat, sort, page: pageParam.page, cursor: pageParam.cursor, limit: 24 }),
+    initialPageParam: { page: 0 } as PageParam,
+    getNextPageParam: (last): PageParam | undefined => (last.more ? { page: last.page + 1, cursor: last.nextCursor ?? undefined } : undefined),
     retry: 1,
   });
 }

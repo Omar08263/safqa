@@ -11,8 +11,9 @@ import * as amazon from './amazon';
 import * as amz from './amazon-page';
 import { aiExtract, healedSelector } from './ingest';
 import { dealDna, fakeDiscount, seasonAdvice } from './insights';
-import { enrichHot, mergeCardRows, SHARD_STORES, shardMeta, shardProduct, shardSearch, tursoCounts, tursoProductRow, tursoReadMode, tursoSearchRows, unionProductRows } from './shard';
+import { diversifyByStore, enrichHot, mergeCardRows, SHARD_STORES, shardMeta, shardProduct, shardSearch, tursoCounts, tursoProductRow, tursoReadMode, tursoSearchRows, unionProductRows } from './shard';
 import { markDirty } from '../failover/dirty';
+import { bump, deltasForCreate, deltasForSave, readCounters, seedCounters } from './counters';
 import { writeOrQueue } from '../failover/tiers';
 import { verifyJwt } from '../util';
 
@@ -95,12 +96,49 @@ async function cached(req: Request, ttl: number, fn: () => Promise<unknown>, exe
   // 2026-12-02: never edge-cache an empty items list — a transient empty (shard race lost /
   // tier flap) stuck for the full TTL and showed «0 نتيجة» for shard stores (Omar's video).
   const emptyItems = Array.isArray((body as { items?: unknown })?.items) && ((body as { items: unknown[] }).items.length === 0);
-  if (!emptyItems) {
+  // 2026-12-03: never edge-cache an error-shaped body either (product/drops joined this cache).
+  const errorBody = body != null && typeof body === 'object' && 'error' in (body as Record<string, unknown>);
+  if (!emptyItems && !errorBody) {
     const put = cache.put(key, res.clone());
     if (exec) exec.waitUntil(put); else await put;
   }
   return res;
 }
+
+// ---------------- keyset browse cursors (2026-12-03, D1 read-quota fix) ----------------
+// OFFSET paging scans (and bills) every skipped row; a keyset cursor on (sort value, id)
+// reads only the next page. The legacy `page` parameter still works (OFFSET) for old
+// clients; new clients pass `cursor` and receive `nextCursor`. Sort value + id ASC
+// tie-break makes the order total, so pages never overlap or skip.
+export interface BrowseCursor { s: string; v: number | string; id: string }
+export function encodeCursor(c: BrowseCursor): string {
+  return btoa(JSON.stringify(c)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+export function decodeCursor(raw: string | null | undefined, sort: string): BrowseCursor | null {
+  if (!raw) return null;
+  try {
+    const c = JSON.parse(atob(raw.replace(/-/g, '+').replace(/_/g, '/'))) as BrowseCursor;
+    if (!c || c.s !== sort || typeof c.id !== 'string' || (typeof c.v !== 'number' && typeof c.v !== 'string')) return null;
+    return c;
+  } catch { return null; }
+}
+/** SQL fragment + binds for "rows strictly after the cursor" under each browse sort. Pure. */
+export function keysetClause(sort: string, cur: BrowseCursor): { sql: string; binds: unknown[] } {
+  const after = (col: string, desc: boolean) => ({ sql: `(${col} ${desc ? '<' : '>'} ? OR (${col} = ? AND c.id > ?))`, binds: [cur.v, cur.v, cur.id] });
+  switch (sort) {
+    case 'price': return after('c.price', false);
+    case '-price': return after('c.price', true);
+    case 'drop': return after('c.drop_at', true);
+    case 'new': return after('c.first_seen', true);
+    default: return after('c.heat', true);
+  }
+}
+/** Cursor pointing at a browse row (for nextCursor). Pure. */
+export function cursorOf(sort: string, r: Row): BrowseCursor {
+  const v = sort === 'price' || sort === '-price' ? Number(r.price) : sort === 'drop' ? String(r.drop_at ?? '') : sort === 'new' ? String(r.first_seen ?? '') : Number(r.heat ?? 0);
+  return { s: sort, v, id: String(r.id) };
+}
+export const browseOrder = (sort: string) => `${sort === 'price' ? 'c.price ASC' : sort === '-price' ? 'c.price DESC' : sort === 'drop' ? 'c.drop_at DESC' : sort === 'new' ? 'c.first_seen DESC' : 'c.heat DESC'}, c.id ASC`;
 
 // ---------------- search ----------------
 const trigrams = (w: string) => { const out: string[] = []; for (let i = 0; i + 3 <= w.length; i++) out.push(w.slice(i, i + 3)); return out; };
@@ -128,8 +166,11 @@ export async function search(env: Env, sp: URLSearchParams) {
   if (tmode === 'on' && trows?.length) {
     rows = await enrichHot(env, trows);
     if (!qRaw) {
-      if (store && SHARD_STORES.has(store) && page === 0) {
-        const srows = await shardSearch(env, '', store, limit + 1).catch(() => [] as Row[]);
+      // Shard merge on page 0 also when NO store filter (2026-12-03): deals/home browse never
+      // merged the shard, so shard-only stores (amazon-eg/noon/azzam) were structurally absent
+      // from every no-store listing. Pool of 200 gives the diversity ranking real candidates.
+      if ((!store || SHARD_STORES.has(store)) && page === 0) {
+        const srows = await shardSearch(env, '', store, store ? limit + 1 : 200).catch(() => [] as Row[]);
         if (srows.length) rows = mergeCardRows(rows, srows);
       }
       if (sort === 'price') rows.sort((a, b) => a.price - b.price);
@@ -138,7 +179,10 @@ export async function search(env: Env, sp: URLSearchParams) {
       else if (sort === 'new') rows.sort((a, b) => String(b.first_seen ?? '').localeCompare(String(a.first_seen ?? '')));
       else rows.sort((a, b) => (b.heat ?? 0) - (a.heat ?? 0));
       const more = rows.length > limit;
-      return { items: rows.slice(0, limit).map(toCard), page, more, total: null, fuzzy: false };
+      const pageRows = !store && sort !== 'price' && sort !== '-price' && sort !== 'drop' && sort !== 'new'
+        ? diversifyByStore(rows, limit, (r) => String(r.store ?? ''), (r) => Number(r.heat ?? 0))
+        : rows.slice(0, limit);
+      return { items: pageRows.map(toCard), page, more, total: null, fuzzy: false, nextCursor: null };
     }
   }
   const filt: string[] = []; const binds: unknown[] = [];
@@ -171,14 +215,41 @@ export async function search(env: Env, sp: URLSearchParams) {
     }
   } else if (!rows.length) {
     const order = sort === 'price' ? 'c.price ASC' : sort === '-price' ? 'c.price DESC' : sort === 'drop' ? 'c.drop_at DESC' : sort === 'new' ? 'c.first_seen DESC' : 'c.heat DESC';
-    rows = (await env.DB.prepare(`SELECT ${CARD_COLS} FROM catalog c WHERE 1=1${where} ${sort === 'drop' ? 'AND c.drop_at IS NOT NULL' : ''} ORDER BY ${order} LIMIT ? OFFSET ?`).bind(...binds, limit + 1, page * limit).all<Row>()).results;
-    // Shard-store browse (noon/amazon/azzam/wayup live on the second shard): page 0 merges shard rows.
-    if (store && SHARD_STORES.has(store) && page === 0) {
-      const srows = await shardSearch(env, '', store, limit + 1).catch(() => [] as Row[]);
+    // Page-0 browse merges the second shard also with NO store filter (2026-12-03): deals/home
+    // never merged it, so shard-only stores (amazon-eg/noon/azzam) could not appear in any
+    // no-store listing (homepage hot rail, /hot). A 200-row pool per shard feeds the
+    // store-diversity ranking (see diversifyByStore); page > 0 keeps the plain SQL path.
+    if (page === 0 && !sp.get('cursor') && (!store || SHARD_STORES.has(store))) {
+      const pool = store ? limit + 1 : 200;
+      rows = (await env.DB.prepare(`SELECT ${CARD_COLS} FROM catalog c WHERE 1=1${where} ${sort === 'drop' ? 'AND c.drop_at IS NOT NULL' : ''} ORDER BY ${order} LIMIT ?`).bind(...binds, pool).all<Row>()).results;
+      const srows = await shardSearch(env, '', store, pool).catch(() => [] as Row[]);
       if (srows.length) rows = mergeCardRows(rows, srows);
+      if (sort === 'drop') rows = rows.filter((r) => r.drop_at);
+      if (sort === 'price') rows.sort((a, b) => a.price - b.price);
+      else if (sort === '-price') rows.sort((a, b) => b.price - a.price);
+      else if (sort === 'drop') rows.sort((a, b) => String(b.drop_at ?? '').localeCompare(String(a.drop_at ?? '')));
+      else if (sort === 'new') rows.sort((a, b) => String(b.first_seen ?? '').localeCompare(String(a.first_seen ?? '')));
+      else rows.sort((a, b) => (b.heat ?? 0) - (a.heat ?? 0));
+      const more = rows.length > limit;
+      const pageRows = !store && sort !== 'price' && sort !== '-price' && sort !== 'drop' && sort !== 'new'
+        ? diversifyByStore(rows, limit, (r) => String(r.store ?? ''), (r) => Number(r.heat ?? 0))
+        : rows.slice(0, limit);
+      return { items: pageRows.map(toCard), page, more, total: null, fuzzy: false, nextCursor: null };
+    }
+    // Pages > 0 (and any cursor client): keyset when a cursor is supplied — reads only
+    // LIMIT+1 rows past the cursor instead of scanning every OFFSET-skipped row
+    // (2026-12-03, D1 read-quota fix). Legacy page-only clients keep OFFSET; both
+    // paths return nextCursor so the web client can switch to keyset from page 2 on.
+    const cursor = decodeCursor(sp.get('cursor'), sort);
+    if (cursor) {
+      const ks = keysetClause(sort, cursor);
+      rows = (await env.DB.prepare(`SELECT ${CARD_COLS} FROM catalog c WHERE 1=1${where} ${sort === 'drop' ? 'AND c.drop_at IS NOT NULL' : ''} AND ${ks.sql} ORDER BY ${browseOrder(sort)} LIMIT ?`).bind(...binds, ...ks.binds, limit + 1).all<Row>()).results;
+    } else {
+      rows = (await env.DB.prepare(`SELECT ${CARD_COLS} FROM catalog c WHERE 1=1${where} ${sort === 'drop' ? 'AND c.drop_at IS NOT NULL' : ''} ORDER BY ${browseOrder(sort)} LIMIT ? OFFSET ?`).bind(...binds, limit + 1, page * limit).all<Row>()).results;
     }
     const more = rows.length > limit;
-    return { items: rows.slice(0, limit).map(toCard), page, more, total: null, fuzzy: false };
+    const lastRow = rows[Math.min(limit, rows.length) - 1];
+    return { items: rows.slice(0, limit).map(toCard), page, more, total: null, fuzzy: false, nextCursor: more && lastRow ? encodeCursor(cursorOf(sort, lastRow)) : null };
   }
   // Merge second-shard results (heavy catalogues) into text search; main-only on any shard failure.
   if (!store || SHARD_STORES.has(store)) {
@@ -195,7 +266,7 @@ export async function search(env: Env, sp: URLSearchParams) {
     const diffs = rows.filter((r) => { const t = tById.get(String(r.id)); return t && Number(t.price) !== Number(r.price); }).length;
     console.log('[turso-shadow] search', JSON.stringify({ q: qRaw, store, d1: rows.length, turso: trows?.length ?? null, priceDiffs: diffs }));
   }
-  return { items: rows.slice(page * limit, page * limit + limit).map(toCard), page, more: rows.length > (page + 1) * limit, total: rows.length, fuzzy, query: q, facets };
+  return { items: rows.slice(page * limit, page * limit + limit).map(toCard), page, more: rows.length > (page + 1) * limit, total: rows.length, fuzzy, query: q, facets, nextCursor: null };
 }
 const count = (rows: Row[], k: string) => Object.entries(rows.reduce<Record<string, number>>((a, r) => { const v = r[k] ?? 'other'; a[v] = (a[v] ?? 0) + 1; return a; }, {})).sort((a, b) => b[1] - a[1]).slice(0, 12).map(([id, n]) => ({ id, n }));
 
@@ -404,6 +475,9 @@ export async function saveOffers(env: Env, r: Row, offers: Offer[]): Promise<{ c
   markDirty(r.id);
   await env.DB.prepare('UPDATE catalog SET offers=?, price=?, list_price=?, store=?, url=?, n_offers=?, in_stock=?, low=?, med30=?, drop_pct=?, drop_at=?, heat=?, checked_at=?, updated_at=? WHERE id=?')
     .bind(JSON.stringify(offers), best.p, best.l, best.s, best.u, offers.length, live.length ? 1 : 0, low, med30, dropPct, dropAt, Math.max(0, h), now, now, r.id).run();
+  // Summary counters delta (2026-12-03): offer-count change + best-store move. Best-effort —
+  // a missing counters table (pre-migration 0017) must never fail the catalog write.
+  await bump(env, deltasForSave(r, offers.length, best.s));
   return { changed: best.p !== r.price, drop };
 }
 /** Cron: re-read the stalest of the hottest/watched products (a handful per run, free-tier CPU friendly). */
@@ -539,6 +613,8 @@ export async function upsertOffer(env: Env, ex: Extracted, url: string, storeId:
       .bind(id, key, ex.title.slice(0, 200), isAr ? ex.title.slice(0, 200) : null, brand, cat, ex.image ?? null, ex.gtin ?? null, condition(ex.title), ex.price, ex.listPrice ?? null, storeId, url, offer.k, JSON.stringify([offer]), ex.price, ex.price, src, now, now, now),
     env.DB.prepare('INSERT INTO catalog_fts (rowid, text) SELECT rowid, ? FROM catalog WHERE id=?').bind(searchText(ex.title, brand).slice(0, 600), id),
   ]);
+  // Summary counters delta (2026-12-03): +1 product/offer/store/category. Best-effort.
+  await bump(env, deltasForCreate(storeId, cat));
   return { id, created: true };
 }
 
@@ -574,29 +650,50 @@ export async function meta(env: Env) {
   // Live counts are full-catalog scans (~44k row-reads per compute) — memoised 60 s in
   // kstate (1 row read) so the counter stays real within a minute without burning the
   // 5M/day free read quota (exhausted 2026-12-02 ~10:30 UTC by per-call scans + plan reads).
-  const liveCountsP = memo(env, 'meta:live', 60, async () => {
-    const [l, sc] = await Promise.all([
-      env.DB.prepare('SELECT COUNT(*) AS products, COALESCE(SUM(n_offers),0) AS offers FROM catalog').first<{ products: number; offers: number }>(),
-      env.DB.prepare('SELECT store, COUNT(*) AS n FROM catalog GROUP BY store').all<Row>(),
-    ]);
-    return { products: l?.products ?? 0, offers: l?.offers ?? 0, stores: sc.results.map((r) => ({ store: String(r.store), n: Number(r.n) })) };
-  });
-  const [blobRow, liveCounts, sm, turso, storesRes, cats, drops24Res, tiers] = await Promise.all([
+  // 2026-12-03 (D1 read-quota fix): summary counters (catalog/counters.ts, migration 0017)
+  // replace the scans once seeded — meta reads ~40 counter rows instead of ~38k scanned
+  // rows. Until the table exists and is seeded, the memoised scan path below runs exactly
+  // as before and self-seeds the counters from its own exact scan (best-effort).
+  const liveCountsP = (async () => {
+    const c = await readCounters(env).catch(() => null);
+    if (c) return { products: c.products, offers: c.offers, stores: [...c.stores].map(([store, n]) => ({ store, n })), cats: [...c.cats].map(([category, n]) => ({ category, n })), fromCounters: true };
+    const scanned = await memo(env, 'meta:live', 60, async () => {
+      const [l, sc] = await Promise.all([
+        env.DB.prepare('SELECT COUNT(*) AS products, COALESCE(SUM(n_offers),0) AS offers FROM catalog').first<{ products: number; offers: number }>(),
+        env.DB.prepare('SELECT store, COUNT(*) AS n FROM catalog GROUP BY store').all<Row>(),
+      ]);
+      return { products: l?.products ?? 0, offers: l?.offers ?? 0, stores: sc.results.map((r) => ({ store: String(r.store), n: Number(r.n) })) };
+    });
+    return { ...scanned, cats: null as { category: string; n: number }[] | null, fromCounters: false };
+  })();
+  const [blobRow, liveCounts, sm, turso, storesRes, catsMemo, drops24, tiers] = await Promise.all([
     env.DB.prepare("SELECT value FROM settings WHERE key='catalog_meta'").first<{ value: string }>(),
     liveCountsP,
     shardMeta(env).catch(() => null),
     tursoCounts(env).catch(() => null),
     env.DB.prepare('SELECT * FROM stores ORDER BY products DESC').all<Row>(),
     memo(env, 'meta:cats', 3 * 3600, async () => (await env.DB.prepare('SELECT category, COUNT(*) n FROM catalog GROUP BY category').all<Row>()).results),
-    env.DB.prepare('SELECT COUNT(*) n FROM drops WHERE at > ?').bind(new Date(Date.now() - 86400_000).toISOString()).first<{ n: number }>(),
+    // drops24 was an unmemoised index-range COUNT on every meta() call (2026-12-03 fix: 60 s memo).
+    memo(env, 'meta:drops24', 60, async () => (await env.DB.prepare('SELECT COUNT(*) n FROM drops WHERE at > ?').bind(new Date(Date.now() - 86400_000).toISOString()).first<{ n: number }>())?.n ?? 0),
     tiersInfo(env).catch(() => ({ A: 0, B: 0, at: null as string | null })),
   ]);
+  const cats = liveCounts.cats?.length ? liveCounts.cats : catsMemo;
+  // Exact self-seed (best-effort, fire-and-forget): the first successful scan after
+  // migration 0017 lands seeds the counters; from then on meta() reads counters only.
+  // Category counts come from the existing 3 h memo (no extra scan); the 6-hourly
+  // reconcileCounters() in the cron corrects any staleness.
+  if (!liveCounts.fromCounters) {
+    seedCounters(env, {
+      products: liveCounts.products, offers: liveCounts.offers,
+      stores: liveCounts.stores.map((s) => [s.store, s.n] as [string, number]),
+      cats: catsMemo.map((r) => [String(r.category ?? 'other'), Number(r.n)] as [string, number]),
+    }, 1).catch(() => undefined);
+  }
   const m = parseJ<Row>(blobRow?.value, {});
   const countByStore = new Map(liveCounts.stores.map((r) => [r.store, r.n]));
   // Second shard (sutoor safqa2) counts merged in; Turso shadow counts for dual-write parity.
   if (sm) for (const s of sm.stores) countByStore.set(String(s.store), (countByStore.get(String(s.store)) ?? 0) + Number(s.n));
   const stores = storesRes.results;
-  const drops24 = drops24Res?.n ?? 0;
   return {
     ...m,
     products: liveCounts.products + (sm?.products ?? 0),
@@ -663,19 +760,31 @@ export function register(on: On, authenticate: (env: Env, req: Request) => Promi
   on('GET', '/api/v5/meta', (c) => cached(c.req, 30, () => meta(c.env), c.exec)); // 30 s (was 300): Omar's counter must always be real
   on('GET', '/api/v5/search', (c) => cached(c.req, 120, () => search(c.env, c.url.searchParams), c.exec));
   on('GET', '/api/v5/suggest', (c) => cached(c.req, 300, async () => { const sp = new URLSearchParams({ q: c.url.searchParams.get('q') ?? '', limit: '8' }); const r = await search(c.env, sp); return { items: r.items.map((x) => ({ id: x.id, title: x.titleAr, image: x.image, price: x.lowestPriceEgp, store: x.bestOffer.store.nameAr })), fuzzy: r.fuzzy }; }, c.exec));
-  on('GET', '/api/v5/deals', (c) => cached(c.req, 120, () => search(c.env, new URLSearchParams({ cat: c.url.searchParams.get('cat') ?? '', sort: c.url.searchParams.get('sort') ?? 'heat', limit: c.url.searchParams.get('limit') ?? '40', page: c.url.searchParams.get('page') ?? '0', instock: '1' })), c.exec));
+  on('GET', '/api/v5/deals', (c) => cached(c.req, 120, () => search(c.env, new URLSearchParams({ cat: c.url.searchParams.get('cat') ?? '', sort: c.url.searchParams.get('sort') ?? 'heat', limit: c.url.searchParams.get('limit') ?? '40', page: c.url.searchParams.get('page') ?? '0', cursor: c.url.searchParams.get('cursor') ?? '', instock: '1' })), c.exec));
   on('GET', '/api/v5/feed', (c) => cached(c.req, 180, () => feed(c.env, c.url.searchParams), c.exec));
-  on('GET', '/api/v5/product/:id', async (c) => { const p = await product(c.env, c.p[0]!, c.exec); if (!p) fail(404, 'not_found', 'المنتج مش موجود'); return p; });
+  // 2026-12-03 (D1 read-quota fix): product page edge-cached 90 s (was uncached — every view
+  // cost a full-row read + similar scan + war count). 404s throw before caching; error
+  // bodies are never cached (see cached()). The web client refetches every 60 s, so a
+  // price change shows within ≤90 s; refresh-on-view still runs on cache misses.
+  on('GET', '/api/v5/product/:id', (c) => cached(c.req, 90, async () => { const p = await product(c.env, c.p[0]!, c.exec); if (!p) fail(404, 'not_found', 'المنتج مش موجود'); return p; }, c.exec));
   on('GET', '/api/v5/compare', async (c) => {
     const ids = (c.url.searchParams.get('ids') ?? '').split(',').filter(Boolean).slice(0, 4);
     const items = []; for (const id of ids) { const p = await product(c.env, id); if (p) items.push(p); }
     return { items };
   });
-  on('GET', '/api/v5/drops', async (c) => drops(c.env, Number(c.url.searchParams.get('since') ?? 0) || 0, Math.min(Number(c.url.searchParams.get('limit') ?? 30) || 30, 60)));
+  // 2026-12-03: drops polling edge-cached 60 s per (since,limit) key; empty lists are
+  // never cached (cached() guard), so a fresh drop still appears on the next poll.
+  on('GET', '/api/v5/drops', (c) => cached(c.req, 60, () => drops(c.env, Number(c.url.searchParams.get('since') ?? 0) || 0, Math.min(Number(c.url.searchParams.get('limit') ?? 30) || 30, 60)), c.exec));
   // Server-sent events: pushes new drops as they are recorded (cron/user refreshes). Clients reconnect every ~25 s.
   on('GET', '/api/v5/live', async (c) => {
     let last = Number(c.url.searchParams.get('since') ?? c.req.headers.get('last-event-id') ?? 0) || 0;
-    if (!last) last = (await c.env.DB.prepare('SELECT MAX(id) m FROM drops').first<{ m: number }>())?.m ?? 0;
+    if (!last) {
+      // 2026-12-03: MAX(id) via 30 s edge cache (Cache API, no D1 read) — every SSE
+      // reconnect used to cost a D1 query; the stream itself cannot be edge-cached.
+      const hit = await edgeCacheGet<number>('drops:maxid').catch(() => null);
+      if (hit != null) last = hit;
+      else { last = (await c.env.DB.prepare('SELECT MAX(id) m FROM drops').first<{ m: number }>())?.m ?? 0; await edgeCachePut('drops:maxid', last, 30).catch(() => undefined); }
+    }
     const { readable, writable } = new TransformStream();
     const w = writable.getWriter(); const enc = new TextEncoder();
     c.exec.waitUntil((async () => {

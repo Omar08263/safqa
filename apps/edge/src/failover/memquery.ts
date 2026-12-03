@@ -73,10 +73,16 @@ export function similar(m: Mem, r: Row): Row[] {
 }
 export function meta(m: Mem, base: Row, stores: Row[], dropRows: Row[], flags: { amazon: boolean; noon: boolean }) {
   const cats = new Map<string, number>(); for (const r of m.rows) cats.set(r.category, (cats.get(r.category) ?? 0) + 1);
+  // Per-store counts computed from the replica rows themselves (2026-12-03): the stores
+  // table's `products` column is stale (0 for shard stores), which showed «⏳ بيتجهز» chips
+  // for amazon-eg/noon while their products were live. Same best-store semantics as the
+  // primary meta()'s GROUP BY store; the shard merge (replica metaMerged) adds shard counts.
+  const byStore = new Map<string, number>(); for (const r of m.rows) byStore.set(String(r.store), (byStore.get(String(r.store)) ?? 0) + 1);
   const since = new Date(Date.now() - 86400_000).toISOString();
   return {
-    ...base, drops24: dropRows.filter((d) => d.at > since).length, ...flags,
-    stores: stores.map((s) => ({ ...storeInfo(s.id), kind: s.kind, products: s.products, lastCrawl: s.last_crawl })),
+    ...base, products: m.rows.length, offers: m.rows.reduce((n, r) => n + (Number(r.n_offers) || 0), 0),
+    drops24: dropRows.filter((d) => d.at > since).length, ...flags,
+    stores: stores.map((s) => ({ ...storeInfo(s.id), kind: s.kind, products: byStore.get(String(s.id)) ?? s.products ?? 0, lastCrawl: s.last_crawl })),
     categories: CATEGORIES.map((c) => ({ slug: c.slug, nameAr: c.ar, nameEn: c.en, emoji: c.emoji, n: cats.get(c.slug) ?? 0 })),
   };
 }

@@ -76,6 +76,30 @@ export function mergeCardRows(mainRows: Row[], shardRows: Row[]): Row[] {
   return mainRows;
 }
 
+/**
+ * Store-diversity ranking for heat-sorted browse/deals (2026-12-03, Omar: amazon/noon must
+ * appear on the homepage like every other store). Pure heat order lets one store with many
+ * hot products crowd out the whole first page (ikea held 16 of the top 40) and buries newer
+ * stores whose products have not accumulated votes/drops yet (amazon-eg's hottest = 127 vs
+ * main rank-40 = 199). Fair rule, applied to ALL stores equally (nothing hardcoded):
+ * round-robin by within-store rank — every store's #1 (ordered by raw heat) comes before any
+ * store's #2, then #2s, and so on. Input must already be heat-sorted; per-store queues keep
+ * that order. Works on D1 rows and on rendered cards via the accessor functions.
+ */
+export function diversifyByStore<T>(items: T[], limit: number, storeOf: (x: T) => string, heatOf: (x: T) => number): T[] {
+  if (items.length <= limit) return items;
+  const byStore = new Map<string, T[]>();
+  for (const x of items) { const k = storeOf(x); (byStore.get(k) ?? byStore.set(k, []).get(k)!).push(x); }
+  const queues = [...byStore.values()];
+  const out: T[] = [];
+  for (let rank = 0; out.length < limit; rank++) {
+    const round = queues.map((q) => q[rank]).filter((x): x is T => x !== undefined).sort((a, b) => heatOf(b) - heatOf(a));
+    if (!round.length) break;
+    for (const x of round) { if (out.length >= limit) break; out.push(x); }
+  }
+  return out;
+}
+
 export function unionOfferLists(a: Offer[], b: Offer[]): Offer[] {
   const byUrl = new Map<string, Offer>();
   for (const o of [...a, ...b]) {

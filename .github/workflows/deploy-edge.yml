@@ -1,0 +1,29 @@
+# Permanent edge (Worker) deploy for Safqa (2026-12-03, D1 quota fix task).
+# Deploys apps/edge via the guarded deploy/edge/deploy.sh (refuses unless
+# HEAD == origin/main and the tree is clean — in Actions the checkout is exact).
+# Needs repo secrets: CLOUDFLARE_API_TOKEN (Workers Scripts Edit + D1 + KV on
+# the safqaeg account). Account id is not a secret (same as deploy-pages).
+name: deploy-edge
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['apps/edge/**', 'deploy/edge/**', '.github/workflows/deploy-edge.yml']
+permissions: { contents: read }
+concurrency:
+  group: deploy-edge
+  cancel-in-progress: false
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Deploy safqa-api Worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: d8144ffa208839893795dbac81f2438f
+        run: bash deploy/edge/deploy.sh

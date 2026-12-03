@@ -14,7 +14,7 @@ import { DurableObject } from 'cloudflare:workers';
 import type { Env } from '../util';
 import { parseJ } from '../util';
 import { CARD_COLS, observe, productView, submitLink, toCard, vote } from '../catalog/api';
-import { SHARD_STORES, shardMeta, shardProduct, shardSearch, unionProductRows } from '../catalog/shard';
+import { diversifyByStore, SHARD_STORES, shardMeta, shardProduct, shardSearch, unionProductRows } from '../catalog/shard';
 import * as amazon from '../catalog/amazon';
 import * as M from './memquery';
 import { takeDirty } from './dirty';
@@ -93,9 +93,9 @@ export class CatalogReplicaDO extends DurableObject<Env> {
     const at = new Date(this.kget<number>('lastSync', this.loadedAt)).toISOString();
     const ok = (o: unknown) => ({ status: 200, body: JSON.stringify(o), at });
     if (path === '/api/v5/search') return ok(await this.searchMerged(m, sp));
-    if (path === '/api/v5/deals') return ok(M.deals(m, sp));
+    if (path === '/api/v5/deals') return ok(await this.dealsMerged(m, sp));
     if (path === '/api/v5/suggest') return ok(M.suggest(m, sp));
-    if (path === '/api/v5/feed') return ok(M.feed(m, sp));
+    if (path === '/api/v5/feed') return ok(await this.feedMerged(m, sp));
     if (path === '/api/v5/meta') return ok(await this.metaMerged(m));
     if (path === '/api/v5/drops') return ok(M.drops(m, this.kget<Row[]>('drops', []), Number(sp.get('since') ?? 0) || 0, Math.min(Number(sp.get('limit') ?? 30) || 30, 60)));
     if (path === '/api/v5/compare') return ok({ items: (await Promise.all((sp.get('ids') ?? '').split(',').slice(0, 4).map((id) => this.productMerged(m, id)))).filter(Boolean) });
@@ -114,18 +114,71 @@ export class CatalogReplicaDO extends DurableObject<Env> {
   // tier: store search = 0, product = 404, counter short by the shard total. The shard's own
   // quota is alive during a main-D1 outage, so merge shard rows here exactly like the primary.
   private async searchMerged(m: M.Mem, sp: URLSearchParams) {
-    const base = M.search(m, sp);
     const store = sp.get('store');
     const page = Math.max(0, Number(sp.get('page') ?? 0) || 0);
-    if (page !== 0 || (store && !SHARD_STORES.has(store))) return base;
+    if (page !== 0 || (store && !SHARD_STORES.has(store))) return M.search(m, sp);
     const q = sp.get('q') ?? '';
     const limit = Math.min(Number(sp.get('limit') ?? 40) || 40, 100);
-    const srows = await shardSearch(this.env, q, store, q ? 200 : limit + 1, 1000).catch(() => [] as Row[]);
+    // No-q browse (2026-12-03): appending shard cards after a full main page sliced them all
+    // off, so no-store browse on this tier never showed shard stores. Fetch a wider main pool,
+    // merge, re-sort by heat and apply the store-diversity ranking — same as the primary.
+    if (!q) {
+      const poolSp = new URLSearchParams(sp); poolSp.set('limit', '100'); poolSp.set('page', '0');
+      const base = M.search(m, poolSp);
+      const srows = await shardSearch(this.env, '', store, store ? limit + 1 : 200, 1000).catch(() => [] as Row[]);
+      const cat = sp.get('cat') || sp.get('category'); const min = Number(sp.get('min') ?? 0) || 0; const max = Number(sp.get('max') ?? 0) || 0;
+      const cond = sp.get('cond'); const inStock = sp.get('instock') === '1';
+      const shardCards = srows.filter((r) => (!cat || r.category === cat) && (!min || r.price >= min) && (!max || r.price <= max) && (!cond || r.cond === cond) && (!inStock || r.in_stock)).map(toCard);
+      const seen = new Set((base.items as { id: string }[]).map((x) => x.id));
+      const items = [...base.items, ...shardCards.filter((c) => !seen.has(c.id))];
+      const sort = sp.get('sort') ?? 'heat';
+      const heatOf = (c: Row) => Number(c.v5?.heat ?? 0); const storeOf = (c: Row) => String(c.bestOffer?.store?.slug ?? '');
+      if (sort === 'price') items.sort((a, b) => (a.lowestPriceEgp ?? 0) - (b.lowestPriceEgp ?? 0));
+      else if (sort === '-price') items.sort((a, b) => (b.lowestPriceEgp ?? 0) - (a.lowestPriceEgp ?? 0));
+      else if (sort === 'drop') items.sort((a, b) => String(b.v5?.dropAt ?? '').localeCompare(String(a.v5?.dropAt ?? '')));
+      else if (sort === 'new') items.sort((a, b) => String(b.v5?.firstSeen ?? '').localeCompare(String(a.v5?.firstSeen ?? '')));
+      else items.sort((a, b) => heatOf(b) - heatOf(a));
+      const pageItems = !store && sort === 'heat' ? diversifyByStore(items, limit, storeOf, heatOf) : items.slice(0, limit);
+      return { ...base, items: pageItems, page, more: items.length > limit };
+    }
+    const base = M.search(m, sp);
+    const srows = await shardSearch(this.env, q, store, 200, 1000).catch(() => [] as Row[]);
     if (!srows.length) return base;
     const seen = new Set((base.items as { id: string }[]).map((x) => x.id));
     const extra = srows.map(toCard).filter((c) => !seen.has(c.id));
     if (!extra.length) return base;
     return { ...base, items: [...base.items, ...extra].slice(0, limit), more: base.more || base.items.length + extra.length > limit, total: base.total == null ? null : base.total + extra.length };
+  }
+  // Deals on this tier never merged the shard (2026-12-03): the homepage hot rail and /hot
+  // showed zero amazon-eg/noon while store search worked. Same merge + diversity as primary.
+  private async dealsMerged(m: M.Mem, sp: URLSearchParams) {
+    const limit = Math.min(Number(sp.get('limit') ?? 40) || 40, 100);
+    const page = Math.max(0, Number(sp.get('page') ?? 0) || 0);
+    if (page !== 0) return M.deals(m, sp);
+    const sort = sp.get('sort') ?? 'heat';
+    const poolSp = new URLSearchParams(sp); poolSp.set('limit', '100'); poolSp.set('page', '0');
+    const base = M.deals(m, poolSp);
+    const cat = sp.get('cat') ?? '';
+    const srows = await shardSearch(this.env, '', null, 200, 1000).catch(() => [] as Row[]);
+    const shardCards = srows.filter((r) => r.in_stock && (!cat || r.category === cat)).map(toCard);
+    const seen = new Set((base.items as { id: string }[]).map((x) => x.id));
+    const items = [...base.items, ...shardCards.filter((c) => !seen.has(c.id))];
+    const heatOf = (c: Row) => Number(c.v5?.heat ?? 0); const storeOf = (c: Row) => String(c.bestOffer?.store?.slug ?? '');
+    if (sort === 'price') items.sort((a, b) => (a.lowestPriceEgp ?? 0) - (b.lowestPriceEgp ?? 0));
+    else if (sort === 'drop') items.sort((a, b) => String(b.v5?.dropAt ?? '').localeCompare(String(a.v5?.dropAt ?? '')));
+    else if (sort === 'new') items.sort((a, b) => String(b.v5?.firstSeen ?? '').localeCompare(String(a.v5?.firstSeen ?? '')));
+    else items.sort((a, b) => heatOf(b) - heatOf(a));
+    const pageItems = sort === 'heat' ? diversifyByStore(items, limit, storeOf, heatOf) : items.slice(0, limit);
+    return { ...base, items: pageItems, page, more: items.length > limit };
+  }
+  private async feedMerged(m: M.Mem, sp: URLSearchParams) {
+    const base = M.feed(m, sp);
+    const srows = await shardSearch(this.env, '', null, 100, 1000).catch(() => [] as Row[]);
+    if (!srows.length) return base;
+    const seen = new Set((base.items as { id: string }[]).map((x) => x.id));
+    const items = [...base.items, ...srows.filter((r) => r.in_stock).map(toCard).filter((c) => !seen.has(c.id))]
+      .sort((a, b) => Number(b.v5?.heat ?? 0) - Number(a.v5?.heat ?? 0)).slice(0, 40);
+    return { ...base, items };
   }
   private async productMerged(m: M.Mem, id: string) {
     const r = m.byId.get(id);
@@ -149,7 +202,9 @@ export class CatalogReplicaDO extends DurableObject<Env> {
       products: (Number((base as Row).products) || 0) + sm.products,
       offers: (Number((base as Row).offers) || 0) + sm.offers,
       shard: { products: sm.products, offers: sm.offers },
-      stores: (base.stores as Row[]).map((s) => ({ ...s, products: (Number(s.products) || 0) + (byStore.get(String(s.id)) ?? 0) })),
+      // storeInfo() emits `slug`, not `id` — reading s.id here silently dropped every shard
+      // per-store count, so amazon-eg/noon chips showed «⏳ بيتجهز» (0) on this tier (2026-12-03).
+      stores: (base.stores as Row[]).map((s) => ({ ...s, products: (Number(s.products) || 0) + (byStore.get(String(s.slug)) ?? 0) })),
     };
   }
 
@@ -330,11 +385,27 @@ export class CatalogReplicaDO extends DurableObject<Env> {
   // ---------------- static snapshot export (deploy/fallback/build-static.mjs) ----------------
   async exportPart(part: string, arg = ''): Promise<unknown> {
     const m = this.load(); if (!m) return null;
-    if (part === 'meta') return { meta: this.metaView(m), drops: M.drops(m, this.kget<Row[]>('drops', []), 0, 60), at: new Date(this.kget<number>('lastSync', 0)).toISOString() };
+    // Shard-merged meta (2026-12-03): metaView alone exported 0 counts for shard stores to
+    // the ext/static tiers, freezing «⏳ بيتجهز» chips there even after the live tier was fixed.
+    if (part === 'meta') return { meta: await this.metaMerged(m), drops: M.drops(m, this.kget<Row[]>('drops', []), 0, 60), at: new Date(this.kget<number>('lastSync', 0)).toISOString() };
     if (part === 'index') return m.rows.map((r) => [r.id, r.title, r.title_ar ?? null, r.brand ?? null, r.category ?? null, r.price, r.list_price ?? null, r.store, r.heat ?? 0, r.image ?? null, r.in_stock ? 1 : 0, r.n_offers ?? 1, r.drop_pct ?? null, r.cond ?? 'new', r.url ?? null, r.checked_at ?? r.updated_at ?? null]);
     if (part === 'deals') {
       const cats = ['', ...this.metaView(m).categories.filter((c) => c.n > 0).map((c) => c.slug)];
-      return Object.fromEntries(cats.map((c) => [c || 'all', Object.fromEntries(['heat', 'drop', 'price', 'new'].map((s) => [s, M.deals(m, new URLSearchParams({ cat: c, sort: s, limit: '48' }))]))]));
+      // Shard rows merged into every exported list (2026-12-03) so the ext/static tiers show
+      // amazon-eg/noon in deals exactly like the live tiers; heat lists get diversity ranking.
+      const srows = await shardSearch(this.env, '', null, 200, 1000).catch(() => [] as Row[]);
+      const heatOf = (c: Row) => Number(c.v5?.heat ?? 0); const storeOf = (c: Row) => String(c.bestOffer?.store?.slug ?? '');
+      const withShard = (c: string, s: string) => {
+        const base = M.deals(m, new URLSearchParams({ cat: c, sort: s, limit: '100' }));
+        const seen = new Set((base.items as { id: string }[]).map((x) => x.id));
+        const items = [...base.items, ...srows.filter((r) => r.in_stock && (!c || r.category === c)).map(toCard).filter((x) => !seen.has(x.id))];
+        if (s === 'price') items.sort((a, b) => (a.lowestPriceEgp ?? 0) - (b.lowestPriceEgp ?? 0));
+        else if (s === 'drop') items.sort((a, b) => String(b.v5?.dropAt ?? '').localeCompare(String(a.v5?.dropAt ?? '')));
+        else if (s === 'new') items.sort((a, b) => String(b.v5?.firstSeen ?? '').localeCompare(String(a.v5?.firstSeen ?? '')));
+        else items.sort((a, b) => heatOf(b) - heatOf(a));
+        return { ...base, items: s === 'heat' ? diversifyByStore(items, 48, storeOf, heatOf) : items.slice(0, 48), more: items.length > 48 };
+      };
+      return Object.fromEntries(cats.map((c) => [c || 'all', Object.fromEntries(['heat', 'drop', 'price', 'new'].map((s) => [s, withShard(c, s)]))]));
     }
     if (part === 'bucket') { const b = this.bucket(arg); return Object.keys(b).map((id) => this.productOf(m, id)).filter(Boolean); }
     if (part === 'buckets') { // arg "start:count" → { xx: [product…] } (16 per call keeps the builder under the API rate limit)

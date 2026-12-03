@@ -15,6 +15,7 @@ import { brainTick, registerBrain } from './brain';
 import { autopilotTick, notifyOwner } from './autopilot';
 import { tierById } from './tiers';
 import * as V5 from './catalog/api';
+import { reconcileCounters } from './catalog/counters';
 import * as Ingest from './catalog/ingest';
 import * as Hunter from './catalog/hunter';
 import * as Budget from './infra/budget';
@@ -917,6 +918,9 @@ export default {
         Budget.setJob('ingest'); await Ingest.ingestTick(env).catch((e) => console.log('ingest', String(e)));
         Budget.setJob('recrawl'); await Ingest.adaptiveRecrawl(env, 3).catch((e) => console.log('recrawl', String(e)));
         Budget.setJob('smart'); await Smart.smartTick(env, d).catch((e) => console.log('smart', String(e)));
+        // Summary counters reconcile (2026-12-03): internally gated to once per 6 h;
+        // no-ops until migration 0017 + seed land. Corrects delta drift from one exact scan.
+        Budget.setJob('counters'); await reconcileCounters(env).catch(() => false);
         await FO.flushDirty(env).catch(() => 0);
         await Budget.flush(env, true);
       })());
