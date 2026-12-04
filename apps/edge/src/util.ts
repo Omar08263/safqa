@@ -29,6 +29,8 @@ export interface Env {
   AMAZON_CREATORS_CLIENT_SECRET?: string;
   AMAZON_PARTNER_TAG?: string;
   NOON_FEED_URL?: string;
+  /** Secret URL for the owner-message event delivered to Cue's Riwaq Trigger. */
+  RIWAQ_OWNER_MESSAGE_WEBHOOK?: string;
   GEMINI_API_KEY?: string;
   GITHUB_TOKEN?: string;
   GITHUB_REPO?: string;

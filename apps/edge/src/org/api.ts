@@ -6,6 +6,7 @@ import { AGENTS, TEAMS } from './agents';
 import { toolCatalog } from './engine';
 import { handleMcp } from './mcp';
 import { MCP_ROLE_PROFILES } from './mcp-roles';
+import { sendRiwaqOwnerEvent } from './owner-notify';
 import { hubConnections, neuronBudget, PRESETS, WORKERS_AI } from './providers';
 import { readBudget } from './reads';
 import { roomSignal, toolById } from './tools';
@@ -68,6 +69,8 @@ export function registerOrg(on: On, d: Deps) {
     const who = await owner(c);
     const b = await d.body(c);
     const out = await orgCall(c.env, '/room', { action: 'send', author: who, text: b.text });
+    // Only this owner-authenticated route emits events; team.chat agent replies never re-enter the webhook.
+    if (out.ok && out.message?.role === 'owner') c.exec.waitUntil(sendRiwaqOwnerEvent(c.env, out.message));
     await AP.opsLog(c.env, who, 'org_chat', '💬 رسالة في رِواق الوكلاء', { chars: String(b.text ?? '').length }, 'info').catch(() => undefined);
     return out;
   });

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { baseUrlOk, chain, freshUsage, type ProviderCfg } from './providers';
 import { AGENTS } from './agents';
 import { appendChatMessage, roomSignal, TOOLS } from './tools';
+import { sendRiwaqOwnerEvent } from './owner-notify';
 import { mcpAllowedToolIds, mcpCanCall } from './mcp-policy';
 import { MCP_DEPUTY_CUE_ID, MCP_ROLE_PROFILES } from './mcp-roles';
 
@@ -66,6 +67,49 @@ describe('org tools & permissions', () => {
     expect(JSON.stringify(sig)).not.toContain('سري');
     expect(JSON.stringify(sig)).not.toContain('secret-author');
     expect(Object.keys(sig).sort()).toEqual(['lastAt', 'lastId', 'total']);
+  });
+});
+
+describe('Riwaq owner-message event', () => {
+  it('posts only the persisted owner message ID to the HTTPS webhook', async () => {
+    const calls: { target: string; init?: RequestInit }[] = [];
+    const fetcher: typeof fetch = async (input, init) => {
+      calls.push({ target: String(input), init });
+      return new Response(null, { status: 202 });
+    };
+    const message = {
+      id: 'chat_owner_1',
+      at: '2026-12-04T11:00:00.000Z',
+      author: 'owner@example.com',
+      role: 'owner' as const,
+      text: 'رد على ده',
+    };
+
+    expect(
+      await sendRiwaqOwnerEvent(
+        { RIWAQ_OWNER_MESSAGE_WEBHOOK: 'https://hooks.example.test/opaque' },
+        message,
+        fetcher,
+      ),
+    ).toBe(true);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.target).toBe('https://hooks.example.test/opaque');
+    expect(calls[0]?.init?.method).toBe('POST');
+    expect(calls[0]?.init?.redirect).toBe('error');
+    expect(new Headers(calls[0]?.init?.headers).get('idempotency-key')).toBe(message.id);
+    expect(JSON.parse(String(calls[0]?.init?.body))).toEqual({ messageId: message.id });
+  });
+
+  it('does not dispatch when the URL is missing/insecure or the message is from an agent', async () => {
+    let calls = 0;
+    const fetcher: typeof fetch = async () => { calls++; return new Response(null, { status: 202 }); };
+    const owner = { id: 'chat_owner_2', at: '2026-12-04T11:00:00.000Z', author: 'owner', role: 'owner' as const, text: 'hello' };
+    const agent = { ...owner, id: 'chat_agent_1', author: 'Cue', role: 'agent' as const };
+
+    expect(await sendRiwaqOwnerEvent({}, owner, fetcher)).toBe(false);
+    expect(await sendRiwaqOwnerEvent({ RIWAQ_OWNER_MESSAGE_WEBHOOK: 'http://hooks.example.test/opaque' }, owner, fetcher)).toBe(false);
+    expect(await sendRiwaqOwnerEvent({ RIWAQ_OWNER_MESSAGE_WEBHOOK: 'https://hooks.example.test/opaque' }, agent, fetcher)).toBe(false);
+    expect(calls).toBe(0);
   });
 });
 
