@@ -7,6 +7,7 @@
 // No quota left anywhere ⇒ the run is parked («مستني حصة») and retried later: agents never crash.
 import { extractJson } from '../ai';
 import * as Budget from '../infra/budget';
+import { isTursoPrimary } from '../infra/tursodb';
 import { type Env, nowIso, uid } from '../util';
 import { AGENTS, agentById, DEFAULT_GOAL, type OrgAgent } from './agents';
 import { chat, hubConnections, type ProviderCfg, type Usage } from './providers';
@@ -76,6 +77,9 @@ export async function runAgent(env: Env, s: Session, id: string, by: string): Pr
   if (s.cfg.kill) { r.status = 'off'; return (r.note = 'زر الإيقاف الكامل شغال'); }
   if (!enabled(s, a)) { r.status = 'off'; return (r.note = 'الوكيل متوقف'); }
   if (r.runsToday >= a.dailyRuns * (by === 'schedule' ? 1 : 2)) { r.status = 'idle'; r.nextRun = Date.now() + 3600_000; return (r.note = 'وصل لحد التشغيل اليومي'); }
+  // Turso-only (2026-12-04): the D1-quota pause binds only when D1 serves (d1/dual).
+  // In turso mode a stale D1 pause is cleared — Turso serving means the org/MCP work.
+  if (isTursoPrimary(env) && s.rt.pauseUntil) { s.rt.pauseUntil = undefined; s.rt.pauseWhy = undefined; if (r.status === 'waiting') r.status = 'idle'; }
   if ((s.rt.pauseUntil ?? 0) > Date.now()) { r.status = 'waiting'; r.nextRun = s.rt.pauseUntil; return (r.note = s.rt.pauseWhy ?? 'الفريق واقف مؤقتًا'); }
   if ((s.use.reads ?? 0) >= readBudget(env)) { r.status = 'waiting'; r.nextRun = Date.now() + 2 * 3600_000; return (r.note = 'الفريق استهلك نصيبه من قراءات قاعدة البيانات النهارده — راجع بكرة'); }
   if (!(await Budget.allow(env, 40, Budget.BG_CAP))) { r.status = 'waiting'; r.nextRun = Date.now() + 3600_000; return (r.note = 'حد الكتابة اليومي في قاعدة البيانات قرب يخلص — مستني'); }
@@ -133,7 +137,9 @@ ${menu}
     r.note = summary.slice(0, 220);
     return r.note;
   } catch (e) {
-    if (d1Quota(e)) { pauseForD1(s); r.status = 'waiting'; r.nextRun = s.rt.pauseUntil; return (r.note = s.rt.pauseWhy!); }
+    // Turso-only (2026-12-04): a D1 quota error pauses the org only when D1 serves.
+    // In turso mode D1 is the silent backup — its quota must never stop Turso-served work (incl. MCP).
+    if (d1Quota(e) && !isTursoPrimary(env)) { pauseForD1(s); r.status = 'waiting'; r.nextRun = s.rt.pauseUntil; return (r.note = s.rt.pauseWhy!); }
     r.status = 'error'; r.fails++; r.lastRun = nowIso();
     console.log('org agent error', a.id, String((e as Error).stack ?? e).slice(0, 400));
     return (r.note = `حصلت مشكلة: ${String((e as Error).message ?? e).slice(0, 120)}`);

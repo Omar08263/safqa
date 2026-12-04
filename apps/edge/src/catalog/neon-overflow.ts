@@ -110,16 +110,19 @@ export async function ovReplay(
 ): Promise<{ replayed: number; failed: number; remaining: number | null }> {
   try {
     const page = await ovPeek(env, limit);
-    const done: { store: string; url: string }[] = [];
+    let replayed = 0;
     let failed = 0;
     for (const item of page) {
       const okItem = await write(item).catch(() => false);
-      if (okItem) done.push({ store: item.store, url: item.url });
-      else failed++;
+      if (!okItem) { failed++; continue; }
+      // Delete immediately after each successful write (2026-12-04): the */10 cron
+      // invocation can die mid-loop on the Workers subrequest limit — batching the
+      // deletes at the end lost ALL progress (942 rows stuck, oldest never advancing).
+      await ovDelete(env, [{ store: item.store, url: item.url }]).catch(() => undefined);
+      replayed++;
     }
-    if (done.length) await ovDelete(env, done);
     const st = await ovStats(env).catch(() => null);
-    return { replayed: done.length, failed, remaining: st?.rows ?? null };
+    return { replayed, failed, remaining: st?.rows ?? null };
   } catch {
     return { replayed: 0, failed: 0, remaining: null };
   }

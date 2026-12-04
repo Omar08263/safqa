@@ -4,7 +4,7 @@
 // alarm does the work in the background (no 30 s waitUntil limit, no frozen Hub). Max 2 agents per alarm invocation so a
 // run stays well inside the free plan's per-invocation limits; the alarm re-arms itself for the rest.
 import * as Budget from '../infra/budget';
-import { routedDb } from '../infra/tursodb';
+import { isTursoPrimary, routedDb } from '../infra/tursodb';
 import { seal } from '../security/crypto';
 import { readMetered } from './reads';
 import type { Env } from '../util';
@@ -34,6 +34,13 @@ export class OrgDO {
       this.state.storage.get<Cfg>('cfg'), this.state.storage.get<Session['rt']>('rt'), this.state.storage.get<ProviderCfg[]>('providers'), this.state.storage.get<Session['use']>(`use:${cairoDay()}`),
     ]);
     this.s = { cfg: { ...freshCfg(), ...(cfg ?? {}) }, rt: { ...freshRt(), ...(rt ?? {}) }, providers: providers ?? [], use: { ...freshUsage(cairoDay()), ...(use ?? {}) } };
+    // Turso-only (2026-12-04): a D1-quota pause persisted from d1/dual days must not
+    // block Turso-served work (org ticks, MCP calls, hub commands) — clear it on load.
+    if (isTursoPrimary(this.rawEnv) && this.s.rt.pauseUntil) {
+      this.s.rt.pauseUntil = undefined; this.s.rt.pauseWhy = undefined;
+      for (const a of Object.values(this.s.rt.agents)) if (a.status === 'waiting') { a.status = 'idle'; a.nextRun = Date.now(); }
+      await this.save();
+    }
     return this.s;
   }
   private async save() {

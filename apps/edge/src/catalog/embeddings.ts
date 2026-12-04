@@ -9,6 +9,7 @@
 // Until then this file is inert and nothing existing changes.
 
 import * as Budget from '../infra/budget';
+import { isTursoPrimary } from '../infra/tursodb';
 import type { Env } from '../util';
 import { b64, fail, nowIso, str, timingSafeEqual } from '../util';
 import type { On } from './api';
@@ -42,7 +43,7 @@ export function registerEmbeddings(on: On) {
   on('POST', '/api/v5/hunter/embeddings', async (c) => {
     authed(c.env, c.req);
     Budget.setJob('embeddings');
-    if (Budget.exhausted()) return { ok: false, budget: true, exhausted: true, embeddings: 0, matches: 0 };
+    if (!isTursoPrimary(c.env) && Budget.exhausted()) return { ok: false, budget: true, exhausted: true, embeddings: 0, matches: 0 };
     const b = (await c.req.json().catch(() => ({}))) as {
       embeddings?: Record<string, unknown>[];
       matches?: Record<string, unknown>[];

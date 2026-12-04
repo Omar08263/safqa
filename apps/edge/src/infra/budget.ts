@@ -4,6 +4,7 @@
 // index entries count as extra written rows. When exceeded, every write on the account fails until reset.
 // So: meter every write (D1 returns meta.rows_written), keep background jobs far below the cap, and never
 // block user actions with the guard.
+import { isTursoPrimary } from './tursodb';
 import type { Env } from '../util';
 
 export const CAP = 100_000;
@@ -91,9 +92,11 @@ export async function usedToday(env: Env): Promise<number> {
   } catch (e) { noteLimit(e); usedCache = { at: Date.now(), day: d, rows: 0 }; }
   return usedCache.rows + pending();
 }
-/** May a background job spend `need` more rows today? */
+/** May a background job spend `need` more rows today?
+ * Turso-only (2026-12-04): the D1 write-limit latch gates only d1/dual mode —
+ * in turso mode the metered cap (Omar's BG_CAP) is the only budget gate. */
 export async function allow(env: Env, need = 50, cap = BG_CAP): Promise<boolean> {
-  if (exhausted()) return false;
+  if (!isTursoPrimary(env) && exhausted()) return false;
   return (await usedToday(env)) + need <= cap;
 }
 

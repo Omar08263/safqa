@@ -86,7 +86,9 @@ export function registerHunter(on: On) {
     };
     // D1 unusable either way (write budget dead OR read quota dead — 2026-12-03 live case:
     // read quota at 122% made every upsertOffer SELECT throw, batches failed, items dropped).
-    const d1Dead = () => room <= 0 || Budget.exhausted() || Budget.readsExhausted();
+    // Turso-only (2026-12-04): in turso mode batches write to Turso — D1 latches must not
+    // divert them to overflow; only the metered BG_CAP room (Omar's 40k) still applies.
+    const d1Dead = () => room <= 0 || (!isTursoPrimary(c.env) && (Budget.exhausted() || Budget.readsExhausted()));
     if (d1Dead() && valid.length) {
       if (await overflowTail(valid)) {
         return { ok: true, overflow: true, accepted: valid.length, used, bgCap: Budget.BG_CAP, results: items.map((_, i) => results[i] ?? { url: '', status: 'rejected' }) };
@@ -103,7 +105,7 @@ export function registerHunter(on: On) {
         d1Accepted.push(v);
         d1Count++;
       } catch (e) {
-        if (Budget.exhausted() || Budget.readsExhausted()) {
+        if (!isTursoPrimary(c.env) && (Budget.exhausted() || Budget.readsExhausted())) {
           const rest = valid.slice(valid.indexOf(v));
           if (await overflowTail(rest)) break;
           const done = items.map((_, i) => results[i]).filter(Boolean);

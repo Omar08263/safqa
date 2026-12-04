@@ -973,10 +973,12 @@ export default {
       if (T.tgEnabled(env) && cairoH === 9 && d.getUTCMinutes() >= 30 && d.getUTCMinutes() < 40) await T.queueDigests(env);
       await eventsTick(env, d.getTime()).catch((e) => console.log('events', String(e)));
       const bgOk = await D1G.backgroundAllowed(env);
+      // Phase C: Neon overflow trickle-replay — runs FIRST after the bg gate (2026-12-04):
+      // late placement starved it of the invocation's subrequest budget (autopilot/events
+      // ate it; "Too many subrequests" killed the tick with 942 rows undrained).
+      if (bgOk) await Hunter.drainOverflow(env, 4).catch((e) => console.log('overflow drain', String(e)));
       await D1G.alertIfNeeded(env, notifyOwner).catch((e) => console.log('d1guard alert', String(e)));
       if (bgOk) await autopilotTick(env, d).catch((e) => console.log('autopilot', String(e)));
-      // Phase C: Neon overflow trickle-replay (budget-gated inside; no-ops when unconfigured/dead).
-      if (bgOk) await Hunter.drainOverflow(env, 6).catch((e) => console.log('overflow drain', String(e)));
       await uptimeTick(env, d).catch((e) => console.log('uptime', String(e)));
       if (d.getUTCMinutes() % 30 < 10) await orgTick(rawEnv); // AI organisation heartbeat (the OrgDO also self-schedules)
       await T.drainOutbox(env);
