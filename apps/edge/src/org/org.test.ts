@@ -106,25 +106,22 @@ describe('mcp server', () => {
     expect(legacyIds.every((id) => TOOLS.find((t) => t.id === id)?.tier === 'read')).toBe(true);
     expect(mcpCanCall('deal.feature', { ids: [] }, ['read', 'auto'], legacyIds)).toBe(false);
   });
-  it('gives the standalone Cue deputy the full non-approval role with separate execute/control gates', () => {
+  it('mirrors all Muse tool groups and keeps approval calls proposal-only', async () => {
     const profile = MCP_ROLE_PROFILES[0];
     expect(profile.id).toBe(MCP_DEPUTY_CUE_ID);
     expect(AGENTS.some((agent) => agent.id === MCP_DEPUTY_CUE_ID)).toBe(false);
-    expect(profile.tools).toEqual(
-      TOOLS.filter((tool) => tool.tier !== 'approval').map((tool) => tool.id),
-    );
+    const expectedToolIds = TOOLS.map((tool) => tool.id);
+    expect(expectedToolIds).toHaveLength(31);
+    expect(TOOLS.filter((tool) => tool.tier === 'read')).toHaveLength(13);
+    expect(TOOLS.filter((tool) => tool.tier === 'auto')).toHaveLength(9);
+    expect(TOOLS.filter((tool) => tool.tier === 'approval')).toHaveLength(9);
+    expect(profile.tools).toEqual(expectedToolIds);
     const ids = mcpAllowedToolIds(
       { agentId: MCP_DEPUTY_CUE_ID, scopes: ['read', 'auto', 'control'] },
       freshCfg(),
     );
-    expect(ids).toEqual(
-      TOOLS.filter(
-        (tool) => tool.tier !== 'approval' && tool.id !== 'board.task',
-      ).map((tool) => tool.id),
-    );
-    expect(ids).toContain('content.draft');
-    expect(ids).toContain('agents.run');
-    expect(ids).not.toContain('user.ban');
+    expect(ids).toEqual(expectedToolIds);
+    expect(mcpCanCall('board.task', {}, ['read', 'auto'], ids, profile.id)).toBe(true);
     expect(
       mcpCanCall('content.draft', {}, ['read', 'auto'], ids, MCP_DEPUTY_CUE_ID),
     ).toBe(true);
@@ -146,15 +143,50 @@ describe('mcp server', () => {
         MCP_DEPUTY_CUE_ID,
       ),
     ).toBe(true);
+    const approvalTools = TOOLS.filter((tool) => tool.tier === 'approval');
+    expect(approvalTools.every((tool) => tool.run === undefined)).toBe(true);
+    for (const tool of approvalTools) {
+      expect(
+        mcpCanCall(tool.id, {}, ['read', 'auto'], ids, MCP_DEPUTY_CUE_ID),
+      ).toBe(true);
+    }
+
+    const proposalWrites: string[] = [];
+    const db = {
+      prepare(sql: string) {
+        return {
+          bind() { return this; },
+          async run() {
+            proposalWrites.push(sql);
+            return { success: true, meta: { rows_written: 1 } };
+          },
+        };
+      },
+      async batch(stmts: { run: () => Promise<unknown> }[]) {
+        return Promise.all(stmts.map((stmt) => stmt.run()));
+      },
+    };
+    const session = {
+      cfg: freshCfg(),
+      rt: freshRt(),
+      use: freshUsage('today'),
+      providers: [],
+    } as never;
+    const pseudoAgent = { id: 'mcp:Cue', ar: 'MCP Cue', emoji: '⭐' } as never;
+    for (const tool of approvalTools) {
+      const result = await callMcpTool(
+        { DB: db } as never,
+        session,
+        pseudoAgent,
+        tool,
+        {},
+        'Cue',
+      );
+      expect(result.note).toContain('مستني موافقة المالك');
+    }
     expect(
-      mcpCanCall(
-        'user.ban',
-        { userId: 'x' },
-        ['read', 'auto', 'control'],
-        ids,
-        MCP_DEPUTY_CUE_ID,
-      ),
-    ).toBe(false);
+      proposalWrites.filter((sql) => sql.includes('INSERT INTO org_proposals')),
+    ).toHaveLength(approvalTools.length);
   });
   it('rejects calls without a Safqa MCP token', async () => {
     const r = await handleMcp(new Request('https://x/mcp', { method: 'POST', body: '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' }), {} as never);

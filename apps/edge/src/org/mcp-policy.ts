@@ -21,6 +21,8 @@ export function mcpAllowedToolIds(
   const roleId = agent?.id ?? role?.id;
   const roleTools = agent?.tools ?? role?.tools;
   if (!roleId || !roleTools) return [];
+  const roleAllowsTaskAssignment =
+    role?.tools.some((toolId) => toolId === 'board.task') ?? false;
   const roleEnabled = cfg.agents[roleId]?.enabled !== false;
   const ids = [...roleTools];
   if (agent?.id === 'mudir') {
@@ -29,8 +31,8 @@ export function mcpAllowedToolIds(
   }
   return [...new Set(ids)].filter((id) => {
     const tool = toolById(id);
-    // Task assignment is a delegation primitive; do not expose it to role-bound tokens.
-    if (id === 'board.task') return false;
+    // Keep task assignment hidden unless the independent role explicitly grants it.
+    if (id === 'board.task' && !roleAllowsTaskAssignment) return false;
     // Disabling a role in Hub also removes its MCP execution powers; safe read tools remain available.
     if (!roleEnabled && tool?.tier !== 'read') return false;
     return Boolean(

@@ -1,11 +1,44 @@
-import { TOOLS } from './tools';
-
 /**
- * MCP-only role profiles are deliberately separate from AGENTS: selecting a role
- * grants a client permissions, but never adds a scheduled/autonomous org agent.
- * The source tree does not contain the Muse deputy's permission matrix; this
- * profile follows the supplied Hub description: all non-approval capabilities.
+ * Exact tool list shown on the owner's «نائب بلاك ميوز» card, mapped to tool IDs.
+ * Keep explicit: future tools must not silently expand this independent role.
  */
+const BLACK_CUE_DEPUTY_TOOLS = [
+  // Read-only capabilities.
+  'deals.hot',
+  'deals.search',
+  'deals.verify',
+  'deals.suspicious',
+  'stats.overview',
+  'store.fetch',
+  'board.read',
+  'agents.status',
+  'faq.gaps',
+  'community.recent',
+  'events.recent',
+  'proposals.list',
+  'stores.list',
+  // Direct execution capabilities.
+  'board.task',
+  'agents.run',
+  'agents.configure',
+  'team.chat',
+  'deal.feature',
+  'notify.optin',
+  'banner.image',
+  'content.draft',
+  'github.pr',
+  // Owner-approval capabilities. Calls can only create proposals.
+  'site.banner',
+  'site.announce',
+  'site.flag',
+  'user.ban',
+  'telegram.post',
+  'github.merge',
+  'money.action',
+  'user.delete',
+  'security.change',
+] as const;
+
 export const MCP_DEPUTY_CUE_ID = 'black_cue_deputy';
 
 export const MCP_ROLE_PROFILES = [
@@ -14,13 +47,10 @@ export const MCP_ROLE_PROFILES = [
     ar: 'نائب بلاك كيو',
     emoji: '⭐',
     title: 'نائب المالك — كل الصلاحيات ما عدا القرارات المصيرية',
-    // Default form state for a future client. The owner can still turn either
-    // scope off before creating that client; no client/token is created here.
+    // The pictured Muse role has both extra scopes enabled by default.
     defaultAuto: true,
     control: true,
-    tools: TOOLS.filter((tool) => tool.tier !== 'approval').map(
-      (tool) => tool.id,
-    ),
+    tools: BLACK_CUE_DEPUTY_TOOLS,
   },
 ] as const;
 
