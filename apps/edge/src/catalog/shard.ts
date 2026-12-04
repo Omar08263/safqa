@@ -1,6 +1,7 @@
 // Second write shard (sutoor account, D1 safqa2) read-merge + Turso shadow counts.
 // Every shard/Turso call is best-effort: on any failure the site serves main-D1 data exactly as before.
 import { memo } from '../infra/state';
+import { isTursoPrimary } from '../infra/tursodb';
 import type { Env } from '../util';
 import { parseJ } from '../util';
 import type { Offer } from './api';
@@ -309,7 +310,7 @@ export function shapeTursoRows(raw: unknown[][]): Row[] {
   return [...byId.values()];
 }
 
-export async function tursoSearchRows(env: Env, o: TursoSearchOpts, budgetMs = 1000): Promise<Row[] | null> {
+export async function tursoSearchRows(env: Env, o: TursoSearchOpts, budgetMs = 3000): Promise<Row[] | null> {
   const { sql, args } = buildTursoSearchSql(o);
   const raw = await withinMs(tursoQueryArgs(env, sql, args, budgetMs + 200), budgetMs, null);
   return raw ? shapeTursoRows(raw) : null;
@@ -335,8 +336,8 @@ export function shapeTursoProductRow(p: unknown[], offers: unknown[][]): Row | n
 
 export async function tursoProductRow(env: Env, id: string): Promise<Row | null> {
   const [p, offers] = await Promise.all([
-    withinMs(tursoQueryArgs(env, 'SELECT id,mkey,title,title_ar,brand,category,image,gtin,cond,first_seen,updated_at FROM products WHERE id=?', [id]), 1000, null),
-    withinMs(tursoQueryArgs(env, 'SELECT product_id,store,url,price,list_price,in_stock,updated_at FROM offers WHERE product_id=?', [id]), 1000, null),
+    withinMs(tursoQueryArgs(env, 'SELECT id,mkey,title,title_ar,brand,category,image,gtin,cond,first_seen,updated_at FROM products WHERE id=?', [id]), 2500, null),
+    withinMs(tursoQueryArgs(env, 'SELECT product_id,store,url,price,list_price,in_stock,updated_at FROM offers WHERE product_id=?', [id]), 2500, null),
   ]);
   if (!p?.length || !offers) return null;
   return shapeTursoProductRow(p[0]!, offers);
@@ -347,7 +348,10 @@ export async function enrichHot(env: Env, rows: Row[]): Promise<Row[]> {
   if (!rows.length) return rows;
   try {
     const ids = rows.map((r) => String(r.id));
-    const hot: Row[] = (await env.DB.prepare(`SELECT id,heat,low,med30,drop_pct,drop_at,hot,cold,checked_at FROM catalog WHERE id IN (${ids.map(() => '?').join(',')})`).bind(...ids).all<Row>()).results ?? [];
+    // Turso-primary: hot fields live on the products table — reading them via the
+    // catalog VIEW re-runs its per-row JSON subqueries for every id (seconds).
+    const table = isTursoPrimary(env) ? 'products' : 'catalog';
+    const hot: Row[] = (await env.DB.prepare(`SELECT id,heat,low,med30,drop_pct,drop_at,hot,cold,checked_at FROM ${table} WHERE id IN (${ids.map(() => '?').join(',')})`).bind(...ids).all<Row>()).results ?? [];
     const byId = new Map<string, Row>(hot.map((h: Row) => [String(h.id), h]));
     for (const r of rows) {
       const h = byId.get(String(r.id));
