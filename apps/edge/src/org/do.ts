@@ -9,7 +9,8 @@ import { seal } from '../security/crypto';
 import { readMetered } from './reads';
 import type { Env } from '../util';
 import { AGENTS, agentById, type OrgAgent } from './agents';
-import { appendChatMessage, roomSignal, toolById } from './tools';
+import { appendChatMessage, roomSignal, toolById, type OrgChatMessage } from './tools';
+import { sendRiwaqRoomEvent } from './owner-notify';
 import { DEPUTY_ID, isControlRole, mcpAllowedToolIds, mcpCanCall } from './mcp-policy';
 import { mcpRoleById } from './mcp-roles';
 import { callGuardedTool, callMcpTool } from './engine';
@@ -26,6 +27,13 @@ export class OrgDO {
   private busy = false;
   private mcpHits = new Map<string, number[]>();
   constructor(private state: DurableObjectState, private rawEnv: Env) {}
+  private roomMessageIds(): Set<string> { return new Set((this.s?.rt.chat ?? []).map((message) => message.id)); }
+  private scheduleRoomMessage(message: OrgChatMessage) {
+    this.state.waitUntil(sendRiwaqRoomEvent(this.rawEnv, message).catch(() => false));
+  }
+  private scheduleNewRoomMessages(previousIds: ReadonlySet<string>) {
+    for (const message of this.s?.rt.chat ?? []) if (!previousIds.has(message.id)) this.scheduleRoomMessage(message);
+  }
   // Turso-only (2026-12-04): route through the Turso router like the fetch handler.
   private get env(): Env { return { ...this.rawEnv, DB: readMetered(Budget.metered(routedDb(this.rawEnv)), (n) => { if (this.s) this.s.use.reads = (this.s.use.reads ?? 0) + n; }) }; }
 
@@ -126,6 +134,7 @@ export class OrgDO {
           const item = appendChatMessage(s.rt.chat, String(b.author ?? 'المالك'), 'owner', b.text);
           if (!item) return j({ error: 'اكتب رسالة' }, 400);
           await this.save();
+          this.scheduleRoomMessage(item);
           return j({ ok: true, message: item, messages: s.rt.chat.slice(-80) });
         }
         case '/room-signal': return j(roomSignal(s.rt.chat ?? [])); // instant-presence poll: id/time/count only, no content
@@ -181,9 +190,10 @@ export class OrgDO {
           if (w.length >= 20) return j({ ok: false, note: 'rate limit: 20 calls/min per client' });
           w.push(now); this.mcpHits.set(c.id, w);
           const pseudo: OrgAgent = { id: `mcp:${c.name}`.slice(0, 40), ar: `MCP ${c.name}`, emoji: '🔌', title: 'عميل MCP', team: 'site', reportsTo: 'owner', every: 0, tier: 'fast', tools: [t.id], context: [], persona: '', dailyRuns: 0 };
+          const previousRoomMessages = this.roomMessageIds();
           c.calls++; c.lastUsed = new Date().toISOString();
           const r = await callMcpTool(this.env, s, pseudo, t, args, c.name);
-          await this.save(); if (s.rt.queue.length) await this.arm();
+          await this.save(); this.scheduleNewRoomMessages(previousRoomMessages); if (s.rt.queue.length) await this.arm();
           return j(r);
         }
         case '/hub-call': { // «المساعد أوفلاين»: commands drafted by the in-browser model, queued offline, run here once the owner is back online
@@ -200,8 +210,10 @@ export class OrgDO {
           if (!t) return j({ ok: false, note: 'أداة مش معروفة' });
           seen.push(id); if (seen.length > 100) seen.shift();
           const pseudo: OrgAgent = { id: 'hub-ai', ar: 'المساعد أوفلاين', emoji: '🧠', title: 'مساعد المتصفح', team: 'site', reportsTo: 'owner', every: 0, tier: 'fast', tools: [t.id], context: [], persona: '', dailyRuns: 0 };
+          const previousRoomMessages = this.roomMessageIds();
           const r = await callGuardedTool(this.env, s, pseudo, t, b.args ?? {}, 'المساعد أوفلاين', 'hub-ai');
           await this.save();
+          this.scheduleNewRoomMessages(previousRoomMessages);
           return j(r);
         }
         case '/tick': { // cron safety net: queue whatever is due
@@ -277,8 +289,10 @@ export class OrgDO {
           await this.save();
           break; // a council is a full invocation's worth of work
         }
+        const previousRoomMessages = this.roomMessageIds();
         await runAgent(this.env, s, q.agent, q.by);
         await this.save();
+        this.scheduleNewRoomMessages(previousRoomMessages);
       }
     } finally {
       this.busy = false;

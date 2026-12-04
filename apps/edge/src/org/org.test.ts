@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { baseUrlOk, chain, freshUsage, type ProviderCfg } from './providers';
 import { AGENTS } from './agents';
 import { appendChatMessage, roomSignal, TOOLS } from './tools';
-import { sendRiwaqOwnerEvent } from './owner-notify';
+import { sendRiwaqRoomEvent } from './owner-notify';
 import { mcpAllowedToolIds, mcpCanCall } from './mcp-policy';
 import { MCP_DEPUTY_CUE_ID, MCP_ROLE_PROFILES } from './mcp-roles';
 
@@ -70,45 +70,51 @@ describe('org tools & permissions', () => {
   });
 });
 
-describe('Riwaq owner-message event', () => {
-  it('posts only the persisted owner message ID to the HTTPS webhook', async () => {
+describe('Riwaq room-message event', () => {
+  it('posts only IDs for owners and agents, uses a stable idempotency key, and suppresses repeats', async () => {
     const calls: { target: string; init?: RequestInit }[] = [];
     const fetcher: typeof fetch = async (input, init) => {
       calls.push({ target: String(input), init });
       return new Response(null, { status: 202 });
     };
-    const message = {
-      id: 'chat_owner_1',
+    const owner = {
+      id: 'chat_owner_event_1',
       at: '2026-12-04T11:00:00.000Z',
       author: 'owner@example.com',
       role: 'owner' as const,
-      text: 'رد على ده',
+      text: 'نص مالك خاص لا يجب إرساله',
     };
+    const muse = { ...owner, id: 'chat_muse_event_1', author: 'Muse', role: 'agent' as const, text: 'نص Muse خاص' };
+    const agent = { ...owner, id: 'chat_agent_event_1', author: 'mudir', role: 'agent' as const, text: 'نص وكيل خاص' };
 
-    expect(
-      await sendRiwaqOwnerEvent(
-        { RIWAQ_OWNER_MESSAGE_WEBHOOK: 'https://hooks.example.test/opaque' },
-        message,
-        fetcher,
-      ),
-    ).toBe(true);
-    expect(calls).toHaveLength(1);
-    expect(calls[0]?.target).toBe('https://hooks.example.test/opaque');
-    expect(calls[0]?.init?.method).toBe('POST');
-    expect(calls[0]?.init?.redirect).toBe('error');
-    expect(new Headers(calls[0]?.init?.headers).get('idempotency-key')).toBe(message.id);
-    expect(JSON.parse(String(calls[0]?.init?.body))).toEqual({ messageId: message.id });
+    for (const message of [owner, muse, agent]) {
+      expect(await sendRiwaqRoomEvent({ RIWAQ_OWNER_MESSAGE_WEBHOOK: 'https://hooks.example.test/opaque' }, message, fetcher)).toBe(true);
+    }
+    expect(await sendRiwaqRoomEvent({ RIWAQ_OWNER_MESSAGE_WEBHOOK: 'https://hooks.example.test/opaque' }, muse, fetcher)).toBe(true);
+    expect(calls).toHaveLength(3);
+    for (const [index, message] of [owner, muse, agent].entries()) {
+      const call = calls[index]!;
+      expect(call.target).toBe('https://hooks.example.test/opaque');
+      expect(call.init?.method).toBe('POST');
+      expect(call.init?.redirect).toBe('error');
+      expect(new Headers(call.init?.headers).get('idempotency-key')).toBe(message.id);
+      expect(JSON.parse(String(call.init?.body))).toEqual({ messageId: message.id });
+      expect(String(call.init?.body)).not.toContain(message.text);
+      expect(String(call.init?.body)).not.toContain(message.author);
+    }
   });
 
-  it('does not dispatch when the URL is missing/insecure or the message is from an agent', async () => {
+  it('skips Cue-authored messages and refuses missing or insecure webhook URLs', async () => {
     let calls = 0;
     const fetcher: typeof fetch = async () => { calls++; return new Response(null, { status: 202 }); };
-    const owner = { id: 'chat_owner_2', at: '2026-12-04T11:00:00.000Z', author: 'owner', role: 'owner' as const, text: 'hello' };
-    const agent = { ...owner, id: 'chat_agent_1', author: 'Cue', role: 'agent' as const };
+    const owner = { id: 'chat_owner_event_2', at: '2026-12-04T11:00:00.000Z', author: 'owner', role: 'owner' as const, text: 'hello' };
+    const cue = { ...owner, id: 'chat_cue_event_1', author: 'Cue', role: 'agent' as const };
+    const mcpCue = { ...owner, id: 'chat_cue_event_2', author: 'mcp:Cue', role: 'agent' as const };
 
-    expect(await sendRiwaqOwnerEvent({}, owner, fetcher)).toBe(false);
-    expect(await sendRiwaqOwnerEvent({ RIWAQ_OWNER_MESSAGE_WEBHOOK: 'http://hooks.example.test/opaque' }, owner, fetcher)).toBe(false);
-    expect(await sendRiwaqOwnerEvent({ RIWAQ_OWNER_MESSAGE_WEBHOOK: 'https://hooks.example.test/opaque' }, agent, fetcher)).toBe(false);
+    expect(await sendRiwaqRoomEvent({}, owner, fetcher)).toBe(false);
+    expect(await sendRiwaqRoomEvent({ RIWAQ_OWNER_MESSAGE_WEBHOOK: 'http://hooks.example.test/opaque' }, owner, fetcher)).toBe(false);
+    expect(await sendRiwaqRoomEvent({ RIWAQ_OWNER_MESSAGE_WEBHOOK: 'https://hooks.example.test/opaque' }, cue, fetcher)).toBe(false);
+    expect(await sendRiwaqRoomEvent({ RIWAQ_OWNER_MESSAGE_WEBHOOK: 'https://hooks.example.test/opaque' }, mcpCue, fetcher)).toBe(false);
     expect(calls).toBe(0);
   });
 });
@@ -382,6 +388,72 @@ describe('offline hub-call safety', () => {
     expect(approval.data?.proposal).toBeTruthy();
     expect(statements.filter((sql) => sql.includes('INSERT INTO org_proposals'))).toHaveLength(2);
     expect(statements.some((sql) => sql.includes('FROM catalog'))).toBe(false);
+  });
+});
+
+describe('Riwaq room notifications from OrgDO', () => {
+  it('notifies after save for owner and Muse messages, but not for Cue messages', async () => {
+    const db = {
+      prepare(sql: string) {
+        const stmt = {
+          sql,
+          values: [] as unknown[],
+          bind(...values: unknown[]) { this.values = values; return this; },
+          async run() { return { success: true, meta: { rows_written: 1 } }; },
+          async all() { return { success: true, results: [], meta: { rows_read: 0 } }; },
+        };
+        return stmt;
+      },
+      async batch(stmts: { run: () => Promise<unknown> }[]) { return Promise.all(stmts.map((x) => x.run())); },
+    };
+    const cfg = freshCfg();
+    cfg.mcp = [
+      { id: 'muse-client', name: 'Muse', scopes: ['read', 'control'], agentId: 'mudir', hash: 'muse-hash', createdAt: '', calls: 0, lastUsed: null, revoked: false },
+      { id: 'cue-client', name: 'Cue', scopes: ['read', 'control'], agentId: MCP_DEPUTY_CUE_ID, hash: 'cue-hash', createdAt: '', calls: 0, lastUsed: null, revoked: false },
+    ];
+    const values = new Map<string, unknown>([['cfg', cfg], ['rt', { ...freshRt(), chat: [] }]]);
+    const storage = {
+      async get<T>(key: string) { return values.get(key) as T | undefined; },
+      async put(items: Record<string, unknown>) { for (const [key, value] of Object.entries(items)) values.set(key, value); },
+      async getAlarm() { return null; },
+      async setAlarm() {},
+    };
+    const waiting: Promise<unknown>[] = [];
+    const org = new OrgDO(
+      { storage, waitUntil: (promise: Promise<unknown>) => { waiting.push(promise); } } as never,
+      { DB: db, DB_PRIMARY: 'd1', RIWAQ_OWNER_MESSAGE_WEBHOOK: 'https://hooks.example.test/opaque' } as never,
+    );
+    const posts: { id: string; body: string; key: string | null; persisted: boolean }[] = [];
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+      const body = String(init?.body ?? '');
+      const id = (JSON.parse(body) as { messageId: string }).messageId;
+      const chat = (values.get('rt') as { chat?: { id: string }[] }).chat ?? [];
+      posts.push({ id, body, key: new Headers(init?.headers).get('idempotency-key'), persisted: chat.some((message) => message.id === id) });
+      return new Response(null, { status: 202 });
+    }) as typeof fetch;
+    const post = (path: string, body: Record<string, unknown>) => org.fetch(new Request(`https://org${path}`, {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
+    }));
+    try {
+      const owner = await (await post('/room', { action: 'send', author: 'owner@example.com', text: 'نص المالك السري' })).json() as { message: { id: string } };
+      const muse = await (await post('/mcp-call', { client: 'muse-client', tool: 'team.chat', args: { action: 'send', message: 'نص Muse السري' } })).json() as { ok: boolean; data: { id: string; author: string } };
+      const cue = await (await post('/mcp-call', { client: 'cue-client', tool: 'team.chat', args: { action: 'send', message: 'رسالة Cue لا تعِد إيقاظ Cue' } })).json() as { ok: boolean; data: { id: string; author: string } };
+      await Promise.all(waiting);
+
+      expect(muse.ok).toBe(true);
+      expect(muse.data.author).toBe('Muse');
+      expect(cue.ok).toBe(true);
+      expect(cue.data.author).toBe('Cue');
+      expect(posts.map((event) => event.id)).toEqual([owner.message.id, muse.data.id]);
+      expect(posts.every((event) => event.persisted)).toBe(true);
+      expect(posts.every((event) => event.body === JSON.stringify({ messageId: event.id }))).toBe(true);
+      expect(posts.every((event) => event.key === event.id)).toBe(true);
+      expect(posts.some((event) => event.body.includes('سري') || event.body.includes('إيقاظ'))).toBe(false);
+      expect(((values.get('rt') as { chat: { id: string }[] }).chat).some((message) => message.id === cue.data.id)).toBe(true);
+    } finally {
+      globalThis.fetch = realFetch;
+    }
   });
 });
 
