@@ -289,7 +289,13 @@ export function buildTursoSearchSql(o: TursoSearchOpts): { sql: string; args: un
   if (o.cond) { filt.push('p.cond=?'); args.push(o.cond); }
   if (o.inStock) filt.push('o.in_stock=1');
   const tokens = o.q.split(' ').map((w) => w.trim()).filter((w) => w.length >= 2).slice(0, 6);
-  for (const t of tokens) { filt.push('(p.title LIKE ? OR p.title_ar LIKE ?)'); args.push(`%${t}%`, `%${t}%`); }
+  // FTS5 (2026-12-04): LIKE '%tok%' over 45k titles took 2-6 s; the products_fts
+  // index (kept in sync by triggers) answers in ms. Prefix phrases approximate
+  // the old substring behaviour; the LIKE pool path remains the fallback.
+  if (tokens.length) {
+    filt.push('p.id IN (SELECT id FROM products_fts WHERE products_fts MATCH ?)');
+    args.push(tokens.map((t) => `"${t.replace(/"/g, '')}"*`).join(' '));
+  }
   const sql = `SELECT p.id,p.title,p.title_ar,p.brand,p.category,p.image,p.gtin,p.cond,p.first_seen,p.updated_at,o.store,o.url,o.price,o.list_price,o.in_stock,o.updated_at,(SELECT COUNT(*) FROM offers x WHERE x.product_id=p.id) FROM products p JOIN offers o ON o.product_id=p.id WHERE ${filt.join(' AND ')} ORDER BY o.price ASC LIMIT 400`;
   return { sql, args };
 }
