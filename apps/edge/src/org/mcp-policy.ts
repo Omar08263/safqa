@@ -1,5 +1,6 @@
 import { agentById } from './agents';
 import type { Cfg, McpClient } from './engine';
+import { mcpRoleById } from './mcp-roles';
 import { TOOLS, toolById } from './tools';
 
 export const MCP_CONTROL_TOOLS = ['agents.run', 'agents.configure'] as const;
@@ -19,23 +20,31 @@ export function mcpAllowedToolIds(
   if (!client.agentId)
     return TOOLS.filter((t) => t.tier === 'read').map((t) => t.id);
   const agent = agentById(client.agentId);
-  // The deputy is MCP-only (every: 0 = never scheduled) yet bindable; every other unscheduled agent stays unbindable.
-  if (!agent || (agent.every === 0 && agent.id !== DEPUTY_ID)) return [];
-  const roleEnabled = cfg.agents[agent.id]?.enabled !== false;
-  // Deputy = all current and future tools (policy-level guarantee, not a frozen list).
-  const ids = agent.id === DEPUTY_ID ? TOOLS.map((t) => t.id) : [...agent.tools];
-  if (isControlRole(agent.id)) {
+  const role = mcpRoleById(client.agentId);
+  // Keep Muse's MCP-only deputy bindable; only the new independent profile adds another unscheduled role.
+  if ((!agent || (agent.every === 0 && agent.id !== DEPUTY_ID)) && !role)
+    return [];
+  const roleId = agent?.id ?? role?.id;
+  const roleTools = agent?.tools ?? role?.tools;
+  if (!roleId || !roleTools) return [];
+  const roleAllowsTaskAssignment =
+    agent?.id === DEPUTY_ID ||
+    (role?.tools.some((toolId) => toolId === 'board.task') ?? false);
+  const roleEnabled = cfg.agents[roleId]?.enabled !== false;
+  // Preserve Muse's existing dynamic all-tools policy; Cue's separate role stays explicitly frozen.
+  const ids = agent?.id === DEPUTY_ID ? TOOLS.map((tool) => tool.id) : [...roleTools];
+  if (isControlRole(agent?.id) || role?.control) {
     ids.push(...MANAGER_READ_TOOLS);
     if (client.scopes.includes('control')) ids.push(...MCP_CONTROL_TOOLS);
   }
   return [...new Set(ids)].filter((id) => {
     const tool = toolById(id);
-    // Task assignment is a delegation primitive; only the owner's deputy role may hold it.
-    if (id === 'board.task' && agent.id !== DEPUTY_ID) return false;
+    // Task assignment is limited to the owner's existing deputy and the explicitly matching Cue profile.
+    if (id === 'board.task' && !roleAllowsTaskAssignment) return false;
     // Disabling a role in Hub also removes its MCP execution powers; safe read tools remain available.
     if (!roleEnabled && tool?.tier !== 'read') return false;
     return Boolean(
-      tool && isTier(tool.tier) && cfg.agents[agent.id]?.perms?.[id] !== false,
+      tool && isTier(tool.tier) && cfg.agents[roleId]?.perms?.[id] !== false,
     );
   });
 }

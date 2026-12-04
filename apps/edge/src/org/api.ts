@@ -4,10 +4,11 @@ import * as AP from '../autopilot';
 import { type Env, fail, nowIso, parseJ } from '../util';
 import { AGENTS, TEAMS } from './agents';
 import { toolCatalog } from './engine';
-import { hubConnections, PRESETS, WORKERS_AI, neuronBudget } from './providers';
+import { handleMcp } from './mcp';
+import { MCP_ROLE_PROFILES } from './mcp-roles';
+import { hubConnections, neuronBudget, PRESETS, WORKERS_AI } from './providers';
 import { readBudget } from './reads';
 import { toolById } from './tools';
-import { handleMcp } from './mcp';
 
 type Ctx = { req: Request; env: Env; url: URL; p: string[]; exec: ExecutionContext };
 type On = (m: string, path: string, h: (c: Ctx) => unknown) => void;
@@ -42,7 +43,7 @@ export function registerOrg(on: On, d: Deps) {
       hubConnections(c.env).then((h) => ({ wai: h.wai, items: h.conns.map((x) => ({ id: x.id, name: x.name, provider: x.provider, model: x.model, mode: x.mode, dailyCap: x.dailyCap })) })).catch(() => ({ wai: true, items: [] })),
     ]);
     return {
-      ...st, councils, hubConnections: conns, teams: TEAMS, agents: AGENTS.map(({ persona, context, ...a }) => a), tools: toolCatalog(), proposals: props, decided, actions: acts, board,
+      ...st, councils, hubConnections: conns, teams: TEAMS, agents: AGENTS.map(({ persona, context, ...a }) => a), mcpRoles: MCP_ROLE_PROFILES.map(({ tools: _tools, ...role }) => role), tools: toolCatalog(), proposals: props, decided, actions: acts, board,
       models: { workersAi: WORKERS_AI, presets: Object.fromEntries(Object.entries(PRESETS).map(([k, v]) => [k, { ar: v.ar, base: v.base, keyNeeded: v.keyNeeded, models: v.models, dailyCap: v.dailyCap, rpm: v.rpm, note: v.note, signup: v.signup ?? null }])) },
       neuronBudget: neuronBudget(c.env), readBudget: readBudget(c.env), now: nowIso(),
     };
