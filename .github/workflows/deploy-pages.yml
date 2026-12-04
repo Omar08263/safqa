@@ -38,3 +38,18 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: d8144ffa208839893795dbac81f2438f
         run: bash deploy/pages/deploy.sh
+  deploy-admin:
+    # Safqa Hub (safqa-admin.pages.dev) is static (apps/admin/public, no build).
+    # Separate job: a failure here never blocks the public site deploy above.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Deploy Safqa Hub to Cloudflare Pages
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: d8144ffa208839893795dbac81f2438f
+        run: npx -y wrangler@4 pages deploy apps/admin/public --project-name safqa-admin --branch main --commit-dirty=true
