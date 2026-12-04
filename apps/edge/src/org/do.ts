@@ -9,8 +9,9 @@ import { seal } from '../security/crypto';
 import { readMetered } from './reads';
 import type { Env } from '../util';
 import { AGENTS, agentById, type OrgAgent } from './agents';
-import { toolById } from './tools';
-import { callToolPublic, proposePublic } from './engine';
+import { appendChatMessage, toolById } from './tools';
+import { mcpAllowedToolIds, mcpCanCall } from './mcp-policy';
+import { callGuardedTool, callMcpTool } from './engine';
 import { art, type Cfg, freshCfg, freshRt, runAgent, type Session, cairoDay } from './engine';
 import { type Council, pickParticipants, runCouncil } from './council';
 import { buildProvider, freshUsage, maskProvider, type ProviderCfg, testProvider } from './providers';
@@ -91,6 +92,41 @@ export class OrgDO {
           await this.save(); await this.arm();
           return j({ ok: true, queued: added, position: s.rt.queue.length });
         }
+        case '/dispatch': {
+          const id = String(b.agent ?? '');
+          const target = agentById(id);
+          const title = String(b.title ?? '').trim().slice(0, 160);
+          const detail = String(b.detail ?? '').trim().slice(0, 600);
+          if (!target || target.every === 0) return j({ error: 'وكيل مش قابل للتشغيل' }, 400);
+          if (!title || !detail) return j({ error: 'اكتب المهمة وتفاصيلها' }, 400);
+          if (s.cfg.kill) return j({ error: 'زر الإيقاف الكامل شغال — اقفله الأول' }, 409);
+          if ((s.rt.pauseUntil ?? 0) > Date.now()) return j({ error: s.rt.pauseWhy ?? 'الفريق واقف مؤقتًا' }, 409);
+          if (s.cfg.agents[id]?.enabled === false) return j({ error: 'الوكيل متوقف — شغّله الأول' }, 409);
+          const r = art(s, id);
+          if (r.status === 'running' || s.rt.queue.some((q) => q.agent === id)) return j({ error: 'الوكيل شغال أو في الطابور بالفعل' }, 409);
+          if (r.runsToday >= target.dailyRuns * 2) return j({ error: 'الوكيل وصل لحد التشغيل اليدوي اليومي' }, 429);
+          const taskId = `ot_${crypto.randomUUID().replace(/-/g, '').slice(0, 16)}`;
+          const by = String(b.by ?? 'owner').slice(0, 40);
+          const at = new Date().toISOString();
+          if (!this.enqueue(id, by)) return j({ error: 'الوكيل دخل الطابور بالفعل' }, 409);
+          try {
+            await this.env.DB.prepare('INSERT INTO org_tasks (id,at,by_agent,agent,title,detail,status,updated_at) VALUES (?,?,?,?,?,?,?,?)').bind(taskId, at, by, id, title, detail, 'queued', at).run();
+          } catch (e) {
+            s.rt.queue = s.rt.queue.filter((q) => q.agent !== id);
+            r.status = 'idle';
+            throw e;
+          }
+          await this.save(); await this.arm();
+          return j({ ok: true, taskId, queued: id, position: s.rt.queue.length });
+        }
+        case '/room': {
+          s.rt.chat ??= [];
+          if (b.action === 'read') return j({ messages: s.rt.chat.slice(-80) });
+          const item = appendChatMessage(s.rt.chat, String(b.author ?? 'المالك'), 'owner', b.text);
+          if (!item) return j({ error: 'اكتب رسالة' }, 400);
+          await this.save();
+          return j({ ok: true, message: item, messages: s.rt.chat.slice(-80) });
+        }
         case '/council': {
           const topic = String(b.topic ?? '').trim().slice(0, 300);
           if (topic.length < 4) return j({ error: 'اكتب موضوع للمجلس' }, 400);
@@ -108,14 +144,19 @@ export class OrgDO {
         case '/mcp-auth': {
           const h = await sha(String(b.token ?? ''));
           const c = (s.cfg.mcp ?? []).find((x) => x.hash === h && !x.revoked);
-          return j({ client: c ? { id: c.id, name: c.name, scopes: c.scopes } : null });
+          return j({ client: c ? { id: c.id, name: c.name, scopes: c.scopes, agentId: c.agentId, tools: mcpAllowedToolIds(c, s.cfg) } : null });
         }
         case '/mcp-clients': {
           s.cfg.mcp ??= [];
           if (b.op === 'create') {
             if (s.cfg.mcp.filter((x) => !x.revoked).length >= 10) return j({ error: 'كفاية 10 عملاء' }, 409);
+            const agentId = String(b.agentId ?? '');
+            const agent = agentById(agentId);
+            if (!agent || agent.every === 0) return j({ error: 'اختار دور وكيل صالح لربط التوكن' }, 400);
+            if (b.control && agentId !== 'mudir') return j({ error: 'صلاحية التحكم متاحة لدور المدير فقط' }, 400);
             const raw = `sfq_mcp_${[...crypto.getRandomValues(new Uint8Array(24))].map((x) => x.toString(16).padStart(2, '0')).join('')}`;
-            const c = { id: `mc_${crypto.randomUUID().slice(0, 8)}`, name: String(b.name ?? 'client').replace(/[^\p{L}\p{N} ._-]/gu, '').slice(0, 40) || 'client', scopes: b.auto ? ['read', 'auto'] : ['read'], hash: await sha(raw), createdAt: new Date().toISOString(), calls: 0, lastUsed: null as string | null, revoked: false };
+            const scopes = ['read', ...(b.auto ? ['auto'] : []), ...(b.control ? ['control'] : [])];
+            const c = { id: `mc_${crypto.randomUUID().slice(0, 8)}`, name: String(b.name ?? 'client').replace(/[^\p{L}\p{N} ._-]/gu, '').slice(0, 40) || 'client', scopes, agentId, hash: await sha(raw), createdAt: new Date().toISOString(), calls: 0, lastUsed: null as string | null, revoked: false };
             s.cfg.mcp.push(c); await this.save();
             return j({ ok: true, token: raw, client: { ...c, hash: undefined } }); // the ONLY time the token is shown
           }
@@ -125,20 +166,21 @@ export class OrgDO {
         case '/mcp-call': {
           const c = (s.cfg.mcp ?? []).find((x) => x.id === b.client && !x.revoked);
           if (!c) return j({ ok: false, note: 'عميل مش معروف' }, 403);
-          if (s.cfg.kill) return j({ ok: false, note: 'زر الإيقاف الكامل شغال' });
-          if ((s.rt.pauseUntil ?? 0) > Date.now()) return j({ ok: false, note: s.rt.pauseWhy });
+          const toolName = String(b.tool);
+          const t = toolById(toolName);
+          if (!t) return j({ ok: false, note: 'unknown tool' });
+          const args = b.args && typeof b.args === 'object' && !Array.isArray(b.args) ? b.args as Record<string, unknown> : {};
+          if (!mcpCanCall(toolName, args, c.scopes, mcpAllowedToolIds(c, s.cfg), c.agentId)) return j({ ok: false, note: 'الأداة مش ضمن صلاحيات التوكن أو الدور المحدد' }, 403);
+          const safeWhileStopped = t.tier === 'read' || (toolName === 'team.chat' && args.action === 'read');
+          if (!safeWhileStopped && s.cfg.kill) return j({ ok: false, note: 'زر الإيقاف الكامل شغال' });
+          if (!safeWhileStopped && (s.rt.pauseUntil ?? 0) > Date.now()) return j({ ok: false, note: s.rt.pauseWhy });
           const now = Date.now(); const w = (this.mcpHits.get(c.id) ?? []).filter((t) => now - t < 60_000);
           if (w.length >= 20) return j({ ok: false, note: 'rate limit: 20 calls/min per client' });
           w.push(now); this.mcpHits.set(c.id, w);
-          const t = toolById(String(b.tool));
-          if (!t) return j({ ok: false, note: 'unknown tool' });
           const pseudo: OrgAgent = { id: `mcp:${c.name}`.slice(0, 40), ar: `MCP ${c.name}`, emoji: '🔌', title: 'عميل MCP', team: 'site', reportsTo: 'owner', every: 0, tier: 'fast', tools: [t.id], context: [], persona: '', dailyRuns: 0 };
           c.calls++; c.lastUsed = new Date().toISOString();
-          let r: { ok: boolean; note: string; data?: unknown };
-          if (t.tier === 'approval') { const id = await proposePublic(this.env, pseudo, t, b.args ?? {}, `طلب من عميل MCP «${c.name}»`, null); r = { ok: true, note: `proposal ${id} created — waiting for the owner in Safqa Hub`, data: { proposal: id } }; }
-          else if (t.tier === 'auto' && !c.scopes.includes('auto')) r = { ok: false, note: 'this token is read-only' };
-          else r = await callToolPublic(this.env, s, pseudo, t, b.args ?? {}, `mcp:${c.name}`);
-          await this.save();
+          const r = await callMcpTool(this.env, s, pseudo, t, args, c.name);
+          await this.save(); if (s.rt.queue.length) await this.arm();
           return j(r);
         }
         case '/hub-call': { // «المساعد أوفلاين»: commands drafted by the in-browser model, queued offline, run here once the owner is back online
@@ -155,9 +197,7 @@ export class OrgDO {
           if (!t) return j({ ok: false, note: 'أداة مش معروفة' });
           seen.push(id); if (seen.length > 100) seen.shift();
           const pseudo: OrgAgent = { id: 'hub-ai', ar: 'المساعد أوفلاين', emoji: '🧠', title: 'مساعد المتصفح', team: 'site', reportsTo: 'owner', every: 0, tier: 'fast', tools: [t.id], context: [], persona: '', dailyRuns: 0 };
-          let r: { ok: boolean; note: string; data?: unknown };
-          if (t.tier === 'approval') { const pid = await proposePublic(this.env, pseudo, t, b.args ?? {}, 'أمر اتجهّز من المساعد أوفلاين في متصفح المالك', null); r = { ok: true, note: `اتعمل اقتراح ${pid} — مستني موافقتك`, data: { proposal: pid } }; }
-          else r = await callToolPublic(this.env, s, pseudo, t, b.args ?? {}, 'hub-ai');
+          const r = await callGuardedTool(this.env, s, pseudo, t, b.args ?? {}, 'المساعد أوفلاين', 'hub-ai');
           await this.save();
           return j(r);
         }
@@ -174,7 +214,7 @@ export class OrgDO {
             const c = (s.cfg.agents[b.agent] ??= {});
             if (typeof b.enabled === 'boolean') { c.enabled = b.enabled; art(s, b.agent).status = b.enabled ? 'idle' : 'off'; }
             if (b.pin !== undefined) c.pin = b.pin ? String(b.pin).slice(0, 160) : null;
-            if (b.perms && typeof b.perms === 'object') c.perms = { ...(c.perms ?? {}), ...Object.fromEntries(Object.entries(b.perms).filter(([k]) => agentById(b.agent)!.tools.includes(k)).map(([k, v]) => [k, Boolean(v)])) };
+            if (b.perms && typeof b.perms === 'object' && !Array.isArray(b.perms)) c.perms = { ...(c.perms ?? {}), ...Object.fromEntries(Object.entries(b.perms).filter(([k, v]) => agentById(b.agent)!.tools.includes(k) && typeof v === 'boolean')) };
           }
           if (b.github !== undefined) {
             if (b.github === null) s.cfg.github = null;

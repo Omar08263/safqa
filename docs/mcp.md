@@ -8,19 +8,42 @@ Claude Code, Cursor, a local Ollama agent (NousResearch Hermes-Agent, Open WebUI
 * Auth: `Authorization: Bearer sfq_mcp_…`. Make a token in **Hub → 🤖 فريق الذكاء الاصطناعي → 🔌 عملاء MCP** (owner only,
   2FA). The token is shown **once**; the server keeps only its SHA-256. Revoke it there any time (takes effect at once).
   Up to 10 clients.
-* Scopes: **قراءة بس** (default) or **قراءة + تنفيذ**.
+* Credentials: every new token is bound to one Safqa role. It can call only that role's tool set, after the owner's per-tool denials
+  (`perms`) are applied. Disabling a role in Hub immediately makes its MCP token read-only; re-enabling restores only the scopes the token already had.
+  Legacy unbound tokens fail closed to read-only tools; revoke and recreate them with a role to restore actions.
+* Scopes: **قراءة** (default); **أدوات الدور** unlocks that role's auto and approval-proposal tools; **تحكم بالوكلاء** is a separate
+  opt-in available only for the `mudir` role (`agents_run`, `agents_configure`, and sending `team_chat`). `team_chat` read and `agents_status`
+  remain read-only. Sensitive actions still create owner proposals.
 
 ## What a client can do
 
 | Tier | Tools (MCP names) | What happens |
 |---|---|---|
-| 👁️ read | `deals_hot`, `deals_search`, `deals_verify` (price history), `deals_suspicious`, `stats_overview`, `stores_list`, `store_fetch` (robots.txt-respecting), `board_read`, `faq_gaps`, `community_recent`, `events_recent`, `proposals_list` | runs; indexed + `LIMIT` queries only |
-| ⚡ auto (token needs «تنفيذ») | `board_task`, `deal_feature` (server re-verifies the discount), `notify_optin` (opted-in members only, capped), `banner_image`, `content_draft`, `github_pr` (content PR, never merge) | runs inside the same per-day caps as the agents; reversible |
-| ✋ approval | `site_banner`, `site_announce`, `site_flag`, `user_ban`, `telegram_post`, `github_merge`, `money_action`, `user_delete`, `security_change` | **never executes** — creates a proposal in the Hub; only the owner can approve |
+| 👁️ read | أدوات القراءة الموجودة ضمن الدور المختار؛ دور `mudir` يضيف `agents_status` وقراءة `team_chat` | runs; indexed + `LIMIT` queries only |
+| ⚡ auto (token needs «أدوات الدور») | أدوات `auto` التابعة للدور المختار، مثل `deal_feature`, `notify_optin`, `banner_image`, `content_draft`, `github_pr` (content PR, never merge) | runs inside the same per-day caps as the agents; critic-marked tools require the critic |
+| 🛡️ control (اختياري للمدير فقط) | `agents_run`, `agents_configure`, وإرسال رسائل عبر `team_chat` | لا يفتح أدوات الكتابة الأخرى؛ يحترم الإيقاف وحدود التشغيل |
+| ✋ approval (token needs «أدوات الدور») | أدوات الموافقة التابعة للدور المختار فقط | **never executes** — creates a proposal in the Hub; only the owner can approve |
 
 Every call is logged in `org_actions` as agent `mcp:<client name>` (Hub shows the client's calls and last use), counts
-against the org's D1 read share (200k rows/day) and tool caps, is limited to **20 calls/min per client**, and stops
-when the Hub kill switch is on or the account's D1 quota is spent (the error says when it resets).
+against the org's D1 read share (200k rows/day) and shared per-tool daily caps, and is limited to **20 calls/min per client**.
+The MCP surface does not expose the free-form `board_task` delegation tool. The global
+kill switch blocks agent runs and other write tools; read tools and `team_chat` remain available so the owner and connected
+agents can coordinate safely while execution is paused. D1 quota exhaustion pauses work that depends on the database.
+
+## رِواق الوكلاء (shared room and controls)
+
+The owner and authorized MCP clients share one persistent room in Safqa Hub. For the `mudir` role, `team_chat` accepts
+`{"action":"read"}` with read scope; `{"action":"send","message":"..."}` needs the separate agent-control scope.
+Messages are capped at 1,500 characters and the room keeps the latest 120. `agents_run` and `agents_configure` are available only
+when that control scope is granted. Each client is checked against its bound role and current owner tool permissions on every call,
+not only in `tools/list`. Sensitive proposal actions require the role-tools scope and still need the owner's approval.
+Tools marked for critic review (`deal_feature`, `notify_optin`, `github_pr`) run only after the critic approves. A veto, unclear response,
+disabled critic, or unavailable model creates a pending owner proposal instead of executing the tool.
+
+## Development requests
+
+The Hub's agent center saves a development request as a `request` item on the task board for owner triage. It is not queued for an agent
+and is excluded from scheduled task pickup until the owner explicitly triages it. This intake does not edit source code or deploy changes.
 
 ## Connect
 
@@ -56,11 +79,12 @@ curl -s $U -H "authorization: Bearer $T" -d '{"jsonrpc":"2.0","id":2,"method":"t
 ```
 
 ## Security notes
-* Tokens are random 192-bit, hashed at rest, per client, revocable; no OAuth flow yet (bearer tokens are what Claude,
+* Tokens are random 192-bit, hashed at rest, per client and bound to one role, revocable; no OAuth flow yet (bearer tokens are what Claude,
   Cursor, n8n and Hermes all support today). OAuth 2.1 (MCP auth spec) can be added later with `@cloudflare/workers-oauth-provider`.
 * The token never sees provider keys, user PII tools, or the ops secret. Money/bans/deletion/security are proposal-only.
-* Tested on `wrangler dev` (1 Dec 2026): no token → 401; read-only token calling `deal_feature` → refused;
-  `user_ban` → proposal `op_…` in the Hub; revoked token → 401.
+* Previous `wrangler dev` smoke test (1 Dec 2026): no token → 401; read-only token calling `deal_feature` → refused;
+  `user_ban` → proposal `op_…` in the Hub; revoked token → 401. Unit tests now cover role scopes, disabled roles, blocked free-form delegation,
+  critic fail-closed behavior, and per-tool MCP caps in `apps/edge/src/org/org.test.ts`. These changes remain local and have not been deployed.
 
 ## Related projects (ideas only)
 Magnitude (vision browser agent — https://github.com/magnitudedev/magnitude) can sit next to a local model to read store

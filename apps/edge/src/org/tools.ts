@@ -17,8 +17,22 @@ import { cairoDay, type Env, nowIso, str, uid } from '../util';
 import { IMAGE_MODEL, type Usage } from './providers';
 
 export type ToolTier = 'read' | 'auto' | 'approval';
-export interface ToolCtx { env: Env; agent: string; use: Usage; github?: { key: string | null; repo: string } | null }
 export interface ToolOut { ok: boolean; note: string; data?: unknown }
+export interface OrgChatMessage { id: string; at: string; author: string; role: 'owner' | 'agent'; text: string }
+export interface AgentControl {
+  agents: { id: string; ar: string; emoji: string; enabled: boolean; status: string; runsToday: number }[];
+  queueAgent: (id: string, title: string, detail: string) => Promise<ToolOut>;
+  setAgentEnabled: (id: string, enabled: boolean) => ToolOut;
+}
+export interface ToolCtx { env: Env; agent: string; use: Usage; github?: { key: string | null; repo: string } | null; chat?: OrgChatMessage[]; control?: AgentControl }
+export function appendChatMessage(messages: OrgChatMessage[], author: string, role: OrgChatMessage['role'], rawText: unknown): OrgChatMessage | null {
+  const text = String(rawText ?? '').replaceAll(String.fromCharCode(0), '').trim().slice(0, 1500);
+  if (!text) return null;
+  const item: OrgChatMessage = { id: uid('chat_'), at: nowIso(), author: String(author || 'وكيل').replace(/[<>]/g, '').slice(0, 40), role, text };
+  messages.push(item);
+  if (messages.length > 120) messages.splice(0, messages.length - 120);
+  return item;
+}
 export interface Tool {
   id: string; ar: string; tier: ToolTier; desc: string; args: string; perDay: number; critic?: boolean;
   run?: (c: ToolCtx, a: Record<string, any>) => Promise<ToolOut>;
@@ -124,6 +138,8 @@ export const TOOLS: Tool[] = [
     } },
   { id: 'board.read', ar: 'لوحة المهام', tier: 'read', perDay: 400, desc: 'Open tasks on the shared board.', args: '{}',
     run: async (c) => ({ ok: true, note: 'اللوحة', data: (await c.env.DB.prepare("SELECT id, agent, title, status, at FROM org_tasks WHERE status IN ('todo','doing','queued') ORDER BY at DESC LIMIT 20").all()).results }) },
+  { id: 'agents.status', ar: 'حالة الوكلاء', tier: 'read', perDay: 200, desc: 'Read each Safqa agent status, enabled state and runs today.', args: '{}',
+    run: async (c) => ({ ok: true, note: `${c.control?.agents.length ?? 0} وكيل`, data: c.control?.agents ?? [] }) },
   { id: 'faq.gaps', ar: 'أسئلة المستخدمين اللي ملهاش رد كويس', tier: 'read', perDay: 60, desc: 'Recent user questions the site AI could not answer well.', args: '{}',
     run: async (c) => ({ ok: true, note: 'أسئلة', data: await cached('org:faq', 3600, async () => (await c.env.DB.prepare('SELECT input, at FROM agent_logs WHERE at > ? AND fallback=1 ORDER BY at DESC LIMIT 15').bind(new Date(Date.now() - 2 * 86400_000).toISOString()).all()).results) }) }, // agent_logs_at index range
   { id: 'community.recent', ar: 'آخر رسائل المجتمع والعقوبات', tier: 'read', perDay: 100, desc: 'Latest community messages and penalties (for moderation review).', args: '{}',
@@ -152,6 +168,19 @@ export const TOOLS: Tool[] = [
       const id = uid('ot_');
       await c.env.DB.prepare('INSERT INTO org_tasks (id,at,by_agent,agent,title,detail,status,updated_at) VALUES (?,?,?,?,?,?,?,?)').bind(id, nowIso(), c.agent, to.id, str(a.title, 160), str(a.detail, 600), 'todo', nowIso()).run();
       return { ok: true, note: `مهمة لـ${to.ar}: ${str(a.title, 80)}`, data: { id } };
+    } },
+  { id: 'agents.run', ar: 'تشغيل وكيل بمهمة', tier: 'auto', perDay: 20, desc: 'Queue one enabled Safqa agent with a task; respects the global stop switch, per-agent status and daily limits.', args: '{"agent":"hunter","title":"...","detail":"..."}',
+    run: async (c, a) => c.control ? c.control.queueAgent(str(a.agent, 40), str(a.title, 160), str(a.detail, 600)) : { ok: false, note: 'التحكم مش متاح' } },
+  { id: 'agents.configure', ar: 'تشغيل أو إيقاف وكيل', tier: 'auto', perDay: 20, desc: 'Enable or disable one Safqa agent. Cannot override the global stop switch.', args: '{"agent":"hunter","enabled":true}',
+    run: async (c, a) => typeof a.enabled === 'boolean' && c.control ? c.control.setAgentEnabled(str(a.agent, 40), a.enabled) : { ok: false, note: 'حدد agent و enabled بوضوح' } },
+  { id: 'team.chat', ar: 'دردشة رِواق الوكلاء', tier: 'auto', perDay: 300, desc: 'Read recent shared-room messages with action=read or post a message with action=send and message. Requires an execution-enabled token.', args: '{"action":"read","message":"optional; required for send"}',
+    run: async (c, a) => {
+      const messages = c.chat ?? [];
+      if (a.action === 'read') return { ok: true, note: `${Math.min(messages.length, 40)} رسالة`, data: messages.slice(-40) };
+      if (a.action !== 'send') return { ok: false, note: 'action لازم تكون read أو send' };
+      const author = c.agent.startsWith('mcp:') ? c.agent.slice(4) : c.agent;
+      const message = appendChatMessage(messages, author, 'agent', a.message);
+      return message ? { ok: true, note: 'وصلت الرسالة لغرفة الوكلاء', data: message } : { ok: false, note: 'اكتب رسالة' };
     } },
   { id: 'deal.feature', ar: 'نشر عروض متأكد منها في «صيد اليوم»', tier: 'auto', critic: true, perDay: 6, desc: 'Publish verified deals to the homepage «صيد اليوم» (server re-verifies; can be rolled back).', args: '{"ids":["id1","id2"]}',
     run: async (c, a) => {

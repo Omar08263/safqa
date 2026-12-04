@@ -54,6 +54,43 @@ export function registerOrg(on: On, d: Deps) {
     await AP.opsLog(c.env, who, 'org_run', `🤖 تشغيل ${b.agent === 'all' ? 'الفريق كله' : b.agent} دلوقتي`, out, 'info').catch(() => undefined);
     return new Response(JSON.stringify(out), { status: 202, headers: { 'content-type': 'application/json' } });
   });
+  on('GET', '/api/v2/hub/org/room', async (c) => {
+    await owner(c);
+    const [room, state, board] = await Promise.all([
+      orgCall(c.env, '/room', { action: 'read' }),
+      orgCall(c.env, '/state'),
+      c.env.DB.prepare('SELECT id, at, by_agent, agent, title, detail, status, result, updated_at FROM org_tasks ORDER BY rowid DESC LIMIT 12').all().then((r) => r.results).catch(() => []),
+    ]);
+    return { messages: room.messages ?? [], state: state.rt, cfg: state.cfg, agents: AGENTS.map(({ persona, context, ...a }) => a), board };
+  });
+  on('POST', '/api/v2/hub/org/room', async (c) => {
+    const who = await owner(c);
+    const b = await d.body(c);
+    const out = await orgCall(c.env, '/room', { action: 'send', author: who, text: b.text });
+    await AP.opsLog(c.env, who, 'org_chat', '💬 رسالة في رِواق الوكلاء', { chars: String(b.text ?? '').length }, 'info').catch(() => undefined);
+    return out;
+  });
+  on('POST', '/api/v2/hub/org/dispatch', async (c) => {
+    const who = await owner(c);
+    const b = await d.body(c);
+    const out = await orgCall(c.env, '/dispatch', { agent: String(b.agent ?? ''), title: b.title, detail: b.detail, by: who });
+    await AP.opsLog(c.env, who, 'org_dispatch', `📋 مهمة لـ${String(b.agent ?? '').slice(0, 40)}: ${String(b.title ?? '').slice(0, 100)}`, { taskId: out.taskId }, 'info').catch(() => undefined);
+    return new Response(JSON.stringify(out), { status: 202, headers: { 'content-type': 'application/json' } });
+  });
+  on('POST', '/api/v2/hub/org/dev-request', async (c) => {
+    const who = await owner(c);
+    const b = await d.body(c);
+    const title = String(b.title ?? '').trim().slice(0, 120);
+    const detail = String(b.detail ?? '').trim().slice(0, 550);
+    if (!title || !detail) fail(400, 'invalid_request', 'اكتب عنوان الطلب وتفاصيله');
+    const id = `dr_${crypto.randomUUID().replace(/-/g, '').slice(0, 20)}`;
+    const at = nowIso();
+    // Status `request` is deliberately excluded from agent run queues; the owner must triage it first.
+    await c.env.DB.prepare('INSERT INTO org_tasks (id,at,by_agent,agent,title,detail,status,updated_at) VALUES (?,?,?,?,?,?,?,?)')
+      .bind(id, at, who.slice(0, 40), 'mudir', `[طلب تطوير] ${title}`, detail, 'request', at).run();
+    await AP.opsLog(c.env, who, 'org_dev_request', `📥 طلب تطوير للفرز: ${title.slice(0, 90)}`, { requestId: id }, 'info').catch(() => undefined);
+    return { ok: true, requestId: id, note: 'اتسجل طلب التطوير للفرز فقط؛ لم يُضف لطابور تشغيل الوكلاء.' };
+  });
   on('POST', '/api/v2/hub/org/council', async (c) => {
     const who = await d.needAdmin(c);
     const b = await d.body(c);
@@ -64,8 +101,8 @@ export function registerOrg(on: On, d: Deps) {
   on('POST', '/api/v2/hub/org/mcp', async (c) => {
     const who = await owner(c);
     const b = await d.body(c);
-    const out = await orgCall(c.env, '/mcp-clients', { op: b.op, name: b.name, auto: Boolean(b.auto), id: b.id });
-    await AP.opsLog(c.env, who, 'org_mcp', b.op === 'create' ? `🔌 عميل MCP جديد: ${String(b.name ?? '').slice(0, 40)}${b.auto ? ' (قراءة + تنفيذ)' : ' (قراءة بس)'}` : `🔌 إلغاء عميل MCP ${b.id}`, { op: b.op }, 'info').catch(() => undefined);
+    const out = await orgCall(c.env, '/mcp-clients', { op: b.op, name: b.name, agentId: b.agentId, auto: Boolean(b.auto), control: Boolean(b.control), id: b.id });
+    await AP.opsLog(c.env, who, 'org_mcp', b.op === 'create' ? `🔌 عميل MCP جديد: ${String(b.name ?? '').slice(0, 40)} (${String(b.agentId ?? 'بدون دور').slice(0, 20)}${b.auto ? ' + تنفيذ' : ''}${b.control ? ' + تحكم' : ''})` : `🔌 إلغاء عميل MCP ${b.id}`, { op: b.op, agentId: b.agentId, auto: Boolean(b.auto), control: Boolean(b.control) }, 'info').catch(() => undefined);
     return out;
   });
   on('POST', '/api/v2/hub/org/offline-run', async (c) => {

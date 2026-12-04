@@ -7,7 +7,7 @@ import { installSystems } from './systems.js';
 import { installConnections } from './connections.js';
 import { installGate } from './gate.js?v=2';
 import { installCommunity } from './community.js';
-import { installOrg } from './org.js?v=3';
+import { installOrg } from './org.js?v=5';
 import { installOffline } from './offline-ai.js?v=1';
 import { installSecurity, otpView } from './security.js';
 import { makeApi } from './cmd.js?v=2';
@@ -85,7 +85,7 @@ const page = () => (location.hash.replace(/^#\/?/, '').split('?')[0] || 'hub');
 window.addEventListener('hashchange', () => render());
 
 // Same section hues as the site and the app (packages/brand/tokens.json).
-const SECTION = { dashboard: 'account', hub: 'account', payments: 'plans', codes: 'coupons', ops: 'ai', agents: 'ai', members: 'community', moderation: 'community', content: 'community', catalog: 'deals', broadcast: 'radar', settings: 'tools', connections: 'tools', gate: 'tools', events: 'deals', chats: 'community', aiorg: 'ai', offai: 'ai' };
+const SECTION = { dashboard: 'account', hub: 'account', payments: 'plans', codes: 'coupons', ops: 'ai', agents: 'ai', members: 'community', moderation: 'community', content: 'community', catalog: 'deals', broadcast: 'radar', settings: 'tools', connections: 'tools', gate: 'tools', events: 'deals', chats: 'community', aiorg: 'ai', agentroom: 'ai', agentcenter: 'ai', offai: 'ai' };
 function lookHtml() {
   const th = window.SafqaTheme?.getDesign?.() || window.SafqaTheme?.get?.() || { label: 'أوبسيديان وذهب', icon: '🌙' };
   return `<div class="look-wrap"><button class="btn s look-btn" id="lookBtn" type="button" title="الخط والتصميم" aria-haspopup="dialog" aria-expanded="false">${th.icon} ${th.label} · خط</button><div class="look-panel" id="lookPanel" role="dialog" aria-label="الخط والتصميم"></div></div>`;

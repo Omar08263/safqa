@@ -3,7 +3,9 @@
 import { play } from './asmr.js';
 
 export function installOrg({ PAGES, VIEWS, api, post, esc, ago, toast }) {
-  PAGES.splice(2, 0, ['aiorg', '🤖', 'فريق الذكاء الاصطناعي']);
+  PAGES.splice(2, 0, ['agentcenter', '🕸️', 'مركز الوكلاء']);
+  PAGES.splice(3, 0, ['aiorg', '🤖', 'إعدادات الوكلاء']);
+  PAGES.splice(4, 0, ['agentroom', '💬', 'رِواق الوكلاء']);
   const ST = { idle: ['جاهز', 'ok'], queued: ['في الطابور', 'info'], running: ['شغال دلوقتي', 'warn'], waiting: ['مستني حصة', 'mut'], error: ['حصلت مشكلة', 'bad'], off: ['متوقف', 'mut'] };
   const TIER = { read: ['قراءة', 'info'], auto: ['ينفّذ', 'ok'], approval: ['بموافقتك', 'warn'] };
   const n = (x) => `<bdi>${Number(x || 0).toLocaleString('en-US')}</bdi>`;
@@ -100,15 +102,19 @@ export function installOrg({ PAGES, VIEWS, api, post, esc, ago, toast }) {
     </ol><p class="small muted">مفيش ذكاء اصطناعي «واعي» — دي موديلات قوية بتنفّذ أدوار محددة، وأي حاجة فيها فلوس أو حظر أو مسح بيانات بتستناك.</p></details>`;
 
   let freshToken = null; // shown once, right after it is created; never stored
+  let tokenNeedsSelect = false;
   function mcpHtml(o) {
+    const roles = (o.agents || []).filter((a) => a.every > 0);
+    const roleName = (id) => roles.find((a) => a.id === id)?.ar || 'دور غير متاح';
     const cl = (o.cfg.mcp || []).filter((c) => !c.revoked);
     const acts = o.actions.filter((x) => String(x.agent).startsWith('mcp:')).slice(0, 8);
     const url = 'https://safqa-api.safqaeg.workers.dev/mcp';
-    return `<div class="card"><b style="font-size:17px">🔌 عملاء MCP — أي وكيل يتحكم في صفقة</b>
-      <p class="small muted">Claude أو Cursor أو وكيل Ollama/Hermes على جهازك أو n8n يقدروا يستخدموا نفس أدوات الفريق ونفس القيود: أدوات القراءة بتشتغل، أدوات الكتابة بس لو سمحت، والحاجات الحساسة بتيجي هنا كاقتراح تستنى موافقتك. الرابط: <span dir="ltr" class="mono">${esc(url)}</span> — الشرح في <span dir="ltr" class="mono">docs/mcp.md</span>.</p>
-      ${freshToken ? `<div class="org-note" role="status"><b>🔑 انسخ التوكن دلوقتي — مش هيظهر تاني:</b><div class="row" style="gap:6px;margin-top:6px"><input class="input mono" dir="ltr" readonly id="mtok" value="${esc(freshToken)}" /><button class="btn s" id="mcopy">نسخ</button></div></div>` : ''}
-      ${cl.length ? cl.map((c) => `<div class="finding"><span>🔌</span><div style="flex:1;min-width:0"><b>${esc(c.name)}</b> <span class="pill ${c.scopes.includes('auto') ? 'warn' : 'info'}">${c.scopes.includes('auto') ? 'قراءة + تنفيذ' : 'قراءة بس'}</span><small class="muted">${n(c.calls)} استدعاء · ${c.lastUsed ? `آخر استخدام ${ago(c.lastUsed)}` : 'لسه ما اتصلش'} · اتعمل ${ago(c.createdAt)}</small></div><button class="btn s danger" data-mrv="${esc(c.id)}">إلغاء</button></div>`).join('') : '<p class="small muted">مفيش عملاء لسه.</p>'}
-      <form id="mform" class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px"><input class="input" id="mname" placeholder="اسم العميل (مثلًا Claude على اللابتوب)" maxlength="40" style="flex:1;min-width:180px" /><label class="small row" style="gap:4px"><input type="checkbox" id="mauto" /> يسمح بالتنفيذ (⚡)</label><button class="btn s p">➕ توكن جديد</button></form>
+    return `<div class="card"><b style="font-size:17px">🔌 ربط Cue والعملاء عبر MCP</b>
+      <p class="small muted">كل توكن يرتبط بدور واحد ويشوف أدواته المسموحة فقط. اختر «المدير» للوصول لحالة الفريق والدردشة؛ صلاحية تشغيل/إيقاف الوكلاء منفصلة. الإجراءات الحساسة تظل اقتراحات للمالك. الرابط: <span dir="ltr" class="mono">${esc(url)}</span> — الشرح في <span dir="ltr" class="mono">docs/mcp.md</span>.</p>
+      ${freshToken ? `<div class="org-note" role="status"><b>🔑 انسخ التوكن دلوقتي — مش هيتعرض تاني:</b><small class="muted" style="display:block">لو النسخ التلقائي ما اشتغلش، اضغط على الحقل وحدد التوكن وانسخه يدويًا.</small><div class="row" style="gap:6px;margin-top:6px"><input class="input mono" dir="ltr" readonly id="mtok" aria-label="توكن MCP الظاهر مرة واحدة" value="${esc(freshToken)}" /><button class="btn s" type="button" id="mcopy">نسخ</button></div></div>` : ''}
+      ${cl.length ? cl.map((c) => `<div class="finding"><span>🔌</span><div style="flex:1;min-width:0"><b>${esc(c.name)}</b> <span class="pill info">${c.agentId ? esc(roleName(c.agentId)) : 'قديم — أعد ربطه'}</span> ${c.agentId ? `<span class="pill ${c.scopes.includes('auto') ? 'warn' : 'info'}">${c.scopes.includes('auto') ? 'قراءة + أدوات الدور' : 'قراءة فقط'}</span>${c.scopes.includes('control') ? '<span class="pill warn">تحكم بالفريق</span>' : ''}` : '<span class="pill mut">الأدوات مقيدة للقراءة فقط</span>'}<small class="muted">${n(c.calls)} استدعاء · ${c.lastUsed ? `آخر استخدام ${ago(c.lastUsed)}` : 'لسه ما اتصلش'} · اتعمل ${ago(c.createdAt)}</small></div><button class="btn s danger" data-mrv="${esc(c.id)}">إلغاء</button></div>`).join('') : '<p class="small muted">مفيش عملاء لسه.</p>'}
+      <form id="mform" class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px"><input class="input" id="mname" placeholder="اسم العميل (مثلًا Cue)" maxlength="40" style="flex:1;min-width:180px" /><select id="magent" aria-label="الدور المسموح للتوكن" required><option value="mudir" selected>🧭 المدير — متابعة وتنسيق</option>${roles.filter((a) => a.id !== 'mudir').map((a) => `<option value="${esc(a.id)}">${a.emoji} ${esc(a.ar)} — ${esc(a.title)}</option>`).join('')}</select><label class="small row" style="gap:4px"><input type="checkbox" id="mauto" /> أدوات التنفيذ والاقتراحات لهذا الدور</label><label class="small row" id="mcontrol-wrap" style="gap:4px"><input type="checkbox" id="mcontrol" /> تحكم بالوكلاء وإرسال رسائل الغرفة</label><button class="btn s p" type="submit">➕ إنشاء توكن MCP</button></form>
+      <small class="muted">التنفيذ والتحكم صلاحيتان منفصلتان؛ يمكنك تركهما مقفولين. التوكنات القديمة غير المربوطة بالدور أصبحت للقراءة فقط، والأفضل إلغاؤها وإصدار توكن محدد.</small>
       ${acts.length ? `<b style="display:block;margin-top:12px">آخر حاجات عملها عملاء MCP</b>${acts.map((x) => `<div class="finding"><span>🔌</span><div style="flex:1;min-width:0"><b>${esc(x.agent.slice(4))} · <span dir="ltr" class="mono">${esc(x.tool)}</span></b> ${x.ok ? '' : '<span class="pill bad">مانفعش</span>'}<small class="muted org-res">${esc(x.result || '')}</small><small class="muted">${ago(x.at)}</small></div></div>`).join('')}` : ''}
     </div>`;
   }
@@ -179,11 +185,260 @@ export function installOrg({ PAGES, VIEWS, api, post, esc, ago, toast }) {
     v.querySelector('#padd').onsubmit = (e) => { e.preventDefault(); const models = v.querySelector('#pmodels').value.split(',').map((x) => x.trim()).filter(Boolean); act(() => post('/api/v2/hub/org/providers', { op: 'add', kind: kind.value, baseUrl: v.querySelector('#pbase').value, key: v.querySelector('#pkey').value, models }), '🔌 اتضاف — دوس 🧪 اختبار'); };
     v.querySelector('#ghf').onsubmit = (e) => { e.preventDefault(); act(() => post('/api/v2/hub/org/settings', { github: { repo: v.querySelector('#ghrepo').value, key: v.querySelector('#ghkey').value } }), '🐙 اتحفظ'); };
     v.querySelector('#cform').onsubmit = (e) => { e.preventDefault(); const topic = v.querySelector('#ctopic').value.trim(); if (topic.length < 4) return toast('اكتب موضوع'); e.target.querySelector('button').disabled = true; play('chime'); act(() => post('/api/v2/hub/org/council', { topic }), '🏛️ المجلس اتعقد — هتشوف النقاش وهو بيحصل'); };
-    v.querySelector('#mform').onsubmit = (e) => { e.preventDefault(); const name = v.querySelector('#mname').value.trim(); if (!name) return toast('اكتب اسم'); const auto = v.querySelector('#mauto').checked; if (auto && !confirm('التوكن ده هيقدر ينفّذ أدوات ⚡ (نشر عروض متأكد منها، إشعارات للمشتركين، مسودات). الحساس برضه هيستنى موافقتك. تمام؟')) return; act(async () => { const r = await post('/api/v2/hub/org/mcp', { op: 'create', name, auto }); freshToken = r.token; }, '🔑 التوكن اتعمل — انسخه'); };
+    const mrole = v.querySelector('#magent');
+    const mcontrolWrap = v.querySelector('#mcontrol-wrap');
+    const syncMcpScopes = () => { const manager = mrole.value === 'mudir'; mcontrolWrap.hidden = !manager; if (!manager) v.querySelector('#mcontrol').checked = false; };
+    mrole.onchange = syncMcpScopes; syncMcpScopes();
+    v.querySelector('#mform').onsubmit = (e) => {
+      e.preventDefault();
+      const name = v.querySelector('#mname').value.trim(); if (!name) return toast('اكتب اسم');
+      const agentId = mrole.value; const auto = v.querySelector('#mauto').checked; const control = v.querySelector('#mcontrol').checked;
+      if (!agentId) return toast('اختار دور صفقة');
+      const actions = [auto ? 'أدوات التنفيذ والاقتراحات الخاصة بالدور' : '', control ? 'تشغيل/إيقاف الوكلاء وإرسال رسائل الغرفة' : ''].filter(Boolean).join(' و');
+      if ((auto || control) && !confirm(`التوكن مربوط بدور ${mrole.options[mrole.selectedIndex].text}. الصلاحيات الإضافية: ${actions}. الحساس يظل محتاج موافقتك. تكمل؟`)) return;
+      act(async () => { const r = await post('/api/v2/hub/org/mcp', { op: 'create', name, agentId, auto, control }); freshToken = r.token; tokenNeedsSelect = true; }, '🔑 التوكن اتعمل — انسخه');
+    };
     v.querySelectorAll('[data-mrv]').forEach((b) => { b.onclick = () => { if (confirm('تلغي العميل ده؟ هيتقفل فورًا.')) act(() => post('/api/v2/hub/org/mcp', { op: 'revoke', id: b.dataset.mrv }), 'اتلغى'); }; });
-    const mc = v.querySelector('#mcopy'); if (mc) mc.onclick = () => { navigator.clipboard?.writeText(freshToken).then(() => { toast('📋 اتنسخ'); freshToken = null; }); };
+    const mtok = v.querySelector('#mtok'); if (mtok && freshToken && tokenNeedsSelect) { mtok.focus(); mtok.select(); tokenNeedsSelect = false; }
+    const mc = v.querySelector('#mcopy'); if (mc) mc.onclick = async () => {
+      const field = v.querySelector('#mtok'); field?.focus(); field?.select();
+      try {
+        if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(freshToken);
+        else if (!document.execCommand('copy')) throw new Error('clipboard unavailable');
+        toast('📋 اتنسخ — احتفظ به في مكان آمن'); freshToken = null; tokenNeedsSelect = false; again();
+      } catch { toast('التوكن لسه ظاهر: حدده من الحقل وانسخه يدويًا قبل ما تسيب الصفحة'); }
+    };
     const ghrm = v.querySelector('#ghrm'); if (ghrm) ghrm.onclick = () => act(() => post('/api/v2/hub/org/settings', { github: null }), 'اتشال');
   }
+
+  const roomMessages = (items) => (items || []).map((m) => `<article class="agent-room-msg ${m.role === 'owner' ? 'owner' : 'agent'}"><header><b>${esc(m.author)}</b><span class="small muted">${ago(m.at)}</span></header><p>${esc(m.text)}</p></article>`).join('') || '<p class="empty small">لسه مفيش رسائل. ابدأ الكلام مع الفريق من هنا.</p>';
+  const roomAgents = (d) => (d.agents || []).filter((a) => a.every > 0).map((a) => {
+    const rt = d.state?.agents?.[a.id] || { status: 'idle', runsToday: 0 };
+    const on = d.cfg?.agents?.[a.id]?.enabled !== false;
+    const status = ST[on ? rt.status : 'off'] || ST.idle;
+    const busy = rt.status === 'queued' || rt.status === 'running';
+    return `<article class="agent-room-agent"><div class="row" style="gap:8px"><span class="org-ava">${a.emoji}</span><div style="flex:1;min-width:0"><b>${esc(a.ar)}</b><small class="muted" style="display:block">${esc(a.title)} · ${n(rt.runsToday)} تشغيل النهارده</small></div><span class="pill ${status[1]}">${busy ? '<span class="spin sm"></span>' : ''}${status[0]}</span></div><div class="row" style="gap:7px;margin-top:8px"><button type="button" class="switch ${on ? 'on' : ''}" data-room-toggle="${esc(a.id)}" data-enabled="${on}" aria-label="${on ? 'إيقاف' : 'تشغيل'} ${esc(a.ar)}" ${d.cfg?.kill && !on ? 'disabled' : ''}></button><span class="small muted">${on ? 'شغال' : 'متوقف'}</span><span class="sp"></span><button type="button" class="btn s" data-room-run="${esc(a.id)}" ${!on || busy || d.cfg?.kill ? 'disabled' : ''}>▶ شغّله</button></div></article>`;
+  }).join('');
+  const roomTasks = (items, agents) => (items || []).map((t) => {
+    const a = agents.find((x) => x.id === t.agent);
+    const state = { request: '📥 طلب تطوير — يحتاج فرز', queued: '⏳ في الطابور', todo: '🕓 مستنية', doing: '⚙️ شغالة', done: '✅ خلصت' }[t.status] || t.status;
+    return `<article class="agent-room-task"><div class="row" style="gap:6px"><b>${esc(t.title)}</b><span class="sp"></span><span class="pill mut">${esc(state)}</span></div><small class="muted">${esc(a?.ar || t.agent)} · من ${esc(t.by_agent || 'المالك')} · ${ago(t.updated_at || t.at)}</small>${t.detail ? `<p class="small">${esc(t.detail)}</p>` : ''}${t.result ? `<small class="muted org-res">${esc(t.result)}</small>` : ''}</article>`;
+  }).join('') || '<p class="small muted">مفيش مهام في الطابور.</p>';
+  function drawRoom(v, d) {
+    const box = v.querySelector('#room-messages');
+    const input = v.querySelector('#room-text');
+    const oldTop = box?.scrollTop ?? 0;
+    const atBottom = box ? box.scrollHeight - box.scrollTop - box.clientHeight < 36 : true;
+    const draft = input?.value ?? '';
+    const focused = input === document.activeElement;
+    const start = focused ? input.selectionStart : 0;
+    const end = focused ? input.selectionEnd : 0;
+    if (!v.querySelector('#room-messages')) {
+      v.innerHTML = `<div class="agent-room-head card"><div><b style="font-size:20px">💬 رِواق الوكلاء</b><p class="small muted">غرفة واحدة تجمعك بوكلاء صفقة وعملاء MCP المتصلين.</p></div><a class="btn s" href="#/aiorg">إعدادات الفريق وMCP ↗</a></div>
+        ${d.cfg?.kill ? '<div class="card agent-room-stop"><b>🛑 التنفيذ متوقف بالكامل.</b> الدردشة والقراءة ما زالت متاحة؛ أعد تشغيل الفريق من <a href="#/aiorg">إعدادات الفريق</a>.</div>' : ''}
+        <div class="agent-room-grid"><section class="card agent-room-chat"><div class="row" style="justify-content:space-between"><b>المحادثة المشتركة</b><span class="pill info">تتحدّث تلقائيًا</span></div><div id="room-messages" class="agent-room-messages" role="log" aria-live="polite"></div><form id="room-form" class="agent-room-send"><textarea class="input" id="room-text" maxlength="1500" rows="2" placeholder="اكتب رسالة للغرفة…" aria-label="رسالة رواق الوكلاء"></textarea><button class="btn p" type="submit">إرسال</button></form><small class="muted">الرسالة تظهر للمالك ووكلاء MCP المصرح لهم بالدردشة.</small></section>
+          <div class="agent-room-side"><section class="card"><div class="row" style="justify-content:space-between"><b>وكلاء صفقة</b><span class="pill room-run-state ${d.cfg?.kill ? 'bad' : 'ok'}">${d.cfg?.kill ? 'الإيقاف شغال' : 'جاهزين للتحكم'}</span></div><div id="room-agents" class="agent-room-agents"></div></section>
+          <section class="card"><b>وزّع مهمة</b><form id="room-dispatch" class="col" style="gap:8px;margin-top:8px"><select id="room-agent" aria-label="اختر الوكيل">${(d.agents || []).filter((a) => a.every > 0 && d.cfg?.agents?.[a.id]?.enabled !== false).map((a) => `<option value="${esc(a.id)}">${a.emoji} ${esc(a.ar)}</option>`).join('')}</select><input class="input" id="room-title" maxlength="160" placeholder="عنوان مختصر للمهمة" required /><textarea class="input" id="room-detail" maxlength="600" rows="3" placeholder="التفاصيل المطلوبة" required></textarea><button class="btn p" type="submit" ${d.cfg?.kill || !(d.agents || []).some((a) => a.every > 0 && d.cfg?.agents?.[a.id]?.enabled !== false) ? 'disabled' : ''}>📋 وزّع المهمة</button></form></section>
+          <section class="card"><b>المهام الأخيرة</b><div id="room-tasks" class="agent-room-tasks"></div></section></div></div>`;
+    }
+    const msgBox = v.querySelector('#room-messages');
+    const liveInput = v.querySelector('#room-text');
+    if (msgBox) msgBox.innerHTML = roomMessages(d.messages);
+    const agentsBox = v.querySelector('#room-agents'); if (agentsBox) agentsBox.innerHTML = roomAgents(d) || '<p class="small muted">مفيش وكلاء قابلين للتشغيل.</p>';
+    const tasksBox = v.querySelector('#room-tasks'); if (tasksBox) tasksBox.innerHTML = roomTasks(d.board, d.agents || []);
+    const runnable = (d.agents || []).filter((a) => a.every > 0 && d.cfg?.agents?.[a.id]?.enabled !== false);
+    const agentSelect = v.querySelector('#room-agent');
+    if (agentSelect) { const selected = agentSelect.value; agentSelect.innerHTML = runnable.map((a) => `<option value="${esc(a.id)}">${a.emoji} ${esc(a.ar)}</option>`).join(''); if (runnable.some((a) => a.id === selected)) agentSelect.value = selected; }
+    const dispatchButton = v.querySelector('#room-dispatch button'); if (dispatchButton) dispatchButton.disabled = Boolean(d.cfg?.kill || !runnable.length);
+    const runState = v.querySelector('.room-run-state');
+    if (runState) { runState.classList.toggle('bad', Boolean(d.cfg?.kill)); runState.classList.toggle('ok', !d.cfg?.kill); runState.textContent = d.cfg?.kill ? 'الإيقاف شغال' : 'جاهزين للتحكم'; }
+    const headStop = v.querySelector('.agent-room-stop');
+    if (d.cfg?.kill && !headStop) v.querySelector('.agent-room-head')?.insertAdjacentHTML('afterend', '<div class="card agent-room-stop"><b>🛑 التنفيذ متوقف بالكامل.</b> الدردشة والقراءة ما زالت متاحة؛ أعد تشغيل الفريق من <a href="#/aiorg">إعدادات الفريق</a>.</div>');
+    if (!d.cfg?.kill) headStop?.remove();
+    if (liveInput) { liveInput.value = draft; if (focused) { liveInput.focus(); liveInput.setSelectionRange(start, end); } }
+    if (msgBox) msgBox.scrollTop = atBottom ? msgBox.scrollHeight : oldTop;
+  }
+  function bindRoom(v) {
+    const run = async (action) => { try { await action(); await VIEWS.agentroom(v, true); } catch (e) { toast(`⚠️ ${e.message}`); } };
+    const form = v.querySelector('#room-form');
+    if (form) form.onsubmit = async (e) => { e.preventDefault(); const input = v.querySelector('#room-text'); const text = input.value.trim(); if (!text) return; const button = form.querySelector('button'); button.disabled = true; try { await post('/api/v2/hub/org/room', { text }); input.value = ''; toast('وصلت رسالتك لرِواق الوكلاء'); await VIEWS.agentroom(v, true); } catch (x) { toast(`⚠️ ${x.message}`); } finally { if (button.isConnected) button.disabled = false; } };
+    v.querySelectorAll('[data-room-toggle]').forEach((b) => { b.onclick = () => { const enabled = b.dataset.enabled === 'true'; run(() => post(`/api/v2/hub/org/agent/${b.dataset.roomToggle}`, { enabled: !enabled })); }; });
+    v.querySelectorAll('[data-room-run]').forEach((b) => { b.onclick = () => run(() => post('/api/v2/hub/org/run', { agent: b.dataset.roomRun })); });
+    const dispatch = v.querySelector('#room-dispatch');
+    if (dispatch) dispatch.onsubmit = async (e) => { e.preventDefault(); const button = dispatch.querySelector('button'); button.disabled = true; try { await post('/api/v2/hub/org/dispatch', { agent: v.querySelector('#room-agent').value, title: v.querySelector('#room-title').value.trim(), detail: v.querySelector('#room-detail').value.trim() }); toast('📋 المهمة اتوزعت واتضافت للطابور'); await VIEWS.agentroom(v, true); } catch (x) { toast(`⚠️ ${x.message}`); button.disabled = false; } };
+  }
+
+  const centerDigest = (o) => {
+    const agents = (o.agents || []).filter((a) => a.every > 0);
+    const running = agents.filter((a) => ['queued', 'running'].includes(o.rt?.agents?.[a.id]?.status)).length;
+    const clients = (o.cfg?.mcp || []).filter((c) => !c.revoked);
+    const callers = clients.filter((c) => c.lastUsed).length;
+    const tasks = o.board || [];
+    const pending = o.proposals?.length || 0;
+    const failed = (o.actions || []).filter((a) => !a.ok).length;
+    const date = new Intl.DateTimeFormat('ar-EG', { timeZone: 'Africa/Cairo', dateStyle: 'medium', timeStyle: 'short' }).format(new Date());
+    return [
+      'صفقة Hub — ملخص مركز الوكلاء',
+      `وقت اللقطة: ${date} (توقيت القاهرة)`,
+      `حالة التنفيذ: ${o.cfg?.kill ? 'متوقف بزر الإيقاف' : 'مسموح وفق الصلاحيات الحالية'}`,
+      `الوكلاء القابلون للتشغيل: ${agents.length} · نشطون/في الطابور الآن: ${running}`,
+      `مهام اللوحة المعروضة: ${tasks.length} · اقتراحات بانتظار المالك: ${pending}`,
+      `سجلات عملاء MCP: ${clients.length} · سبق لهم الاستدعاء: ${callers} (وجود سجل لا يعني اتصالًا دائمًا أو أن الدور مفعّل)`,
+      `استدعاءات غير ناجحة ضمن السجل المعروض: ${failed}`,
+      'المصدر: لقطة من بيانات Hub المتاحة وقت التصدير؛ لا تتضمن مفاتيح أو رموز دخول ولا تثبت حالة النشر الإنتاجي.'
+    ].join('\n');
+  };
+
+  function saveBlob(blob, filename) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a'); a.href = url; a.download = filename; a.style.display = 'none';
+    document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 30_000);
+  }
+
+  async function saveDigestPng(o) {
+    const canvas = document.createElement('canvas'); canvas.width = 1200; canvas.height = 820;
+    const c = canvas.getContext('2d'); if (!c) throw new Error('تعذر تجهيز صورة الحالة');
+    const bg = c.createLinearGradient(0, 0, 1200, 820); bg.addColorStop(0, '#111827'); bg.addColorStop(1, '#211a13');
+    c.fillStyle = bg; c.fillRect(0, 0, canvas.width, canvas.height);
+    c.fillStyle = '#d7ad63'; c.beginPath(); c.roundRect(44, 42, 1112, 736, 28); c.fill();
+    c.fillStyle = '#111318'; c.beginPath(); c.roundRect(52, 50, 1096, 720, 22); c.fill();
+    c.direction = 'rtl'; c.textAlign = 'right'; c.fillStyle = '#f4d799'; c.font = '700 42px "IBM Plex Sans Arabic", sans-serif';
+    c.fillText('صفقة — مركز الوكلاء', 1090, 122);
+    c.fillStyle = '#e7e9ee'; c.font = '500 27px "IBM Plex Sans Arabic", sans-serif';
+    const lines = centerDigest(o).split('\n').slice(1);
+    let y = 190;
+    for (const line of lines) {
+      let part = '';
+      for (const word of line.split(/\s+/)) {
+        const next = part ? `${part} ${word}` : word;
+        if (part && c.measureText(next).width > 990) { c.fillText(part, 1090, y); y += 48; part = word; }
+        else part = next;
+      }
+      if (part) { c.fillText(part, 1090, y); y += 64; }
+    }
+    c.fillStyle = '#9aa3b2'; c.font = '400 20px "IBM Plex Sans Arabic", sans-serif';
+    c.fillText('صورة ملخص محلية — لم تُرفع إلى أي خدمة', 1090, 720);
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+    if (!blob) throw new Error('تعذر إنشاء صورة الحالة');
+    saveBlob(blob, 'safqa-agent-center-status.png');
+  }
+
+  async function captureCenter(o) {
+    const display = navigator.mediaDevices?.getDisplayMedia;
+    if (!display) { await saveDigestPng(o); toast('📷 حُفظت صورة ملخص الحالة على جهازك'); return; }
+    let stream;
+    try {
+      stream = await display.call(navigator.mediaDevices, { video: { displaySurface: 'browser' }, audio: false });
+      const video = document.createElement('video'); video.muted = true; video.srcObject = stream;
+      await new Promise((resolve, reject) => { video.onloadedmetadata = resolve; video.onerror = reject; });
+      await video.play();
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const settings = stream.getVideoTracks()[0]?.getSettings?.() || {};
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.min(settings.width || video.videoWidth, 3840); canvas.height = Math.min(settings.height || video.videoHeight, 2160);
+      const c = canvas.getContext('2d'); if (!c) throw new Error('تعذر تجهيز لقطة الشاشة');
+      c.drawImage(video, 0, 0, canvas.width, canvas.height);
+      const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+      if (!blob) throw new Error('تعذر حفظ لقطة الشاشة');
+      saveBlob(blob, 'safqa-hub-agent-center.png');
+      toast('📷 حُفظت اللقطة محليًا — لم تُرفع إلى صفقة');
+    } catch (e) {
+      if (e?.name === 'NotAllowedError' || e?.name === 'AbortError') toast('لم تُلتقط صورة. اختر صفحة Hub من نافذة المشاركة أو ألغِ العملية.');
+      else throw e;
+    } finally { stream?.getTracks?.().forEach((track) => { track.stop(); }); }
+  }
+
+  function renderCenter(v, o, room) {
+    const agents = (o.agents || []).filter((a) => a.every > 0);
+    const enabled = agents.filter((a) => o.cfg?.agents?.[a.id]?.enabled !== false);
+    const running = agents.filter((a) => ['queued', 'running'].includes(o.rt?.agents?.[a.id]?.status));
+    const clients = (o.cfg?.mcp || []).filter((c) => !c.revoked);
+    const cue = clients.find((c) => /cue/i.test(c.name));
+    const muse = clients.find((c) => /muse/i.test(c.name));
+    const actions = (o.actions || []).slice(0, 8);
+    const taskRows = (room.board || o.board || []).slice(0, 6);
+    const agentName = (id) => agents.find((a) => a.id === id)?.ar || id || 'الفريق';
+    const state = o.cfg?.kill ? ['إيقاف شامل', 'bad'] : running.length ? ['فيه عمل جارٍ', 'warn'] : ['جاهز', 'ok'];
+    const mcpUrl = 'https://safqa-api.safqaeg.workers.dev/mcp';
+    v.innerHTML = `<section class="agent-center-hero card">
+      <div class="agent-center-orb" aria-hidden="true"></div>
+      <div class="agent-center-hero-copy"><span class="pill info">لوحة تشغيل موحّدة</span><h2>مركز وكلاء صفقة</h2><p>مكان واحد لمتابعة الفريق، توزيع العمل، مراجعة أثر الأدوات، وربط عملاء MCP بحدود صلاحيات واضحة.</p><div class="row" style="gap:7px;flex-wrap:wrap"><span class="pill ${state[1]}">${state[0]}</span><span class="pill info">${n(enabled.length)} من ${n(agents.length)} وكيل مفعّل</span><span class="pill ${o.proposals?.length ? 'warn' : 'ok'}">${n(o.proposals?.length)} موافقة تنتظر المالك</span></div></div>
+      <div class="agent-center-hero-actions"><a class="btn p" href="#/agentroom">💬 افتح رِواق الوكلاء</a><a class="btn s" href="#/aiorg">⚙️ الصلاحيات والمزوّدون</a></div>
+    </section>
+
+    <section class="agent-center-kpis" aria-label="ملخص الفريق">
+      <article class="card agent-center-kpi"><span>🧠</span><b>${n(agents.length)}</b><small>وكيل قابل للتشغيل</small></article>
+      <article class="card agent-center-kpi"><span>⚙️</span><b>${n(running.length)}</b><small>جارٍ أو في الطابور</small></article>
+      <article class="card agent-center-kpi"><span>📋</span><b>${n(taskRows.length)}</b><small>مهام ظاهرة في اللوحة</small></article>
+      <article class="card agent-center-kpi"><span>🔌</span><b>${n(clients.length)}</b><small>سجل عميل MCP (ليس اتصالًا دائمًا)</small></article>
+    </section>
+
+    <section class="agent-center-toolbar card"><div><b>مشاركة وتوثيق</b><small class="muted">الملخص لا يحتوي رموز دخول. اللقطة والصورة تُحفظان محليًا.</small></div><div class="row agent-center-buttons"><button class="btn s" type="button" data-center-shot>📸 لقطة شاشة / صورة حالة</button><button class="btn s" type="button" data-center-copy>📋 نسخ ملخص آمن</button><button class="btn s" type="button" data-center-share>↗ مشاركة الملخص</button><button class="btn s" type="button" data-center-room>💬 إرسال الملخص للرِواق</button><button class="btn s" type="button" data-center-md>⬇️ تنزيل تقرير</button></div></section>
+
+    <div class="agent-center-main-grid">
+      <section class="card"><div class="row"><div><b>الوكلاء الآن</b><small class="muted" style="display:block">الحالة من آخر قراءة لـ Hub</small></div><span class="sp"></span><button class="btn s" type="button" data-center-refresh>تحديث</button></div>
+        <div class="agent-center-agents">${agents.map((a) => { const rt = o.rt?.agents?.[a.id] || {}; const on = o.cfg?.agents?.[a.id]?.enabled !== false; const st = ST[on ? rt.status : 'off'] || ST.idle; const busy = ['queued', 'running'].includes(rt.status); return `<article class="agent-center-agent"><span class="org-ava">${a.emoji}</span><div class="agent-center-agent-copy"><b>${esc(a.ar)}</b><small>${esc(a.title)}</small><small class="muted">${n(rt.runsToday)} تشغيل اليوم${rt.lastRun ? ` · آخر تشغيل ${ago(rt.lastRun)}` : ''}</small></div><span class="pill ${st[1]}">${busy ? '<span class="spin sm"></span>' : ''}${st[0]}</span><a class="btn s" href="#/aiorg">إدارة</a></article>`; }).join('')}</div>
+      </section>
+
+      <section class="card agent-center-integrations"><div class="row"><div><b>شبكة الوكلاء والعملاء</b><small class="muted" style="display:block">MCP هو بوابة التوافق الحالية؛ كل عميل مستقل وقابل للإلغاء.</small></div><span class="sp"></span><a class="btn s" href="#/aiorg">إدارة العملاء</a></div>
+        <div class="agent-center-connector"><div class="agent-center-connector-icon">◉</div><div><b>Cue</b><small class="muted">${cue ? `يوجد عميل مُسجّل بهذا الاسم · ${cue.lastUsed ? `آخر استدعاء ${ago(cue.lastUsed)}` : 'لم يُسجّل استدعاء بعد'}؛ هذا لا يثبت اتصالًا دائمًا.` : 'غير مُعدّ في Hub بعد. أنشئ عميل MCP باسم Cue ثم اربطه من إعدادات Cue.'}</small></div><span class="pill ${cue?.lastUsed ? 'info' : 'mut'}">${cue?.lastUsed ? 'سجل استخدام' : 'غير متحقق'}</span></div>
+        <div class="agent-center-connector"><div class="agent-center-connector-icon future">M</div><div><b>Muse</b><small class="muted">${muse ? `يوجد عميل مُسجّل بالاسم؛ ${muse.lastUsed ? `آخر استدعاء ${ago(muse.lastUsed)}` : 'لم يُسجّل استدعاء بعد'}، وهذا لا يثبت اتصالًا دائمًا أو توافقًا موثقًا.` : 'غير مُعدّ. نجهّز واجهة MCP عامة، لكن يلزم اختبار توافق Muse ومراجعة/اعتماد المنصة قبل الادعاء بوجود تكامل.'}</small></div><span class="pill mut">${muse ? 'مُسجّل فقط' : 'جاهزية مستقبلية'}</span></div>
+        <div class="agent-center-connector"><div class="agent-center-connector-icon">＋</div><div><b>عملاء آخرون</b><small class="muted">يمكن إضافة حتى 10 عملاء MCP بأدوار ونطاقات منفصلة؛ لا توجد صلاحية جماعية افتراضية.</small></div><span class="pill info">MCP Streamable HTTP</span></div>
+        <div class="agent-center-endpoint"><small class="muted">عنوان الخادم</small><code dir="ltr">${mcpUrl}</code><button class="btn s" type="button" data-center-endpoint>نسخ العنوان</button></div>
+        <div class="agent-center-scopes"><b>قاعدة الأمان</b><p class="small muted">ابدأ بالقراءة فقط. التنفيذ والتحكم منفصلان، والتحكم يقتصر على دور المدير. الحظر والنشر والمال وتغيير الأمان تبقى مقترحات تحتاج قرار المالك.</p></div>
+      </section>
+    </div>
+
+    <div class="agent-center-main-grid agent-center-lower-grid">
+      <section class="card"><div class="row"><div><b>الوارد المهم وسجل الأثر</b><small class="muted" style="display:block">آخر سجلات الأدوات؛ المحتوى التفصيلي يبقى في Hub.</small></div><span class="sp"></span><a class="btn s" href="#/aiorg">السجل الكامل ↗</a></div>
+        ${actions.length ? actions.map((x) => { const tier = TIER[x.tier] || ['مراجعة', 'warn']; return `<article class="agent-center-log"><span class="pill ${x.ok ? tier[1] : 'bad'}">${x.ok ? tier[0] : 'تعذر'}</span><div><b>${esc(agentName(x.agent))} · <span dir="ltr" class="mono">${esc(x.tool)}</span></b><small class="muted">${esc(String(x.result || '').slice(0, 170))}</small></div><time>${ago(x.at)}</time></article>`; }).join('') : '<p class="empty small">لا توجد استدعاءات مسجلة حتى الآن.</p>'}
+      </section>
+      <section class="card"><div class="row"><div><b>المهام والموافقات</b><small class="muted" style="display:block">التنفيذ الحساس لا يتجاوز قرار المالك.</small></div><span class="sp"></span><a class="btn s" href="#/agentroom">إدارة المهام ↗</a></div>
+        ${(taskRows.length ? taskRows.map((t) => `<article class="agent-center-task"><div><b>${esc(t.title)}</b><small class="muted">${esc(agentName(t.agent))} · ${esc(t.status || 'مهمة')} · ${ago(t.updated_at || t.at)}</small></div><span class="pill ${t.status === 'request' ? 'warn' : t.status === 'done' ? 'ok' : t.status === 'queued' ? 'info' : 'mut'}">${t.status === 'request' ? 'يحتاج فرز' : t.status === 'done' ? 'تمت' : t.status === 'queued' ? 'في الطابور' : 'مفتوحة'}</span></article>`).join('') : '<p class="empty small">لا توجد مهام مسجلة.</p>')}
+        <div class="agent-center-dev"><b>🛠️ استقبال طلب تطوير أو تحسين</b><p class="small muted">يُحفظ في قائمة «يحتاج فرز» فقط، ولا يُرسل لوكيل ولا يُضاف لطابور التنفيذ. لا يغيّر الشفرة ولا ينشرها؛ يتطلب أي تنفيذ لاحق مراجعة وموافقة المالك.</p><form id="center-dev-form"><input class="input" id="center-dev-title" maxlength="120" placeholder="عنوان الطلب (مثل: تحسين بحث الهاتف)" required /><textarea class="input" id="center-dev-detail" maxlength="550" rows="3" placeholder="السلوك الحالي، المطلوب، وخطوات إعادة المشكلة إن وجدت" required></textarea><button class="btn p" type="submit">📥 سجّل طلبًا للفرز</button></form></div>
+      </section>
+    </div>
+    <p class="agent-center-foot muted small">خصوصية: لقطة الشاشة قد تشمل ما تختاره في نافذة النظام؛ اختر تبويب Safqa Hub فقط. لا يرسل زر اللقطة شيئًا إلى الخادم. لا يظهر أي توكن في هذه الصفحة.</p>`;
+
+    const digest = centerDigest(o);
+    v.querySelector('[data-center-refresh]').onclick = () => VIEWS.agentcenter(v, true).catch((e) => toast(`⚠️ ${e.message}`));
+    v.querySelector('[data-center-shot]').onclick = async () => { try { await captureCenter(o); } catch (e) { toast(`⚠️ ${e.message}`); } };
+    v.querySelector('[data-center-copy]').onclick = async () => { try { await navigator.clipboard.writeText(digest); toast('📋 اتنسخ ملخص الحالة الآمن'); } catch { toast('تعذر النسخ تلقائيًا؛ جرّب زر المشاركة أو التقرير'); } };
+    v.querySelector('[data-center-share]').onclick = async () => { try { if (navigator.share) await navigator.share({ title: 'صفقة — ملخص مركز الوكلاء', text: digest }); else { await navigator.clipboard.writeText(digest); toast('النسخ متاح بدل قائمة المشاركة'); } } catch (e) { if (e?.name !== 'AbortError') toast(`⚠️ ${e.message}`); } };
+    v.querySelector('[data-center-room]').onclick = async () => { if (!confirm('سيُرسل ملخص الحالة إلى رِواق الوكلاء، وسيظهر للعملاء المصرح لهم بقراءة الغرفة. لا يتضمن الملخص أسرارًا. متابعة؟')) return; try { await post('/api/v2/hub/org/room', { text: digest }); toast('وصل ملخص الحالة إلى رِواق الوكلاء'); } catch (e) { toast(`⚠️ ${e.message}`); } };
+    v.querySelector('[data-center-md]').onclick = () => saveBlob(new Blob([digest, '\n'], { type: 'text/markdown;charset=utf-8' }), `safqa-agent-center-${new Date().toISOString().slice(0, 10)}.md`);
+    v.querySelector('[data-center-endpoint]').onclick = async () => { try { await navigator.clipboard.writeText(mcpUrl); toast('اتنسخ عنوان MCP'); } catch { toast(mcpUrl); } };
+    const devForm = v.querySelector('#center-dev-form');
+    devForm.onsubmit = async (e) => {
+      e.preventDefault(); const button = devForm.querySelector('button'); button.disabled = true;
+      const title = v.querySelector('#center-dev-title').value.trim(); const detail = v.querySelector('#center-dev-detail').value.trim();
+      try {
+        await post('/api/v2/hub/org/dev-request', { title, detail });
+        toast('📥 سُجل الطلب للفرز فقط؛ لم يُرسل لوكيل ولم يدخل طابور التنفيذ.'); devForm.reset(); await VIEWS.agentcenter(v, true);
+      } catch (e2) { toast(`⚠️ ${e2.message}`); button.disabled = false; }
+    };
+  }
+
+  VIEWS.agentcenter = async (v, keepScroll) => {
+    clearTimeout(timer); const y = window.scrollY;
+    const [o, room] = await Promise.all([api('/api/v2/hub/org'), api('/api/v2/hub/org/room').catch(() => ({ board: [] }))]);
+    if (!v.isConnected) return;
+    renderCenter(v, o, room); if (keepScroll) window.scrollTo(0, y);
+    timer = setTimeout(() => { if (location.hash.includes('agentcenter') && v.isConnected) VIEWS.agentcenter(v, true).catch(() => 0); }, 15_000);
+  };
+
+  VIEWS.agentroom = async (v, keepScroll) => {
+    clearTimeout(timer);
+    const y = window.scrollY;
+    const d = await api('/api/v2/hub/org/room');
+    if (!v.isConnected) return;
+    drawRoom(v, d); bindRoom(v);
+    if (keepScroll) window.scrollTo(0, y);
+    timer = setTimeout(async () => {
+      if (!location.hash.includes('agentroom') || !v.isConnected) return;
+      try { const next = await api('/api/v2/hub/org/room'); if (v.isConnected && location.hash.includes('agentroom')) { drawRoom(v, next); bindRoom(v); timer = setTimeout(() => VIEWS.agentroom(v, true).catch(() => 0), 3500); } } catch { timer = setTimeout(() => VIEWS.agentroom(v, true).catch(() => 0), 5000); }
+    }, 3500);
+  };
 
   VIEWS.aiorg = async (v, keepScroll) => {
     clearTimeout(timer);

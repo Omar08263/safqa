@@ -1,11 +1,11 @@
 // Safqa as a remote MCP server (Streamable HTTP transport, JSON responses, stateless) on the edge Worker:
-//   POST /mcp   Authorization: Bearer sfq_mcp_…   (owner-issued per-client token, stored only as a SHA-256 hash in the OrgDO)
-// Any MCP client (Claude Desktop/Code, Cursor, an Ollama/Hermes agent, n8n's MCP client node, the Hub's own AI) gets the SAME
-// tool registry the AI organisation uses, with the SAME gates: read tools run; auto tools run only if the token has the
-// «auto» scope (per-day caps, server-side re-verification, kill switch); approval tools ALWAYS only create a Hub proposal.
+//   POST /mcp   Authorization: Bearer sfq_mcp_…   (owner-issued token, bound to a role, stored only as a SHA-256 hash in the OrgDO)
+// Every client sees only the bound role's permitted tools. Read is the default; role auto/approval tools need «auto»;
+// manager controls need the separate «control» scope. Approval tools ALWAYS only create a Hub proposal.
 // Every call is logged to org_actions as agent «mcp:<client>», counted against the org's D1 read share, rate-limited per client.
 import { type Env } from '../util';
 import { orgCall } from './api';
+import { mcpCanListTool } from './mcp-policy';
 import { TOOLS } from './tools';
 
 const PROTOCOL = '2025-06-18';
@@ -20,11 +20,12 @@ function schemaFor(args: string) {
   const properties = Object.fromEntries(Object.entries(ex).map(([k, v]) => [k, Array.isArray(v) ? { type: 'array', items: { type: typeof v[0] === 'number' ? 'number' : 'string' } } : { type: typeof v === 'number' ? 'number' : typeof v === 'boolean' ? 'boolean' : 'string' }]));
   return { type: 'object', properties, additionalProperties: true };
 }
-export function mcpToolList(scopes: string[]) {
-  return TOOLS.filter((t) => t.tier !== 'auto' || scopes.includes('auto')).map((t) => ({
+export function mcpToolList(scopes: string[], allowedIds?: string[], agentId?: string) {
+  const permitted = allowedIds ?? TOOLS.filter((t) => t.tier === 'read').map((t) => t.id);
+  return TOOLS.filter((t) => mcpCanListTool(t.id, scopes, permitted, agentId)).map((t) => ({
     name: t.id.replace('.', '_'),
     title: t.ar,
-    description: `${t.desc}${t.tier === 'approval' ? ' [APPROVAL REQUIRED: this only creates a proposal the owner approves in Safqa Hub]' : t.tier === 'auto' ? ' [writes; daily-capped; reversible]' : ' [read-only]'}`,
+    description: `${t.desc}${t.id === 'team.chat' ? ' [read is available with read scope; send requires agent-control scope]' : t.tier === 'approval' ? ' [creates a proposal only; the owner approves in Safqa Hub]' : t.tier === 'auto' ? ' [writes; daily-capped; reversible]' : ' [read-only]'}`,
     inputSchema: schemaFor(t.args),
     annotations: { readOnlyHint: t.tier === 'read', destructiveHint: false, idempotentHint: t.tier === 'read', openWorldHint: t.id === 'store.fetch' },
   }));
@@ -39,14 +40,14 @@ export async function handleMcp(req: Request, env: Env): Promise<Response> {
   if (!/^sfq_mcp_[A-Za-z0-9_-]{20,80}$/.test(tok)) return new Response(JSON.stringify(err(null, -32001, 'unauthorized: Safqa MCP token required (Hub → فريق الذكاء الاصطناعي → عملاء MCP)')), { status: 401, headers: { 'content-type': 'application/json', 'www-authenticate': 'Bearer realm="safqa-mcp"', ...cors } });
   const auth = await orgCall(env, '/mcp-auth', { token: tok }).catch(() => null);
   if (!auth?.client) return out(err(null, -32001, 'invalid or revoked token'), 401);
-  const client = auth.client as { id: string; name: string; scopes: string[] };
+  const client = auth.client as { id: string; name: string; scopes: string[]; agentId?: string; tools?: string[] };
   let body: Rpc | Rpc[];
   try { body = (await req.json()) as Rpc | Rpc[]; } catch { return out(err(null, -32700, 'parse error'), 400); }
   const one = async (m: Rpc) => {
     switch (m.method) {
       case 'initialize': return ok(m.id, { protocolVersion: PROTOCOL, capabilities: { tools: { listChanged: false } }, serverInfo: { name: 'safqa', title: 'Safqa — صفقة', version: '1.0.0' }, instructions: 'Safqa (Egyptian electronics price comparison). Prices are real; never invent numbers. Approval tools only create proposals for the owner. Respect the daily caps.' });
       case 'ping': return ok(m.id, {});
-      case 'tools/list': return ok(m.id, { tools: mcpToolList(client.scopes) });
+      case 'tools/list': return ok(m.id, { tools: mcpToolList(client.scopes, client.tools, client.agentId) });
       case 'tools/call': {
         const name = String(m.params?.name ?? '').replace('_', '.');
         const r = await orgCall(env, '/mcp-call', { client: client.id, tool: name, args: m.params?.arguments ?? {} }).catch((e): Record<string, any> => ({ ok: false, note: String((e as Error).message ?? e) }));

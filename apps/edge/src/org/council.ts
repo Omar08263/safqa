@@ -84,10 +84,10 @@ export async function runCouncil(env: Env, s: Session, c: Council, tick: () => P
   let verdicts: { i: number; ok: boolean; reason: string }[] = [];
   if (props.length) {
     const n = agentById('naqid')!;
-    const out = await chat(env, s.providers, s.use, { tier: 'smart', maxTokens: 700, temperature: 0.1, messages: [
+    const out = enabled(s, n) ? await chat(env, s.providers, s.use, { tier: 'smart', maxTokens: 700, temperature: 0.1, messages: [
       { role: 'system', content: `انت «${n.ar}». ${n.persona}\nرد JSON بس: {"verdicts":[{"i":0,"ok":true,"reason":"..."}]}` },
       { role: 'user', content: `الموضوع: ${c.topic}\nالاقتراحات: ${clip(props, 2500)}\nالأدلة: ${clip(c.evidence, 2500)}` },
-    ] }, s.hub);
+    ] }, s.hub) : null;
     verdicts = (extractJson<{ verdicts?: { i: number; ok: boolean; reason: string }[] }>(out?.text ?? '')?.verdicts ?? []).filter((v) => typeof v?.i === 'number');
     c.messages.push({ agent: 'naqid', round: 3, claim: verdicts.length ? verdicts.map((v) => `#${v.i + 1} ${v.ok ? '✅' : '⛔'} ${v.reason}`).join(' · ') : 'مقدرتش أراجع دلوقتي — أي تنفيذ هيتحول للمالك', cites: [], at: nowIso() });
     await tick();

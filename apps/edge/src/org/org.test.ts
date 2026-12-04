@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { baseUrlOk, chain, freshUsage, type ProviderCfg } from './providers';
 import { AGENTS } from './agents';
-import { TOOLS } from './tools';
+import { appendChatMessage, TOOLS } from './tools';
+import { mcpAllowedToolIds, mcpCanCall } from './mcp-policy';
 
 const env = { ORG_NEURON_BUDGET: '3500', ORG_SELFHOST_ALLOW: 'ollama.example.org' } as never;
 const p = (o: Partial<ProviderCfg>): ProviderCfg => ({ id: 'x', kind: 'groq', label: 'x', baseUrl: 'https://api.groq.com/openai/v1', key: 'k', models: ['qwen/qwen3.8-27b'], dailyCap: 900, rpm: 25, enabled: true, addedAt: '', ...o });
@@ -42,21 +43,93 @@ describe('org tools & permissions', () => {
     for (const t of TOOLS.filter((x) => x.tier !== 'approval')) expect(t.run).toBeTypeOf('function');
     expect(AGENTS.filter((a) => a.reportsTo === 'owner').map((a) => a.id)).toEqual(['mudir']);
   });
+  it('shared room messages are sanitized, bounded, and newest-first retained', () => {
+    const messages = [] as NonNullable<import('./engine').Rt['chat']>;
+    const long = appendChatMessage(messages, '<owner>', 'owner', `  hello\u0000 ${'x'.repeat(1600)}  `);
+    expect(long?.author).toBe('owner');
+    expect(long?.text).toHaveLength(1500);
+    expect(long?.text).not.toContain('\u0000');
+    for (let i = 0; i < 125; i++) appendChatMessage(messages, 'agent', 'agent', `m${i}`);
+    expect(messages).toHaveLength(120);
+    expect(messages[0]?.text).toBe('m5');
+    expect(messages.at(-1)?.text).toBe('m124');
+  });
 });
 
 import { handleMcp, mcpToolList } from './mcp';
-import { d1Quota } from './engine';
+import { callMcpTool, d1Quota, freshCfg, freshRt } from './engine';
+import { OrgDO } from './do';
+import { registerOrg } from './api';
 describe('mcp server', () => {
-  it('read-only tokens never see auto (write) tools; approval tools are flagged', () => {
-    const ro = mcpToolList(['read']);
-    expect(ro.some((t) => t.annotations.readOnlyHint === false && !t.description.includes('APPROVAL'))).toBe(false);
-    expect(ro.find((t) => t.name === 'user_ban')?.description).toContain('APPROVAL REQUIRED');
-    expect(mcpToolList(['read', 'auto']).length).toBeGreaterThan(ro.length);
-    expect(ro.every((t) => /^[a-z_]+$/.test(t.name) && t.inputSchema.type === 'object')).toBe(true);
+  it('read-only tokens cannot see write or approval tools; manager chat read is allowed without send', () => {
+    const ro = mcpToolList(['read'], ['deals.hot', 'team.chat', 'user.ban', 'agents.run'], 'mudir');
+    expect(ro.every((t) => t.annotations.readOnlyHint || t.name === 'team_chat')).toBe(true);
+    expect(ro.some((t) => ['user_ban', 'agents_run'].includes(t.name))).toBe(false);
+    expect(ro.some((t) => t.name === 'team_chat')).toBe(true);
+    expect(mcpToolList(['read'], ['user.ban']).some((t) => t.name === 'user_ban')).toBe(false);
+    expect(mcpToolList(['read']).some((t) => t.name === 'deal_feature')).toBe(false);
+    const ctlIds = ['agents.status', 'agents.run', 'agents.configure', 'team.chat'];
+    const ctl = mcpToolList(['read', 'control'], ctlIds, 'mudir');
+    for (const name of ['agents_status', 'agents_run', 'agents_configure', 'team_chat']) expect(ctl.some((t) => t.name === name)).toBe(true);
+    const room = ctl.find((t) => t.name === 'team_chat')!;
+    expect(room.inputSchema.properties).toHaveProperty('action');
+    expect(room.inputSchema.properties).toHaveProperty('message');
+    expect(ctl.every((t) => /^[a-z_]+$/.test(t.name) && t.inputSchema.type === 'object')).toBe(true);
+  });
+  it('enforces per-role tools, owner tool revocations, and separate execute/control scopes at call time', () => {
+    const cfg = freshCfg();
+    cfg.agents.mudir = { perms: { 'stats.overview': false } };
+    const readIds = mcpAllowedToolIds({ agentId: 'mudir', scopes: ['read'] }, cfg);
+    expect(readIds).toContain('agents.status');
+    expect(readIds).toContain('team.chat');
+    expect(readIds).not.toContain('stats.overview');
+    expect(readIds).not.toContain('agents.run');
+    expect(readIds).not.toContain('board.task');
+    expect(mcpCanCall('team.chat', { action: 'read' }, ['read'], readIds, 'mudir')).toBe(true);
+    expect(mcpCanCall('team.chat', { action: 'send', message: 'hi' }, ['read'], readIds, 'mudir')).toBe(false);
+    const controlIds = mcpAllowedToolIds({ agentId: 'mudir', scopes: ['read', 'control'] }, cfg);
+    expect(mcpCanCall('agents.run', { agent: 'hunter' }, ['read', 'control'], controlIds, 'mudir')).toBe(true);
+    expect(mcpCanCall('team.chat', { action: 'send', message: 'hi' }, ['read', 'control'], controlIds, 'mudir')).toBe(true);
+    expect(mcpCanCall('content.draft', { title: 'x' }, ['read', 'control'], controlIds, 'mudir')).toBe(false);
+    const hunterIds = mcpAllowedToolIds({ agentId: 'hunter', scopes: ['read', 'auto'] }, cfg);
+    expect(hunterIds).toContain('deals.hot');
+    expect(hunterIds).not.toContain('agents.configure');
+    expect(mcpCanCall('agents.configure', { agent: 'mudir', enabled: false }, ['read', 'auto'], hunterIds, 'hunter')).toBe(false);
+    expect(hunterIds).not.toContain('board.task');
+    expect(mcpCanCall('board.task', { agent: 'mudir', title: 'x', detail: 'delegate' }, ['read', 'auto'], hunterIds, 'hunter')).toBe(false);
+    cfg.agents.hunter = { enabled: false };
+    const disabledIds = mcpAllowedToolIds({ agentId: 'hunter', scopes: ['read', 'auto', 'control'] }, cfg);
+    expect(disabledIds.every((id) => TOOLS.find((t) => t.id === id)?.tier === 'read')).toBe(true);
+    expect(mcpCanCall('deal.feature', { ids: ['x'] }, ['read', 'auto'], disabledIds, 'hunter')).toBe(false);
+    const legacyIds = mcpAllowedToolIds({ scopes: ['read', 'auto'] }, cfg);
+    expect(legacyIds.every((id) => TOOLS.find((t) => t.id === id)?.tier === 'read')).toBe(true);
+    expect(mcpCanCall('deal.feature', { ids: [] }, ['read', 'auto'], legacyIds)).toBe(false);
   });
   it('rejects calls without a Safqa MCP token', async () => {
     const r = await handleMcp(new Request('https://x/mcp', { method: 'POST', body: '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' }), {} as never);
     expect(r.status).toBe(401);
+  });
+  it('fails closed to an owner proposal when the critic is unavailable and enforces the daily MCP cap', async () => {
+    let proposalWrites = 0;
+    const db = {
+      prepare(sql: string) {
+        const stmt = { sql, values: [] as unknown[], bind(...values: unknown[]) { this.values = values; return this; }, async run() { if (sql.includes('INSERT INTO org_proposals')) proposalWrites++; return { success: true }; } };
+        return stmt;
+      },
+      async batch(stmts: { run: () => Promise<unknown> }[]) { return Promise.all(stmts.map((x) => x.run())); },
+    };
+    const s = { cfg: freshCfg(), rt: freshRt(), use: freshUsage('today'), providers: [], hub: { conns: [], wai: false } } as import('./engine').Session;
+    const agent = AGENTS.find((x) => x.id === 'hunter')!;
+    let ran = false;
+    const tool = { id: 'deal.feature', ar: 'نشر عروض', tier: 'auto', perDay: 1, critic: true, run: async () => { ran = true; return { ok: true, note: 'executed' }; } } as never;
+    const first = await callMcpTool({ DB: db } as never, s, agent, tool, { ids: ['deal-1'] }, 'test-client');
+    const second = await callMcpTool({ DB: db } as never, s, agent, tool, { ids: ['deal-2'] }, 'test-client');
+    expect(first.note).toContain('اقتراح للمالك');
+    expect(first.data).toBeTruthy();
+    expect(second.note).toContain('الحد اليومي');
+    expect(proposalWrites).toBe(1);
+    expect(s.use.tools['deal.feature']).toBe(1);
+    expect(ran).toBe(false);
   });
   it('recognises the D1 free-quota error', () => {
     expect(d1Quota(new Error("D1_ERROR: Your account has exceeded D1's free tier daily row read limit."))).toBe(true);
@@ -90,17 +163,95 @@ describe('provider router', () => {
       for (let i = 0; i < 4; i++) {
         const out = await chat({ ...(env as object), AI: ai } as never, list, use, { tier: 'smart', messages: [{ role: 'user', content: 'hi' }] });
         expect(out?.provider).toBe('workers-ai');
-        expect(out?.model).toBe('@cf/openai/gpt-oss-120b');
-      }
-    } finally { globalThis.fetch = realFetch; }
-    expect(calls.filter((x) => x === 'selfhost').length).toBe(3); // 4th run skipped the open circuit
-    expect(calls.filter((x) => x.includes('qwen3.8')).length).toBe(1); // deprecated model tried once, then dropped for the day
-    expect(use.prov.h!.openUntil).toBeGreaterThan(Date.now());
+      expect(out?.model).toBe('@cf/openai/gpt-oss-120b');
+    }
+  } finally { globalThis.fetch = realFetch; }
+  expect(calls.filter((x) => x === 'selfhost').length).toBe(3); // 4th run skipped the open circuit
+  expect(calls.filter((x) => x.includes('qwen3.8')).length).toBe(1); // deprecated model tried once, then dropped for the day
+  expect(use.prov.h?.openUntil ?? 0).toBeGreaterThan(Date.now());
+});
+it('honours Retry-After on 429', () => {
+  const u: import('./providers').ProvUse = { req: 0, ok: 0, fail: 0, neurons: 0, tokens: 0 };
+  noteFail(u, 30);
+  expect((u.openUntil ?? 0) - Date.now()).toBeGreaterThan(25_000);
+});
+});
+
+describe('offline hub-call safety', () => {
+  it('routes critic-marked actions through the fail-closed review gate and keeps approval actions as owner proposals', async () => {
+    const statements: string[] = [];
+    const db = {
+      prepare(sql: string) {
+        const stmt = {
+          sql,
+          values: [] as unknown[],
+          bind(...values: unknown[]) { this.values = values; return this; },
+          async run() { statements.push(sql); return { success: true, meta: { rows_written: 1 } }; },
+          async all() { statements.push(sql); return { success: true, results: [], meta: { rows_read: 0 } }; },
+        };
+        return stmt;
+      },
+      async batch(stmts: { run: () => Promise<unknown> }[]) { return Promise.all(stmts.map((x) => x.run())); },
+    };
+    const values = new Map<string, unknown>([['cfg', { ...freshCfg(), agents: { naqid: { enabled: false } } }]]);
+    const storage = {
+      async get<T>(key: string) { return values.get(key) as T | undefined; },
+      async put(items: Record<string, unknown>) { for (const [key, value] of Object.entries(items)) values.set(key, value); },
+      async getAlarm() { return null; },
+      async setAlarm() {},
+    };
+    const org = new OrgDO({ storage } as never, { DB: db, DB_PRIMARY: 'd1' } as never);
+    const call = (id: string, tool: string, args: Record<string, unknown>) => org.fetch(new Request('https://org/hub-call', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ id, tool, args, queuedAt: Date.now() }),
+    }));
+
+    const critic = await (await call('hub-test-critic', 'deal.feature', { ids: ['deal-1'] })).json() as { ok: boolean; note: string; data?: { proposal?: string } };
+    const approval = await (await call('hub-test-approval', 'user.ban', { userId: 'user-1' })).json() as { ok: boolean; note: string; data?: { proposal?: string } };
+
+    expect(critic.ok).toBe(true);
+    expect(critic.note).toContain('الناقد غير متاح');
+    expect(critic.data?.proposal).toBeTruthy();
+    expect(approval.ok).toBe(true);
+    expect(approval.data?.proposal).toBeTruthy();
+    expect(statements.filter((sql) => sql.includes('INSERT INTO org_proposals'))).toHaveLength(2);
+    expect(statements.some((sql) => sql.includes('FROM catalog'))).toBe(false);
   });
-  it('honours Retry-After on 429', () => {
-    const u: import('./providers').ProvUse = { req: 0, ok: 0, fail: 0, neurons: 0, tokens: 0 };
-    noteFail(u, 30);
-    expect(u.openUntil! - Date.now()).toBeGreaterThan(25_000);
+});
+
+describe('development request intake', () => {
+  it('stores a triage-only task and never tries to enqueue or execute it', async () => {
+    const writes: { sql: string; values: unknown[] }[] = [];
+    const db = {
+      prepare(sql: string) {
+        const stmt = {
+          values: [] as unknown[],
+          bind(...values: unknown[]) { this.values = values; return this; },
+          async run() { writes.push({ sql, values: [...this.values] }); return { success: true, meta: { rows_written: 1 } }; },
+        };
+        return stmt;
+      },
+    };
+    const handlers = new Map<string, (ctx: unknown) => unknown>();
+    registerOrg((method, path, handler) => handlers.set(`${method} ${path}`, handler), {
+      needAdmin: async () => 'owner@example.com',
+      body: async (ctx) => (ctx as { req: Request }).req.json(),
+    });
+    const handler = handlers.get('POST /api/v2/hub/org/dev-request');
+    if (!handler) throw new Error('development request handler was not registered');
+    const result = await handler({
+      req: new Request('https://hub/api/v2/hub/org/dev-request', {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ title: 'تحسين بحث الهاتف', detail: 'إضافة فلتر للمتجر في شاشة البحث.' }),
+      }),
+      env: { DB: db }, url: new URL('https://hub/api/v2/hub/org/dev-request'), p: [], exec: {},
+    });
+    const task = writes.find((x) => x.sql.includes('INSERT INTO org_tasks'));
+    expect(result).toMatchObject({ ok: true, note: expect.stringContaining('للفرز فقط') });
+    expect(task?.values[3]).toBe('mudir');
+    expect(task?.values[4]).toBe('[طلب تطوير] تحسين بحث الهاتف');
+    expect(task?.values[6]).toBe('request');
+    expect(writes.some((x) => x.sql.includes('org_tasks') && x.sql.toLowerCase().includes('queued'))).toBe(false);
   });
 });
 
