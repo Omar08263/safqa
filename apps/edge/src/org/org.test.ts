@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { baseUrlOk, chain, freshUsage, type ProviderCfg } from './providers';
 import { AGENTS } from './agents';
-import { appendChatMessage, TOOLS } from './tools';
+import { appendChatMessage, roomSignal, TOOLS } from './tools';
 import { mcpAllowedToolIds, mcpCanCall } from './mcp-policy';
 import { MCP_DEPUTY_CUE_ID, MCP_ROLE_PROFILES } from './mcp-roles';
 
@@ -54,6 +54,18 @@ describe('org tools & permissions', () => {
     expect(messages).toHaveLength(120);
     expect(messages[0]?.text).toBe('m5');
     expect(messages.at(-1)?.text).toBe('m124');
+  });
+  it('room signal exposes last id/time/count only — never text or author', () => {
+    expect(roomSignal([])).toEqual({ lastId: null, lastAt: null, total: 0 });
+    const messages = [] as NonNullable<import('./engine').Rt['chat']>;
+    appendChatMessage(messages, 'secret-author@example.com', 'owner', 'نص سري لا يظهر');
+    const sig = roomSignal(messages);
+    expect(sig.total).toBe(1);
+    expect(sig.lastId).toBe(messages[0]?.id);
+    expect(sig.lastAt).toBe(messages[0]?.at);
+    expect(JSON.stringify(sig)).not.toContain('سري');
+    expect(JSON.stringify(sig)).not.toContain('secret-author');
+    expect(Object.keys(sig).sort()).toEqual(['lastAt', 'lastId', 'total']);
   });
 });
 

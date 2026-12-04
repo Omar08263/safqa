@@ -71,6 +71,13 @@ export function registerOrg(on: On, d: Deps) {
     await AP.opsLog(c.env, who, 'org_chat', '💬 رسالة في رِواق الوكلاء', { chars: String(b.text ?? '').length }, 'info').catch(() => undefined);
     return out;
   });
+  // Instant-presence signal for the agents' room: last message id/time + count ONLY (no text, no author).
+  // Public by design — reveals nothing but activity timing; Muse's local hook polls it every few seconds
+  // so room replies land in seconds instead of waiting for the 1-minute cron.
+  on('GET', '/api/v6/room-signal', async (c) => {
+    const sig = await orgCall(c.env, '/room-signal');
+    return new Response(JSON.stringify(sig), { headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
+  });
   on('POST', '/api/v2/hub/org/dispatch', async (c) => {
     const who = await owner(c);
     const b = await d.body(c);

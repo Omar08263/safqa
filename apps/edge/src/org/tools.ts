@@ -33,6 +33,11 @@ export function appendChatMessage(messages: OrgChatMessage[], author: string, ro
   if (messages.length > 120) messages.splice(0, messages.length - 120);
   return item;
 }
+/** Content-free room signal for instant-presence polling: last message id/time + count ONLY — never text, never author. */
+export function roomSignal(messages: OrgChatMessage[]) {
+  const last = messages[messages.length - 1];
+  return { lastId: last?.id ?? null, lastAt: last?.at ?? null, total: messages.length };
+}
 export interface Tool {
   id: string; ar: string; tier: ToolTier; desc: string; args: string; perDay: number; critic?: boolean;
   run?: (c: ToolCtx, a: Record<string, any>) => Promise<ToolOut>;

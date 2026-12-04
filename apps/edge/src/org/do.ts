@@ -9,7 +9,7 @@ import { seal } from '../security/crypto';
 import { readMetered } from './reads';
 import type { Env } from '../util';
 import { AGENTS, agentById, type OrgAgent } from './agents';
-import { appendChatMessage, toolById } from './tools';
+import { appendChatMessage, roomSignal, toolById } from './tools';
 import { DEPUTY_ID, isControlRole, mcpAllowedToolIds, mcpCanCall } from './mcp-policy';
 import { mcpRoleById } from './mcp-roles';
 import { callGuardedTool, callMcpTool } from './engine';
@@ -128,6 +128,7 @@ export class OrgDO {
           await this.save();
           return j({ ok: true, message: item, messages: s.rt.chat.slice(-80) });
         }
+        case '/room-signal': return j(roomSignal(s.rt.chat ?? [])); // instant-presence poll: id/time/count only, no content
         case '/council': {
           const topic = String(b.topic ?? '').trim().slice(0, 300);
           if (topic.length < 4) return j({ error: 'اكتب موضوع للمجلس' }, 400);
