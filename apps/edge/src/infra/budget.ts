@@ -112,7 +112,12 @@ export async function flush(env: Env, force = false) {
     await raw.batch([...items.map(([job, a]) => raw.prepare(up).bind(d, job, a.rows + 1, a.ops)), ...reads.map(([job, a]) => raw.prepare(up).bind(d, job, a.rows, a.ops))]);
     if (usedCache?.day === d) usedCache.rows += items.reduce((s, [, a]) => s + a.rows + 1, 0);
     if (readCache?.day === d) readCache.rows += reads.reduce((s, [, a]) => s + a.rows, 0);
-  } catch { /* table not created yet or limit hit: telemetry is best-effort */ }
+  } catch {
+    // Audit B-22: a failed batch must not lose the counts — put them back so the
+    // next flush retries (acc.clear() above already dropped them otherwise).
+    for (const [job, a] of items) { const cur = acc.get(job) ?? { rows: 0, ops: 0 }; cur.rows += a.rows; cur.ops += a.ops; acc.set(job, cur); }
+    for (const [job, a] of reads) { const j = job.slice(5); const cur = racc.get(j) ?? { rows: 0, ops: 0 }; cur.rows += a.rows; cur.ops += a.ops; racc.set(j, cur); }
+  }
   for (const [job, a] of items) aePoint(env, 'writes', [job], [a.rows, a.ops]);
   for (const [job, a] of reads) aePoint(env, 'reads', [job], [a.rows, a.ops]);
 }

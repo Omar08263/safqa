@@ -223,11 +223,16 @@ export async function search(env: Env, sp: URLSearchParams) {
       else if (sort === 'drop') rows.sort((a, b) => String(b.drop_at ?? '').localeCompare(String(a.drop_at ?? '')));
       else if (sort === 'new') rows.sort((a, b) => String(b.first_seen ?? '').localeCompare(String(a.first_seen ?? '')));
       else rows.sort((a, b) => (b.heat ?? 0) - (a.heat ?? 0));
-      const more = rows.length > limit;
-      const pageRows = !store && sort !== 'price' && sort !== '-price' && sort !== 'drop' && sort !== 'new'
+      // Audit A-14: paginate over ONE deterministic ordering (diversified head +
+      // heat-ordered tail). Previously page>0 re-served page-0 content here (or
+      // OFFSET rows the diversification had already shown) — duplicates on scroll.
+      const picked = !store && sort !== 'price' && sort !== '-price' && sort !== 'drop' && sort !== 'new'
         ? diversifyByStore(rows, limit, (r) => String(r.store ?? ''), (r) => Number(r.heat ?? 0))
         : rows.slice(0, limit);
-      return { items: pageRows.map(toCard), page, more, total: null, fuzzy: false, nextCursor: null };
+      const pickedIds = new Set(picked.map((r) => String(r.id)));
+      const ordered = [...picked, ...rows.filter((r) => !pickedIds.has(String(r.id)))];
+      const pageRows = ordered.slice(page * limit, page * limit + limit);
+      return { items: pageRows.map(toCard), page, more: ordered.length > (page + 1) * limit, total: null, fuzzy: false, nextCursor: null };
     }
   }
   const filt: string[] = []; const binds: unknown[] = [];
@@ -249,7 +254,7 @@ export async function search(env: Env, sp: URLSearchParams) {
       // impossible there. LIKE over the view is the Turso search path (same
       // normalised text the Turso LIKE search in shard.ts uses).
       const like = words.map(() => '(c.title LIKE ? OR c.title_ar LIKE ?)').join(' AND ');
-      rows = (await env.DB.prepare(`SELECT ${CARD_COLS} FROM catalog c WHERE ${like}${where} ORDER BY heat DESC LIMIT 300`).bind(...words.flatMap((w) => [`%${w}%`, `%${w}%`]), ...binds).all<Row>()).results;
+      rows = (await env.DB.prepare(`SELECT ${CARD_COLS} FROM catalog c WHERE ${like}${where} ORDER BY heat DESC LIMIT 400`).bind(...words.flatMap((w) => [`%${w}%`, `%${w}%`]), ...binds).all<Row>()).results;
       if (short.length) rows = rows.filter((r) => short.every((s) => normAr(`${r.title} ${r.title_ar ?? ''}`).split(' ').some((w) => w.startsWith(s))));
     } else if (words.length) {
       const strict = words.map(ftsQuote).join(' AND ');
@@ -560,10 +565,20 @@ export async function saveOffers(env: Env, r: Row, offers: Offer[]): Promise<{ c
   let dropPct = r.drop_pct, dropAt = r.drop_at, drop: number | undefined;
   if (r.price && best.p < r.price * 0.995 && live.length) {
     dropPct = Math.round(((r.price - best.p) / r.price) * 1000) / 10; dropAt = now; drop = dropPct;
-    await env.DB.prepare('INSERT INTO drops (product_id, store, old, new, pct, at) VALUES (?,?,?,?,?,?)').bind(r.id, best.s, r.price, best.p, dropPct, now).run();
-    await env.DB.prepare(`INSERT INTO alerts (id,user_id,type,title,body,product_id,read,created_at) SELECT 'al_'||lower(hex(randomblob(8))), user_id, 'price_drop', ?, ?, ?, 0, ? FROM watchlist WHERE product_id=? AND (target IS NULL OR target >= ?)`)
-      .bind(`📉 نزل ${dropPct}%: ${(r.title_ar || r.title).slice(0, 80)}`, `من ${Math.round(r.price)} لـ ${Math.round(best.p)} ج.م في ${storeInfo(best.s).nameAr}`, r.id, now, r.id, best.p).run();
-    if (dropPct >= 5) await env.DB.prepare('INSERT INTO price_events (product_id,old_price,new_price,drop_pct,category,headline,at) VALUES (?,?,?,?,?,?,?)').bind(r.id, r.price, best.p, dropPct, r.category, `${r.title_ar || r.title}`.slice(0, 120), now).run();
+    // Audit B-17: two concurrent writers can both observe the same drop against a
+    // stale r.price and double-insert drops/alerts. Re-read the live best price:
+    // if it is already at/below best.p, another writer recorded this drop — skip.
+    const cur = (isTursoPrimary(env)
+      ? await env.DB.prepare('SELECT MIN(price) AS p FROM offers WHERE product_id=? AND in_stock=1').bind(r.id).first<{ p: number | null }>()
+      : await env.DB.prepare('SELECT price AS p FROM catalog WHERE id=?').bind(r.id).first<{ p: number | null }>()
+    ).catch(() => null);
+    const alreadyRecorded = cur?.p != null && Number(cur.p) <= best.p;
+    if (!alreadyRecorded) {
+      await env.DB.prepare('INSERT INTO drops (product_id, store, old, new, pct, at) VALUES (?,?,?,?,?,?)').bind(r.id, best.s, r.price, best.p, dropPct, now).run();
+      await env.DB.prepare(`INSERT INTO alerts (id,user_id,type,title,body,product_id,read,created_at) SELECT 'al_'||lower(hex(randomblob(8))), user_id, 'price_drop', ?, ?, ?, 0, ? FROM watchlist WHERE product_id=? AND (target IS NULL OR target >= ?)`)
+        .bind(`📉 نزل ${dropPct}%: ${(r.title_ar || r.title).slice(0, 80)}`, `من ${Math.round(r.price)} لـ ${Math.round(best.p)} ج.م في ${storeInfo(best.s).nameAr}`, r.id, now, r.id, best.p).run();
+      if (dropPct >= 5) await env.DB.prepare('INSERT INTO price_events (product_id,old_price,new_price,drop_pct,category,headline,at) VALUES (?,?,?,?,?,?,?)').bind(r.id, r.price, best.p, dropPct, r.category, `${r.title_ar || r.title}`.slice(0, 120), now).run();
+    }
   }
   const ageH = dropAt ? (Date.now() - Date.parse(dropAt)) / 3600_000 : 999;
   const claimed = best.l && best.l > best.p ? ((best.l - best.p) / best.l) * 100 : 0;
@@ -771,6 +786,15 @@ export async function meta(env: Env) {
     const c = await readCounters(env).catch(() => null);
     if (c) return { products: c.products, offers: c.offers, stores: [...c.stores].map(([store, n]) => ({ store, n })), cats: [...c.cats].map(([category, n]) => ({ category, n })), fromCounters: true, source: c.source };
     const scanned = await memo(env, 'meta:live', 60, async () => {
+      // Turso-primary: scan the split tables, never the catalog VIEW (its per-row
+      // JSON subqueries made these GROUP BYs take seconds and blow the meta deadline).
+      if (isTursoPrimary(env)) {
+        const [l, sc] = await Promise.all([
+          env.DB.prepare('SELECT (SELECT COUNT(*) FROM products) AS products, (SELECT COUNT(*) FROM offers) AS offers').first<{ products: number; offers: number }>(),
+          env.DB.prepare('SELECT store, COUNT(DISTINCT product_id) AS n FROM offers GROUP BY store').all<Row>(),
+        ]);
+        return { products: l?.products ?? 0, offers: l?.offers ?? 0, stores: sc.results.map((r) => ({ store: String(r.store), n: Number(r.n) })) };
+      }
       const [l, sc] = await Promise.all([
         env.DB.prepare('SELECT COUNT(*) AS products, COALESCE(SUM(n_offers),0) AS offers FROM catalog').first<{ products: number; offers: number }>(),
         env.DB.prepare('SELECT store, COUNT(*) AS n FROM catalog GROUP BY store').all<Row>(),
@@ -779,18 +803,23 @@ export async function meta(env: Env) {
     });
     return { ...scanned, cats: null as { category: string; n: number }[] | null, fromCounters: false };
   })();
-  const [blobRow, liveCounts, sm, turso, storesRes, catsMemo, drops24, tiers] = await Promise.all([
+  const [blobRow, liveCounts, sm, turso, storesRes, drops24, tiers] = await Promise.all([
     env.DB.prepare("SELECT value FROM settings WHERE key='catalog_meta'").first<{ value: string }>(),
     liveCountsP,
     // Turso-only (2026-12-04): shard counts already ignored when Turso serves — skip the D1 shard read.
     isTursoPrimary(env) ? Promise.resolve(null) : shardMeta(env).catch(() => null),
     tursoCounts(env).catch(() => null),
     env.DB.prepare('SELECT * FROM stores ORDER BY products DESC').all<Row>(),
-    memo(env, 'meta:cats', 3 * 3600, async () => (await env.DB.prepare('SELECT category, COUNT(*) n FROM catalog GROUP BY category').all<Row>()).results),
     // drops24 was an unmemoised index-range COUNT on every meta() call (2026-12-03 fix: 60 s memo).
     memo(env, 'meta:drops24', 60, async () => (await env.DB.prepare('SELECT COUNT(*) n FROM drops WHERE at > ?').bind(new Date(Date.now() - 86400_000).toISOString()).first<{ n: number }>())?.n ?? 0),
     tiersInfo(env).catch(() => ({ A: 0, B: 0, at: null as string | null })),
   ]);
+  // Category counts: the summary counters carry them — the 3 h memo scan below is
+  // only a fallback, computed lazily so a cold memo never delays meta(). In Turso
+  // mode it scans the split products table: the catalog VIEW's per-row JSON
+  // subqueries made this GROUP BY take ~2.7 s, blowing the 2.5 s failover deadline
+  // and serving the stale 229-product static snapshot (ZG smoke, 2026-12-04).
+  const catsMemo = liveCounts.cats?.length ? [] : await memo(env, 'meta:cats', 3 * 3600, async () => (await env.DB.prepare(isTursoPrimary(env) ? 'SELECT category, COUNT(*) n FROM products GROUP BY category' : 'SELECT category, COUNT(*) n FROM catalog GROUP BY category').all<Row>()).results);
   const cats = liveCounts.cats?.length ? liveCounts.cats : catsMemo;
   // Exact self-seed (best-effort, fire-and-forget): the first successful scan after
   // migration 0017 lands seeds the counters; from then on meta() reads counters only.

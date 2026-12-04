@@ -49,7 +49,7 @@ export function registerSystems(on: On, d: { needAdmin: (c: any) => Promise<stri
   // Reads the same sources as the product page (main D1 + shard + Turso when on), each best-effort:
   // a main-D1-only read returned found:false for shard products and during D1 quota exhaustion,
   // which blanked every share card (the /status «صفحات المنتجات + كارت المشاركة» red, 2026-12-03).
-  on('GET', '/api/v6/card/:id', (c) => cached(c.req, 1800, async () => {
+  on('GET', '/api/v6/card/:id', (c) => cached(c.req, 300, async () => {
     const id = str(c.p[0], 40);
     const tmode = await tursoReadMode(c.env).catch(() => 'off' as const);
     const [mainRow, shardRow, tursoRow] = await Promise.all([

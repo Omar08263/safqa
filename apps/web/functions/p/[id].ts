@@ -26,7 +26,7 @@ export const onRequestGet = async (ctx: { request: Request; env: Env; params: { 
   if (!/^p[0-9a-f]{20}$/.test(id) || !page.headers.get('content-type')?.includes('text/html')) return page;
   let card: Card | null = null;
   try {
-    const [on, r] = await Promise.all([seoOn(), fetch(`${API}/api/v6/card/${id}`, { cf: { cacheTtl: 1800, cacheEverything: true } } as RequestInit)]);
+    const [on, r] = await Promise.all([seoOn(), fetch(`${API}/api/v6/card/${id}`, { cf: { cacheTtl: 300, cacheEverything: true } } as RequestInit)]);
     if (on && r.ok) card = (await r.json()) as Card;
   } catch { /* fall back to the plain shell */ }
   if (!card?.found) return page;

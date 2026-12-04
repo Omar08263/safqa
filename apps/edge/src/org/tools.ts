@@ -103,7 +103,7 @@ export const TOOLS: Tool[] = [
       const s = await cached('org:stats', 3600, async () => {
         const day = new Date(Date.now() - 86400_000).toISOString();
         const [cat, drops, subs] = await Promise.all([
-          c.env.DB.prepare('SELECT MAX(rowid) n FROM catalog').first<{ n: number }>(), // ≈ catalog size, 1 row read (no COUNT(*) scan)
+          c.env.DB.prepare(isTursoPrimary(c.env) ? 'SELECT COUNT(*) n FROM products' : 'SELECT MAX(rowid) n FROM catalog').first<{ n: number }>(), // catalog size (Turso catalog is a VIEW without rowid — count the split products table)
           c.env.DB.prepare('SELECT COUNT(*) n FROM drops WHERE at > ?').bind(day).first<{ n: number }>().catch(() => null), // drops_at index range
           c.env.DB.prepare("SELECT COUNT(*) n FROM notif_prefs WHERE opted_in=1 AND mode<>'off'").first<{ n: number }>().catch(() => null), // small table
         ]);

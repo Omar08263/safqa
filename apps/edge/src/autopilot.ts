@@ -5,6 +5,7 @@
 // AI use is tiny (≈2–4 calls/day): curation headline + daily report, cached,
 // with template fallbacks when the free Workers AI quota is gone.
 import { legacyFrom } from './infra/legacy-products';
+import { isTursoPrimary } from './infra/tursodb';
 import { edgeCacheGet, edgeCachePut } from './infra/state';
 import { aiBudgetLeft, llm } from './ai';
 import { analyze } from '../../web/src/lib/moderation';
@@ -192,7 +193,14 @@ async function mizan(env: Env): Promise<Result> {
 
 /** 🔭 Catalog health + recrawl requests. */
 async function kashaf(env: Env): Promise<Result> {
-  const meta = parseJ<{ recordedAt?: string; products?: number; pushedAt?: string }>((await env.DB.prepare("SELECT value FROM settings WHERE key='snapshot_meta'").first<{ value: string }>())?.value, {});
+  let meta = parseJ<{ recordedAt?: string; products?: number; pushedAt?: string }>((await env.DB.prepare("SELECT value FROM settings WHERE key='snapshot_meta'").first<{ value: string }>())?.value, {});
+  // Turso-primary: snapshot pushes no longer land (the hunter writes the catalog
+  // directly), so snapshot_meta stays absent and ageH pinned at 999 -> hourly false
+  // recrawl escalations. Freshness truth = the catalog's own MAX(updated_at).
+  if (isTursoPrimary(env) && !meta.recordedAt) {
+    const r = await env.DB.prepare('SELECT MAX(updated_at) AS mu, COUNT(*) AS n FROM products').first<{ mu: string | null; n: number }>().catch(() => null);
+    if (r?.mu) meta = { recordedAt: r.mu, products: r.n };
+  }
   const prev = parseJ<{ products?: number }>((await env.DB.prepare("SELECT value FROM settings WHERE key='kashaf_prev'").first<{ value: string }>())?.value, {});
   const ageH = meta.recordedAt ? (Date.now() - Date.parse(meta.recordedAt)) / 3600_000 : 999;
   const notes: string[] = [`${meta.products ?? 0} منتج، عمر الأسعار ${ageH.toFixed(1)} ساعة`];
@@ -205,7 +213,7 @@ async function kashaf(env: Env): Promise<Result> {
   if (prev.products && meta.products && meta.products < prev.products * 0.7) {
     await escalate(env, 'kashaf', 'shrink', `shrink:${meta.recordedAt}`, 'عدد المنتجات نزل فجأة', `من ${prev.products} لـ ${meta.products}. ممكن متجر قفل الوصول أو السحب فشل جزئيًا.`, [{ id: 'ack', ar: 'تمام' }]);
   }
-  const deadStores = (await env.DB.prepare("SELECT store, COUNT(*) AS n FROM products WHERE store IS NOT NULL GROUP BY store").all<{ store: string; n: number }>()).results;
+  const deadStores = (await env.DB.prepare(`SELECT store, COUNT(*) AS n FROM ${legacyFrom(env)} WHERE store IS NOT NULL GROUP BY store`).all<{ store: string; n: number }>()).results;
   await env.DB.prepare("INSERT OR REPLACE INTO settings (key,value) VALUES ('kashaf_prev',?)").bind(JSON.stringify({ products: meta.products, stores: deadStores.length, at: nowIso() })).run();
   return { ok: true, note: notes.join(' · '), xp: 2 };
 }

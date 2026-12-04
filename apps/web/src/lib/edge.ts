@@ -24,9 +24,11 @@ export async function edgeUp(force = false): Promise<boolean> {
     const r = await (realFetch ?? fetch)(`${EDGE_URL}/api/health`, { signal: ctl.signal });
     clearTimeout(t);
     // Health is liveness (always 200 now); "up" for forwarded account calls still requires the
-    // real DB — during D1 quota exhaustion the demo engine keeps serving locally as before.
+    // real DB — during quota exhaustion the demo engine keeps serving locally as before.
+    // Turso-primary (2026-12-04): health reports db='turso' — accept it, or every
+    // forwarded call (auth/watchlist/alerts/chat) falls to the frozen demo engine.
     const body = r.ok ? (await r.json().catch(() => null)) as { db?: string } | null : null;
-    healthy = r.ok && body?.db === 'd1';
+    healthy = r.ok && (body?.db === 'd1' || body?.db === 'turso');
   } catch {
     healthy = false;
   }

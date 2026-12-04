@@ -54,6 +54,12 @@
    "file": "telegram.ts",
    "plan": "SCAN products",
    "why": "legacy products table (~230 rows, box daily refresh)"
+  },
+  {
+   "sql": "SELECT MAX(updated_at) AS mu, COUNT(*) AS n FROM products",
+   "file": "autopilot.ts",
+   "plan": "SCAN products",
+   "why": "kashaf freshness in Turso-primary mode (2026-12-04): runs hourly, Turso-side only (never a D1 serving path); idx_products_updated exists in Turso so MAX() is an index seek there"
   }
  ]
 }
