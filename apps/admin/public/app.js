@@ -7,7 +7,7 @@ import { installSystems } from './systems.js';
 import { installConnections } from './connections.js';
 import { installGate } from './gate.js?v=2';
 import { installCommunity } from './community.js';
-import { installOrg } from './org.js?v=7';
+import { installOrg } from './org.js?v=8';
 import { installOffline } from './offline-ai.js?v=1';
 import { installSecurity, otpView } from './security.js';
 import { makeApi } from './cmd.js?v=2';

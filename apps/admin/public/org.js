@@ -103,10 +103,13 @@ export function installOrg({ PAGES, VIEWS, api, post, esc, ago, toast }) {
 
   let freshToken = null; // shown once, right after it is created; never stored
   let tokenNeedsSelect = false;
-  function mcpHtml(o) {
+  function mcpRoleOptions(o) {
     const agents = (o.agents || []).filter((a) => a.every > 0 || a.id === 'deputy');
     const mcpRoles = o.mcpRoles || [];
-    const roles = [...agents.filter((a) => a.id === 'mudir'), ...mcpRoles, ...agents.filter((a) => a.id !== 'mudir')];
+    return [...agents.filter((a) => a.id === 'mudir'), ...mcpRoles, ...agents.filter((a) => a.id !== 'mudir')];
+  }
+  function mcpHtml(o) {
+    const roles = mcpRoleOptions(o);
     const roleName = (id) => roles.find((a) => a.id === id)?.ar || 'دور غير متاح';
     const cl = (o.cfg.mcp || []).filter((c) => !c.revoked);
     const acts = o.actions.filter((x) => String(x.agent).startsWith('mcp:')).slice(0, 8);
@@ -189,6 +192,7 @@ export function installOrg({ PAGES, VIEWS, api, post, esc, ago, toast }) {
     v.querySelector('#cform').onsubmit = (e) => { e.preventDefault(); const topic = v.querySelector('#ctopic').value.trim(); if (topic.length < 4) return toast('اكتب موضوع'); e.target.querySelector('button').disabled = true; play('chime'); act(() => post('/api/v2/hub/org/council', { topic }), '🏛️ المجلس اتعقد — هتشوف النقاش وهو بيحصل'); };
     const mrole = v.querySelector('#magent');
     const mcontrolWrap = v.querySelector('#mcontrol-wrap');
+    const roles = mcpRoleOptions(o);
     const syncMcpScopes = () => {
       const role = roles.find((x) => x.id === mrole.value);
       const canControl = mrole.value === 'mudir' || mrole.value === 'deputy' || Boolean(role?.control);
