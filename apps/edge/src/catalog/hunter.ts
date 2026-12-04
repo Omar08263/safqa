@@ -3,6 +3,7 @@
 // The Worker owns matching, history and the write budget, so the crawler never holds a Cloudflare credential:
 // only a random HUNTER_TOKEN shared secret.
 import * as Budget from '../infra/budget';
+import { isTursoPrimary } from '../infra/tursodb';
 import { sget, sput } from '../infra/state';
 import type { Env } from '../util';
 import { fail, nowIso, parseJ, str, timingSafeEqual } from '../util';
@@ -23,9 +24,12 @@ function authed(env: Env, req: Request) {
   if (!env.HUNTER_TOKEN || !ok) fail(401, 'unauthorized', 'hunter token required');
 }
 
-/** Cron trickle: replay a few queued overflow items when the D1 budget has room. Never throws. */
+/** Cron trickle: replay a few queued overflow items when the write budget has room. Never throws.
+ * Turso-only (2026-12-04): the D1 quota latches (exhausted/readsExhausted) reflect the
+ * silent-backup D1 only — they must never gate Turso writes, so they apply only in d1/dual mode. */
 export async function drainOverflow(env: Env, limit = 6): Promise<{ replayed: number; failed: number; remaining: number | null } | null> {
-  if (!ovConfigured(env) || Budget.exhausted() || Budget.readsExhausted()) return null;
+  if (!ovConfigured(env)) return null;
+  if (!isTursoPrimary(env) && (Budget.exhausted() || Budget.readsExhausted())) return null;
   const used = await Budget.usedToday(env);
   const room = Math.max(0, Math.floor((Budget.BG_CAP - used) / ROWS_PER_ITEM));
   if (room <= 0) return null;
@@ -132,8 +136,10 @@ export function registerHunter(on: On) {
     const b = (await c.req.json().catch(() => ({}))) as { limit?: number };
     const used = await Budget.usedToday(c.env);
     const room = Math.max(0, Math.floor((Budget.BG_CAP - used) / ROWS_PER_ITEM));
-    if (room <= 0 || Budget.exhausted()) return { ok: false, budget: true, used, bgCap: Budget.BG_CAP };
-    if (Budget.readsExhausted()) return { ok: false, budget: true, readsExhausted: true, used, bgCap: Budget.BG_CAP };
+    if (room <= 0) return { ok: false, budget: true, used, bgCap: Budget.BG_CAP };
+    // Turso-only (2026-12-04): D1 quota latches gate only d1/dual mode — Turso writes proceed.
+    if (!isTursoPrimary(c.env) && Budget.exhausted()) return { ok: false, budget: true, used, bgCap: Budget.BG_CAP };
+    if (!isTursoPrimary(c.env) && Budget.readsExhausted()) return { ok: false, budget: true, readsExhausted: true, used, bgCap: Budget.BG_CAP };
     const limit = Math.max(1, Math.min(Number(b.limit ?? 6) || 6, room));
     const r = await ovReplay(c.env, limit, async (item) => {
       const saved = await upsertOffer(c.env, item.ex, item.url, item.store, 'overflow-replay');
