@@ -86,9 +86,9 @@ function Composer({ onSend, linked, placeholder }: { onSend: (text: string, att:
     <div>
       {att.length ? <div className="mb-2 flex flex-wrap gap-2">{att.map((a) => <span key={a.id} className="rounded-full border border-border px-2 py-0.5 text-xs">📎 {a.name}</span>)}</div> : null}
       <div className="flex items-center gap-2">
-        <label className={`press grid h-11 w-11 shrink-0 cursor-pointer place-items-center rounded-full border border-border ${linked ? '' : 'pointer-events-none opacity-40'}`} title="صور / فيديو / PDF" aria-label="ارفع صورة أو فيديو أو PDF">
+        <label className={`press grid h-11 w-11 shrink-0 cursor-pointer place-items-center rounded-full border border-border ${linked ? '' : 'pointer-events-none opacity-40'}`} title="صور / فيديو / PDF">
           <Paperclip className="h-4 w-4" />
-          <input type="file" accept="image/*,video/mp4,video/webm,application/pdf" className="hidden" onChange={(e) => void pick(e.target.files?.[0])} />
+          <input type="file" accept="image/*,video/mp4,video/webm,application/pdf" className="hidden" aria-label="ارفع صورة أو فيديو أو PDF" onChange={(e) => void pick(e.target.files?.[0])} />
         </label>
         <input disabled={!linked} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) void send(); }} placeholder={placeholder} className="h-11 min-w-0 flex-1 rounded-full border border-border bg-transparent px-4" />
         <button type="button" disabled={!linked || busy} onClick={() => void send()} aria-label="ابعت" className="press grid h-11 w-11 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground">{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}</button>
