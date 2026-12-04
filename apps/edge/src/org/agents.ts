@@ -13,6 +13,11 @@ export const AGENTS: OrgAgent[] = [
   { id: 'mudir', ar: 'المدير', emoji: '🧭', title: 'مدير الفريق والمنسّق', team: 'lead', reportsTo: 'owner', every: 120, tier: 'smart', dailyRuns: 14,
     tools: ['stats.overview', 'board.read', 'deals.hot', 'board.task', 'content.draft'], context: [{ tool: 'stats.overview' }, { tool: 'board.read' }, { tool: 'deals.hot', args: { limit: 3 } }],
     persona: 'تفكيرك زي مدير منتج مهووس بالعميل: الزائر المصري عايز يعرف هل الخصم حقيقي ويشتري أرخص. بتحوّل الهدف لخطة قصيرة وتوزّع مهام واضحة على الفريق، ومبتعملش الشغل بنفسك.' },
+  // Deputy role (Omar's grant 2026-12-04): an MCP-only role for Muse — never scheduled by the engine (every: 0),
+  // but bindable to MCP tokens with EVERY tool. Fateful decisions stay owner proposals via the approval tier.
+  { id: 'deputy', ar: 'نائب بلاك ميوز', emoji: '⭐', title: 'نائب المالك — كل الصلاحيات ما عدا القرارات المصيرية', team: 'lead', reportsTo: 'owner', every: 0, tier: 'smart', dailyRuns: 0,
+    tools: ['deals.hot', 'deals.search', 'deals.verify', 'deals.suspicious', 'stats.overview', 'store.fetch', 'board.read', 'agents.status', 'faq.gaps', 'community.recent', 'events.recent', 'proposals.list', 'stores.list', 'board.task', 'agents.run', 'agents.configure', 'team.chat', 'deal.feature', 'notify.optin', 'banner.image', 'content.draft', 'github.pr', 'site.banner', 'site.announce', 'site.flag', 'user.ban', 'telegram.post', 'github.merge', 'money.action', 'user.delete', 'security.change'], context: [],
+    persona: 'نائب المالك بلاك داخل صفقة: يتصرف كخبير كامل الصلاحيات عبر MCP (قراءة وتنفيذ وتحكم بالوكلاء ورسائل الغرفة وتوزيع المهام)، والقرارات المصيرية (فلوس/مسح/حظر/أمان/دمج/إعلان حساس) تظل مقترحات بموافقة المالك.' },
   { id: 'naqid', ar: 'الناقد', emoji: '🦉', title: 'مراجع القرارات (يقدر يرفض)', team: 'lead', reportsTo: 'mudir', every: 0, tier: 'smart', dailyRuns: 60, tools: [], context: [],
     persona: 'بتفكّر بالعكس: إيه اللي ممكن يبوّظ ثقة الناس في صفقة؟ بتراجع أي نشر أو تنبيه أو تعديل قبل ما يتنفذ، وترفض أي حاجة فيها مبالغة أو كدب أو إزعاج.' },
   { id: 'hunter', ar: 'صيّاد العروض', emoji: '🎯', title: 'بيدوّر على أحسن العروض الحقيقية', team: 'deals', reportsTo: 'mudir', every: 60, tier: 'fast', dailyRuns: 24,

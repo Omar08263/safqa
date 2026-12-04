@@ -12,8 +12,13 @@ Claude Code, Cursor, a local Ollama agent (NousResearch Hermes-Agent, Open WebUI
   (`perms`) are applied. Disabling a role in Hub immediately makes its MCP token read-only; re-enabling restores only the scopes the token already had.
   Legacy unbound tokens fail closed to read-only tools; revoke and recreate them with a role to restore actions.
 * Scopes: **قراءة** (default); **أدوات الدور** unlocks that role's auto and approval-proposal tools; **تحكم بالوكلاء** is a separate
-  opt-in available only for the `mudir` role (`agents_run`, `agents_configure`, and sending `team_chat`). `team_chat` read and `agents_status`
+  opt-in available only for the `mudir` and `deputy` roles (`agents_run`, `agents_configure`, and sending `team_chat`). `team_chat` read and `agents_status`
   remain read-only. Sensitive actions still create owner proposals.
+* Deputy role **نائب بلاك ميوز** (`deputy`, owner's grant 2026-12-04): an MCP-only role (never scheduled by the org engine) holding
+  **every** tool — all reads, all auto tools, agent control, room chat, and the `board_task` delegation tool (exposed to no other
+  role-bound token). Fateful decisions (`money_action`, `user_delete`, `user_ban`, `security_change`, `github_merge`, sensitive
+  `site_announce`) remain approval-tier: they only ever create an owner proposal. The owner can still revoke single tools
+  (`perms`) or disable the role in Hub, which drops its tokens to read-only.
 
 ## What a client can do
 
@@ -21,12 +26,13 @@ Claude Code, Cursor, a local Ollama agent (NousResearch Hermes-Agent, Open WebUI
 |---|---|---|
 | 👁️ read | أدوات القراءة الموجودة ضمن الدور المختار؛ دور `mudir` يضيف `agents_status` وقراءة `team_chat` | runs; indexed + `LIMIT` queries only |
 | ⚡ auto (token needs «أدوات الدور») | أدوات `auto` التابعة للدور المختار، مثل `deal_feature`, `notify_optin`, `banner_image`, `content_draft`, `github_pr` (content PR, never merge) | runs inside the same per-day caps as the agents; critic-marked tools require the critic |
-| 🛡️ control (اختياري للمدير فقط) | `agents_run`, `agents_configure`, وإرسال رسائل عبر `team_chat` | لا يفتح أدوات الكتابة الأخرى؛ يحترم الإيقاف وحدود التشغيل |
+| 🛡️ control (اختياري للمدير ونائب بلاك ميوز فقط) | `agents_run`, `agents_configure`, وإرسال رسائل عبر `team_chat` | لا يفتح أدوات الكتابة الأخرى؛ يحترم الإيقاف وحدود التشغيل |
 | ✋ approval (token needs «أدوات الدور») | أدوات الموافقة التابعة للدور المختار فقط | **never executes** — creates a proposal in the Hub; only the owner can approve |
 
 Every call is logged in `org_actions` as agent `mcp:<client name>` (Hub shows the client's calls and last use), counts
 against the org's D1 read share (200k rows/day) and shared per-tool daily caps, and is limited to **20 calls/min per client**.
-The MCP surface does not expose the free-form `board_task` delegation tool. The global
+The MCP surface does not expose the free-form `board_task` delegation tool to role-bound tokens — except the owner's `deputy`
+role, which holds it under the same daily caps. The global
 kill switch blocks agent runs and other write tools; read tools and `team_chat` remain available so the owner and connected
 agents can coordinate safely while execution is paused. D1 quota exhaustion pauses work that depends on the database.
 

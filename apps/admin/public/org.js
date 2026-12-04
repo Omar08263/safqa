@@ -34,7 +34,7 @@ export function installOrg({ PAGES, VIEWS, api, post, esc, ago, toast }) {
         ${a.every ? `<button class="switch ${on ? 'on' : ''}" data-en aria-label="تشغيل/إيقاف ${esc(a.ar)}"></button>` : ''}
       </div>
       <div class="row small" style="flex-wrap:wrap;gap:6px;margin-top:8px"><span class="pill ${st[1]}">${busy ? '<span class="spin sm"></span>' : ''}${st[0]}</span>
-        ${a.every ? `<span class="pill mut">كل <bdi>${a.every >= 60 ? a.every / 60 : a.every}</bdi> ${a.every >= 60 ? 'ساعة' : 'دقيقة'}</span>` : '<span class="pill mut">بيراجع قبل التنفيذ</span>'}
+        ${a.every ? `<span class="pill mut">كل <bdi>${a.every >= 60 ? a.every / 60 : a.every}</bdi> ${a.every >= 60 ? 'ساعة' : 'دقيقة'}</span>` : a.id === 'deputy' ? '<span class="pill mut">دور MCP — نائب المالك</span>' : '<span class="pill mut">بيراجع قبل التنفيذ</span>'}
         <span class="pill mut">النهارده ${n(rt.runsToday)} / ${n(a.dailyRuns)}</span></div>
       <div class="small muted" style="margin-top:6px">آخر تشغيل: ${rt.lastRun ? ago(rt.lastRun) : '—'}${a.every ? ` · الجاي: ${later(rt.nextRun)}` : ''} · الموديل: <span dir="ltr" class="mono">${shortModel(rt.model)}</span></div>
       ${rt.note ? `<p class="org-note">${esc(rt.note)}</p>` : ''}
@@ -104,7 +104,7 @@ export function installOrg({ PAGES, VIEWS, api, post, esc, ago, toast }) {
   let freshToken = null; // shown once, right after it is created; never stored
   let tokenNeedsSelect = false;
   function mcpHtml(o) {
-    const roles = (o.agents || []).filter((a) => a.every > 0);
+    const roles = (o.agents || []).filter((a) => a.every > 0 || a.id === 'deputy');
     const roleName = (id) => roles.find((a) => a.id === id)?.ar || 'دور غير متاح';
     const cl = (o.cfg.mcp || []).filter((c) => !c.revoked);
     const acts = o.actions.filter((x) => String(x.agent).startsWith('mcp:')).slice(0, 8);
@@ -187,7 +187,7 @@ export function installOrg({ PAGES, VIEWS, api, post, esc, ago, toast }) {
     v.querySelector('#cform').onsubmit = (e) => { e.preventDefault(); const topic = v.querySelector('#ctopic').value.trim(); if (topic.length < 4) return toast('اكتب موضوع'); e.target.querySelector('button').disabled = true; play('chime'); act(() => post('/api/v2/hub/org/council', { topic }), '🏛️ المجلس اتعقد — هتشوف النقاش وهو بيحصل'); };
     const mrole = v.querySelector('#magent');
     const mcontrolWrap = v.querySelector('#mcontrol-wrap');
-    const syncMcpScopes = () => { const manager = mrole.value === 'mudir'; mcontrolWrap.hidden = !manager; if (!manager) v.querySelector('#mcontrol').checked = false; };
+    const syncMcpScopes = () => { const manager = mrole.value === 'mudir' || mrole.value === 'deputy'; mcontrolWrap.hidden = !manager; if (!manager) v.querySelector('#mcontrol').checked = false; };
     mrole.onchange = syncMcpScopes; syncMcpScopes();
     v.querySelector('#mform').onsubmit = (e) => {
       e.preventDefault();
