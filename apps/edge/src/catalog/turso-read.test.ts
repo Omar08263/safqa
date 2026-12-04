@@ -11,13 +11,13 @@ describe('buildTursoSearchSql', () => {
     expect(sql).toContain('ORDER BY o.price ASC LIMIT 400');
     expect(args).toEqual(['amazon-eg']);
   });
-  it('text tokens become title/title_ar LIKE pairs, capped at 6 tokens', () => {
+  it('text tokens become one FTS5 MATCH of prefix phrases, capped at 6 tokens', () => {
     const { sql, args } = buildTursoSearchSql({ q: 'iphone 15 pro max ultra mega extra words here', store: null, cat: 'phones', min: 100, max: 9000, cond: 'new', inStock: true, limit: 40 });
     expect(sql).toContain('p.category=?');
     expect(sql).toContain('o.in_stock=1');
-    expect((sql.match(/p\.title LIKE/g) ?? []).length).toBe(6);
-    expect(args).toContain('%iphone%');
-    expect(args).not.toContain('%here%');
+    expect(sql).toContain('products_fts MATCH ?');
+    expect(args).toContain('"iphone"* "15"* "pro"* "max"* "ultra"* "mega"*');
+    expect(args.join(' ')).not.toContain('here');
   });
 });
 
