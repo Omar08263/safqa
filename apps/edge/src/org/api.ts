@@ -8,7 +8,7 @@ import { handleMcp } from './mcp';
 import { MCP_ROLE_PROFILES } from './mcp-roles';
 import { hubConnections, neuronBudget, PRESETS, WORKERS_AI } from './providers';
 import { readBudget } from './reads';
-import { toolById } from './tools';
+import { roomSignal, toolById } from './tools';
 
 type Ctx = { req: Request; env: Env; url: URL; p: string[]; exec: ExecutionContext };
 type On = (m: string, path: string, h: (c: Ctx) => unknown) => void;
@@ -75,8 +75,16 @@ export function registerOrg(on: On, d: Deps) {
   // Public by design — reveals nothing but activity timing; Muse's local hook polls it every few seconds
   // so room replies land in seconds instead of waiting for the 1-minute cron.
   on('GET', '/api/v6/room-signal', async (c) => {
-    const sig = await orgCall(c.env, '/room-signal');
-    return new Response(JSON.stringify(sig), { headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
+    const headers = { 'content-type': 'application/json', 'cache-control': 'no-store' };
+    const stub = orgStub(c.env);
+    const direct = await stub.fetch('https://org/room-signal');
+    if (direct.ok) return new Response(JSON.stringify(await direct.json()), { headers });
+    // A long-lived DO instance may still run pre-signal code until it restarts; compute the same
+    // content-free signal from the room read instead (message text never leaves the Worker).
+    const room = await stub.fetch('https://org/room', { method: 'POST', body: JSON.stringify({ action: 'read' }) });
+    if (!room.ok) fail(502, 'org', 'signal unavailable');
+    const j = (await room.json()) as { messages?: { id: string; at: string; author: string; role: 'owner' | 'agent'; text: string }[] };
+    return new Response(JSON.stringify(roomSignal(j.messages ?? [])), { headers });
   });
   on('POST', '/api/v2/hub/org/dispatch', async (c) => {
     const who = await owner(c);
