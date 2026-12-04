@@ -849,11 +849,14 @@ export async function meta(env: Env) {
   // (it already includes the shard stores — adding shardMeta again would double-count).
   const tmodeMeta = await tursoReadMode(env).catch(() => 'off' as const);
   const useTursoCounts = tmodeMeta === 'on' && turso != null;
-  if (useTursoCounts) {
+  // Fresh summary counters already carry per-store/per-category counts (bumped on
+  // every write, reconciled 6-hourly) — only pay the extra Turso GROUP BYs when
+  // they don't. Headline products/offers still come from tursoCounts (exact).
+  if (useTursoCounts && !(liveCounts.fromCounters && liveCounts.stores.length)) {
     const ts = await tursoStoreCounts(env).catch(() => null);
     if (ts) { countByStore.clear(); for (const s of ts) countByStore.set(s.store, s.n); }
   }
-  const catsFinal = useTursoCounts ? ((await tursoCatCounts(env).catch(() => null)) ?? cats) : cats;
+  const catsFinal = useTursoCounts && !(liveCounts.fromCounters && liveCounts.cats?.length) ? ((await tursoCatCounts(env).catch(() => null)) ?? cats) : cats;
   return {
     ...m,
     products: useTursoCounts ? turso!.products : liveCounts.products + (countersFromTurso ? 0 : sm?.products ?? 0),
