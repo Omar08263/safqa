@@ -104,13 +104,15 @@ export function installOrg({ PAGES, VIEWS, api, post, esc, ago, toast }) {
   let freshToken = null; // shown once, right after it is created; never stored
   let tokenNeedsSelect = false;
   function mcpHtml(o) {
-    const roles = (o.agents || []).filter((a) => a.every > 0);
+    const agents = (o.agents || []).filter((a) => a.every > 0);
+    const mcpRoles = o.mcpRoles || [];
+    const roles = [...agents.filter((a) => a.id === 'mudir'), ...mcpRoles, ...agents.filter((a) => a.id !== 'mudir')];
     const roleName = (id) => roles.find((a) => a.id === id)?.ar || 'دور غير متاح';
     const cl = (o.cfg.mcp || []).filter((c) => !c.revoked);
     const acts = o.actions.filter((x) => String(x.agent).startsWith('mcp:')).slice(0, 8);
     const url = 'https://safqa-api.safqaeg.workers.dev/mcp';
     return `<div class="card"><b style="font-size:17px">🔌 ربط Cue والعملاء عبر MCP</b>
-      <p class="small muted">كل توكن يرتبط بدور واحد ويشوف أدواته المسموحة فقط. اختر «المدير» للوصول لحالة الفريق والدردشة؛ صلاحية تشغيل/إيقاف الوكلاء منفصلة. الإجراءات الحساسة تظل اقتراحات للمالك. الرابط: <span dir="ltr" class="mono">${esc(url)}</span> — الشرح في <span dir="ltr" class="mono">docs/mcp.md</span>.</p>
+      <p class="small muted">كل توكن يرتبط بدور واحد ويشوف أدواته المسموحة فقط. دور «نائب بلاك كيو» مستقل عن الوكلاء المجدولين، ويتيح قدرات القراءة والتنفيذ؛ الأدوات الحساسة تظل اقتراحات تنتظر موافقتك. الرابط: <span dir="ltr" class="mono">${esc(url)}</span> — الشرح في <span dir="ltr" class="mono">docs/mcp.md</span>.</p>
       ${freshToken ? `<div class="org-note" role="status"><b>🔑 انسخ التوكن دلوقتي — مش هيتعرض تاني:</b><small class="muted" style="display:block">لو النسخ التلقائي ما اشتغلش، اضغط على الحقل وحدد التوكن وانسخه يدويًا.</small><div class="row" style="gap:6px;margin-top:6px"><input class="input mono" dir="ltr" readonly id="mtok" aria-label="توكن MCP الظاهر مرة واحدة" value="${esc(freshToken)}" /><button class="btn s" type="button" id="mcopy">نسخ</button></div></div>` : ''}
       ${cl.length ? cl.map((c) => `<div class="finding"><span>🔌</span><div style="flex:1;min-width:0"><b>${esc(c.name)}</b> <span class="pill info">${c.agentId ? esc(roleName(c.agentId)) : 'قديم — أعد ربطه'}</span> ${c.agentId ? `<span class="pill ${c.scopes.includes('auto') ? 'warn' : 'info'}">${c.scopes.includes('auto') ? 'قراءة + أدوات الدور' : 'قراءة فقط'}</span>${c.scopes.includes('control') ? '<span class="pill warn">تحكم بالفريق</span>' : ''}` : '<span class="pill mut">الأدوات مقيدة للقراءة فقط</span>'}<small class="muted">${n(c.calls)} استدعاء · ${c.lastUsed ? `آخر استخدام ${ago(c.lastUsed)}` : 'لسه ما اتصلش'} · اتعمل ${ago(c.createdAt)}</small></div><button class="btn s danger" data-mrv="${esc(c.id)}">إلغاء</button></div>`).join('') : '<p class="small muted">مفيش عملاء لسه.</p>'}
       <form id="mform" class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px"><input class="input" id="mname" placeholder="اسم العميل (مثلًا Cue)" maxlength="40" style="flex:1;min-width:180px" /><select id="magent" aria-label="الدور المسموح للتوكن" required><option value="mudir" selected>🧭 المدير — متابعة وتنسيق</option>${roles.filter((a) => a.id !== 'mudir').map((a) => `<option value="${esc(a.id)}">${a.emoji} ${esc(a.ar)} — ${esc(a.title)}</option>`).join('')}</select><label class="small row" style="gap:4px"><input type="checkbox" id="mauto" /> أدوات التنفيذ والاقتراحات لهذا الدور</label><label class="small row" id="mcontrol-wrap" style="gap:4px"><input type="checkbox" id="mcontrol" /> تحكم بالوكلاء وإرسال رسائل الغرفة</label><button class="btn s p" type="submit">➕ إنشاء توكن MCP</button></form>
@@ -187,7 +189,14 @@ export function installOrg({ PAGES, VIEWS, api, post, esc, ago, toast }) {
     v.querySelector('#cform').onsubmit = (e) => { e.preventDefault(); const topic = v.querySelector('#ctopic').value.trim(); if (topic.length < 4) return toast('اكتب موضوع'); e.target.querySelector('button').disabled = true; play('chime'); act(() => post('/api/v2/hub/org/council', { topic }), '🏛️ المجلس اتعقد — هتشوف النقاش وهو بيحصل'); };
     const mrole = v.querySelector('#magent');
     const mcontrolWrap = v.querySelector('#mcontrol-wrap');
-    const syncMcpScopes = () => { const manager = mrole.value === 'mudir'; mcontrolWrap.hidden = !manager; if (!manager) v.querySelector('#mcontrol').checked = false; };
+    const syncMcpScopes = () => {
+      const role = roles.find((x) => x.id === mrole.value);
+      const canControl = mrole.value === 'mudir' || Boolean(role?.control);
+      mcontrolWrap.hidden = !canControl;
+      if (!canControl) v.querySelector('#mcontrol').checked = false;
+      if (role?.defaultAuto) v.querySelector('#mauto').checked = true;
+      if (role?.control) v.querySelector('#mcontrol').checked = true;
+    };
     mrole.onchange = syncMcpScopes; syncMcpScopes();
     v.querySelector('#mform').onsubmit = (e) => {
       e.preventDefault();

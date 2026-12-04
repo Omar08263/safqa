@@ -3,6 +3,7 @@ import { baseUrlOk, chain, freshUsage, type ProviderCfg } from './providers';
 import { AGENTS } from './agents';
 import { appendChatMessage, TOOLS } from './tools';
 import { mcpAllowedToolIds, mcpCanCall } from './mcp-policy';
+import { MCP_DEPUTY_CUE_ID, MCP_ROLE_PROFILES } from './mcp-roles';
 
 const env = { ORG_NEURON_BUDGET: '3500', ORG_SELFHOST_ALLOW: 'ollama.example.org' } as never;
 const p = (o: Partial<ProviderCfg>): ProviderCfg => ({ id: 'x', kind: 'groq', label: 'x', baseUrl: 'https://api.groq.com/openai/v1', key: 'k', models: ['qwen/qwen3.8-27b'], dailyCap: 900, rpm: 25, enabled: true, addedAt: '', ...o });
@@ -104,6 +105,56 @@ describe('mcp server', () => {
     const legacyIds = mcpAllowedToolIds({ scopes: ['read', 'auto'] }, cfg);
     expect(legacyIds.every((id) => TOOLS.find((t) => t.id === id)?.tier === 'read')).toBe(true);
     expect(mcpCanCall('deal.feature', { ids: [] }, ['read', 'auto'], legacyIds)).toBe(false);
+  });
+  it('gives the standalone Cue deputy the full non-approval role with separate execute/control gates', () => {
+    const profile = MCP_ROLE_PROFILES[0];
+    expect(profile.id).toBe(MCP_DEPUTY_CUE_ID);
+    expect(AGENTS.some((agent) => agent.id === MCP_DEPUTY_CUE_ID)).toBe(false);
+    expect(profile.tools).toEqual(
+      TOOLS.filter((tool) => tool.tier !== 'approval').map((tool) => tool.id),
+    );
+    const ids = mcpAllowedToolIds(
+      { agentId: MCP_DEPUTY_CUE_ID, scopes: ['read', 'auto', 'control'] },
+      freshCfg(),
+    );
+    expect(ids).toEqual(
+      TOOLS.filter(
+        (tool) => tool.tier !== 'approval' && tool.id !== 'board.task',
+      ).map((tool) => tool.id),
+    );
+    expect(ids).toContain('content.draft');
+    expect(ids).toContain('agents.run');
+    expect(ids).not.toContain('user.ban');
+    expect(
+      mcpCanCall('content.draft', {}, ['read', 'auto'], ids, MCP_DEPUTY_CUE_ID),
+    ).toBe(true);
+    expect(
+      mcpCanCall(
+        'agents.run',
+        { agent: 'hunter' },
+        ['read', 'auto'],
+        ids,
+        MCP_DEPUTY_CUE_ID,
+      ),
+    ).toBe(false);
+    expect(
+      mcpCanCall(
+        'agents.run',
+        { agent: 'hunter' },
+        ['read', 'auto', 'control'],
+        ids,
+        MCP_DEPUTY_CUE_ID,
+      ),
+    ).toBe(true);
+    expect(
+      mcpCanCall(
+        'user.ban',
+        { userId: 'x' },
+        ['read', 'auto', 'control'],
+        ids,
+        MCP_DEPUTY_CUE_ID,
+      ),
+    ).toBe(false);
   });
   it('rejects calls without a Safqa MCP token', async () => {
     const r = await handleMcp(new Request('https://x/mcp', { method: 'POST', body: '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' }), {} as never);

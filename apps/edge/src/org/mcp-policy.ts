@@ -1,5 +1,6 @@
 import { agentById } from './agents';
 import type { Cfg, McpClient } from './engine';
+import { mcpRoleById } from './mcp-roles';
 import { TOOLS, toolById } from './tools';
 
 export const MCP_CONTROL_TOOLS = ['agents.run', 'agents.configure'] as const;
@@ -15,10 +16,14 @@ export function mcpAllowedToolIds(
   if (!client.agentId)
     return TOOLS.filter((t) => t.tier === 'read').map((t) => t.id);
   const agent = agentById(client.agentId);
-  if (!agent || agent.every === 0) return [];
-  const roleEnabled = cfg.agents[agent.id]?.enabled !== false;
-  const ids = [...agent.tools];
-  if (agent.id === 'mudir') {
+  const role = mcpRoleById(client.agentId);
+  if ((!agent || agent.every === 0) && !role) return [];
+  const roleId = agent?.id ?? role?.id;
+  const roleTools = agent?.tools ?? role?.tools;
+  if (!roleId || !roleTools) return [];
+  const roleEnabled = cfg.agents[roleId]?.enabled !== false;
+  const ids = [...roleTools];
+  if (agent?.id === 'mudir') {
     ids.push(...MANAGER_READ_TOOLS);
     if (client.scopes.includes('control')) ids.push(...MCP_CONTROL_TOOLS);
   }
@@ -29,7 +34,7 @@ export function mcpAllowedToolIds(
     // Disabling a role in Hub also removes its MCP execution powers; safe read tools remain available.
     if (!roleEnabled && tool?.tier !== 'read') return false;
     return Boolean(
-      tool && isTier(tool.tier) && cfg.agents[agent.id]?.perms?.[id] !== false,
+      tool && isTier(tool.tier) && cfg.agents[roleId]?.perms?.[id] !== false,
     );
   });
 }
