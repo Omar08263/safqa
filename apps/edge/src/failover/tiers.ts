@@ -15,6 +15,7 @@ import * as Ext from './ext';
 import { tursoReadMode } from '../catalog/shard';
 
 export const D1_DEADLINE_MS = 2500; // 2026-12-02: 900 ms was too tight for multi-query handlers (meta/product) — deadline misses served the stale Nov-25 counter and 503'd brand-new products (no fallback tier has them yet). Frontend allows 8 s; the breaker still skips D1 instantly once open.
+export const TURSO_DEADLINE_MS = 6000; // 2026-12-04: Turso is a remote DB (Frankfurt) — multi-query handlers (meta/search) legitimately take 1-3 s cold; the 2.5 s D1-local budget kept falling through to replica/static (229 counter, demo cards). Frontend allows 8 s.
 export const TIER_DEADLINE_MS = 1500; // 2026-12-02: 450 ms lost cold replica-DO wakes during the D1 read-quota outage -> meta fell through to the Nov-25 static snapshot (229 products). Frontend allows 8 s; breaker skips D1 instantly while open, so the chain stays fast.
 export const EXT_DEADLINE_MS = 900; // external DBs sit late in the chain; a far region (Upstash ~1 s from some PoPs) still gets a fair chance
 export const STATIC_ORIGIN = 'https://safqaeg.pages.dev';
@@ -135,14 +136,18 @@ export async function serveRead(env: Env, exec: ExecutionContext, url: URL, prim
   // Turso-backed (search/product/meta read Turso; the rest routes via infra/tursodb),
   // so a dead D1 quota must NOT skip it in favour of the stale replica. Run primary
   // first; only a real failure falls through to the backup tiers below.
+  let tursoTried = false;
   if ((await tursoReadMode(env).catch(() => 'off' as const)) === 'on') {
+    tursoTried = true;
     try {
-      const res = await within(primary(), D1_DEADLINE_MS);
+      const res = await within(primary(), TURSO_DEADLINE_MS);
       if (res.status < 500) { note('turso', Date.now() - t0); lastTier = { tier: 'turso', at: Date.now() }; const h = new Headers(res.headers); h.set('x-safqa-tier', 'turso'); return new Response(res.body, { status: res.status, headers: h }); }
     } catch (e) { if (!Br.isDbError(e) && !(e instanceof Deadline)) throw e; }
   }
-  const gate = await Br.allow(env);
-  let why = gate.state === 'open' ? 'breaker-open' : 'half-open-wait';
+  // Turso-primary already ran the handler above — re-running it via the D1 breaker
+  // path only doubles the wait (2.5 s + 2.5 s) before the same fallback tiers.
+  const gate = tursoTried ? { ok: false, state: 'open' as const, probe: false } : await Br.allow(env);
+  let why = tursoTried ? 'turso-primary-failed' : gate.state === 'open' ? 'breaker-open' : 'half-open-wait';
   if (gate.ok) {
     try {
       const res = await within(primary(), D1_DEADLINE_MS);
