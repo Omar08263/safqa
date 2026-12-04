@@ -2,7 +2,7 @@
 //  • instant feedback (pressed + spinner on the clicked button and a toast, synchronously in the click),
 //  • double-submit protection (identical in-flight command is joined, not repeated),
 //  • long commands run as background jobs (server answers 202 + job id at once; we poll and show progress),
-//  • timeouts + retry-with-backoff for reads, a clear banner when the free D1 quota is spent,
+//  • timeouts + retry-with-backoff for reads (neutral errors only — Turso-only, no quota wording),
 //  • a «الأوامر الشغالة» tray in the header (running / done / failed, with retry).
 // It also records real timings in window.__hubPerf for before/after proof.
 const LONG = [
@@ -47,19 +47,9 @@ function busy(btn, on) {
 
 export function makeApi(raw, { toast, esc }) {
   const inflight = new Map();
-  const quota = { shown: false };
-
-  function noteQuota(e) {
-    if (e?.code !== 'd1_quota' || quota.shown) return;
-    quota.shown = true;
-    const now = new Date(), reset = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1));
-    const mins = Math.max(1, Math.round((reset - now) / 60000));
-    const el = document.createElement('div');
-    el.id = 'quotaBanner';
-    el.innerHTML = `<b>⚠️ حصة قاعدة البيانات المجانية اليومية خلصت.</b> الأوامر والصفحات مش هتشتغل لحد الساعة 2:00 بعد منتصف الليل بتوقيت القاهرة (كمان ${mins >= 60 ? `${Math.floor(mins / 60)} ساعة و${mins % 60} دقيقة` : `${mins} دقيقة`}). مفيش حاجة باظت — هيرجع لوحده.<button class="btn s" type="button">تمام</button>`;
-    el.querySelector('button').onclick = () => { el.remove(); setTimeout(() => (quota.shown = false), 600_000); };
-    document.body.prepend(el);
-  }
+  // Turso-only (Omar 2026-12-04): the D1 backup quota is never shown to the owner
+  // anywhere — no quota banner. Real errors surface as neutral messages only.
+  function noteQuota() {}
 
   async function read(path, opts) {
     const key = `GET ${path}`;

@@ -42,7 +42,7 @@ describe('org tools & permissions', () => {
     for (const id of ['user.ban', 'user.delete', 'money.action', 'telegram.post', 'github.merge', 'security.change', 'site.banner', 'site.announce', 'site.flag']) expect(TOOLS.find((t) => t.id === id)!.tier).toBe('approval');
     for (const t of TOOLS.filter((x) => x.tier === 'approval')) { expect(t.run).toBeUndefined(); expect(t.apply).toBeTypeOf('function'); }
     for (const t of TOOLS.filter((x) => x.tier !== 'approval')) expect(t.run).toBeTypeOf('function');
-    expect(AGENTS.filter((a) => a.reportsTo === 'owner').map((a) => a.id)).toEqual(['mudir']);
+    expect(AGENTS.filter((a) => a.reportsTo === 'owner').map((a) => a.id)).toEqual(['mudir', 'deputy']);
   });
   it('shared room messages are sanitized, bounded, and newest-first retained', () => {
     const messages = [] as NonNullable<import('./engine').Rt['chat']>;
@@ -187,6 +187,33 @@ describe('mcp server', () => {
     expect(
       proposalWrites.filter((sql) => sql.includes('INSERT INTO org_proposals')),
     ).toHaveLength(approvalTools.length);
+  });
+  it('deputy role (نائب بلاك ميوز) holds every tool; fateful decisions stay proposals via the approval tier', () => {
+    const cfg = freshCfg();
+    const full = ['read', 'auto', 'control'];
+    const depIds = mcpAllowedToolIds({ agentId: 'deputy', scopes: full }, cfg);
+    // Every current tool is allowed, including task assignment and agent control.
+    expect(depIds.sort()).toEqual(TOOLS.map((t) => t.id).sort());
+    expect(mcpCanCall('board.task', { agent: 'hunter', title: 'x', detail: 'y' }, full, depIds, 'deputy')).toBe(true);
+    expect(mcpCanCall('agents.run', { agent: 'hunter' }, full, depIds, 'deputy')).toBe(true);
+    expect(mcpCanCall('agents.configure', { agent: 'hunter', enabled: false }, full, depIds, 'deputy')).toBe(true);
+    expect(mcpCanCall('team.chat', { action: 'send', message: 'hi' }, full, depIds, 'deputy')).toBe(true);
+    // Approval-tier tools are callable only as proposals (callGuardedTool never executes them) — still scope-gated.
+    expect(mcpCanCall('money.action', { what: 'x' }, full, depIds, 'deputy')).toBe(true);
+    expect(mcpCanCall('money.action', { what: 'x' }, ['read'], depIds, 'deputy')).toBe(false);
+    // Read-only deputy token: reads work, writes/control do not.
+    const roIds = mcpAllowedToolIds({ agentId: 'deputy', scopes: ['read'] }, cfg);
+    expect(mcpCanCall('deals.hot', {}, ['read'], roIds, 'deputy')).toBe(true);
+    expect(mcpCanCall('deal.feature', { ids: ['x'] }, ['read'], roIds, 'deputy')).toBe(false);
+    expect(mcpCanCall('agents.run', { agent: 'hunter' }, ['read'], roIds, 'deputy')).toBe(false);
+    // Owner can still revoke a single tool or disable the whole role.
+    cfg.agents.deputy = { perms: { 'github.merge': false } };
+    expect(mcpAllowedToolIds({ agentId: 'deputy', scopes: full }, cfg)).not.toContain('github.merge');
+    cfg.agents.deputy = { enabled: false };
+    const offIds = mcpAllowedToolIds({ agentId: 'deputy', scopes: full }, cfg);
+    expect(offIds.every((id) => TOOLS.find((t) => t.id === id)?.tier === 'read')).toBe(true);
+    // Other unscheduled agents remain unbindable (naqid every: 0).
+    expect(mcpAllowedToolIds({ agentId: 'naqid', scopes: full }, freshCfg())).toEqual([]);
   });
   it('rejects calls without a Safqa MCP token', async () => {
     const r = await handleMcp(new Request('https://x/mcp', { method: 'POST', body: '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' }), {} as never);

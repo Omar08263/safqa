@@ -920,8 +920,12 @@ export default {
       // failover tiers / error path are more honest than day-old prices presented as live.
       if (lgKey) { const lg = await lastGood(isD1Quota(e) ? 'd1-quota' : 'error', 24 * 3600_000).catch(() => null); if (lg) { console.log('served last-good', url.pathname, String(e).slice(0, 200)); flush(); return lg; } }
       if (isD1Quota(e)) {
-        // The free D1 daily row quota ran out: say so (and when it resets) instead of a generic 500 that looks like a frozen Hub.
         flush();
+        // Turso-only (Omar 2026-12-04): D1 is a silent backup — its quota never
+        // reaches the owner or any user. Neutral wording only (failover tiers
+        // still match /unavailable/ and degrade to the replica as before).
+        if (isTursoPrimary(env)) return json({ error: { code: 'unavailable', message: 'حصلت مشكلة مؤقتة — جرّب تاني' } }, 503, { ...ch, ...sh, 'retry-after': '300' });
+        // d1/dual rollback modes only: the free D1 daily row quota ran out: say so (and when it resets) instead of a generic 500 that looks like a frozen Hub.
         return json({ error: { code: 'd1_quota', message: d1QuotaMessage(String(e)) } }, 503, { ...ch, ...sh, 'retry-after': '300' });
       }
       console.log('error', req.method, url.pathname, String((e as Error).stack ?? e).slice(0, 600)); // server log only, never in the response

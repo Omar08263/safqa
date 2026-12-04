@@ -34,7 +34,7 @@ export function installOrg({ PAGES, VIEWS, api, post, esc, ago, toast }) {
         ${a.every ? `<button class="switch ${on ? 'on' : ''}" data-en aria-label="تشغيل/إيقاف ${esc(a.ar)}"></button>` : ''}
       </div>
       <div class="row small" style="flex-wrap:wrap;gap:6px;margin-top:8px"><span class="pill ${st[1]}">${busy ? '<span class="spin sm"></span>' : ''}${st[0]}</span>
-        ${a.every ? `<span class="pill mut">كل <bdi>${a.every >= 60 ? a.every / 60 : a.every}</bdi> ${a.every >= 60 ? 'ساعة' : 'دقيقة'}</span>` : '<span class="pill mut">بيراجع قبل التنفيذ</span>'}
+        ${a.every ? `<span class="pill mut">كل <bdi>${a.every >= 60 ? a.every / 60 : a.every}</bdi> ${a.every >= 60 ? 'ساعة' : 'دقيقة'}</span>` : a.id === 'deputy' ? '<span class="pill mut">دور MCP — نائب المالك</span>' : '<span class="pill mut">بيراجع قبل التنفيذ</span>'}
         <span class="pill mut">النهارده ${n(rt.runsToday)} / ${n(a.dailyRuns)}</span></div>
       <div class="small muted" style="margin-top:6px">آخر تشغيل: ${rt.lastRun ? ago(rt.lastRun) : '—'}${a.every ? ` · الجاي: ${later(rt.nextRun)}` : ''} · الموديل: <span dir="ltr" class="mono">${shortModel(rt.model)}</span></div>
       ${rt.note ? `<p class="org-note">${esc(rt.note)}</p>` : ''}
@@ -104,7 +104,7 @@ export function installOrg({ PAGES, VIEWS, api, post, esc, ago, toast }) {
   let freshToken = null; // shown once, right after it is created; never stored
   let tokenNeedsSelect = false;
   function mcpHtml(o) {
-    const agents = (o.agents || []).filter((a) => a.every > 0);
+    const agents = (o.agents || []).filter((a) => a.every > 0 || a.id === 'deputy');
     const mcpRoles = o.mcpRoles || [];
     const roles = [...agents.filter((a) => a.id === 'mudir'), ...mcpRoles, ...agents.filter((a) => a.id !== 'mudir')];
     const roleName = (id) => roles.find((a) => a.id === id)?.ar || 'دور غير متاح';
@@ -191,7 +191,7 @@ export function installOrg({ PAGES, VIEWS, api, post, esc, ago, toast }) {
     const mcontrolWrap = v.querySelector('#mcontrol-wrap');
     const syncMcpScopes = () => {
       const role = roles.find((x) => x.id === mrole.value);
-      const canControl = mrole.value === 'mudir' || Boolean(role?.control);
+      const canControl = mrole.value === 'mudir' || mrole.value === 'deputy' || Boolean(role?.control);
       mcontrolWrap.hidden = !canControl;
       if (!canControl) v.querySelector('#mcontrol').checked = false;
       if (role?.defaultAuto) v.querySelector('#mauto').checked = true;

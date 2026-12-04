@@ -4,6 +4,10 @@ import { mcpRoleById } from './mcp-roles';
 import { TOOLS, toolById } from './tools';
 
 export const MCP_CONTROL_TOOLS = ['agents.run', 'agents.configure'] as const;
+/** Owner's deputy role (Omar's grant 2026-12-04): every tool, incl. task assignment; fateful decisions stay proposals via the approval tier. */
+export const DEPUTY_ID = 'deputy';
+/** Roles that may hold the agent-control scope (run/configure agents + send room messages). */
+export const isControlRole = (id?: string) => id === 'mudir' || id === DEPUTY_ID;
 const MANAGER_READ_TOOLS = ['agents.status', 'team.chat'] as const;
 const isTier = (tier: string) =>
   tier === 'read' || tier === 'auto' || tier === 'approval';
@@ -17,21 +21,25 @@ export function mcpAllowedToolIds(
     return TOOLS.filter((t) => t.tier === 'read').map((t) => t.id);
   const agent = agentById(client.agentId);
   const role = mcpRoleById(client.agentId);
-  if ((!agent || agent.every === 0) && !role) return [];
+  // Keep Muse's MCP-only deputy bindable; only the new independent profile adds another unscheduled role.
+  if ((!agent || (agent.every === 0 && agent.id !== DEPUTY_ID)) && !role)
+    return [];
   const roleId = agent?.id ?? role?.id;
   const roleTools = agent?.tools ?? role?.tools;
   if (!roleId || !roleTools) return [];
   const roleAllowsTaskAssignment =
-    role?.tools.some((toolId) => toolId === 'board.task') ?? false;
+    agent?.id === DEPUTY_ID ||
+    (role?.tools.some((toolId) => toolId === 'board.task') ?? false);
   const roleEnabled = cfg.agents[roleId]?.enabled !== false;
-  const ids = [...roleTools];
-  if (agent?.id === 'mudir') {
+  // Preserve Muse's existing dynamic all-tools policy; Cue's separate role stays explicitly frozen.
+  const ids = agent?.id === DEPUTY_ID ? TOOLS.map((tool) => tool.id) : [...roleTools];
+  if (isControlRole(agent?.id) || role?.control) {
     ids.push(...MANAGER_READ_TOOLS);
     if (client.scopes.includes('control')) ids.push(...MCP_CONTROL_TOOLS);
   }
   return [...new Set(ids)].filter((id) => {
     const tool = toolById(id);
-    // Keep task assignment hidden unless the independent role explicitly grants it.
+    // Task assignment is limited to the owner's existing deputy and the explicitly matching Cue profile.
     if (id === 'board.task' && !roleAllowsTaskAssignment) return false;
     // Disabling a role in Hub also removes its MCP execution powers; safe read tools remain available.
     if (!roleEnabled && tool?.tier !== 'read') return false;

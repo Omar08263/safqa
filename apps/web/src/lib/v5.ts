@@ -41,8 +41,29 @@ const qs = (o: Record<string, string | number | boolean | undefined | null>) => 
   return p.toString();
 };
 
+// 2026-12-04 (counter race fix): synchronous localStorage mirror of the last good meta.
+// The homepage badge must never show a wrong number while meta is in flight — it used to
+// fall back to the bundled snapshot's 229 products. useV5Meta seeds React Query with this
+// mirror (initialData) so a real, recent count renders on first paint; the network answer
+// still replaces it. Only a meta with a positive products count is ever mirrored.
+const META_KEY = 'safqa.v5.meta.last';
+function readMetaMirror(): { data: V5Meta; at: number } | null {
+  try {
+    const raw = localStorage.getItem(META_KEY); if (!raw) return null;
+    const j = JSON.parse(raw) as { data?: V5Meta; at?: number };
+    if (!j.data || typeof j.data.products !== 'number' || !(j.data.products > 0) || !Array.isArray(j.data.stores)) return null;
+    return { data: j.data, at: typeof j.at === 'number' ? j.at : 0 };
+  } catch { return null; }
+}
+function writeMetaMirror(data: V5Meta) {
+  try {
+    if (typeof data?.products !== 'number' || !(data.products > 0)) return;
+    localStorage.setItem(META_KEY, JSON.stringify({ data, at: Date.now() }));
+  } catch { /* storage unavailable — the badge just waits for the network */ }
+}
+
 export const v5 = {
-  meta: () => get<V5Meta>('/api/v5/meta'),
+  meta: async () => { const m = await get<V5Meta>('/api/v5/meta'); writeMetaMirror(m); return m; },
   search: (o: { q?: string; cat?: string; store?: string; sort?: string; min?: number; max?: number; cond?: string; instock?: boolean; page?: number; limit?: number; cursor?: string }) => get<SearchRes>(`/api/v5/search?${qs(o)}`),
   suggest: (q: string) => get<{ items: { id: string; title: string; image: string | null; price: number; store: string }[]; fuzzy: boolean }>(`/api/v5/suggest?${qs({ q })}`),
   deals: (o: { cat?: string; sort?: string; page?: number; limit?: number; cursor?: string }) => get<SearchRes>(`/api/v5/deals?${qs(o)}`),
@@ -70,7 +91,16 @@ export const v5 = {
   couponFeedback: (id: string, worked: boolean) => edge(`/api/v5/coupons/${id}/feedback`, { method: 'POST', body: { worked } }),
 };
 
-export const useV5Meta = () => useQuery({ queryKey: ['v5', 'meta'], queryFn: v5.meta, staleTime: 5 * 60_000, retry: 1 });
+export const useV5Meta = () => {
+  const mirror = readMetaMirror();
+  return useQuery({
+    queryKey: ['v5', 'meta'], queryFn: v5.meta, staleTime: 5 * 60_000, retry: 1,
+    // Seed with the last good meta from this device so counters render a real number on
+    // first paint instead of a placeholder; initialDataUpdatedAt keeps it honestly stale,
+    // so React Query still refetches in the background once it is older than staleTime.
+    ...(mirror ? { initialData: mirror.data, initialDataUpdatedAt: mirror.at } : {}),
+  });
+};
 export const useV5Product = (id: string) => useQuery({ queryKey: ['v5', 'product', id], queryFn: () => v5.product(id), enabled: Boolean(id), retry: 1, refetchInterval: 60_000 });
 export function useV5Deals(cat: string | undefined, sort: string) {
   // Keyset paging (2026-12-03): page 0/1 keep the server's pool/OFFSET semantics;

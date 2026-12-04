@@ -87,27 +87,61 @@ export function toCard(r: Row) {
 export const CARD_COLS = 'id,title,title_ar,brand,category,image,gtin,cond,price,list_price,store,url,n_offers,in_stock,low,med30,drop_pct,drop_at,heat,hot,cold,first_seen,updated_at,checked_at';
 
 // ---------------- edge cache ----------------
-async function cached(req: Request, ttl: number, fn: () => Promise<unknown>, exec?: ExecutionContext): Promise<Response> {
+// 2026-12-04 (counter race fix): optional stale-while-revalidate window (swr seconds,
+// meta route only). The stored copy lives ttl+swr with an x-safqa-cached-at stamp; a hit
+// younger than ttl is fresh, a hit inside the swr window is served immediately while the
+// recompute runs in the background (waitUntil) — meta stops taking 1.2–2.3 s on the
+// request path after warm-up, so the homepage counter race (229 snapshot number shown
+// while meta was in flight) cannot recur from server latency. Client-facing freshness
+// is unchanged: responses still carry max-age=ttl. noStore guards apply to revalidation
+// too — an error/empty/notFound body is never stored and never replaces a good copy.
+const revalidating = new Set<string>();
+async function cached(req: Request, ttl: number, fn: () => Promise<unknown>, exec?: ExecutionContext, swr = 0): Promise<Response> {
   const cache = (caches as unknown as { default: Cache }).default;
   const key = new Request(new URL(req.url).toString(), { method: 'GET' });
+  const storable = (body: unknown): boolean => {
+    // 2026-12-02: never edge-cache an empty items list — a transient empty (shard race lost /
+    // tier flap) stuck for the full TTL and showed «0 نتيجة» for shard stores (Omar's video).
+    const emptyItems = Array.isArray((body as { items?: unknown })?.items) && ((body as { items: unknown[] }).items.length === 0);
+    // 2026-12-03: never edge-cache an error-shaped body either (product/drops joined this cache).
+    const errorBody = body != null && typeof body === 'object' && 'error' in (body as Record<string, unknown>);
+    // 2026-12-03: a {found:false} miss (share card during D1 quota exhaustion / shard-only product)
+    // must not stick for the full TTL anywhere — not here, not in downstream edge caches.
+    const notFound = body != null && typeof body === 'object' && (body as { found?: unknown }).found === false;
+    return !(emptyItems || errorBody || notFound);
+  };
+  const compute = async (): Promise<{ res: Response; stored: boolean }> => {
+    const body = await fn();
+    const ok = storable(body);
+    const text = JSON.stringify(body);
+    const res = new Response(text, { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': ok ? `public, max-age=${ttl}` : 'no-store' } });
+    if (ok) {
+      const copy = swr > 0
+        ? new Response(text, { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': `public, max-age=${ttl + swr}`, 'x-safqa-cached-at': String(Date.now()) } })
+        : res.clone();
+      const put = cache.put(key, copy);
+      if (exec) exec.waitUntil(put); else await put;
+    }
+    return { res, stored: ok };
+  };
   const hit = await cache.match(key);
-  if (hit) return hit;
-  const body = await fn();
-  // 2026-12-02: never edge-cache an empty items list — a transient empty (shard race lost /
-  // tier flap) stuck for the full TTL and showed «0 نتيجة» for shard stores (Omar's video).
-  const emptyItems = Array.isArray((body as { items?: unknown })?.items) && ((body as { items: unknown[] }).items.length === 0);
-  // 2026-12-03: never edge-cache an error-shaped body either (product/drops joined this cache).
-  const errorBody = body != null && typeof body === 'object' && 'error' in (body as Record<string, unknown>);
-  // 2026-12-03: a {found:false} miss (share card during D1 quota exhaustion / shard-only product)
-  // must not stick for the full TTL anywhere — not here, not in downstream edge caches.
-  const notFound = body != null && typeof body === 'object' && (body as { found?: unknown }).found === false;
-  const noStore = emptyItems || errorBody || notFound;
-  const res = new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': noStore ? 'no-store' : `public, max-age=${ttl}` } });
-  if (!noStore) {
-    const put = cache.put(key, res.clone());
-    if (exec) exec.waitUntil(put); else await put;
+  if (hit) {
+    if (swr <= 0) return hit;
+    const at = Number(hit.headers.get('x-safqa-cached-at') ?? 0);
+    const age = at ? Date.now() - at : Number.POSITIVE_INFINITY;
+    if (age < (ttl + swr) * 1000) {
+      // Serve the stored copy with client-facing freshness (max-age=ttl), never the storage TTL.
+      const text = await hit.text();
+      const res = new Response(text, { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': `public, max-age=${ttl}` } });
+      if (age >= ttl * 1000 && exec && !revalidating.has(key.url)) {
+        revalidating.add(key.url);
+        exec.waitUntil(compute().catch(() => undefined).finally(() => revalidating.delete(key.url)));
+      }
+      return res;
+    }
+    // Older than ttl+swr (or unstamped legacy copy): fall through to a synchronous recompute.
   }
-  return res;
+  return (await compute()).res;
 }
 
 // ---------------- keyset browse cursors (2026-12-03, D1 read-quota fix) ----------------
@@ -921,7 +955,7 @@ async function userKey(c: Ctx, authenticate: (env: Env, req: Request) => Promise
   return `a:${Array.from(new Uint8Array(d).slice(0, 8), (x) => x.toString(16).padStart(2, '0')).join('')}`;
 }
 export function register(on: On, authenticate: (env: Env, req: Request) => Promise<{ user: { id: string } } | null>) {
-  on('GET', '/api/v5/meta', (c) => cached(c.req, 30, () => meta(c.env), c.exec)); // 30 s (was 300): Omar's counter must always be real
+  on('GET', '/api/v5/meta', (c) => cached(c.req, 30, () => meta(c.env), c.exec, 600)); // 30 s fresh + 600 s SWR (2026-12-04): Omar's counter stays real, meta never blocks the request path
   on('GET', '/api/v5/search', (c) => cached(c.req, 120, () => search(c.env, c.url.searchParams), c.exec));
   on('GET', '/api/v5/suggest', (c) => cached(c.req, 300, async () => { const sp = new URLSearchParams({ q: c.url.searchParams.get('q') ?? '', limit: '8' }); const r = await search(c.env, sp); return { items: r.items.map((x) => ({ id: x.id, title: x.titleAr, image: x.image, price: x.lowestPriceEgp, store: x.bestOffer.store.nameAr })), fuzzy: r.fuzzy }; }, c.exec));
   on('GET', '/api/v5/deals', (c) => cached(c.req, 120, () => search(c.env, new URLSearchParams({ cat: c.url.searchParams.get('cat') ?? '', sort: c.url.searchParams.get('sort') ?? 'heat', limit: c.url.searchParams.get('limit') ?? '40', page: c.url.searchParams.get('page') ?? '0', cursor: c.url.searchParams.get('cursor') ?? '', instock: '1' })), c.exec));

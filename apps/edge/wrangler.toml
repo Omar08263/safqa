@@ -92,6 +92,11 @@ head_sampling_rate = 1
 crons = ["*/10 * * * *", "5-55/10 * * * *", "2,17,32,47 * * * *"]
 
 [vars]
+# PERMANENT architecture (Omar 2026-12-04): Turso is the only service database for both
+# sites; Cloudflare D1 is a silent backup only. MUST stay here — a deploy whose metadata
+# is built from this file without it silently drops the worker back to 'dual' (D1-first
+# reads → dead-quota errors in the Hub). Regression found 2026-12-04.
+DB_PRIMARY = "turso"
 # Phase C (2026-12-03): Neon write-overflow when D1 budget is dead. 'auto' = overflow only;
 # 'mirror-test' also dual-writes D1-accepted items (live verification only); 'off' disables.
 NEON_OVERFLOW_MODE = "auto"

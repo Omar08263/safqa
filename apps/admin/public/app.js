@@ -7,7 +7,7 @@ import { installSystems } from './systems.js';
 import { installConnections } from './connections.js';
 import { installGate } from './gate.js?v=2';
 import { installCommunity } from './community.js';
-import { installOrg } from './org.js?v=6';
+import { installOrg } from './org.js?v=7';
 import { installOffline } from './offline-ai.js?v=1';
 import { installSecurity, otpView } from './security.js';
 import { makeApi } from './cmd.js?v=2';
@@ -143,9 +143,10 @@ async function render() {
   } catch (e) {
     if (!store.a) return loginView();
     if (e.code === 'otp_required') { localStorage.removeItem('adm.2fa'); return otpView($, esc, post, render); }
-    if (e.status === 401 || (e.status === 403 && e.code !== 'd1_quota')) return loginView(`الحساب ده (${esc(me?.email || '')}) مش مسموح له بالإدارة. ${esc(e.message)}`);
-    // Network / server hiccup or the free D1 quota: say that, don't pretend the account is blocked.
-    shell('⚠️ مشكلة مؤقتة', `<div class="card"><p>${esc(e.message)}</p><p class="muted small">مفيش حاجة اتمسحت أو اتغيرت. اضغط «جرّب تاني» — أو استنى شوية لو الحصة اليومية خلصت.</p><button class="btn p" id="retry" type="button">🔁 جرّب تاني</button></div>`);
+    if (e.status === 401 || e.status === 403) return loginView(`الحساب ده (${esc(me?.email || '')}) مش مسموح له بالإدارة. ${esc(e.message)}`);
+    // Network / server hiccup: say that, don't pretend the account is blocked.
+    // Turso-only (Omar 2026-12-04): no D1/quota wording ever reaches the owner.
+    shell('⚠️ مشكلة مؤقتة', `<div class="card"><p>حصلت مشكلة مؤقتة — جرّب تاني.</p><p class="muted small">مفيش حاجة اتمسحت أو اتغيرت.</p><button class="btn p" id="retry" type="button">🔁 جرّب تاني</button></div>`);
     const rb = $('#retry'); if (rb) rb.onclick = () => { adminOkAt = 0; render(); };
     return;
   }
