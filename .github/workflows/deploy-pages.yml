@@ -27,6 +27,12 @@ jobs:
           cache: pnpm
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+      - name: Build static failover snapshot from Turso (fresh /fb/v5 on every deploy)
+        env:
+          TURSO_FB_TOKEN: ${{ secrets.TURSO_FB_TOKEN }}
+        run: |
+          mkdir -p "$HOME/.safqa/pages-assets/fb"
+          OUT="$HOME/.safqa/pages-assets/fb/v5" node deploy/fallback/build-static-turso.mjs || echo "fb snapshot: kept previous"
       - name: Build and deploy to Cloudflare Pages
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
