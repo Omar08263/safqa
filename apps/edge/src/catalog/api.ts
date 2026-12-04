@@ -11,7 +11,7 @@ import * as amazon from './amazon';
 import * as amz from './amazon-page';
 import { aiExtract, healedSelector } from './ingest';
 import { dealDna, fakeDiscount, seasonAdvice } from './insights';
-import { diversifyByStore, enrichHot, mergeCardRows, SHARD_STORES, shardMeta, shardProduct, shardSearch, tursoCounts, tursoProductRow, tursoReadMode, tursoSearchRows, unionProductRows } from './shard';
+import { diversifyByStore, enrichHot, mergeCardRows, mirrorProductToTurso, SHARD_STORES, shardMeta, shardProduct, shardSearch, tursoCounts, tursoProductRow, tursoReadMode, tursoSearchRows, unionProductRows } from './shard';
 import { markDirty } from '../failover/dirty';
 import { bump, deltasForCreate, deltasForSave, readCounters, seedCounters } from './counters';
 import { writeOrQueue } from '../failover/tiers';
@@ -657,6 +657,8 @@ export async function upsertOffer(env: Env, ex: Extracted, url: string, storeId:
     const offers = all.filter((o) => o.u !== url);
     offers.push(offer);
     await saveOffers(env, r, offers);
+    // Full-move (2026-12-04): mirror the final D1 state to Turso so Turso reads see edge writes.
+    await mirrorProductToTurso(env, { id, mkey: String(r.mkey ?? key), title: String(r.title), titleAr: (r.title_ar as string | null) ?? null, brand: (r.brand as string | null) ?? brand, category: (r.category as string | null) ?? null, image: (r.image as string | null) ?? null, gtin: (r.gtin as string | null) ?? null, cond: (r.cond as string | null) ?? null, firstSeen: String(r.first_seen ?? now), updatedAt: now }, offers.map((o) => ({ store: o.s, url: o.u, price: o.p, listPrice: o.l ?? null, inStock: o.k === 1 })));
     return { id, created: false };
   }
   const cat = categorize(ex.title, ex.crumbs);
@@ -668,6 +670,8 @@ export async function upsertOffer(env: Env, ex: Extracted, url: string, storeId:
   ]);
   // Summary counters delta (2026-12-03): +1 product/offer/store/category. Best-effort.
   await bump(env, deltasForCreate(storeId, cat));
+  // Full-move (2026-12-04): mirror the new product to Turso (delta-guarded, best-effort).
+  await mirrorProductToTurso(env, { id, mkey: key, title: ex.title.slice(0, 200), titleAr: isAr ? ex.title.slice(0, 200) : null, brand, category: cat, image: ex.image ?? null, gtin: ex.gtin ?? null, cond: condition(ex.title), firstSeen: now, updatedAt: now }, [{ store: storeId, url, price: ex.price!, listPrice: ex.listPrice ?? null, inStock: offer.k === 1 }]);
   return { id, created: true };
 }
 

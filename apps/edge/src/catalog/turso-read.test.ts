@@ -59,3 +59,19 @@ describe('shapeTursoProductRow', () => {
     expect(shapeTursoProductRow(p, [])).toBeNull();
   });
 });
+
+describe('buildTursoMirrorStmts (full-move write mirror, 2026-12-04)', () => {
+  it('product upsert + delta-guarded offer writes; list price only when above price', async () => {
+    const { buildTursoMirrorStmts } = await import('./shard');
+    const stmts = buildTursoMirrorStmts(
+      { id: 'p1', mkey: 't:x', title: 'T', titleAr: null, brand: 'b', category: 'phones', image: null, gtin: null, cond: 'new', firstSeen: '2026-12-04T00:00:00Z', updatedAt: '2026-12-04T01:00:00Z' },
+      [{ store: 'noon', url: 'https://x', price: 100, listPrice: 150, inStock: true }, { store: 'kimo', url: 'https://y', price: 90, listPrice: 80, inStock: false }],
+    );
+    expect(stmts).toHaveLength(7); // 1 product + 3 per offer
+    expect(stmts[0]!.sql).toContain('ON CONFLICT(id) DO UPDATE');
+    expect(stmts[1]!.sql).toContain('ON CONFLICT(product_id,url) DO NOTHING');
+    expect(stmts[1]!.args).toContain(150); // list > price kept
+    expect(stmts[4]!.args).toContain(null); // list <= price dropped
+    expect(stmts[2]!.sql).toContain('price IS NOT ?'); // delta guard: unchanged = 0 writes
+  });
+});

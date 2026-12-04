@@ -214,6 +214,44 @@ async function tursoQueryArgs(env: Env, sql: string, args: unknown[], timeoutMs 
   } catch { return null; }
 }
 
+// ---------------- Turso write mirror (full-move, 2026-12-04) ----------------
+// The hunter mirrors its batches to Turso directly (safqa-hunter turso.ts). Edge-originated
+// writes (user URL submissions, page fetches, Neon replay) go through upsertOffer -> D1 only,
+// so without this mirror a product added at the edge would be invisible to Turso reads until
+// the next backfill. Same delta-guarded split-write as the hunter: unchanged = 0 rows written.
+// Best-effort: a Turso failure never fails the D1 write.
+export interface TursoMirrorOffer { store: string; url: string; price: number; listPrice: number | null; inStock: boolean }
+export interface TursoMirrorProduct { id: string; mkey: string; title: string; titleAr: string | null; brand: string | null; category: string | null; image: string | null; gtin: string | null; cond: string | null; firstSeen: string; updatedAt: string }
+
+/** Pure builder (unit-tested): pipeline statements mirroring one product + its offers. */
+export function buildTursoMirrorStmts(p: TursoMirrorProduct, offers: TursoMirrorOffer[]): { sql: string; args: unknown[] }[] {
+  const stmts: { sql: string; args: unknown[] }[] = [{
+    sql: 'INSERT INTO products (id,mkey,title,title_ar,brand,category,image,gtin,cond,first_seen,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET title=excluded.title, title_ar=excluded.title_ar, brand=excluded.brand, category=excluded.category, image=excluded.image, updated_at=excluded.updated_at WHERE products.title IS NOT excluded.title OR products.title_ar IS NOT excluded.title_ar OR products.category IS NOT excluded.category OR products.image IS NOT excluded.image',
+    args: [p.id, p.mkey, p.title.slice(0, 200), p.titleAr?.slice(0, 200) ?? null, p.brand, p.category, p.image, p.gtin, p.cond, p.firstSeen, p.updatedAt],
+  }];
+  for (const o of offers) {
+    const lp = o.listPrice && o.listPrice > o.price ? o.listPrice : null;
+    const stock = o.inStock ? 1 : 0;
+    stmts.push({ sql: 'INSERT INTO offers (product_id,store,url,price,list_price,in_stock,updated_at) VALUES (?,?,?,?,?,?,?) ON CONFLICT(product_id,url) DO NOTHING', args: [p.id, o.store, o.url, o.price, lp, stock, p.updatedAt] });
+    stmts.push({ sql: 'UPDATE offers SET price=?, list_price=?, updated_at=? WHERE product_id=? AND url=? AND (price IS NOT ? OR list_price IS NOT ?)', args: [o.price, lp, p.updatedAt, p.id, o.url, o.price, lp] });
+    stmts.push({ sql: 'UPDATE offers SET in_stock=?, updated_at=? WHERE product_id=? AND url=? AND in_stock IS NOT ?', args: [stock, p.updatedAt, p.id, o.url, stock] });
+  }
+  return stmts;
+}
+
+export async function mirrorProductToTurso(env: Env, p: TursoMirrorProduct, offers: TursoMirrorOffer[]): Promise<void> {
+  if (!env.TURSO_DB_URL || !env.TURSO_DB_TOKEN || !offers.length) return;
+  try {
+    const requests = buildTursoMirrorStmts(p, offers).map((s) => ({ type: 'execute', stmt: { sql: s.sql, args: s.args.map(targ) } }));
+    await fetch(`${env.TURSO_DB_URL}/v2/pipeline`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${env.TURSO_DB_TOKEN}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ requests: [...requests, { type: 'close' }] }),
+      signal: AbortSignal.timeout(1500),
+    });
+  } catch { /* best-effort: D1 remains the backup copy; backfill heals any miss */ }
+}
+
 export interface TursoSearchOpts { q: string; store: string | null; cat: string | null; min: number; max: number; cond: string | null; inStock: boolean; limit: number }
 /** Pure SQL builder (unit-tested): cheapest offers first; JS dedupes per product. */
 export function buildTursoSearchSql(o: TursoSearchOpts): { sql: string; args: unknown[] } {
