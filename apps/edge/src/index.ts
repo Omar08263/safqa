@@ -15,10 +15,12 @@ import { brainTick, registerBrain } from './brain';
 import { autopilotTick, notifyOwner } from './autopilot';
 import { tierById } from './tiers';
 import * as V5 from './catalog/api';
+import { tursoCounts, tursoReadMode } from './catalog/shard';
 import { reconcileCounters } from './catalog/counters';
 import * as Ingest from './catalog/ingest';
 import * as Hunter from './catalog/hunter';
 import * as Budget from './infra/budget';
+import { routedDb } from './infra/tursodb';
 import { ensureState } from './infra/state';
 import * as Smart from './catalog/smart';
 import { registerSystems } from './systems/api';
@@ -618,10 +620,14 @@ async function failoverStatus(env: Env, withOv = false) {
   const rep = FO.replica(env);
   const [breaker, replica, queueTier, extS] = await Promise.all([FOB.snapshot(env), rep ? FO.within(rep.status(), 800).catch((e) => ({ error: String(e).slice(0, 80) })) : null, Promise.resolve(FO.servingTier()), rep ? FO.within(rep.extStatus(), 800).catch(() => null) : null]);
   const ext = ExtT.STORES.map((s) => ({ id: s.id, label: s.label, free: s.free, configured: s.configured(env), order: ExtT.orderedStores(env).findIndex((o) => o.id === s.id) + 1 || null, health: extS?.providers?.[s.id] ?? null, breaker: ExtT.breakers()[s.id] ?? null }));
-  const serving = breaker.state === 'closed' ? 'd1' : (replica && 'products' in replica && replica.products > 0) ? 'replica' : 'kv/static';
+  // Full-move (2026-12-04): with Turso catalog reads ON, the primary handler serves
+  // from Turso — the D1 breaker no longer decides who answers.
+  const tmode = await tursoReadMode(env).catch(() => 'off' as const);
+  const serving = tmode === 'on' ? 'turso' : breaker.state === 'closed' ? 'd1' : (replica && 'products' in replica && replica.products > 0) ? 'replica' : 'kv/static';
+  const turso = tmode !== 'off' ? await tursoCounts(env).catch(() => null) : null;
   // Phase C: Neon overflow queue counts — only on ?ov=1 so plain status polls never wake Neon.
   const overflow = withOv ? await (async () => { try { const { ovConfigured, ovMode, ovStats } = await import('./catalog/neon-overflow'); return ovConfigured(env) ? { configured: true, mode: ovMode(env), ...(await FO.within(ovStats(env), 4000)) } : { configured: false, mode: ovMode(env) }; } catch (e) { return { configured: true, error: String(e).slice(0, 120) }; } })() : undefined;
-  return { serving, breaker, replica, ...(overflow ? { overflow } : {}), lastServed: { tier: queueTier.tier, at: queueTier.at ? new Date(queueTier.at).toISOString() : null }, latencyMs: FO.latency(), ext, mirrors: (env.FO_MIRRORS ?? '').split(',').map((x) => x.trim()).filter(Boolean).map((u) => { try { return new URL(u).host; } catch { return u; } }), tiers: ['d1', 'replica', 'kv', 'static', ...ExtT.orderedStores(env).map((x) => x.id), ...(env.FO_MIRRORS ? ['mirror'] : []), 'client'], deadlines: { d1: FO.D1_DEADLINE_MS, tier: FO.TIER_DEADLINE_MS } };
+  return { serving, turso, breaker, replica, ...(overflow ? { overflow } : {}), lastServed: { tier: queueTier.tier, at: queueTier.at ? new Date(queueTier.at).toISOString() : null }, latencyMs: FO.latency(), ext, mirrors: (env.FO_MIRRORS ?? '').split(',').map((x) => x.trim()).filter(Boolean).map((u) => { try { return new URL(u).host; } catch { return u; } }), tiers: ['d1', 'replica', 'kv', 'static', ...ExtT.orderedStores(env).map((x) => x.id), ...(env.FO_MIRRORS ? ['mirror'] : []), 'client'], deadlines: { d1: FO.D1_DEADLINE_MS, tier: FO.TIER_DEADLINE_MS } };
 }
 on('GET', '/api/v2/admin/stats', async (c) => { await needAdmin(c); return statsCached(c.env); });
 on('GET', '/api/v2/admin/payments', async (c) => { await needAdmin(c); return admin.listPayments(c.env, c.url.searchParams.get('status') ?? 'all'); });
@@ -821,7 +827,7 @@ function cors(env: Env, req: Request): Record<string, string> {
 
 export default {
   async fetch(req: Request, rawEnv: Env, exec: ExecutionContext): Promise<Response> {
-    const env: Env = { ...rawEnv, DB: Budget.metered(FO.faultDb(rawEnv.DB, rawEnv.FO_FAULT)) }; // every write is metered against the daily budget
+    const env: Env = { ...rawEnv, DB: Budget.metered(routedDb({ ...rawEnv, DB: FO.faultDb(rawEnv.DB, rawEnv.FO_FAULT) })) }; // every write is metered against the daily budget; DB routes D1<->Turso per DB_PRIMARY (infra/tursodb.ts)
     Budget.setJob('api');
     const ch = cors(env, req);
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: ch });
@@ -923,7 +929,7 @@ export default {
     }
   },
   async scheduled(ev: ScheduledController, rawEnv: Env, exec: ExecutionContext) {
-    const env: Env = { ...rawEnv, DB: Budget.metered(rawEnv.DB) };
+    const env: Env = { ...rawEnv, DB: Budget.metered(routedDb(rawEnv)) };
     const d = new Date(ev.scheduledTime);
     const cairoH = (d.getUTCHours() + 2) % 24;
     if (ev.cron === '2,17,32,47 * * * *') {

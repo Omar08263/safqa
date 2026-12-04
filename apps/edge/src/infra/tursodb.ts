@@ -1,0 +1,251 @@
+// 🗄️ Turso (libSQL over HTTPS) as a D1Database-compatible binding + the dual router
+// (full-move 2026-12-04, Omar: «كل شئ انقله ل turso»).
+//
+// tursoAdapter(env): implements prepare/bind/first/all/run/raw/batch/exec over the
+// libSQL /v2/pipeline HTTP API (TURSO_DB_URL + TURSO_DB_TOKEN secrets), returning
+// D1-shaped results ({results, meta:{rows_read, rows_written, changes, last_row_id}}).
+//
+// routedDb(env): wraps the real D1 binding + the Turso adapter behind the same
+// D1Database interface, so the ~650 existing env.DB call sites need no changes.
+// Mode from env.DB_PRIMARY:
+//   'd1'   — D1 only (pre-move behaviour; Turso untouched).
+//   'dual' — reads: D1, on error Turso. writes: D1 + Turso mirror (best-effort).
+//   'turso'— reads: Turso, on error D1. writes: Turso + D1 mirror (silent backup).
+// Default 'dual'. Flip = redeploy with the var (instant rollback the same way).
+//
+// Read-fallback honesty rule: if the primary THROWS and the secondary answers
+// "empty" (first→null / all→[]), the primary error is rethrown for `users` reads
+// only — "user not found" must never be fabricated during an outage (it would
+// create duplicate accounts in google()/register()). Everywhere else an empty
+// secondary answer is accepted (sessions→401, flags→defaults, lists→empty).
+//
+// Mirror exclusions (statements that must never be mirrored to Turso):
+//   • catalog_fts (D1 FTS5 search index; Turso catalog search uses LIKE).
+//   • writes to the D1 `catalog` table (Turso holds the split products/offers
+//     schema + a read-only `catalog` VIEW; split writes already mirror via
+//     mirrorProductToTurso in catalog/shard.ts).
+//   • the legacy D1 `products` snapshot table (name collision with Turso's
+//     catalog `products`; detected by its legacy columns / snapshot rebuild).
+// Reads from `catalog` ARE routed (the Turso VIEW answers in D1 shape).
+import type { Env } from '../util';
+
+type Row = Record<string, unknown>;
+interface StmtLike { sql: string; args: unknown[] }
+
+// ---------------------------------------------------------------- classification
+const WRITE_KW = /\b(insert|update|delete|replace)\b/i;
+export function classify(sql: string): 'read' | 'write' {
+  const s = sql.replace(/^\s*(--[^\n]*\n\s*)*/g, '').trimStart();
+  const kw = (s.match(/^[a-z]+/i)?.[0] ?? '').toUpperCase();
+  if (kw === 'SELECT' || kw === 'PRAGMA' || kw === 'EXPLAIN') return 'read';
+  if (kw === 'WITH') return WRITE_KW.test(s) ? 'write' : 'read';
+  return 'write';
+}
+
+/** Tables whose reads must never fabricate "empty" during a primary outage. */
+const NO_FAKE_EMPTY = /\bfrom\s+users\b/i;
+
+export function mirrorable(sql: string): boolean {
+  if (/catalog_fts/i.test(sql)) return false;
+  // legacy snapshot `products` (D1-only): legacy columns or the snapshot rebuild shape
+  if (/\bproducts\b/i.test(sql) && /(title_en|deal_score|median30|min90|delete\s+from\s+products|insert\s+into\s+products)/i.test(sql)) return false;
+  // writes to the D1 catalog table (split-schema mirror lives in catalog/shard.ts)
+  if (classify(sql) === 'write' && /(insert\s+into|update|delete\s+from|replace\s+into)\s+catalog(?![\w])/i.test(sql)) return false;
+  return true;
+}
+
+// ---------------------------------------------------------------- libSQL value codec
+type TArg = { type: string; value?: unknown };
+export function encodeArg(v: unknown): TArg {
+  if (v === null || v === undefined) return { type: 'null' };
+  if (typeof v === 'boolean') return { type: 'integer', value: v ? '1' : '0' };
+  if (typeof v === 'number') return Number.isInteger(v) ? { type: 'integer', value: String(v) } : { type: 'float', value: v };
+  if (typeof v === 'bigint') return { type: 'integer', value: String(v) };
+  if (v instanceof ArrayBuffer || ArrayBuffer.isView(v)) {
+    const u8 = v instanceof ArrayBuffer ? new Uint8Array(v) : new Uint8Array(v.buffer, v.byteOffset, v.byteLength);
+    let bin = ''; for (const b of u8) bin += String.fromCharCode(b);
+    return { type: 'blob', value: btoa(bin) };
+  }
+  return { type: 'text', value: String(v) };
+}
+export function decodeVal(c: { type?: string; value?: unknown } | null | undefined): unknown {
+  if (!c || c.type === 'null' || c.value === null || c.value === undefined) return null;
+  if (c.type === 'integer' || c.type === 'float') return Number(c.value);
+  if (c.type === 'blob') { const bin = atob(String(c.value)); const u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i); return u8; }
+  return c.value;
+}
+
+interface PipeResult { cols: { name: string }[]; rows: { type?: string; value?: unknown }[][]; affected_row_count?: number; last_insert_rowid?: string | null; rows_read?: number; rows_written?: number; query_duration_ms?: number }
+
+async function pipeline(env: Env, stmts: StmtLike[], timeoutMs = 10_000): Promise<PipeResult[]> {
+  const r = await fetch(`${env.TURSO_DB_URL}/v2/pipeline`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${env.TURSO_DB_TOKEN}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ requests: [...stmts.map((s) => ({ type: 'execute', stmt: { sql: s.sql, args: s.args.map(encodeArg) } })), { type: 'close' }] }),
+    signal: AbortSignal.timeout(timeoutMs),
+  });
+  if (!r.ok) throw new Error(`turso http ${r.status}: ${(await r.text().catch(() => '')).slice(0, 140)}`);
+  const j = (await r.json()) as { results?: { type?: string; response?: { result?: PipeResult }; error?: { message?: string } }[] };
+  const out: PipeResult[] = [];
+  for (const x of j.results ?? []) {
+    if (x.type === 'error') throw new Error(`turso: ${(x.error?.message ?? 'error').slice(0, 200)}`);
+    if (x.response?.result) out.push(x.response.result);
+  }
+  return out;
+}
+
+const toRows = (res: PipeResult): Row[] => res.rows.map((row) => Object.fromEntries(res.cols.map((c, i) => [c.name, decodeVal(row[i])])));
+const metaOf = (res: PipeResult) => ({
+  duration: res.query_duration_ms ?? 0,
+  size_after: 0,
+  rows_read: res.rows_read ?? res.rows.length,
+  rows_written: res.rows_written ?? res.affected_row_count ?? 0,
+  last_row_id: res.last_insert_rowid != null ? Number(res.last_insert_rowid) : 0,
+  changed_db: (res.affected_row_count ?? 0) > 0,
+  changes: res.affected_row_count ?? 0,
+});
+
+// ---------------------------------------------------------------- Turso adapter (D1-shaped)
+class TursoStmt {
+  constructor(private env: Env, public sql: string, public args: unknown[] = []) {}
+  bind(...a: unknown[]) { return new TursoStmt(this.env, this.sql, a); }
+  async first<T = Row>(col?: string): Promise<T | null> {
+    const [res] = await pipeline(this.env, [{ sql: this.sql, args: this.args }]);
+    const rows = res ? toRows(res) : [];
+    const row = rows[0] ?? null;
+    return (col ? (row ? (row[col] ?? null) : null) : row) as T | null;
+  }
+  async all<T = Row>() {
+    const [res] = await pipeline(this.env, [{ sql: this.sql, args: this.args }]);
+    return { success: true, results: (res ? toRows(res) : []) as T[], meta: res ? metaOf(res) : metaOf({ cols: [], rows: [] }) };
+  }
+  async run() {
+    const [res] = await pipeline(this.env, [{ sql: this.sql, args: this.args }]);
+    return { success: true, results: [] as Row[], meta: res ? metaOf(res) : metaOf({ cols: [], rows: [] }) };
+  }
+  async raw<T = unknown[]>() {
+    const [res] = await pipeline(this.env, [{ sql: this.sql, args: this.args }]);
+    return (res ? res.rows.map((row) => row.map(decodeVal)) : []) as T[];
+  }
+}
+
+export function tursoAdapter(env: Env): D1Database {
+  const db = {
+    prepare: (sql: string) => new TursoStmt(env, sql),
+    batch: async (stmts: TursoStmt[]) => {
+      if (!stmts.length) return [];
+      // One pipeline = one connection: BEGIN IMMEDIATE … COMMIT is transactional;
+      // any statement error rolls the whole batch back (D1 batch semantics).
+      try {
+        const results = await pipeline(env, [{ sql: 'BEGIN IMMEDIATE', args: [] }, ...stmts.map((s) => ({ sql: s.sql, args: s.args })), { sql: 'COMMIT', args: [] }]);
+        return results.slice(1, 1 + stmts.length).map((res) => ({ success: true, results: toRows(res), meta: metaOf(res) }));
+      } catch (e) {
+        await pipeline(env, [{ sql: 'ROLLBACK', args: [] }]).catch(() => undefined);
+        throw e;
+      }
+    },
+    exec: async (sql: string) => {
+      const parts = sql.split(';').map((x) => x.trim()).filter(Boolean);
+      const t0 = Date.now();
+      if (parts.length) await pipeline(env, parts.map((p) => ({ sql: p, args: [] })));
+      return { count: parts.length, duration: Date.now() - t0 };
+    },
+    dump: async () => { throw new Error('turso adapter: dump unsupported'); },
+    withSession: () => db,
+  };
+  return db as unknown as D1Database;
+}
+
+// ---------------------------------------------------------------- dual router
+export type DbMode = 'd1' | 'dual' | 'turso';
+export function dbMode(env: Env): DbMode {
+  if (!env.TURSO_DB_URL || !env.TURSO_DB_TOKEN) return 'd1';
+  const m = (env.DB_PRIMARY ?? 'dual').toLowerCase();
+  return m === 'turso' || m === 'd1' ? m : 'dual';
+}
+
+const MIRROR_MS = 800;
+async function mirror(p: Promise<unknown>, sql: string) {
+  try {
+    await Promise.race([p, new Promise((res) => setTimeout(res, MIRROR_MS))]);
+  } catch (e) { console.log('[db-mirror]', sql.slice(0, 80), String(e).slice(0, 120)); }
+}
+
+class RoutedStmt {
+  constructor(private primary: D1Database, private secondary: D1Database | null, public sql: string, public args: unknown[] = []) {}
+  bind(...a: unknown[]) { return new RoutedStmt(this.primary, this.secondary, this.sql, a); }
+  private p() { return this.primary.prepare(this.sql).bind(...this.args); }
+  private s() { return this.secondary!.prepare(this.sql).bind(...this.args); }
+
+  async first<T = Row>(col?: string): Promise<T | null> {
+    if (classify(this.sql) === 'write') { // e.g. INSERT … RETURNING
+      const r = await this.p().first<T>(col);
+      if (this.secondary && mirrorable(this.sql)) await mirror(this.s().run(), this.sql);
+      return r;
+    }
+    try { return await this.p().first<T>(col); }
+    catch (e) {
+      if (!this.secondary || !mirrorable(this.sql)) throw e;
+      const r = await this.s().first<T>(col).catch(() => null);
+      if (r === null && NO_FAKE_EMPTY.test(this.sql)) throw e;
+      return r;
+    }
+  }
+  async all<T = Row>() {
+    if (classify(this.sql) === 'write') {
+      const r = await this.p().all<T>();
+      if (this.secondary && mirrorable(this.sql)) await mirror(this.s().run(), this.sql);
+      return r;
+    }
+    try { return await this.p().all<T>(); }
+    catch (e) {
+      if (!this.secondary || !mirrorable(this.sql)) throw e;
+      const r = await this.s().all<T>().catch(() => null);
+      if (!r || (!r.results.length && NO_FAKE_EMPTY.test(this.sql))) throw e;
+      return r;
+    }
+  }
+  async run() {
+    let out: unknown; let err: unknown;
+    try { out = await this.p().run(); } catch (e) { err = e; }
+    if (this.secondary && mirrorable(this.sql)) await mirror(this.s().run(), this.sql);
+    if (err) throw err;
+    return out;
+  }
+  async raw<T = unknown[]>() {
+    try { return await this.p().raw<T>(); }
+    catch (e) {
+      if (!this.secondary || !mirrorable(this.sql)) throw e;
+      return this.s().raw<T>();
+    }
+  }
+}
+
+/** Wrap rawEnv.DB (real D1) with the Turso router per env.DB_PRIMARY. */
+export function routedDb(env: Env): D1Database {
+  const mode = dbMode(env);
+  if (mode === 'd1') return env.DB;
+  const turso = tursoAdapter(env);
+  const primary = mode === 'turso' ? turso : env.DB;
+  const secondary = mode === 'turso' ? env.DB : turso;
+  const db = {
+    prepare: (sql: string) => new RoutedStmt(primary, secondary, sql),
+    batch: async (stmts: RoutedStmt[]) => {
+      const pStmts = stmts.map((s) => primary.prepare(s.sql).bind(...s.args));
+      let out: unknown; let err: unknown;
+      try { out = await primary.batch(pStmts as never); } catch (e) { err = e; }
+      const mStmts = stmts.filter((s) => mirrorable(s.sql)).map((s) => secondary.prepare(s.sql).bind(...s.args));
+      if (mStmts.length) await mirror(secondary.batch(mStmts as never), `batch(${mStmts.length})`);
+      if (err) throw err;
+      return out;
+    },
+    exec: async (sql: string) => {
+      const out = await primary.exec(sql);
+      if (mirrorable(sql)) await mirror(secondary.exec(sql), sql);
+      return out;
+    },
+    dump: () => env.DB.dump(),
+    withSession: () => db,
+  };
+  return db as unknown as D1Database;
+}

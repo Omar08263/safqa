@@ -39,8 +39,9 @@ export const fetchStatus = async (): Promise<StatusSummary> => {
 };
 
 // 🔀 Which database tier is answering right now (docs/db-failover.md). Public endpoint, no secrets.
-interface Failover { serving: string; breaker: { state: string; reason: string | null; openUntil: string | null; sim: { until: string } | null }; replica: { products: number; lastInc: string | null; queue: number; d1: { ok: boolean } } | null; latencyMs: Record<string, { n: number; p50: number | null; p95: number | null }> }
+interface Failover { serving: string; turso?: { products: number; offers: number } | null; breaker: { state: string; reason: string | null; openUntil: string | null; sim: { until: string } | null }; replica: { products: number; lastInc: string | null; queue: number; d1: { ok: boolean } } | null; latencyMs: Record<string, { n: number; p50: number | null; p95: number | null }> }
 const TIER: Record<string, [string, string, string]> = {
+  turso: ['🟢', 'قاعدة Turso الأساسية', 'Primary database (Turso)'],
   d1: ['🟢', 'قاعدة البيانات الأساسية (D1)', 'Primary database (D1)'],
   replica: ['🟡', 'النسخة الاحتياطية المتزامنة (Durable Object)', 'Synced replica (Durable Object)'],
   'kv/static': ['🟠', 'آخر نسخة محفوظة (KV / ملفات ثابتة)', 'Last saved copy (KV / static files)'],
@@ -53,8 +54,11 @@ function FailoverCard({ fmt }: { fmt: (iso: string) => string }) {
   return (
     <section className="rounded-3xl border border-border bg-card p-4" aria-label={tr('مصدر البيانات', 'Data source')}>
       <h2 className="font-bold">{icon} {tr('بيرد دلوقتي من', 'Serving from')}: {tr(ar, en)}</h2>
-      <p className="t-meta mt-1">{tr('لو قاعدة البيانات وقفت، الموقع بيتحول لوحده للنسخة الاحتياطية في أقل من ثانية، وبيرجع لوحده أول ما ترجع. التعديلات (زي التصويت) بتتحفظ وتتنفذ بعدين.', 'If the database stops, the site switches to the replica automatically in under a second and switches back on recovery. Writes (like votes) are queued and replayed.')}</p>
+      <p className="t-meta mt-1">{f.serving === 'turso'
+        ? tr('الموقع بيقرأ وبيكتب من قاعدة Turso الأساسية. قاعدة D1 القديمة بقت نسخة احتياطية صامتة بس — حصتها اليومية ما بقتش في طريق الموقع.', 'The site reads and writes from the primary Turso database. The old D1 database is now only a silent backup — its daily quota is no longer in the site\u2019s path.')
+        : tr('لو قاعدة البيانات وقفت، الموقع بيتحول لوحده للنسخة الاحتياطية في أقل من ثانية، وبيرجع لوحده أول ما ترجع. التعديلات (زي التصويت) بتتحفظ وتتنفذ بعدين.', 'If the database stops, the site switches to the replica automatically in under a second and switches back on recovery. Writes (like votes) are queued and replayed.')}</p>
       <p className="t-meta mt-2 flex flex-wrap gap-1.5">
+        {f.turso ? <span className="rounded-full bg-accent px-2 py-0.5">{tr('منتجات في Turso', 'Products in Turso')} <bdi className="num font-bold">{f.turso.products.toLocaleString('en-US')}</bdi></span> : null}
         {f.breaker.state !== 'closed' && f.breaker.openUntil ? <span className="rounded-full bg-accent px-2 py-0.5">{tr('الرجوع المتوقع', 'Expected recovery')} {fmt(f.breaker.openUntil)}</span> : null}
         {f.breaker.sim ? <span className="rounded-full bg-accent px-2 py-0.5">{tr('اختبار من المالك لحد', 'Owner test until')} {fmt(f.breaker.sim.until)}</span> : null}
         {f.replica ? <span className="rounded-full bg-accent px-2 py-0.5">{tr('منتجات في النسخة الاحتياطية', 'Products in replica')} <bdi className="num font-bold">{f.replica.products.toLocaleString('en-US')}</bdi></span> : null}
@@ -107,9 +111,9 @@ export function StatusPage() {
           </ul>
           <FailoverCard fmt={fmt} />
           {d.d1 ? (
-            <section className="rounded-3xl border border-border bg-card p-4" aria-label={tr('ميزانية قاعدة البيانات', 'Database budget')}>
-              <h2 className="font-bold">{d.d1.level === 'ok' ? '🟢' : d.d1.level === 'warn' ? '🟡' : d.d1.level === 'throttle' ? '🟠' : '🔴'} {tr('ميزانية قاعدة البيانات النهارده', 'Database budget today')}</h2>
-              <p className="t-meta mt-1">{tr('الباقة المجانية بتتجدد الساعة 2:00 بالليل (القاهرة). عند 80% المهام الخلفية بتقف، وعند 95% الموقع بيرد من آخر نسخة محفوظة.', 'Free tier resets at 02:00 Cairo. At 80% background jobs pause; at 95% the site answers from the last saved copy.')}</p>
+            <section className="rounded-3xl border border-border bg-card p-4" aria-label={tr('ميزانية النسخة الاحتياطية D1', 'Backup D1 budget')}>
+              <h2 className="font-bold">{d.d1.level === 'ok' ? '🟢' : d.d1.level === 'warn' ? '🟡' : d.d1.level === 'throttle' ? '🟠' : '🔴'} {tr('ميزانية النسخة الاحتياطية (D1) النهارده', 'Backup database (D1) budget today')}</h2>
+              <p className="t-meta mt-1">{tr('دي ميزانية النسخة الاحتياطية بس — الموقع نفسه شغال من Turso ومش بيقف عليها. الباقة المجانية بتتجدد الساعة 2:00 بالليل (القاهرة).', 'This is only the backup copy\u2019s budget — the site itself runs on Turso and never stops on it. The free tier resets at 02:00 Cairo.')}</p>
               {([['قراءة', 'Reads', d.d1.reads, d.d1.readCap, d.d1.readPct], ['كتابة', 'Writes', d.d1.writes, d.d1.writeCap, d.d1.writePct]] as const).map(([ar, en, n, cap, pct]) => (
                 <div key={en} className="mt-3">
                   <div className="t-meta flex justify-between"><span>{tr(ar, en)}</span><bdi className="num">{n.toLocaleString('en-US')} / {cap.toLocaleString('en-US')} ({pct}%)</bdi></div>

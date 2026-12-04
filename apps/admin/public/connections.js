@@ -179,7 +179,7 @@ export function installConnections({ PAGES, VIEWS, api, post, esc, ago, toast })
     const sim = f.breaker?.sim;
     box.innerHTML = `
       <p class="muted small">لو قاعدة البيانات الأساسية (D1) وقفت أو خلصت حصتها، الموقع بيقرا أوتوماتيك من أول طبقة شغالة: ${esc((f.tiers || []).join(' ← '))}. الأسرار بتتحط كـ Worker secrets مش هنا (عشان تفضل شغالة حتى لو D1 وقعت).</p>
-      <div class="row small"><span class="pill ${f.serving === 'd1' ? 'ok' : 'warn'}">بيرد دلوقتي من: <bdi class="mono">${esc(f.serving)}</bdi></span>${f.replica?.products ? `<span class="pill mut">النسخة الاحتياطية: ${num(f.replica.products)} منتج</span>` : ''}${(f.mirrors || []).map((m) => `<span class="pill mut">🪞 ${esc(m)}</span>`).join('')}</div>
+      <div class="row small"><span class="pill ${f.serving === 'd1' || f.serving === 'turso' ? 'ok' : 'warn'}">بيرد دلوقتي من: <bdi class="mono">${esc(f.serving)}</bdi></span>${f.turso?.products ? `<span class="pill mut">Turso: ${num(f.turso.products)} منتج</span>` : ''}${f.replica?.products ? `<span class="pill mut">النسخة الاحتياطية: ${num(f.replica.products)} منتج</span>` : ''}${(f.mirrors || []).map((m) => `<span class="pill mut">🪞 ${esc(m)}</span>`).join('')}</div>
       <div class="cn-sw">${(f.ext || []).map(row).join('')}</div>
       <div class="row cn-actions"><button class="btn s p" data-sim>${sim ? '⏹️ وقّف التجربة' : '🧪 جرّب سقوط D1 (10 دقايق)'}</button><button class="btn s" data-sync>🔄 زامن الطبقات الخارجية دلوقتي</button><span class="small cn-result" data-fres aria-live="polite"></span></div>`;
     const res = box.querySelector('[data-fres]');

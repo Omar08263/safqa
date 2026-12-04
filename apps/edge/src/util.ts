@@ -8,6 +8,8 @@ export interface Env {
   SHARD_TOKEN?: string;
   TURSO_DB_URL?: string;
   TURSO_DB_TOKEN?: string;
+  /** Full-move router (infra/tursodb.ts): 'd1' | 'dual' (default) | 'turso'. */
+  DB_PRIMARY?: string;
   AI: Ai;
   ALLOWED_ORIGINS: string;
   GOOGLE_CLIENT_ID: string;

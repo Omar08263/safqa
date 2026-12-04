@@ -11,7 +11,7 @@ import * as amazon from './amazon';
 import * as amz from './amazon-page';
 import { aiExtract, healedSelector } from './ingest';
 import { dealDna, fakeDiscount, seasonAdvice } from './insights';
-import { diversifyByStore, enrichHot, mergeCardRows, mirrorProductToTurso, SHARD_STORES, shardMeta, shardProduct, shardSearch, tursoCounts, tursoProductRow, tursoReadMode, tursoSearchRows, unionProductRows } from './shard';
+import { diversifyByStore, enrichHot, mergeCardRows, mirrorProductToTurso, SHARD_STORES, shardMeta, shardProduct, shardSearch, tursoCatCounts, tursoCounts, tursoProductRow, tursoReadMode, tursoSearchRows, tursoStoreCounts, unionProductRows } from './shard';
 import { markDirty } from '../failover/dirty';
 import { bump, deltasForCreate, deltasForSave, readCounters, seedCounters } from './counters';
 import { writeOrQueue } from '../failover/tiers';
@@ -757,17 +757,27 @@ export async function meta(env: Env) {
   // Second shard (sutoor safqa2) counts merged in; Turso shadow counts for dual-write parity.
   if (sm) for (const s of sm.stores) countByStore.set(String(s.store), (countByStore.get(String(s.store)) ?? 0) + Number(s.n));
   const stores = storesRes.results;
+  // Full-move (2026-12-04): when Turso reads are ON, the counter truth is Turso
+  // (it already includes the shard stores — adding shardMeta again would double-count).
+  const tmodeMeta = await tursoReadMode(env).catch(() => 'off' as const);
+  const useTursoCounts = tmodeMeta === 'on' && turso != null;
+  if (useTursoCounts) {
+    const ts = await tursoStoreCounts(env).catch(() => null);
+    if (ts) { countByStore.clear(); for (const s of ts) countByStore.set(s.store, s.n); }
+  }
+  const catsFinal = useTursoCounts ? ((await tursoCatCounts(env).catch(() => null)) ?? cats) : cats;
   return {
     ...m,
-    products: liveCounts.products + (sm?.products ?? 0),
-    offers: liveCounts.offers + (sm?.offers ?? 0),
-    shard: sm ? { products: sm.products, offers: sm.offers } : null,
+    products: useTursoCounts ? turso!.products : liveCounts.products + (sm?.products ?? 0),
+    offers: useTursoCounts ? turso!.offers : liveCounts.offers + (sm?.offers ?? 0),
+    shard: useTursoCounts ? null : sm ? { products: sm.products, offers: sm.offers } : null,
     tursoShadow: turso,
+    dbSource: useTursoCounts ? 'turso' : 'd1',
     tiers,
     at: new Date().toISOString(),
     drops24, amazon: amazon.configured(env), noon: Boolean(env.NOON_FEED_URL),
     stores: stores.map((s) => ({ ...storeInfo(s.id), kind: s.kind, products: countByStore.get(String(s.id)) ?? s.products ?? 0, lastCrawl: s.last_crawl })),
-    categories: CATEGORIES.map((c) => ({ slug: c.slug, nameAr: c.ar, nameEn: c.en, emoji: c.emoji, n: cats.find((x) => x.category === c.slug)?.n ?? 0 })),
+    categories: CATEGORIES.map((c) => ({ slug: c.slug, nameAr: c.ar, nameEn: c.en, emoji: c.emoji, n: catsFinal.find((x) => x.category === c.slug)?.n ?? 0 })),
   };
 }
 // ---------------- heat tiers (Phase 0, final plan 2026-12-02) ----------------

@@ -21,6 +21,10 @@ async function withinMs<T>(p: Promise<T>, ms: number, fallback: T): Promise<T> {
 
 async function shardFetch(env: Env, path: string): Promise<unknown | null> {
   if (!env.SHARD_API || !env.SHARD_TOKEN) return null;
+  // Full-move (2026-12-04): in turso mode the shard stores' products already live in
+  // Turso (backfill + hunter mirror), so the sutoor shard merge is retired — zero
+  // dependency on the second D1. Dual mode keeps the merge until the flip.
+  if ((env.DB_PRIMARY ?? '').toLowerCase() === 'turso') return null;
   try {
     const r = await fetch(`${env.SHARD_API}${path}`, {
       headers: { authorization: `Bearer ${env.SHARD_TOKEN}` },
@@ -173,6 +177,24 @@ export async function tursoCounts(env: Env): Promise<{ products: number; offers:
   }).catch(() => null), 300, null);
 }
 
+/** Per-store product counts from Turso (meta counter source when Turso reads are on). */
+export async function tursoStoreCounts(env: Env): Promise<{ store: string; n: number }[] | null> {
+  if (!env.TURSO_DB_URL || !env.TURSO_DB_TOKEN) return null;
+  return withinMs(memo(env, 'turso:stores', 300, async () => {
+    const rows = await tursoQuery(env, 'SELECT store, COUNT(DISTINCT product_id) FROM offers GROUP BY store');
+    return rows ? rows.map((r) => ({ store: String(r[0]), n: Number(r[1]) || 0 })) : null;
+  }).catch(() => null), 600, null);
+}
+
+/** Per-category product counts from Turso (meta chips when Turso reads are on). */
+export async function tursoCatCounts(env: Env): Promise<{ category: string; n: number }[] | null> {
+  if (!env.TURSO_DB_URL || !env.TURSO_DB_TOKEN) return null;
+  return withinMs(memo(env, 'turso:cats', 1800, async () => {
+    const rows = await tursoQuery(env, 'SELECT category, COUNT(*) FROM products GROUP BY category');
+    return rows ? rows.map((r) => ({ category: String(r[0] ?? 'other'), n: Number(r[1]) || 0 })) : null;
+  }).catch(() => null), 600, null);
+}
+
 // ---------------- Turso catalog reads (Phase ب cutover, flag-gated, 2026-12-02) ----------------
 // Heavy catalog (identity + current offers) from Turso; hot fields (heat/low/med30/drop/votes)
 // stay on D1 and are merged by enrichHot(). Mode from D1 settings key 'turso_read': off (default)
@@ -184,6 +206,7 @@ export async function tursoCounts(env: Env): Promise<{ products: number; offers:
 export type TursoReadMode = 'off' | 'shadow' | 'on';
 export async function tursoReadMode(env: Env): Promise<TursoReadMode> {
   if (!env.TURSO_DB_URL || !env.TURSO_DB_TOKEN) return 'off';
+  if ((env.DB_PRIMARY ?? '').toLowerCase() === 'turso') return 'on'; // full-move: Turso is the primary DB
   const v = await withinMs(memo(env, 'turso:read-mode', 60, async () => {
     const r = await env.DB.prepare("SELECT value FROM settings WHERE key='turso_read'").first<{ value: string }>();
     return r?.value ?? 'off';

@@ -12,6 +12,7 @@ import * as Br from './breaker';
 import { lastGoodKey } from '../infra/d1guard';
 import { takeDirty } from './dirty';
 import * as Ext from './ext';
+import { tursoReadMode } from '../catalog/shard';
 
 export const D1_DEADLINE_MS = 2500; // 2026-12-02: 900 ms was too tight for multi-query handlers (meta/product) — deadline misses served the stale Nov-25 counter and 503'd brand-new products (no fallback tier has them yet). Frontend allows 8 s; the breaker still skips D1 instantly once open.
 export const TIER_DEADLINE_MS = 1500; // 2026-12-02: 450 ms lost cold replica-DO wakes during the D1 read-quota outage -> meta fell through to the Nov-25 static snapshot (229 products). Frontend allows 8 s; breaker skips D1 instantly while open, so the chain stays fast.
@@ -130,6 +131,16 @@ async function tierStatic(env: Env, url: URL): Promise<Served | null> {
  */
 export async function serveRead(env: Env, exec: ExecutionContext, url: URL, primary: () => Promise<Response>): Promise<Response> {
   const t0 = Date.now();
+  // Full-move (2026-12-04): when Turso catalog reads are ON, the primary handler is
+  // Turso-backed (search/product/meta read Turso; the rest routes via infra/tursodb),
+  // so a dead D1 quota must NOT skip it in favour of the stale replica. Run primary
+  // first; only a real failure falls through to the backup tiers below.
+  if ((await tursoReadMode(env).catch(() => 'off' as const)) === 'on') {
+    try {
+      const res = await within(primary(), D1_DEADLINE_MS);
+      if (res.status < 500) { note('turso', Date.now() - t0); lastTier = { tier: 'turso', at: Date.now() }; const h = new Headers(res.headers); h.set('x-safqa-tier', 'turso'); return new Response(res.body, { status: res.status, headers: h }); }
+    } catch (e) { if (!Br.isDbError(e) && !(e instanceof Deadline)) throw e; }
+  }
   const gate = await Br.allow(env);
   let why = gate.state === 'open' ? 'breaker-open' : 'half-open-wait';
   if (gate.ok) {
