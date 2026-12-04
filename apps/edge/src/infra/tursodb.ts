@@ -179,9 +179,16 @@ class RoutedStmt {
 
   async first<T = Row>(col?: string): Promise<T | null> {
     if (classify(this.sql) === 'write') { // e.g. INSERT … RETURNING
-      const r = await this.p().first<T>(col);
-      if (this.secondary && mirrorable(this.sql)) await mirror(this.s().run(), this.sql);
-      return r;
+      try {
+        const r = await this.p().first<T>(col);
+        if (this.secondary && mirrorable(this.sql)) await mirror(this.s().run(), this.sql);
+        return r;
+      } catch (e) {
+        // Write landed on the secondary instead (primary down): truthful success,
+        // the backfill reconciles the primary copy.
+        if (this.secondary && mirrorable(this.sql)) return this.s().first<T>(col);
+        throw e;
+      }
     }
     try { return await this.p().first<T>(col); }
     catch (e) {
@@ -208,7 +215,14 @@ class RoutedStmt {
   async run() {
     let out: unknown; let err: unknown;
     try { out = await this.p().run(); } catch (e) { err = e; }
-    if (this.secondary && mirrorable(this.sql)) await mirror(this.s().run(), this.sql);
+    if (this.secondary && mirrorable(this.sql)) {
+      if (err) {
+        // Primary refused the write (e.g. D1 quota): the secondary accepting it is a
+        // truthful success — the other copy is reconciled by the backfill.
+        try { return await this.s().run(); } catch { throw err; }
+      }
+      await mirror(this.s().run(), this.sql);
+    }
     if (err) throw err;
     return out;
   }
@@ -235,7 +249,12 @@ export function routedDb(env: Env): D1Database {
       let out: unknown; let err: unknown;
       try { out = await primary.batch(pStmts as never); } catch (e) { err = e; }
       const mStmts = stmts.filter((s) => mirrorable(s.sql)).map((s) => secondary.prepare(s.sql).bind(...s.args));
-      if (mStmts.length) await mirror(secondary.batch(mStmts as never), `batch(${mStmts.length})`);
+      if (mStmts.length) {
+        if (err) {
+          try { return await secondary.batch(mStmts as never); } catch { throw err; }
+        }
+        await mirror(secondary.batch(mStmts as never), `batch(${mStmts.length})`);
+      }
       if (err) throw err;
       return out;
     },
