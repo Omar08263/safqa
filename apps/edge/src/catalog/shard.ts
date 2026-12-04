@@ -172,9 +172,9 @@ export async function tursoCounts(env: Env): Promise<{ products: number; offers:
   if (!env.TURSO_DB_URL || !env.TURSO_DB_TOKEN) return null;
   return withinMs(memo(env, 'turso:counts', 900, async () => {
     const rows = await tursoQuery(env, 'SELECT (SELECT COUNT(*) FROM products), (SELECT COUNT(*) FROM offers)');
-    if (!rows?.length) return null;
+    if (!rows?.length) throw new Error('turso counts unavailable'); // never cache a null for 15 min
     return { products: Number(rows[0]![0]) || 0, offers: Number(rows[0]![1]) || 0 };
-  }).catch(() => null), 300, null);
+  }).catch(() => null), 1500, null);
 }
 
 /** Per-store product counts from Turso (meta counter source when Turso reads are on). */
@@ -182,8 +182,9 @@ export async function tursoStoreCounts(env: Env): Promise<{ store: string; n: nu
   if (!env.TURSO_DB_URL || !env.TURSO_DB_TOKEN) return null;
   return withinMs(memo(env, 'turso:stores', 300, async () => {
     const rows = await tursoQuery(env, 'SELECT store, COUNT(DISTINCT product_id) FROM offers GROUP BY store');
-    return rows ? rows.map((r) => ({ store: String(r[0]), n: Number(r[1]) || 0 })) : null;
-  }).catch(() => null), 600, null);
+    if (!rows) throw new Error('turso stores unavailable');
+    return rows.map((r) => ({ store: String(r[0]), n: Number(r[1]) || 0 }));
+  }).catch(() => null), 1500, null);
 }
 
 /** Per-category product counts from Turso (meta chips when Turso reads are on). */
@@ -191,8 +192,9 @@ export async function tursoCatCounts(env: Env): Promise<{ category: string; n: n
   if (!env.TURSO_DB_URL || !env.TURSO_DB_TOKEN) return null;
   return withinMs(memo(env, 'turso:cats', 1800, async () => {
     const rows = await tursoQuery(env, 'SELECT category, COUNT(*) FROM products GROUP BY category');
-    return rows ? rows.map((r) => ({ category: String(r[0] ?? 'other'), n: Number(r[1]) || 0 })) : null;
-  }).catch(() => null), 600, null);
+    if (!rows) throw new Error('turso cats unavailable');
+    return rows.map((r) => ({ category: String(r[0] ?? 'other'), n: Number(r[1]) || 0 }));
+  }).catch(() => null), 1500, null);
 }
 
 // ---------------- Turso catalog reads (Phase ب cutover, flag-gated, 2026-12-02) ----------------

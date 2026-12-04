@@ -713,7 +713,7 @@ export async function meta(env: Env) {
   // as before and self-seeds the counters from its own exact scan (best-effort).
   const liveCountsP = (async () => {
     const c = await readCounters(env).catch(() => null);
-    if (c) return { products: c.products, offers: c.offers, stores: [...c.stores].map(([store, n]) => ({ store, n })), cats: [...c.cats].map(([category, n]) => ({ category, n })), fromCounters: true };
+    if (c) return { products: c.products, offers: c.offers, stores: [...c.stores].map(([store, n]) => ({ store, n })), cats: [...c.cats].map(([category, n]) => ({ category, n })), fromCounters: true, source: c.source };
     const scanned = await memo(env, 'meta:live', 60, async () => {
       const [l, sc] = await Promise.all([
         env.DB.prepare('SELECT COUNT(*) AS products, COALESCE(SUM(n_offers),0) AS offers FROM catalog').first<{ products: number; offers: number }>(),
@@ -755,7 +755,9 @@ export async function meta(env: Env) {
   const m = parseJ<Row>(blobRow?.value, {});
   const countByStore = new Map(liveCounts.stores.map((r) => [r.store, r.n]));
   // Second shard (sutoor safqa2) counts merged in; Turso shadow counts for dual-write parity.
-  if (sm) for (const s of sm.stores) countByStore.set(String(s.store), (countByStore.get(String(s.store)) ?? 0) + Number(s.n));
+  // Full-move: counters seeded from Turso already include the shard stores — never add twice.
+  const countersFromTurso = (liveCounts as { source?: string }).source === 'turso';
+  if (sm && !countersFromTurso) for (const s of sm.stores) countByStore.set(String(s.store), (countByStore.get(String(s.store)) ?? 0) + Number(s.n));
   const stores = storesRes.results;
   // Full-move (2026-12-04): when Turso reads are ON, the counter truth is Turso
   // (it already includes the shard stores — adding shardMeta again would double-count).
@@ -768,11 +770,11 @@ export async function meta(env: Env) {
   const catsFinal = useTursoCounts ? ((await tursoCatCounts(env).catch(() => null)) ?? cats) : cats;
   return {
     ...m,
-    products: useTursoCounts ? turso!.products : liveCounts.products + (sm?.products ?? 0),
-    offers: useTursoCounts ? turso!.offers : liveCounts.offers + (sm?.offers ?? 0),
-    shard: useTursoCounts ? null : sm ? { products: sm.products, offers: sm.offers } : null,
+    products: useTursoCounts ? turso!.products : liveCounts.products + (countersFromTurso ? 0 : sm?.products ?? 0),
+    offers: useTursoCounts ? turso!.offers : liveCounts.offers + (countersFromTurso ? 0 : sm?.offers ?? 0),
+    shard: useTursoCounts || countersFromTurso ? null : sm ? { products: sm.products, offers: sm.offers } : null,
     tursoShadow: turso,
-    dbSource: useTursoCounts ? 'turso' : 'd1',
+    dbSource: useTursoCounts || countersFromTurso ? 'turso' : 'd1',
     tiers,
     at: new Date().toISOString(),
     drops24, amazon: amazon.configured(env), noon: Boolean(env.NOON_FEED_URL),
