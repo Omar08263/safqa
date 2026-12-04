@@ -1,4 +1,4 @@
-/* Hub command layer: busy buttons, «الأوامر الشغالة» tray, D1 quota banner. */
+/* Hub command layer: busy buttons, «الأوامر الشغالة» tray. */
 .btn.is-busy,button.is-busy{position:relative;pointer-events:none;opacity:.75}
 .btn.is-busy::after,button.is-busy::after{content:"";width:14px;height:14px;margin-inline-start:6px;border:2px solid currentColor;border-top-color:transparent;border-radius:50%;animation:spin .7s linear infinite;display:inline-block;flex:none}
 .cmd-slot{position:relative;display:inline-flex}
@@ -8,7 +8,5 @@
 .cmd-it{display:flex;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
 .cmd-it:last-child{border-bottom:0}.cmd-ic{width:22px;text-align:center;flex:none}.cmd-tx{flex:1;min-width:0;display:flex;flex-direction:column}.cmd-tx small{color:var(--muted);overflow-wrap:anywhere}
 .cmd-it.failed .cmd-tx small{color:var(--danger,#d64545)}
-#quotaBanner{position:sticky;top:0;z-index:80;display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:10px 14px;background:#7a4a00;color:#fff;font-size:14px;line-height:1.6}
-#quotaBanner .btn{margin-inline-start:auto}
 .btn.is-busy:has(.spin)::after{display:none}
 @media (max-width:640px){.cmd-slot{position:static}.cmd-panel{position:fixed;top:58px;inset-inline:10px;width:auto}}

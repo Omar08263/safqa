@@ -36,7 +36,9 @@ export const jobKind = (path: string) => KINDS.find(([re]) => re.test(path)) ?? 
 export function errOut(e: unknown): NonNullable<Job['error']> {
   if (e instanceof HttpError) return { code: e.code, message: e.message, status: e.status };
   const m = String((e as Error)?.message ?? e);
-  if (/row (read|write) limit|exceeded D1's free tier/i.test(m)) return { code: 'd1_quota', message: d1QuotaMessage(m), status: 503 };
+  // Turso-only (Omar 2026-12-04): backup-DB quota wording never reaches the owner;
+  // the internal code stays for failover detection, the message is neutral.
+  if (/row (read|write) limit|exceeded D1's free tier/i.test(m)) return { code: 'd1_quota', message: 'حصلت مشكلة مؤقتة — جرّب تاني', status: 503 };
   return { code: 'internal', message: 'حصلت مشكلة — جرّب تاني', status: 500 };
 }
 export const isD1Quota = (e: unknown) => /row (read|write) limit|exceeded D1's free tier/i.test(String((e as Error)?.message ?? e));
