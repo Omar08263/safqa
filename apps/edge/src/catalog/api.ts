@@ -212,7 +212,9 @@ export async function search(env: Env, sp: URLSearchParams) {
       // Shard merge on page 0 also when NO store filter (2026-12-03): deals/home browse never
       // merged the shard, so shard-only stores (amazon-eg/noon/azzam) were structurally absent
       // from every no-store listing. Pool of 200 gives the diversity ranking real candidates.
-      if ((!store || SHARD_STORES.has(store)) && page === 0) {
+      // Turso-only (2026-12-04): the Turso catalog already holds shard-store rows —
+      // the sutoor D1 shard read is skipped so serving has zero D1 dependency.
+      if (!isTursoPrimary(env) && (!store || SHARD_STORES.has(store)) && page === 0) {
         const srows = await shardSearch(env, '', store, store ? limit + 1 : 200).catch(() => [] as Row[]);
         if (srows.length) rows = mergeCardRows(rows, srows);
       }
@@ -273,8 +275,10 @@ export async function search(env: Env, sp: URLSearchParams) {
     if (page === 0 && !sp.get('cursor') && (!store || SHARD_STORES.has(store))) {
       const pool = store ? limit + 1 : 200;
       rows = (await env.DB.prepare(`SELECT ${CARD_COLS} FROM catalog c WHERE 1=1${where} ${sort === 'drop' ? 'AND c.drop_at IS NOT NULL' : ''} ORDER BY ${order} LIMIT ?`).bind(...binds, pool).all<Row>()).results;
-      const srows = await shardSearch(env, '', store, pool, 1000, sort).catch(() => [] as Row[]);
-      if (srows.length) rows = mergeCardRows(rows, srows);
+      if (!isTursoPrimary(env)) {
+        const srows = await shardSearch(env, '', store, pool, 1000, sort).catch(() => [] as Row[]);
+        if (srows.length) rows = mergeCardRows(rows, srows);
+      }
       if (sort === 'drop') rows = rows.filter((r) => r.drop_at);
       if (sort === 'price') rows.sort((a, b) => a.price - b.price);
       else if (sort === '-price') rows.sort((a, b) => b.price - a.price);
@@ -309,7 +313,8 @@ export async function search(env: Env, sp: URLSearchParams) {
     return { items: rows.slice(0, limit).map(toCard), page, more, total: null, fuzzy: false, nextCursor: more && lastRow ? encodeCursor(cursorOf(sort, lastRow)) : null };
   }
   // Merge second-shard results (heavy catalogues) into text search; main-only on any shard failure.
-  if (!store || SHARD_STORES.has(store)) {
+  // Turso-only (2026-12-04): skipped in turso mode — Turso catalog holds shard rows already.
+  if (!isTursoPrimary(env) && (!store || SHARD_STORES.has(store))) {
     const srows = await shardSearch(env, qRaw, store, 200).catch(() => [] as Row[]);
     if (srows.length) rows = mergeCardRows(rows, srows);
   }
@@ -341,7 +346,8 @@ export async function product(env: Env, id: string, exec?: ExecutionContext) {
   const tmode = await tursoReadMode(env).catch(() => 'off' as const);
   const [mainRow, shardRow, tursoRow] = await Promise.all([
     env.DB.prepare('SELECT * FROM catalog WHERE id=?').bind(id).first<Row>(),
-    shardProduct(env, id).catch(() => null),
+    // Turso-only (2026-12-04): Turso rows already carry shard-store offers — no sutoor D1 read.
+    isTursoPrimary(env) ? Promise.resolve(null) : shardProduct(env, id).catch(() => null),
     tmode !== 'off' ? tursoProductRow(env, id).catch(() => null) : Promise.resolve(null),
   ]);
   if (tmode === 'shadow' && tursoRow && mainRow && Number(tursoRow.price) !== Number(mainRow.price)) {
@@ -776,7 +782,8 @@ export async function meta(env: Env) {
   const [blobRow, liveCounts, sm, turso, storesRes, catsMemo, drops24, tiers] = await Promise.all([
     env.DB.prepare("SELECT value FROM settings WHERE key='catalog_meta'").first<{ value: string }>(),
     liveCountsP,
-    shardMeta(env).catch(() => null),
+    // Turso-only (2026-12-04): shard counts already ignored when Turso serves — skip the D1 shard read.
+    isTursoPrimary(env) ? Promise.resolve(null) : shardMeta(env).catch(() => null),
     tursoCounts(env).catch(() => null),
     env.DB.prepare('SELECT * FROM stores ORDER BY products DESC').all<Row>(),
     memo(env, 'meta:cats', 3 * 3600, async () => (await env.DB.prepare('SELECT category, COUNT(*) n FROM catalog GROUP BY category').all<Row>()).results),
