@@ -19,4 +19,5 @@ if [ -n "$(git status --porcelain --untracked-files=no)" ] || [ -n "$(git status
 fi
 if [ -z "${CLOUDFLARE_API_TOKEN:-}" ] && [ -f "$HOME/.cloudflare_env" ]; then set -a; . "$HOME/.cloudflare_env"; set +a; fi
 echo "Deploying safqa-api from origin/main $(git log -1 --format='%h %s' | cut -c1-80)"
-cd apps/edge && npx -y wrangler@4 deploy --message "main@$(git rev-parse --short HEAD)"
+# Pin the Worker config so Wrangler cannot autoconfigure an unrelated parent-workspace assets directory.
+cd apps/edge && npx -y wrangler@4 deploy --config ./wrangler.toml --message "main@$(git rev-parse --short HEAD)"
