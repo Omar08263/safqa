@@ -4,6 +4,7 @@
 // alarm does the work in the background (no 30 s waitUntil limit, no frozen Hub). Max 2 agents per alarm invocation so a
 // run stays well inside the free plan's per-invocation limits; the alarm re-arms itself for the rest.
 import * as Budget from '../infra/budget';
+import { routedDb } from '../infra/tursodb';
 import { seal } from '../security/crypto';
 import { readMetered } from './reads';
 import type { Env } from '../util';
@@ -23,7 +24,8 @@ export class OrgDO {
   private busy = false;
   private mcpHits = new Map<string, number[]>();
   constructor(private state: DurableObjectState, private rawEnv: Env) {}
-  private get env(): Env { return { ...this.rawEnv, DB: readMetered(Budget.metered(this.rawEnv.DB), (n) => { if (this.s) this.s.use.reads = (this.s.use.reads ?? 0) + n; }) }; }
+  // Turso-only (2026-12-04): route through the Turso router like the fetch handler.
+  private get env(): Env { return { ...this.rawEnv, DB: readMetered(Budget.metered(routedDb(this.rawEnv)), (n) => { if (this.s) this.s.use.reads = (this.s.use.reads ?? 0) + n; }) }; }
 
   private async load(): Promise<Session> {
     if (this.s && this.s.use.day === cairoDay()) return this.s;

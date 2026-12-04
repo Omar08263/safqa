@@ -5,6 +5,7 @@ import { think } from '../../web/src/lib/agent-brain';
 import { analyze } from '../../web/src/lib/moderation';
 import { allRules, escalation, ruleById } from '../../web/src/lib/rules';
 import { cairoDay, type Env, nowIso, parseJ, sha256 } from './util';
+import { legacyCols, legacyFrom, legacySearchCol } from './infra/legacy-products';
 import { loadSnapshot } from './snapshot';
 import { chatViaConnections, workersAiAllowed } from './connections';
 
@@ -83,12 +84,13 @@ export async function retrieveProducts(env: Env, text: string, limit = 5): Promi
   const words = [...new Set(norm.split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 2 && !STOP.has(w)))].slice(0, 6);
   let rows: ProductHit[] = [];
   if (words.length) {
-    const where = words.map(() => 'search LIKE ?').join(' OR ');
-    const score = words.map(() => '(search LIKE ?)').join(' + ');
+    const sc = legacySearchCol(env);
+    const where = words.map(() => `${sc} LIKE ?`).join(' OR ');
+    const score = words.map(() => `(${sc} LIKE ?)`).join(' + ');
     const binds = words.map((w) => `%${w}%`);
-    rows = (await env.DB.prepare(`SELECT id,title_ar,title_en,brand,category,price,store,deal_score,discount,offers,median30,min90, (${score}) AS s FROM products WHERE ${where} ORDER BY s DESC, deal_score DESC LIMIT ?`).bind(...binds, ...binds, limit).all<ProductHit>()).results;
+    rows = (await env.DB.prepare(`SELECT ${legacyCols(env)}, (${score}) AS s FROM ${legacyFrom(env)} WHERE ${where} ORDER BY s DESC, deal_score DESC LIMIT ?`).bind(...binds, ...binds, limit).all<ProductHit>()).results;
   }
-  if (!rows.length) rows = (await env.DB.prepare('SELECT id,title_ar,title_en,brand,category,price,store,deal_score,discount,offers,median30,min90 FROM products ORDER BY deal_score DESC LIMIT ?').bind(Math.min(limit, 3)).all<ProductHit>()).results;
+  if (!rows.length) rows = (await env.DB.prepare(`SELECT ${legacyCols(env)} FROM ${legacyFrom(env)} ORDER BY deal_score DESC LIMIT ?`).bind(Math.min(limit, 3)).all<ProductHit>()).results;
   return rows;
 }
 const fmt = (n: number | null) => (n == null ? '؟' : Math.round(n).toLocaleString('en-US'));

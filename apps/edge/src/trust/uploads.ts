@@ -5,6 +5,7 @@
 //   (e) decision: publish / hold for human review / reject (reason shown, appeal, escalating strikes).
 // Rejected bytes are never stored. Held/published bytes go to KV (R2 needs a card on this account).
 import { aiBudgetLeft, allRules, extractJson, llm, logAgent, moderate, ruleById, textOf, track, type Finding } from '../ai';
+import { legacyFrom } from '../infra/legacy-products';
 import type { Authed } from '../auth';
 import { activePenalty, ensureSeed, grantXp, XP } from '../community';
 import { opsLog } from '../autopilot';
@@ -208,7 +209,7 @@ export async function runPipeline(env: Env, a: Authed, inp: UploadInput, tier: A
   const D: Step = { id: 'd', name: 'مراجعة السعر مع بيانات المتاجر', status: 'pass', detail: [], ms: 0 };
   const claim = inp.price ?? priceSeen;
   let ref: { price: number | null; min90: number | null; median30: number | null; title_ar?: string } | null = null;
-  if (inp.productId) ref = await env.DB.prepare('SELECT price, min90, median30, title_ar FROM products WHERE id=?').bind(inp.productId).first<{ price: number | null; min90: number | null; median30: number | null; title_ar: string }>().catch(() => null);
+  if (inp.productId) ref = await env.DB.prepare(`SELECT price, ${legacyFrom(env) === 'catalog' ? 'low AS min90, med30 AS median30' : 'min90, median30'}, title_ar FROM ${legacyFrom(env)} WHERE id=?`).bind(inp.productId).first<{ price: number | null; min90: number | null; median30: number | null; title_ar: string }>().catch(() => null);
   const pc = priceCheck(claim, ref);
   D.detail.push(pc.note);
   if (inp.price && priceSeen && Math.abs(inp.price - priceSeen) / Math.max(inp.price, priceSeen) > 0.25) { hold.push(`السعر المكتوب (${inp.price}) مختلف عن اللي في الصورة (${priceSeen})`); D.detail.push('السعر المكتوب مختلف عن الصورة'); D.status = 'warn'; }

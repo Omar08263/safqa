@@ -7,6 +7,7 @@
 import type { Env } from '../util';
 import * as Budget from './budget';
 import { sget, sput } from './state';
+import { isTursoPrimary } from './tursodb';
 
 export const READ_CAP = 5_000_000;
 export const WRITE_CAP = Budget.CAP;
@@ -51,10 +52,22 @@ async function sharedExhausted(env: Env, day: string) {
   try { return (await env.KV.get(exKey(day), { cacheTtl: 60 })) ?? ''; } catch { return ''; }
 }
 
-/** Today's D1 usage + guard level. Cached 60 s per isolate; never throws. */
+/** Today's usage + guard level. Cached 60 s per isolate; never throws.
+ *  Turso-primary (permanent architecture): the level reflects the SERVING
+ *  database (Turso) — D1's quota is a silent-backup detail and must never
+ *  throttle background jobs, force last-good serving, or show as the site's
+ *  budget. D1 numbers stay in the payload as information only. */
 export async function usage(env: Env): Promise<Usage> {
   if (cache && Date.now() - cache.at < 60_000 && cache.u.day === Budget.day()) return cache.u;
   const day = Budget.day();
+  if (isTursoPrimary(env)) {
+    let tursoOk = false;
+    try { await env.DB.prepare('SELECT key FROM settings LIMIT 1').first(); tursoOk = true; } catch { /* serving DB down */ }
+    const [mw, mr] = await Promise.all([Budget.usedToday(env).catch(() => 0), Budget.readsToday(env).catch(() => 0)]);
+    const u: Usage = { day, reads: mr, writes: mw, readPct: 0, writePct: Math.round((mw / WRITE_CAP) * 1000) / 10, pct: 0, level: tursoOk ? 'ok' : 'critical', source: 'metered', at: new Date().toISOString() };
+    cache = { at: Date.now(), u };
+    return u;
+  }
   // The usage queries themselves hit D1: a quota error there latches "exhausted" for this isolate.
   // Audit 2026-12-03 (C-2): a metering failure must read as "unknown", never as 0% usage —
   // health derived db:'d1' from level ok and edgeUp trusted a dead D1.

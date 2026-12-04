@@ -12,6 +12,7 @@ import * as amz from './amazon-page';
 import { aiExtract, healedSelector } from './ingest';
 import { dealDna, fakeDiscount, seasonAdvice } from './insights';
 import { diversifyByStore, enrichHot, mergeCardRows, mirrorProductToTurso, SHARD_STORES, shardMeta, shardProduct, shardSearch, tursoCatCounts, tursoCounts, tursoProductRow, tursoReadMode, tursoSearchRows, tursoStoreCounts, unionProductRows } from './shard';
+import { d1BackupMirror, isTursoPrimary } from '../infra/tursodb';
 import { markDirty } from '../failover/dirty';
 import { bump, deltasForCreate, deltasForSave, readCounters, seedCounters } from './counters';
 import { writeOrQueue } from '../failover/tiers';
@@ -240,7 +241,15 @@ export async function search(env: Env, sp: URLSearchParams) {
   if (!rows.length && q) {
     const words = q.split(' ').filter((w) => w.length >= 3);
     const short = q.split(' ').filter((w) => w.length > 0 && w.length < 3);
-    if (words.length) {
+    if (words.length && isTursoPrimary(env)) {
+      // Turso-only (2026-12-04): Turso's catalog is a VIEW over products/offers —
+      // it has no rowid, so the D1 FTS5 join (c.rowid=f.rowid) is structurally
+      // impossible there. LIKE over the view is the Turso search path (same
+      // normalised text the Turso LIKE search in shard.ts uses).
+      const like = words.map(() => '(c.title LIKE ? OR c.title_ar LIKE ?)').join(' AND ');
+      rows = (await env.DB.prepare(`SELECT ${CARD_COLS} FROM catalog c WHERE ${like}${where} ORDER BY heat DESC LIMIT 300`).bind(...words.flatMap((w) => [`%${w}%`, `%${w}%`]), ...binds).all<Row>()).results;
+      if (short.length) rows = rows.filter((r) => short.every((s) => normAr(`${r.title} ${r.title_ar ?? ''}`).split(' ').some((w) => w.startsWith(s))));
+    } else if (words.length) {
       const strict = words.map(ftsQuote).join(' AND ');
       rows = (await env.DB.prepare(`SELECT ${CARD_COLS.split(',').map((x) => `c.${x}`).join(',')} FROM catalog_fts f JOIN catalog c ON c.rowid=f.rowid WHERE catalog_fts MATCH ?${where} ORDER BY rank LIMIT 300`).bind(strict, ...binds).all<Row>()).results;
       if (short.length) rows = rows.filter((r) => short.every((s) => normAr(`${r.title} ${r.title_ar ?? ''}`).split(' ').some((w) => w.startsWith(s))));
@@ -483,7 +492,7 @@ export async function refreshProduct(env: Env, r: Row): Promise<{ changed: boole
   if (!target) return null;
   const got = await readOffer(env, target).catch(() => null);
   const now = nowIso();
-  if (got === 'blocked' || got === null) { await env.DB.prepare('UPDATE catalog SET checked_at=? WHERE id=?').bind(now, r.id).run(); return null; }
+  if (got === 'blocked' || got === null) { await stampChecked(env, r.id, now); return null; }
   target.t = now;
   if (got.price && plausibleEgp(got.price, r.category)) {
     if (!target.h.length || target.h[target.h.length - 1]![1] !== got.price) target.h.push([Math.floor(Date.now() / 60000), got.price]);
@@ -493,6 +502,34 @@ export async function refreshProduct(env: Env, r: Row): Promise<{ changed: boole
   target.k = got.inStock === false ? 0 : 1;
   return saveOffers(env, r, offers);
 }
+/** Stamp checked_at on the serving DB (Turso products in turso mode, D1 catalog otherwise). */
+const stampChecked = (env: Env, id: string, now: string) =>
+  isTursoPrimary(env)
+    ? env.DB.prepare('UPDATE products SET checked_at=? WHERE id=?').bind(now, id).run()
+    : env.DB.prepare('UPDATE catalog SET checked_at=? WHERE id=?').bind(now, id).run();
+
+/** Persist recomputed catalog state. Turso-primary (permanent architecture):
+ *  split writes on Turso — products hot fields + one offers row per offer (with
+ *  price hist) — and the D1-shaped catalog UPDATE goes only to the silent D1
+ *  backup mirror. Dual/d1 modes keep the legacy catalog UPDATE. */
+async function writeCatalogState(env: Env, r: Row, offers: Offer[], best: Offer, low: number, med30: number, dropPct: number | null, dropAt: string | null, heat: number, now: string) {
+  const live = offers.filter((o) => o.k && o.src !== 'user');
+  if (!isTursoPrimary(env)) {
+    await env.DB.prepare('UPDATE catalog SET offers=?, price=?, list_price=?, store=?, url=?, n_offers=?, in_stock=?, low=?, med30=?, drop_pct=?, drop_at=?, heat=?, checked_at=?, updated_at=? WHERE id=?')
+      .bind(JSON.stringify(offers), best.p, best.l, best.s, best.u, offers.length, live.length ? 1 : 0, low, med30, dropPct, dropAt, Math.max(0, heat), now, now, r.id).run();
+    return;
+  }
+  const stmts = [
+    env.DB.prepare('UPDATE products SET low=?, med30=?, drop_pct=?, drop_at=?, heat=?, checked_at=?, updated_at=? WHERE id=?')
+      .bind(low, med30, dropPct, dropAt, Math.max(0, heat), now, now, r.id),
+    ...offers.map((o) => env.DB.prepare('INSERT INTO offers (product_id,store,url,price,list_price,in_stock,updated_at,hist) VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(product_id,url) DO UPDATE SET store=excluded.store, price=excluded.price, list_price=excluded.list_price, in_stock=excluded.in_stock, updated_at=excluded.updated_at, hist=excluded.hist')
+      .bind(r.id, o.s, o.u, o.p, o.l ?? null, o.k ? 1 : 0, o.t || now, JSON.stringify(o.h ?? []))),
+  ];
+  await env.DB.batch(stmts);
+  await d1BackupMirror(env, 'UPDATE catalog SET offers=?, price=?, list_price=?, store=?, url=?, n_offers=?, in_stock=?, low=?, med30=?, drop_pct=?, drop_at=?, heat=?, checked_at=?, updated_at=? WHERE id=?',
+    [JSON.stringify(offers), best.p, best.l, best.s, best.u, offers.length, live.length ? 1 : 0, low, med30, dropPct, dropAt, Math.max(0, heat), now, now, r.id]);
+}
+
 /** Recompute best price/low/median/heat from offers and persist; records a real drop when the best price falls. */
 export async function saveOffers(env: Env, r: Row, offers: Offer[]): Promise<{ changed: boolean; drop?: number }> {
   const live = offers.filter((o) => o.k && o.src !== 'user');
@@ -509,7 +546,7 @@ export async function saveOffers(env: Env, r: Row, offers: Offer[]): Promise<{ c
   // instead of rewriting the row and both heat indexes (3+ rows).
   const strip = (os: Offer[]) => JSON.stringify(os.map(({ t: _t, ...o }) => o));
   if (best.p === Number(r.price) && (best.l ?? null) === (r.list_price ?? null) && (live.length ? 1 : 0) === Number(r.in_stock) && offers.length === Number(r.n_offers) && best.s === r.store && strip(offers) === strip(parseJ<Offer[]>(r.offers, []))) {
-    await env.DB.prepare('UPDATE catalog SET checked_at=? WHERE id=?').bind(now, r.id).run();
+    await stampChecked(env, r.id, now);
     aePoint(env, 'obs', [r.id, best.s, 'same'], [best.p]);
     return { changed: false };
   }
@@ -526,8 +563,7 @@ export async function saveOffers(env: Env, r: Row, offers: Offer[]): Promise<{ c
   const claimed = best.l && best.l > best.p ? ((best.l - best.p) / best.l) * 100 : 0;
   const h = rowHeat({ hot: Number(r.hot), cold: Number(r.cold), dropPct: ageH < 168 ? dropPct : 0, vsMedian: med30 > best.p ? ((med30 - best.p) / med30) * 100 : 0, atLow: pts.length > 1 && best.p <= low, ageHours: Math.min(ageH, 72), claimed, liveStores: live.length, price: best.p });
   markDirty(r.id);
-  await env.DB.prepare('UPDATE catalog SET offers=?, price=?, list_price=?, store=?, url=?, n_offers=?, in_stock=?, low=?, med30=?, drop_pct=?, drop_at=?, heat=?, checked_at=?, updated_at=? WHERE id=?')
-    .bind(JSON.stringify(offers), best.p, best.l, best.s, best.u, offers.length, live.length ? 1 : 0, low, med30, dropPct, dropAt, Math.max(0, h), now, now, r.id).run();
+  await writeCatalogState(env, r, offers, best, low, med30, dropPct, dropAt, h, now);
   // Summary counters delta (2026-12-03): offer-count change + best-store move. Best-effort —
   // a missing counters table (pre-migration 0017) must never fail the catalog write.
   await bump(env, deltasForSave(r, offers.length, best.s));
@@ -560,7 +596,9 @@ export async function vote(env: Env, userKey: string, id: string, v: number) {
   const cold = r!.cold + (val === -1 ? 1 : 0) - (prev === -1 ? 1 : 0);
   const newHeat = Math.max(0, r!.heat + ((val - prev) * 12));
   markDirty(id);
-  const stmts = [env.DB.prepare('UPDATE catalog SET hot=?, cold=?, heat=? WHERE id=?').bind(hot, cold, newHeat, id)];
+  const stmts = [isTursoPrimary(env)
+    ? env.DB.prepare('UPDATE products SET hot=?, cold=?, heat=? WHERE id=?').bind(hot, cold, newHeat, id)
+    : env.DB.prepare('UPDATE catalog SET hot=?, cold=?, heat=? WHERE id=?').bind(hot, cold, newHeat, id)];
   stmts.push(val === 0 ? env.DB.prepare('DELETE FROM votes WHERE user_key=? AND product_id=?').bind(userKey, id) : env.DB.prepare('INSERT OR REPLACE INTO votes (user_key, product_id, v, at) VALUES (?,?,?,?)').bind(userKey, id, val, nowIso()));
   await env.DB.batch(stmts);
   return { hot, cold, heat: Math.round(newHeat), mine: val };
@@ -663,11 +701,23 @@ export async function upsertOffer(env: Env, ex: Extracted, url: string, storeId:
   }
   const cat = categorize(ex.title, ex.crumbs);
   const isAr = /[\u0600-\u06FF]/.test(ex.title);
-  await env.DB.batch([
-    env.DB.prepare(`INSERT INTO catalog (id,mkey,title,title_ar,brand,category,image,gtin,cond,price,list_price,store,url,n_offers,in_stock,offers,low,med30,heat,source,first_seen,updated_at,checked_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,1,?,?,?,?,0,?,?,?,?)`)
-      .bind(id, key, ex.title.slice(0, 200), isAr ? ex.title.slice(0, 200) : null, brand, cat, ex.image ?? null, ex.gtin ?? null, condition(ex.title), ex.price, ex.listPrice ?? null, storeId, url, offer.k, JSON.stringify([offer]), ex.price, ex.price, src, now, now, now),
-    env.DB.prepare('INSERT INTO catalog_fts (rowid, text) SELECT rowid, ? FROM catalog WHERE id=?').bind(searchText(ex.title, brand).slice(0, 600), id),
-  ]);
+  if (isTursoPrimary(env)) {
+    // Turso-primary: split insert on Turso; D1 catalog row only as silent backup.
+    await env.DB.batch([
+      env.DB.prepare('INSERT INTO products (id,mkey,title,title_ar,brand,category,image,gtin,cond,source,first_seen,updated_at,checked_at,low,med30,heat) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,0)')
+        .bind(id, key, ex.title.slice(0, 200), isAr ? ex.title.slice(0, 200) : null, brand, cat, ex.image ?? null, ex.gtin ?? null, condition(ex.title), src, now, now, now, ex.price, ex.price),
+      env.DB.prepare('INSERT INTO offers (product_id,store,url,price,list_price,in_stock,updated_at,hist) VALUES (?,?,?,?,?,?,?,?)')
+        .bind(id, storeId, url, ex.price, ex.listPrice ?? null, offer.k, now, JSON.stringify(offer.h)),
+    ]);
+    await d1BackupMirror(env, 'INSERT INTO catalog (id,mkey,title,title_ar,brand,category,image,gtin,cond,price,list_price,store,url,n_offers,in_stock,offers,low,med30,heat,source,first_seen,updated_at,checked_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,1,?,?,?,?,0,?,?,?,?)',
+      [id, key, ex.title.slice(0, 200), isAr ? ex.title.slice(0, 200) : null, brand, cat, ex.image ?? null, ex.gtin ?? null, condition(ex.title), ex.price, ex.listPrice ?? null, storeId, url, offer.k, JSON.stringify([offer]), ex.price, ex.price, src, now, now, now]);
+  } else {
+    await env.DB.batch([
+      env.DB.prepare(`INSERT INTO catalog (id,mkey,title,title_ar,brand,category,image,gtin,cond,price,list_price,store,url,n_offers,in_stock,offers,low,med30,heat,source,first_seen,updated_at,checked_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,1,?,?,?,?,0,?,?,?,?)`)
+        .bind(id, key, ex.title.slice(0, 200), isAr ? ex.title.slice(0, 200) : null, brand, cat, ex.image ?? null, ex.gtin ?? null, condition(ex.title), ex.price, ex.listPrice ?? null, storeId, url, offer.k, JSON.stringify([offer]), ex.price, ex.price, src, now, now, now),
+      env.DB.prepare('INSERT INTO catalog_fts (rowid, text) SELECT rowid, ? FROM catalog WHERE id=?').bind(searchText(ex.title, brand).slice(0, 600), id),
+    ]);
+  }
   // Summary counters delta (2026-12-03): +1 product/offer/store/category. Best-effort.
   await bump(env, deltasForCreate(storeId, cat));
   // Full-move (2026-12-04): mirror the new product to Turso (delta-guarded, best-effort).

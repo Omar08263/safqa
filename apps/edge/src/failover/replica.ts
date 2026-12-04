@@ -11,6 +11,7 @@
 //     the dirty-id list the API/cron writers push (no scans), meta hourly (≈115 rows)
 // Serving: everything from memory after one cold load (16 rows); a product page reads 1 details row (LRU cached).
 import { DurableObject } from 'cloudflare:workers';
+import { isTursoPrimary, routedDb } from '../infra/tursodb';
 import type { Env } from '../util';
 import { parseJ } from '../util';
 import { CARD_COLS, observe, productView, submitLink, toCard, tursoEmptyFallback, vote } from '../catalog/api';
@@ -47,7 +48,10 @@ export class CatalogReplicaDO extends DurableObject<Env> {
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     this.sql = ctx.storage.sql;
-    if (env.FO_FAULT) this.env = { ...env, DB: faultDb(env.DB, env.FO_FAULT) } as Env;
+    // Turso-only (2026-12-04): the replica syncs from the SERVING database via
+    // the router — in turso mode that is Turso, never a raw D1 read.
+    this.env = { ...env, DB: routedDb(env) } as Env;
+    if (env.FO_FAULT) this.env = { ...this.env, DB: faultDb(this.env.DB, env.FO_FAULT) } as Env;
     this.sql.exec(`CREATE TABLE IF NOT EXISTS cards (chunk TEXT PRIMARY KEY, data TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS details (bucket TEXT PRIMARY KEY, data TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT NOT NULL);
@@ -277,14 +281,18 @@ export class CatalogReplicaDO extends DurableObject<Env> {
       // 2) replay writes queued while D1 was down (idempotent keys, deleted only after success).
       await this.replay(notes);
       // 3) full rebuild (first run, weekly, or forced): cards now, details over the next ticks.
+      // Turso's catalog is a VIEW (no rowid): paginate by id keyset there.
+      const turso = isTursoPrimary(this.env);
       const lastFull = this.kget<number>('lastFull', 0);
       if (opts.forceFull || !lastFull || Date.now() - lastFull > FULL_EVERY_MS || !this.load()) {
-        const rows: Row[] = []; let last = 0;
+        const rows: Row[] = []; let last = 0; let lastId = '';
         for (let i = 0; i < 200; i++) {
-          const r = await DB.prepare(`SELECT rowid AS _rid, ${LIGHT} FROM catalog WHERE rowid > ? ORDER BY rowid LIMIT 1000`).bind(last).all<Row>();
+          const r = turso
+            ? await DB.prepare(`SELECT ${LIGHT} FROM catalog WHERE id > ? ORDER BY id LIMIT 1000`).bind(lastId).all<Row>()
+            : await DB.prepare(`SELECT rowid AS _rid, ${LIGHT} FROM catalog WHERE rowid > ? ORDER BY rowid LIMIT 1000`).bind(last).all<Row>();
           reads += r.meta.rows_read ?? r.results.length;
           if (!r.results.length) break;
-          for (const x of r.results) { last = x._rid; delete x._rid; rows.push(x); }
+          for (const x of r.results) { if (turso) lastId = String(x.id); else { last = x._rid; delete x._rid; } rows.push(x); }
           if (r.results.length < 1000) break;
         }
         if (rows.length) {
@@ -311,13 +319,17 @@ export class CatalogReplicaDO extends DurableObject<Env> {
       }
       const m = this.load();
       if (m) {
-        // 5) new products since the last seen rowid (indexed range read, no scan).
+        // 5) new products since the last sync (indexed range read, no scan).
+        // Turso VIEW has no rowid: range on updated_at (ISO text) instead.
         const maxRowid = this.kget<number>('maxRowid', 0);
-        const nr = await DB.prepare(`SELECT rowid AS _rid, ${LIGHT}, offers, specs FROM catalog WHERE rowid > ? ORDER BY rowid LIMIT 500`).bind(maxRowid).all<Row>();
+        const sinceIso = new Date(this.kget<number>('lastSync', 0) || 0).toISOString();
+        const nr = turso
+          ? await DB.prepare(`SELECT ${LIGHT}, offers, specs FROM catalog WHERE updated_at > ? ORDER BY updated_at LIMIT 500`).bind(sinceIso).all<Row>()
+          : await DB.prepare(`SELECT rowid AS _rid, ${LIGHT}, offers, specs FROM catalog WHERE rowid > ? ORDER BY rowid LIMIT 500`).bind(maxRowid).all<Row>();
         reads += nr.meta.rows_read ?? nr.results.length;
         const changed: Row[] = [];
         let newMax = maxRowid;
-        for (const x of nr.results) { newMax = Math.max(newMax, x._rid); delete x._rid; changed.push(x); }
+        for (const x of nr.results) { if (!turso) { newMax = Math.max(newMax, x._rid); delete x._rid; } changed.push(x); }
         // 6) changed products by primary key (ids pushed by writers + this DO's own replays).
         const dirty = [...new Set([...this.kget<string[]>('dirty', []), ...takeDirty()])].filter((id) => !changed.some((c) => c.id === id));
         for (let i = 0; i < dirty.length; i += 90) {

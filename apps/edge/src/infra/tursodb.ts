@@ -10,7 +10,11 @@
 // Mode from env.DB_PRIMARY:
 //   'd1'   — D1 only (pre-move behaviour; Turso untouched).
 //   'dual' — reads: D1, on error Turso. writes: D1 + Turso mirror (best-effort).
-//   'turso'— reads: Turso, on error D1. writes: Turso + D1 mirror (silent backup).
+//   'turso'— PERMANENT architecture (Omar 2026-12-04: «كل شئ ع turso والاحتياط فقط
+//            cloudflare دائما»): reads: Turso ONLY — D1 is never read for service;
+//            a Turso failure degrades honestly (failover tiers above), never a
+//            silent D1 read. writes: Turso + D1 silent backup mirror (best-effort,
+//            nothing depends on it, its quota is never the site's budget).
 // Default 'dual'. Flip = redeploy with the var (instant rollback the same way).
 //
 // Read-fallback honesty rule: if the primary THROWS and the secondary answers
@@ -172,8 +176,10 @@ async function mirror(p: Promise<unknown>, sql: string) {
 }
 
 class RoutedStmt {
-  constructor(private primary: D1Database, private secondary: D1Database | null, public sql: string, public args: unknown[] = []) {}
-  bind(...a: unknown[]) { return new RoutedStmt(this.primary, this.secondary, this.sql, a); }
+  // tursoOnly: permanent architecture — reads never fall back to D1, writes never
+  // land on D1 as the service copy (D1 mirror after Turso success only).
+  constructor(private primary: D1Database, private secondary: D1Database | null, public sql: string, public args: unknown[] = [], private tursoOnly = false) {}
+  bind(...a: unknown[]) { return new RoutedStmt(this.primary, this.secondary, this.sql, a, this.tursoOnly); }
   private p() { return this.primary.prepare(this.sql).bind(...this.args); }
   private s() { return this.secondary!.prepare(this.sql).bind(...this.args); }
 
@@ -185,14 +191,15 @@ class RoutedStmt {
         return r;
       } catch (e) {
         // Write landed on the secondary instead (primary down): truthful success,
-        // the backfill reconciles the primary copy.
-        if (this.secondary && mirrorable(this.sql)) return this.s().first<T>(col);
+        // the backfill reconciles the primary copy. Never in tursoOnly mode: a
+        // D1-only write would diverge from the Turso service copy.
+        if (!this.tursoOnly && this.secondary && mirrorable(this.sql)) return this.s().first<T>(col);
         throw e;
       }
     }
     try { return await this.p().first<T>(col); }
     catch (e) {
-      if (!this.secondary || !mirrorable(this.sql)) throw e;
+      if (this.tursoOnly || !this.secondary || !mirrorable(this.sql)) throw e;
       const r = await this.s().first<T>(col).catch(() => null);
       if (r === null && NO_FAKE_EMPTY.test(this.sql)) throw e;
       return r;
@@ -206,7 +213,7 @@ class RoutedStmt {
     }
     try { return await this.p().all<T>(); }
     catch (e) {
-      if (!this.secondary || !mirrorable(this.sql)) throw e;
+      if (this.tursoOnly || !this.secondary || !mirrorable(this.sql)) throw e;
       const r = await this.s().all<T>().catch(() => null);
       if (!r || (!r.results.length && NO_FAKE_EMPTY.test(this.sql))) throw e;
       return r;
@@ -219,9 +226,11 @@ class RoutedStmt {
       if (err) {
         // Primary refused the write (e.g. D1 quota): the secondary accepting it is a
         // truthful success — the other copy is reconciled by the backfill.
-        try { return await this.s().run(); } catch { throw err; }
+        // tursoOnly: never — the write must land on Turso or fail honestly.
+        if (!this.tursoOnly) { try { return await this.s().run(); } catch { throw err; } }
+      } else {
+        await mirror(this.s().run(), this.sql);
       }
-      await mirror(this.s().run(), this.sql);
     }
     if (err) throw err;
     return out;
@@ -229,7 +238,7 @@ class RoutedStmt {
   async raw<T = unknown[]>() {
     try { return await this.p().raw<T>(); }
     catch (e) {
-      if (!this.secondary || !mirrorable(this.sql)) throw e;
+      if (this.tursoOnly || !this.secondary || !mirrorable(this.sql)) throw e;
       return this.s().raw<T>();
     }
   }
@@ -240,10 +249,11 @@ export function routedDb(env: Env): D1Database {
   const mode = dbMode(env);
   if (mode === 'd1') return env.DB;
   const turso = tursoAdapter(env);
-  const primary = mode === 'turso' ? turso : env.DB;
-  const secondary = mode === 'turso' ? env.DB : turso;
+  const tursoOnly = mode === 'turso';
+  const primary = tursoOnly ? turso : env.DB;
+  const secondary = tursoOnly ? env.DB : turso;
   const db = {
-    prepare: (sql: string) => new RoutedStmt(primary, secondary, sql),
+    prepare: (sql: string) => new RoutedStmt(primary, secondary, sql, [], tursoOnly),
     batch: async (stmts: RoutedStmt[]) => {
       const pStmts = stmts.map((s) => primary.prepare(s.sql).bind(...s.args));
       let out: unknown; let err: unknown;
@@ -251,9 +261,10 @@ export function routedDb(env: Env): D1Database {
       const mStmts = stmts.filter((s) => mirrorable(s.sql)).map((s) => secondary.prepare(s.sql).bind(...s.args));
       if (mStmts.length) {
         if (err) {
-          try { return await secondary.batch(mStmts as never); } catch { throw err; }
+          if (!tursoOnly) { try { return await secondary.batch(mStmts as never); } catch { throw err; } }
+        } else {
+          await mirror(secondary.batch(mStmts as never), `batch(${mStmts.length})`);
         }
-        await mirror(secondary.batch(mStmts as never), `batch(${mStmts.length})`);
       }
       if (err) throw err;
       return out;
@@ -265,6 +276,19 @@ export function routedDb(env: Env): D1Database {
     },
     dump: () => env.DB.dump(),
     withSession: () => db,
+    // Raw D1 handle for the silent-backup mirror of catalog-shaped writes in
+    // turso mode (catalog/api.ts writeCatalog). Never used for service reads.
+    __rawD1: env.DB,
   };
   return db as unknown as D1Database;
+}
+
+/** True when Turso is the sole service database (permanent architecture). */
+export const isTursoPrimary = (env: Env): boolean => dbMode(env) === 'turso';
+
+/** Best-effort silent-backup mirror of one D1-shaped statement (turso mode only). */
+export async function d1BackupMirror(env: Env, sql: string, args: unknown[]): Promise<void> {
+  const raw = (env.DB as unknown as { __rawD1?: D1Database }).__rawD1;
+  if (!raw) return;
+  await mirror(raw.prepare(sql).bind(...args).run(), sql);
 }

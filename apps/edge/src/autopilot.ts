@@ -4,6 +4,7 @@
 // the owner answers in Safqa Hub. Every action lands in ops_audit.
 // AI use is tiny (≈2–4 calls/day): curation headline + daily report, cached,
 // with template fallbacks when the free Workers AI quota is gone.
+import { legacyFrom } from './infra/legacy-products';
 import { edgeCacheGet, edgeCachePut } from './infra/state';
 import { aiBudgetLeft, llm } from './ai';
 import { analyze } from '../../web/src/lib/moderation';
@@ -211,7 +212,7 @@ async function kashaf(env: Env): Promise<Result> {
 
 /** 📡 Pricing anomalies: impossible drops, fake discounts. Flags them in remote config. */
 async function radar(env: Env): Promise<Result> {
-  const rows = (await env.DB.prepare('SELECT id, title_ar, price, median30, min90, discount FROM products WHERE price IS NOT NULL').all<{ id: string; title_ar: string; price: number; median30: number | null; min90: number | null; discount: number | null }>()).results;
+  const rows = (await env.DB.prepare(`SELECT id, title_ar, price, ${legacyFrom(env) === 'catalog' ? 'med30 AS median30, low AS min90, CASE WHEN list_price IS NOT NULL AND list_price > price THEN ROUND((list_price - price) * 100.0 / list_price) ELSE 0 END AS discount' : 'median30, min90, discount'} FROM ${legacyFrom(env)} WHERE price IS NOT NULL`).all<{ id: string; title_ar: string; price: number; median30: number | null; min90: number | null; discount: number | null }>()).results;
   const suspects: string[] = [];
   for (const r of rows) {
     const ref = r.median30 ?? r.min90;
@@ -254,7 +255,7 @@ async function khazna(env: Env): Promise<Result> {
 /** 🎨 Curation: deals of the day + a catchy headline (1 AI call, cached by day). */
 async function monasseq(env: Env): Promise<Result> {
   const suspects = parseJ<string[]>((await env.DB.prepare("SELECT value FROM settings WHERE key='price_suspects'").first<{ value: string }>())?.value, []);
-  const top = (await env.DB.prepare('SELECT id, title_ar, price, store, deal_score, discount FROM products WHERE price IS NOT NULL ORDER BY deal_score DESC LIMIT 20').all<{ id: string; title_ar: string; price: number; store: string | null; deal_score: number; discount: number | null }>()).results.filter((p) => !suspects.includes(p.id)).slice(0, 6);
+  const top = (await env.DB.prepare(`SELECT id, title_ar, price, store, ${legacyFrom(env) === 'catalog' ? 'CASE WHEN list_price IS NOT NULL AND list_price > price THEN ROUND((list_price - price) * 100.0 / list_price) ELSE 0 END AS deal_score, CASE WHEN list_price IS NOT NULL AND list_price > price THEN ROUND((list_price - price) * 100.0 / list_price) ELSE 0 END AS discount' : 'deal_score, discount'} FROM ${legacyFrom(env)} WHERE price IS NOT NULL ORDER BY deal_score DESC LIMIT 20`).all<{ id: string; title_ar: string; price: number; store: string | null; deal_score: number; discount: number | null }>()).results.filter((p) => !suspects.includes(p.id)).slice(0, 6);
   if (!top.length) return { ok: true, note: 'مفيش منتجات', xp: 0 };
   const day = cairoDay();
   const old = parseJ<{ day?: string; slot?: number }>((await env.DB.prepare("SELECT value FROM settings WHERE key='curated'").first<{ value: string }>())?.value, {});

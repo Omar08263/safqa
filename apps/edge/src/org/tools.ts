@@ -12,6 +12,7 @@ import { safeFetch } from '../security/outbound';
 import * as Ntfy from '../systems/ntfy';
 import { systemOn } from '../systems/registry';
 import { open } from '../security/crypto';
+import { isTursoPrimary } from '../infra/tursodb';
 import { cairoDay, type Env, nowIso, str, uid } from '../util';
 import { IMAGE_MODEL, type Usage } from './providers';
 
@@ -77,7 +78,11 @@ export const TOOLS: Tool[] = [
     run: async (c, a) => {
       const q = str(a.q, 60).replace(/["*]/g, ' ').trim();
       if (q.length < 3) return { ok: false, note: 'كلمة البحث قصيرة' };
-      const rows = (await c.env.DB.prepare(`SELECT ${DEAL_COLS.split(', ').map((x) => `c.${x}`).join(', ')} FROM catalog_fts f JOIN catalog c ON c.rowid=f.rowid WHERE catalog_fts MATCH ? LIMIT ?`).bind(`"${q}"`, n(a.limit, 1, 10, 6)).all<DealRow>().catch(() => ({ results: [] as DealRow[] }))).results;
+      // Turso-primary: catalog is a VIEW (no rowid) — FTS join impossible; LIKE instead.
+      const rows = (await (isTursoPrimary(c.env)
+        ? c.env.DB.prepare(`SELECT ${DEAL_COLS} FROM catalog WHERE (title LIKE ? OR title_ar LIKE ?) LIMIT ?`).bind(`%${q}%`, `%${q}%`, n(a.limit, 1, 10, 6))
+        : c.env.DB.prepare(`SELECT ${DEAL_COLS.split(', ').map((x) => `c.${x}`).join(', ')} FROM catalog_fts f JOIN catalog c ON c.rowid=f.rowid WHERE catalog_fts MATCH ? LIMIT ?`).bind(`"${q}"`, n(a.limit, 1, 10, 6))
+      ).all<DealRow>().catch(() => ({ results: [] as DealRow[] }))).results;
       return { ok: true, note: `${rows.length} نتيجة`, data: rows.map(brief) };
     } },
   { id: 'deals.verify', ar: 'التحقق من خصم', tier: 'read', perDay: 400, desc: 'Check if one product discount is real (fake-discount detector).', args: '{"id":"<product id>"}',

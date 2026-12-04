@@ -1,5 +1,6 @@
 // Latest price snapshot (the same JSON the static site ships), kept in KV and
 // indexed into D1 for agent retrieval. The daily refresh pushes it here.
+import { isTursoPrimary } from './infra/tursodb';
 import type { Env } from './util';
 import { nowIso } from './util';
 
@@ -17,6 +18,23 @@ export async function loadSnapshot(env: Env): Promise<Snap | null> {
 export interface Drop { id: string; title: string; category: string | null; old: number; price: number; pct: number; store: string | null }
 export async function storeSnapshot(env: Env, snap: Snap): Promise<{ products: number; drops: Drop[] }> {
   if (!snap?.all?.length || !snap.products) throw new Error('invalid snapshot');
+  // Turso-primary: the legacy `products` rebuild below would target Turso's real
+  // split catalog table (same name) — never run it there. The snapshot still
+  // lands in KV; agent retrieval reads the Turso catalog view instead
+  // (infra/legacy-products.ts). Drops diff against the live catalog view.
+  if (isTursoPrimary(env)) {
+    const before = new Map((await env.DB.prepare('SELECT id, price FROM catalog').all<{ id: string; price: number | null }>()).results.map((r) => [r.id, r.price]));
+    const drops: Drop[] = [];
+    for (const p of snap.all) {
+      const old = before.get(p.id);
+      const now = p.lowestPriceEgp ?? p.bestOffer?.priceEgp;
+      if (old && now && now < old) drops.push({ id: p.id, title: p.titleAr, category: p.category?.slug ?? null, old, price: now, pct: ((old - now) / old) * 100, store: p.bestOffer?.store?.nameAr ?? null });
+    }
+    await env.KV.put('snapshot:latest', JSON.stringify(snap));
+    mem = { snap, at: Date.now() };
+    await env.DB.prepare("INSERT OR REPLACE INTO settings (key,value) VALUES ('snapshot_meta',?)").bind(JSON.stringify({ recordedAt: snap.recordedAt, products: snap.all.length, pushedAt: nowIso() })).run();
+    return { products: snap.all.length, drops };
+  }
   const before = new Map((await env.DB.prepare('SELECT id, price FROM products').all<{ id: string; price: number | null }>()).results.map((r) => [r.id, r.price]));
   const drops: Drop[] = [];
   for (const p of snap.all) {

@@ -20,7 +20,7 @@ import { reconcileCounters } from './catalog/counters';
 import * as Ingest from './catalog/ingest';
 import * as Hunter from './catalog/hunter';
 import * as Budget from './infra/budget';
-import { routedDb } from './infra/tursodb';
+import { isTursoPrimary, routedDb } from './infra/tursodb';
 import { ensureState } from './infra/state';
 import * as Smart from './catalog/smart';
 import { registerSystems } from './systems/api';
@@ -97,7 +97,7 @@ registerFeatures30(on, { need, body });
 // Health must never 503 on D1 quota: it is the liveness probe every page and monitor calls.
 // ok=true means "the Worker answers users" (reads may come from failover tiers); the D1 state
 // stays honest in `db` + `d1` fields (the /status budget card shows the same numbers).
-on('GET', '/api/health', async (c) => { const u = await D1G.usage(c.env).catch(() => null); const down = u?.level === 'critical'; return { ok: true, db: down ? 'd1_quota' : u?.level === 'unknown' || !u ? 'unknown' : 'd1', edge: true, at: nowIso(), ai: (await aiBudgetLeft(c.env).catch(() => 0)) > 0, d1: u ? { readPct: u.readPct, writePct: u.writePct, level: u.level } : null }; });
+on('GET', '/api/health', async (c) => { const u = await D1G.usage(c.env).catch(() => null); const down = u?.level === 'critical'; const turso = isTursoPrimary(c.env); return { ok: true, db: turso ? (down ? 'turso_down' : 'turso') : down ? 'd1_quota' : u?.level === 'unknown' || !u ? 'unknown' : 'd1', edge: true, at: nowIso(), ai: (await aiBudgetLeft(c.env).catch(() => 0)) > 0, d1: u ? { readPct: u.readPct, writePct: u.writePct, level: u.level } : null }; });
 on('GET', '/api/v2/status', async (c) => ({
   ok: true, snapshot: parseJ((await c.env.DB.prepare("SELECT value FROM settings WHERE key='snapshot_meta'").first<{ value: string }>())?.value, null),
   aiAvailable: (await aiBudgetLeft(c.env).catch(() => 1)) > 0, telegram: T.tgEnabled(c.env) ? `https://t.me/${T.BOT_USERNAME}` : null, models: { chat: c.env.CHAT_MODEL, vision: c.env.VISION_MODEL },

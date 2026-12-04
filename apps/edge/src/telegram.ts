@@ -1,6 +1,8 @@
 // @SafqaDealsBot — Egyptian-Arabic Telegram bot powered by the real AI agents.
 // Active only when the TELEGRAM_BOT_TOKEN secret is set.
 import { agentReply, llm, retrieveProducts, type ProductHit } from './ai';
+import { legacyFrom } from './infra/legacy-products';
+import { isTursoPrimary } from './infra/tursodb';
 import { type Env, nowIso, parseJ, sha256, uid } from './util';
 
 export const BOT_USERNAME = 'SafqaDealsBot';
@@ -41,7 +43,10 @@ function dealLine(env: Env, p: ProductHit, i: number) {
 }
 async function topDeals(env: Env, cats: string[], limit = 5) {
   const where = cats.length ? `WHERE category IN (${cats.map(() => '?').join(',')})` : '';
-  return (await env.DB.prepare(`SELECT id,title_ar,title_en,brand,category,price,store,deal_score,discount FROM products ${where} ORDER BY deal_score DESC LIMIT ?`).bind(...cats, limit).all<ProductHit>()).results;
+  const cols = isTursoPrimary(env)
+    ? 'id, title_ar, title AS title_en, brand, category, price, store, CASE WHEN list_price IS NOT NULL AND list_price > price THEN ROUND((list_price - price) * 100.0 / list_price) ELSE 0 END AS deal_score, CASE WHEN list_price IS NOT NULL AND list_price > price THEN ROUND((list_price - price) * 100.0 / list_price) ELSE 0 END AS discount'
+    : 'id,title_ar,title_en,brand,category,price,store,deal_score,discount';
+  return (await env.DB.prepare(`SELECT ${cols} FROM ${legacyFrom(env)} ${where} ORDER BY deal_score DESC LIMIT ?`).bind(...cats, limit).all<ProductHit>()).results;
 }
 
 async function sendDeals(env: Env, chat: string, cats: string[]) {
