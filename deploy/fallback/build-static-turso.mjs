@@ -12,7 +12,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 
 const API = (process.env.SAFQA_EDGE || 'https://safqa-api.safqaeg.workers.dev').replace(/\/$/, '');
-const TURSO = (process.env.TURSO_DB_URL || 'https://safqa-catalog-om3r.aws-eu-central-1.turso.io').replace(/\/$/, '');
+const TURSO = (process.env.TURSO_DB_URL || 'https://safqa-catalog-om4r.aws-eu-central-1.turso.io').replace(/\/$/, '');
 const TOKEN = process.env.TURSO_FB_TOKEN || process.env.TURSO_DB_TOKEN || '';
 const OUT = process.env.OUT || join(homedir(), '.safqa/pages-assets/fb/v5');
 if (!TOKEN) { console.error('fb-turso: no Turso token — skipped'); process.exit(0); }
