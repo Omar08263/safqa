@@ -725,6 +725,31 @@ export async function observe(env: Env, b: Row, userKey: string) {
   const saved = await upsertOffer(env, ex, url, storeId!, 'user');
   return { ok: true, productId: saved.id, userReported: true, by: userKey.slice(0, 6) };
 }
+/** Which product already owns this store URL, if any (duplicate-link root fix 2026-12-05:
+ * a store URL is the true identity of a listing; title-derived ids vary across crawls).
+ * Turso mode reads the offers table (idx_offers_url); D1 mode best-effort via catalog.url
+ * (the best-offer URL column). Never throws into the ingest path — callers catch. */
+export async function urlOwner(env: Env, url: string): Promise<string | null> {
+  if (isTursoPrimary(env)) {
+    const o = await env.DB.prepare('SELECT product_id FROM offers WHERE url=? LIMIT 1').bind(url).first<{ product_id: string }>();
+    return o?.product_id ?? null;
+  }
+  const c = await env.DB.prepare('SELECT id FROM catalog WHERE url=? LIMIT 1').bind(url).first<{ id: string }>();
+  return c?.id ?? null;
+}
+
+/** Batch form of urlOwner for feed pages: canonical URL -> owning product id. */
+export async function urlOwners(env: Env, urls: string[]): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  if (!isTursoPrimary(env) || !urls.length) return out;
+  for (let i = 0; i < urls.length; i += 90) {
+    const chunk = urls.slice(i, i + 90);
+    const res = await env.DB.prepare(`SELECT product_id,url FROM offers WHERE url IN (${chunk.map(() => '?').join(',')})`).bind(...chunk).all<{ product_id: string; url: string }>();
+    for (const r of res.results) if (!out.has(r.url)) out.set(r.url, r.product_id);
+  }
+  return out;
+}
+
 export async function upsertOffer(env: Env, ex: Extracted, url: string, storeId: string, src: string): Promise<{ id: string; created: boolean }> {
   const brand = guessBrand(ex.title, ex.brand);
   let key = matchKey({ title: ex.title, brand, gtin: ex.gtin, mpn: ex.mpn });
@@ -742,6 +767,16 @@ export async function upsertOffer(env: Env, ex: Extracted, url: string, storeId:
     const fid = await productId(fine);
     const fr = await env.DB.prepare('SELECT * FROM catalog WHERE id=?').bind(fid).first<Row>();
     if (fr) { r = fr; id = fid; } else { key = fine; id = fid; r = null; }
+  }
+  // Duplicate-link root fix (2026-12-05): if this URL already belongs to another product
+  // (a title variant derived a different id), merge into the owner instead of creating a
+  // second product carrying the same URL. Reproduced root: 1 URL -> 3 product ids.
+  if (!r) {
+    const owner = await urlOwner(env, url).catch(() => null);
+    if (owner && owner !== id) {
+      const or = await env.DB.prepare('SELECT * FROM catalog WHERE id=?').bind(owner).first<Row>().catch(() => null);
+      if (or) { r = or; id = owner; }
+    }
   }
   if (r) {
     const all = parseJ<Offer[]>(r.offers, []);

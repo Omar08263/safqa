@@ -10,7 +10,7 @@ import * as Budget from '../infra/budget';
 import type { Env } from '../util';
 import { nowIso, parseJ } from '../util';
 import { guessBrand, matchKey, normAr, plausibleEgp, productId, type Extracted } from './core';
-import { type Offer, refreshProduct, robotsOk, saveOffers, UA, upsertOffer } from './api';
+import { type Offer, refreshProduct, robotsOk, saveOffers, UA, upsertOffer, urlOwners } from './api';
 
 // biome-ignore lint/suspicious/noExplicitAny: D1 rows.
 type Row = Record<string, any>;
@@ -59,16 +59,32 @@ async function applyPage(env: Env, store: string, items: (Extracted & { url: str
     const res = await env.DB.prepare(`SELECT * FROM catalog WHERE id IN (${chunk.map(() => '?').join(',')})`).bind(...chunk).all<Row>();
     for (const r of res.results) rows.set(r.id, r);
   }
+  // Duplicate-link root fix (2026-12-05): a listing whose title variant derives an id
+  // outside the two candidates still has an owner by URL — resolve it before deciding
+  // to create, or the same URL lands on a second product.
+  const ownerByUrl = new Map<string, Row>();
+  const missedUrls = [...new Set(keyed.filter(({ ex, ids: [a, b] }) => ![rows.get(a!), rows.get(b!)].some((c) => c && parseJ<Offer[]>(c.offers, []).some((o) => o.u === ex.url))).map(({ ex }) => ex.url))];
+  if (missedUrls.length) {
+    const owners = await urlOwners(env, missedUrls).catch(() => new Map<string, string>());
+    const ownerIds = [...new Set(owners.values())].filter((id) => !rows.has(id));
+    for (let i = 0; i < ownerIds.length; i += 90) {
+      const chunk = ownerIds.slice(i, i + 90);
+      const res = await env.DB.prepare(`SELECT * FROM catalog WHERE id IN (${chunk.map(() => '?').join(',')})`).bind(...chunk).all<Row>().catch(() => ({ results: [] as Row[] }));
+      for (const r of res.results) rows.set(r.id, r);
+    }
+    for (const [u, pid] of owners) { const row = rows.get(pid); if (row) ownerByUrl.set(u, row); }
+  }
   const updates: { r: Row; offers: Offer[]; drop: boolean }[] = [];
   const creates: (Extracted & { url: string })[] = [];
   let skipped = 0;
   const nowMin = Math.floor(Date.now() / 60000);
   for (const { ex, ids: [a, b] } of keyed) {
     const cands = [rows.get(a!), rows.get(b!)].filter(Boolean) as Row[];
-    const r = cands.find((c) => parseJ<Offer[]>(c.offers, []).some((o) => o.u === ex.url));
+    const r = cands.find((c) => parseJ<Offer[]>(c.offers, []).some((o) => o.u === ex.url)) ?? ownerByUrl.get(ex.url);
     if (!r) { if (allowCreate && !cands.length && plausibleEgp(ex.price, null)) creates.push(ex); continue; }
     const offers = parseJ<Offer[]>(r.offers, []);
-    const o = offers.find((x) => x.u === ex.url)!;
+    const o = offers.find((x) => x.u === ex.url);
+    if (!o) continue; // owner row without the URL in its offers view — never guess, skip this tick
     const k = ex.inStock === false ? 0 : 1;
     if (o.p === ex.price && o.k === k && (o.l ?? null) === (ex.listPrice ?? null)) continue;
     if (!plausibleEgp(ex.price, r.category)) continue;

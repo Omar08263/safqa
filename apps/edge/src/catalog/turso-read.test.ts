@@ -74,4 +74,13 @@ describe('buildTursoMirrorStmts (full-move write mirror, 2026-12-04)', () => {
     expect(stmts[4]!.args).toContain(null); // list <= price dropped
     expect(stmts[2]!.sql).toContain('price IS NOT ?'); // delta guard: unchanged = 0 writes
   });
+  it('offer insert carries the duplicate-link NOT EXISTS guard (2026-12-05)', async () => {
+    const { buildTursoMirrorStmts } = await import('./shard');
+    const stmts = buildTursoMirrorStmts(
+      { id: 'p1', mkey: 't:x', title: 'T', titleAr: null, brand: 'b', category: 'phones', image: null, gtin: null, cond: 'new', firstSeen: '2026-12-04T00:00:00Z', updatedAt: '2026-12-04T01:00:00Z' },
+      [{ store: 'noon', url: 'https://x', price: 100, listPrice: null, inStock: true }],
+    );
+    expect(stmts[1]!.sql).toContain('WHERE NOT EXISTS (SELECT 1 FROM offers WHERE url=? AND product_id<>?)');
+    expect(stmts[1]!.args.slice(-2)).toEqual(['https://x', 'p1']);
+  });
 });

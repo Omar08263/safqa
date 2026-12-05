@@ -258,7 +258,9 @@ export function buildTursoMirrorStmts(p: TursoMirrorProduct, offers: TursoMirror
   for (const o of offers) {
     const lp = o.listPrice && o.listPrice > o.price ? o.listPrice : null;
     const stock = o.inStock ? 1 : 0;
-    stmts.push({ sql: 'INSERT INTO offers (product_id,store,url,price,list_price,in_stock,updated_at) VALUES (?,?,?,?,?,?,?) ON CONFLICT(product_id,url) DO NOTHING', args: [p.id, o.store, o.url, o.price, lp, stock, p.updatedAt] });
+    // Duplicate-link guard (2026-12-05): never insert a URL another product already owns
+    // (title-derived ids vary across crawls; the URL is the listing's true identity).
+    stmts.push({ sql: 'INSERT INTO offers (product_id,store,url,price,list_price,in_stock,updated_at) SELECT ?,?,?,?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM offers WHERE url=? AND product_id<>?) ON CONFLICT(product_id,url) DO NOTHING', args: [p.id, o.store, o.url, o.price, lp, stock, p.updatedAt, o.url, p.id] });
     stmts.push({ sql: 'UPDATE offers SET price=?, list_price=?, updated_at=? WHERE product_id=? AND url=? AND (price IS NOT ? OR list_price IS NOT ?)', args: [o.price, lp, p.updatedAt, p.id, o.url, o.price, lp] });
     stmts.push({ sql: 'UPDATE offers SET in_stock=?, updated_at=? WHERE product_id=? AND url=? AND in_stock IS NOT ?', args: [stock, p.updatedAt, p.id, o.url, stock] });
   }
