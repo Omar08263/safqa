@@ -24,6 +24,7 @@ import { downloadFile, toCsv, useLocal } from '../lib/local';
 import { usePrefs } from '../lib/prefs';
 import { useSession } from '../lib/session';
 import { PriceFreshness, StaleBadge } from '../components/price-freshness';
+import { ProductNotFound } from '../components/not-found';
 import { useTr } from '../lib/tr';
 
 const roleNames: Record<string, [string, string]> = {
@@ -80,6 +81,9 @@ export function ProductPage({ id }: { id: string }) {
         <div className="space-y-3"><Skeleton className="h-8 w-2/3" /><Skeleton className="h-12 w-1/3" /><Skeleton className="h-40" /></div>
       </div>
     );
+  }
+  if (product.isError && /404/.test(String(product.error))) {
+    return <ProductNotFound />;
   }
   if (product.isError || !product.data) {
     return (

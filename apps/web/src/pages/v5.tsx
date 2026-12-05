@@ -7,6 +7,7 @@ import { Link, useNavigate } from '@tanstack/react-router';
 import { Bell, CheckCircle2, Copy, ExternalLink, Flame, Link2, Puzzle, Radio, Share2, ShieldCheck, Sparkles, Tag, ThumbsDown, ThumbsUp, TrendingDown, XCircle } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { CardGrid, CAT_EMOJI, LivePill, PredictionCard, RemoteThumb, SeriesChart, VoteBar } from '../components/v5';
+import { ProductNotFound } from '../components/not-found';
 import { CountUp, PageHeader, Skeleton, confetti, useToast } from '../fx/fx';
 import { signedInToBackend } from '../lib/edge';
 import { usePrefs } from '../lib/prefs';
@@ -34,8 +35,8 @@ function Offline({ onRetry }: { onRetry?: () => void }) {
   return (
     <div className="rounded-3xl border border-dashed border-border p-8 text-center">
       <Illustration kind="offline" title="" size={150} />
-      <p className="mt-2 font-bold">{tr('مش قادرين نوصل لسيرفر الأسعار دلوقتي', "Can't reach the price server right now")}</p>
-      <p className="t-meta mt-1">{tr('اتأكد من النت — العروض المحفوظة لسه شغالة في الرئيسية.', 'Check your connection; saved deals still work on Home.')}</p>
+      <p className="mt-2 font-bold">{tr('الصفحة مش بتتحمّل دلوقتي', 'This page is not loading right now')}</p>
+      <p className="t-meta mt-1">{tr('اتأكد من النت وجرّب تاني — العروض المحفوظة لسه شغالة في الرئيسية.', 'Check your connection and try again; saved deals still work on Home.')}</p>
       {onRetry ? <button type="button" onClick={onRetry} className="press mt-3 rounded-full bg-primary px-4 py-2 text-sm font-bold text-primary-foreground">{tr('جرّب تاني', 'Try again')}</button> : null}
     </div>
   );
@@ -116,6 +117,7 @@ export function V5ProductPage({ id }: { id: string }) {
   });
   // Same outer structure as the loaded page (breadcrumb row + grid), so nothing jumps when data lands (CLS).
   if (q.isPending) return <div className="space-y-6" aria-busy="true"><div className="t-meta flex h-4 items-center"><Skeleton className="h-3 w-32" /></div><div className="grid gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]"><div><Skeleton className="aspect-square w-full rounded-3xl" /><div className="mt-2 h-6" /></div><div className="space-y-4"><Skeleton className="h-8 w-3/4" /><Skeleton className="h-36 w-full rounded-3xl" /><Skeleton className="h-12 w-2/3 rounded-full" /><Skeleton className="h-40 w-full rounded-3xl" /></div></div></div>;
+  if (q.isError && String(q.error).includes('v5 404')) return <ProductNotFound />;
   if (q.isError || !p) return <Offline onRetry={() => q.refetch()} />;
   const offer = p.bestOffer!;
   const cat = p.category ?? { slug: 'other', nameAr: 'متنوع', nameEn: 'Other' };
