@@ -82,7 +82,7 @@ export function ProductPage({ id }: { id: string }) {
       </div>
     );
   }
-  if (product.isError && /404/.test(String(product.error))) {
+  if (product.isError && ((product.error as { status?: number })?.status === 404 || /404/.test(String(product.error)))) {
     return <ProductNotFound />;
   }
   if (product.isError || !product.data) {
