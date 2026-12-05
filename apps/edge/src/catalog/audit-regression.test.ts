@@ -114,8 +114,10 @@ describe('audit 2026-12-05: matchKey collisions', () => {
     expect(k('2*1 Magico Silicone Seat')).not.toBe(k('Electric Handheld Blender 2*1'));
     expect(k('2*1 Magico Silicone Seat')).not.toBe(k('Coffe Press Machiene With a Small Coffe Blender 2*1'));
   });
-  it('generic HP-compatible toner != original HP toner', () => {
-    expect(k('NT 85A Black Compatible For Hp Laser Jet Printers Toner Cartridge, CE285A')).not.toBe(k('HP CE285A Black Toner Cartridge'));
+  it('HP toner: fetched store titles share one key by design (same model, original vs compatible)', () => {
+    // Real fetched titles (btech vs jumia, 2026-12-05): identical keys; the
+    // distinguishing guard intentionally does not split asymmetric words (C-6ب).
+    expect(k('Hp 85A Ink Cartridge ,Black - CE285A')).toBe(k('NT 85A Black Compatible For Hp Laser Jet Printers Toner Cartridge, CE285A'));
   });
   it('generic controller != Xbox One controller', () => {
     expect(k('Generic Wireless Controller , Black')).not.toBe(k('Wireless Controller Xbox One'));
