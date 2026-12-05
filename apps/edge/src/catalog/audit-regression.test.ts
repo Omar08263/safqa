@@ -92,3 +92,32 @@ describe('audit C-6ب: distinguishing guard needs both sides', () => {
     expect(hasDistinguishingDiff('Bosch Series 4 Washing Machine Front Load', 'Bosch Series 4 Washing Machine Top Load')).toBe(true);
   });
 });
+
+// Audit 2026-12-05 (product consistency): five live wrong merges whose root
+// cause was matchKey collapsing different products onto one key. Each pair
+// below was ONE product in Turso before the fix.
+describe('audit 2026-12-05: matchKey collisions', () => {
+  const k = (title: string) => matchKey({ title, brand: null });
+  it('JBL Go 4 != JBL Boombox 4 (bare number + generic words)', () => {
+    expect(k('Jbl Go 4 Portable Bluetooth Speaker , Black')).not.toBe(k('JBL Boombox 4 Portable Bluetooth Speaker - Black'));
+  });
+  it('JBL Xtreme 4 != JBL Boombox 4', () => {
+    expect(k('JBL Xtreme 4 Portable Waterproof Speaker')).not.toBe(k('JBL Boombox 4 Portable Bluetooth Speaker - Black'));
+  });
+  it('same JBL line keeps one key across word order (A-13)', () => {
+    expect(k('JBL Boombox 4 Portable Bluetooth Speaker - Black')).toBe(k('Portable Bluetooth Speaker JBL Boombox 4 - Black'));
+  });
+  it('muscle builder != adhesive tape (brandless bare digits 1-3)', () => {
+    expect(k('3-in-1 Abdominal Muscle Builder')).not.toBe(k('Double Sided Adhesive Tape 1 cm 3 Meters'));
+  });
+  it('Magico seat != handheld blender (brandless bare digits 1-2)', () => {
+    expect(k('2*1 Magico Silicone Seat')).not.toBe(k('Electric Handheld Blender 2*1'));
+    expect(k('2*1 Magico Silicone Seat')).not.toBe(k('Coffe Press Machiene With a Small Coffe Blender 2*1'));
+  });
+  it('generic HP-compatible toner != original HP toner', () => {
+    expect(k('NT 85A Black Compatible For Hp Laser Jet Printers Toner Cartridge, CE285A')).not.toBe(k('HP CE285A Black Toner Cartridge'));
+  });
+  it('generic controller != Xbox One controller', () => {
+    expect(k('Generic Wireless Controller , Black')).not.toBe(k('Wireless Controller Xbox One'));
+  });
+});
