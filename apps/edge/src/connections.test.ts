@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { _resetConnState, buildConn, callConn, capReached, chatViaConnections, cleanHeaders, cleanPaths, connUrl, flushUsage, completionText, isDeepseekConn, maskKey, notifyViaConnections, pathAllowed, providerById, publicConn, readDoc, rpmAllow, testConn, usageOf, writeDoc, type Conn } from './connections';
+import { _resetConnState, buildConn, callConn, capReached, chatViaConnections, cleanHeaders, cleanPaths, connUrl, flushUsage, completionText, isDeepseekConn, isNumesFreeDeepseekConn, maskKey, notifyViaConnections, pathAllowed, providerById, publicConn, readDoc, rpmAllow, testConn, usageOf, writeDoc, type Conn } from './connections';
 import { open } from './security/crypto';
 import { b64url } from './util';
 
@@ -250,6 +250,13 @@ describe('DeepSeek connection match', () => {
     expect(isDeepseekConn({ provider: 'openai_compat', name: 'Deepseek', baseUrl: 'https://api.numes.ai/api/v1' })).toBe(true);
     expect(isDeepseekConn({ provider: 'openai_compat', name: 'other', baseUrl: 'https://api.deepseek.com/v1' })).toBe(true);
     expect(isDeepseekConn({ provider: 'groq', name: 'fast', baseUrl: 'https://api.groq.com/openai/v1' })).toBe(false);
+  });
+  it('requires the Numes host, a :free model, and explicit agent/AI scope for the room', () => {
+    const conn = { provider: 'openai_compat', name: 'Deepseek', baseUrl: 'https://api.numes.ai/api/v1', model: 'deepseek/deepseek-v4.1-flash:free', uses: ['agents'], purposes: ['ai'] } as const;
+    expect(isNumesFreeDeepseekConn(conn)).toBe(true);
+    expect(isNumesFreeDeepseekConn({ ...conn, model: 'deepseek/deepseek-v4.1-flash' })).toBe(false);
+    expect(isNumesFreeDeepseekConn({ ...conn, baseUrl: 'https://api.deepseek.com/v1' })).toBe(false);
+    expect(isNumesFreeDeepseekConn({ ...conn, uses: ['hub'] })).toBe(false);
   });
 });
 

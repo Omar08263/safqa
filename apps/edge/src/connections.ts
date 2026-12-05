@@ -400,10 +400,13 @@ export function isDeepseekConn(c: Pick<Conn, 'provider' | 'name' | 'baseUrl'>): 
 export function connHost(c: Pick<Conn, 'baseUrl'>): string {
   try { return new URL(c.baseUrl).hostname.toLowerCase(); } catch { return ''; }
 }
+export function isNumesFreeDeepseekConn(c: Pick<Conn, 'provider' | 'name' | 'baseUrl' | 'model' | 'uses' | 'purposes'>): boolean {
+  return connHost(c) === 'api.numes.ai' && c.model.trim().endsWith(':free') && c.uses.includes('agents') && c.purposes.includes('ai') && isDeepseekConn(c);
+}
 export async function findDeepseekConn(env: Env): Promise<Conn | null> {
   const doc = await readDoc(env);
   if (doc.kill) return null;
-  const items = doc.items.filter((c) => c.enabled && c.keySealed && isDeepseekConn(c));
+  const items = doc.items.filter((c) => c.enabled && c.keySealed && isNumesFreeDeepseekConn(c));
   items.sort((a, b) => Number(b.provider === 'deepseek') - Number(a.provider === 'deepseek') || a.priority - b.priority);
   return items[0] ?? null;
 }
@@ -444,7 +447,8 @@ export async function chatViaConn(env: Env, conn: Conn, messages: Msg[], maxToke
   const def = providerById(conn.provider);
   const model = conn.model || def?.model || 'deepseek-chat';
   if (def?.aiKind === 'gemini') return null;
-  const r = await callConn(env, conn, { path: '/chat/completions', json: { model, messages, max_tokens: maxTokens, temperature } });
+  const json = { model, messages, max_tokens: maxTokens, temperature, ...(isNumesFreeDeepseekConn(conn) ? { provider: { max_price: { prompt: 0, completion: 0 } } } : {}) };
+  const r = await callConn(env, conn, { path: '/chat/completions', json });
   if (!r.ok) return null;
   const text = completionText(r.json, r.text);
   if (!text) {

@@ -38,6 +38,7 @@ import * as Sec from './security/audit';
 export { RateLimiterDO } from './security/limiter-do';
 export { OrgDO } from './org/do';
 import { orgTick, registerOrg } from './org/api';
+import { registerAgentRoom } from './agent-room/api';
 export { CatalogReplicaDO } from './failover/replica';
 import * as FO from './failover/tiers';
 import * as FOB from './failover/breaker';
@@ -91,6 +92,7 @@ registerEvents(on, { needAdmin, body });
 registerNews(on, { need, needAdmin, body });
 registerTrust(on, { need, needAdmin, body, auth: auth.authenticate });
 registerOrg(on as never, { needAdmin: needAdmin as never, body: body as never }); // «🤖 فريق الذكاء الاصطناعي» (src/org)
+registerAgentRoom(on as never, { needAdmin: needAdmin as never }); // غرفة مستقلة للوكلاء بدعوات وقبول صريح
 registerFeatures30(on, { need, body });
 
 // ---------------- meta ----------------
