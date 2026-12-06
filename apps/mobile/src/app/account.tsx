@@ -39,7 +39,7 @@ export default function Account() {
       toast({ text: `أهلاً ${u.name.split(' ')[0]} 👋${r && (r.up || r.down) ? ` · زامنّا ${r.up + r.down} منتج` : ''}` });
     } catch (e) {
       warn();
-      setError(e instanceof ApiError ? (e.status === 401 ? 'الإيميل أو الباسورد مش مظبوطين. راجعهم كده تاني.' : e.message) : 'مفيش اتصال بالسيرفر دلوقتي. جرّب تاني كمان شوية.');
+      setError(e instanceof ApiError ? (e.status === 401 ? 'الإيميل أو الباسورد مش مظبوطين. راجعهم كده تاني.' : e.message) : 'مفيش اتصال دلوقتي. جرّب تاني كمان شوية.');
     } finally {
       setBusy(false);
     }

@@ -65,7 +65,7 @@ export default function Hot() {
       renderItem={({ item }) => <View style={{ flex: 1 / columns }}><V5Card p={item} /></View>}
       ListFooterComponent={feed.loading && feed.items.length ? <Text style={[t.meta, { color: c.muted, textAlign: 'center', marginTop: 16 }]}>بنجيب كمان…</Text> : undefined}
       ListEmptyComponent={
-        feed.error ? <StateMessage emoji="📡" title="مش قادرين نوصل لسيرفر الأسعار" body="اتأكد من النت. العروض المحفوظة لسه في الرئيسية." action={{ label: 'جرّب تاني', onPress: () => void feed.refresh() }} />
+        feed.error ? <StateMessage emoji="📡" title="مقدرناش نوصل للأسعار" body="اتأكد من النت وجرّب تاني. العروض المحفوظة لسه في الرئيسية." action={{ label: 'جرّب تاني', onPress: () => void feed.refresh() }} />
           : feed.loading ? <SkeletonGrid columns={columns} /> : <StateMessage emoji="🌙" title="مفيش صفقات في القسم ده دلوقتي" />
       }
     />

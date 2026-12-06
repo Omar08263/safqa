@@ -140,7 +140,7 @@ function OtaRow() {
           if (info.pending) { void applyOtaNow(); return; }
           void checkForOta(true).then((r) => {
             setInfo(otaInfo());
-            toast({ text: r === 'downloaded' ? 'نزل تحديث جديد ✨ هيشتغل أول ما تقفل التطبيق وتفتحه' : r === 'error' ? 'مش قادرين نوصل لسيرفر التحديثات دلوقتي' : 'إنت على أحدث نسخة 👌' });
+            toast({ text: r === 'downloaded' ? 'نزل تحديث جديد ✨ هيشتغل أول ما تقفل التطبيق وتفتحه' : r === 'error' ? 'مش قادرين نتحقق من التحديثات دلوقتي' : 'إنت على أحدث نسخة 👌' });
           });
         }}
       />
