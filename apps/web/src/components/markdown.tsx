@@ -15,7 +15,7 @@ export function Markdown({ text }: { text: string }) {
         if (block.type === 'li') {
           return (
             <p key={index} className="ps-4">
-              {block.ordered ? `${index + 1}. ` : '• '}
+              {block.ordered ? `${block.orderedNumber ?? index + 1}. ` : '• '}
               <Spans spans={block.spans} />
             </p>
           );

@@ -77,9 +77,9 @@ export function priceWars(drops: { product_id: string; store: string; at: string
     .sort((a, b) => b.stores.reduce((s, x) => s + x.drops, 0) - a.stores.reduce((s, x) => s + x.drops, 0));
 }
 
-/** Basket optimizer: exact search over store subsets (≤ 10 stores → ≤ 1024 subsets). */
+/** Basket optimizer: exact search over all eligible store subsets. */
 export function optimizeBasket(items: { id: string; offers: { s: string; p: number; k: 0 | 1 }[] }[], fee: (store: string) => number) {
-  const stores = [...new Set(items.flatMap((i) => i.offers.filter((o) => o.k).map((o) => o.s)))].slice(0, 10);
+  const stores = [...new Set(items.flatMap((i) => i.offers.filter((o) => o.k).map((o) => o.s)))];
   let best: { total: number; fees: number; plan: { id: string; store: string; price: number }[]; stores: string[] } | null = null;
   for (let mask = 1; mask < 1 << stores.length; mask++) {
     const set = stores.filter((_, i) => mask & (1 << i));

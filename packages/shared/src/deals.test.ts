@@ -81,6 +81,22 @@ describe('scoreDeal', () => {
     expect(cheapest.factors).toContain('cheapest-store');
     expect(cheapest.score).toBeGreaterThan(pricier.score);
   });
+
+  it('ignores future-dated history instead of treating it as a current bargain', () => {
+    const result = scoreDeal({
+      priceEGP: 1000,
+      listPriceEGP: 1500,
+      inStock: true,
+      history: [
+        { priceEGP: 100000, capturedAt: new Date('2026-11-11T00:00:00Z') },
+      ],
+      now,
+    });
+    expect(result.median30).toBeNull();
+    expect(result.min90).toBeNull();
+    expect(result.factors).not.toContain('near-min-90');
+    expect(result.score).toBe(50);
+  });
 });
 
 describe('median', () => {

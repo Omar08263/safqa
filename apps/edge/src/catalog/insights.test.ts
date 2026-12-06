@@ -30,6 +30,33 @@ describe('deal intelligence', () => {
     expect(r.best!.stores).toEqual(['a']); // 300+50 beats split 90+200+100
     expect(r.best!.total).toBe(350);
   });
+  it('includes offers beyond the tenth store in feasibility and cheapest-store results', () => {
+    const firstTen = Array.from({ length: 10 }, (_, i) => ({
+      s: `s${i + 1}`,
+      p: 100 + i,
+      k: 1 as const,
+    }));
+    const basket = optimizeBasket(
+      [
+        { id: 'x', offers: firstTen },
+        { id: 'y', offers: [{ s: 's11', p: 50, k: 1 }] },
+      ],
+      () => 0,
+    );
+    expect(basket.best?.total).toBe(150);
+    expect(basket.best?.plan).toContainEqual({
+      id: 'y',
+      store: 's11',
+      price: 50,
+    });
+    expect(basket.missing).toEqual([]);
+
+    const single = optimizeBasket(
+      [{ id: 'z', offers: [...firstTen, { s: 's11', p: 1, k: 1 as const }] }],
+      () => 0,
+    );
+    expect(single.single).toEqual({ store: 's11', total: 1 });
+  });
   it('season advice and interest scoring', () => {
     expect(seasonAdvice(Date.parse('2026-11-25T10:00:00Z')).active?.id).toBe('white-friday');
     const viewed = scoreForUser({ viewed: [['p1', 1200, '']] }, { id: 'p1', price: 1000, pct: 10 });

@@ -9,6 +9,7 @@ export interface MdSpan {
 export interface MdBlock {
   type: 'p' | 'h' | 'li';
   ordered?: boolean;
+  orderedNumber?: number;
   spans: MdSpan[];
 }
 
@@ -31,9 +32,14 @@ export function parseMarkdown(input: string): MdBlock[] {
       blocks.push({ type: 'li', spans: inline(bullet[1]) });
       continue;
     }
-    const ordered = /^\d+\.\s+(.*)$/.exec(line);
-    if (ordered?.[1]) {
-      blocks.push({ type: 'li', ordered: true, spans: inline(ordered[1]) });
+    const ordered = /^(\d+)\.\s+(.*)$/.exec(line);
+    if (ordered?.[2]) {
+      blocks.push({
+        type: 'li',
+        ordered: true,
+        orderedNumber: Number(ordered[1]),
+        spans: inline(ordered[2]),
+      });
       continue;
     }
     blocks.push({ type: 'p', spans: inline(line) });

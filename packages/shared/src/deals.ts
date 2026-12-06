@@ -14,10 +14,18 @@ export function median(values: number[]): number | null {
   return (left + right) / 2;
 }
 
-export function pricesWithin(history: PriceSample[], days: number, now: Date): number[] {
-  const cutoff = now.getTime() - days * 24 * 60 * 60 * 1000;
+export function pricesWithin(
+  history: PriceSample[],
+  days: number,
+  now: Date,
+): number[] {
+  const nowMs = now.getTime();
+  const cutoff = nowMs - days * 24 * 60 * 60 * 1000;
   return history
-    .filter((point) => point.capturedAt.getTime() >= cutoff)
+    .filter((point) => {
+      const capturedAt = point.capturedAt.getTime();
+      return capturedAt >= cutoff && capturedAt <= nowMs;
+    })
     .map((point) => point.priceEGP);
 }
 
