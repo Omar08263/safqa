@@ -553,6 +553,17 @@ const stampChecked = (env: Env, id: string, now: string) =>
     ? env.DB.prepare('UPDATE products SET checked_at=? WHERE id=?').bind(now, id).run()
     : env.DB.prepare('UPDATE catalog SET checked_at=? WHERE id=?').bind(now, id).run();
 
+/** Duplicate-link guard, round 2 (2026-12-06): EVERY offers-table write must refuse a
+ *  URL another product already owns (rides idx_offers_url). Round 1 (2026-12-05) guarded
+ *  the hunter and the Turso mirror (shard.ts), but writeCatalogState's materialization
+ *  and upsertOffer's create path stayed unguarded, and upsertOffer's owner check ran only
+ *  when no title-derived product existed (`!r`). Heavy writes after the 2026-12-06 02:00
+ *  budget reset produced 5 duplicates through those holes (measured 03:29 EET: existing
+ *  twin products appending owned URLs; one create-path race). The NOT EXISTS probe is
+ *  statement-atomic, so concurrent writers cannot both win the same URL. */
+export const OFFER_MATERIALIZE_SQL = 'INSERT INTO offers (product_id,store,url,price,list_price,in_stock,updated_at,hist) SELECT ?,?,?,?,?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM offers WHERE url=? AND product_id<>?) ON CONFLICT(product_id,url) DO UPDATE SET store=excluded.store, price=excluded.price, list_price=excluded.list_price, in_stock=excluded.in_stock, updated_at=excluded.updated_at, hist=excluded.hist';
+export const OFFER_CREATE_SQL = 'INSERT INTO offers (product_id,store,url,price,list_price,in_stock,updated_at,hist) SELECT ?,?,?,?,?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM offers WHERE url=? AND product_id<>?) ON CONFLICT(product_id,url) DO NOTHING';
+
 /** Persist recomputed catalog state. Turso-primary (permanent architecture):
  *  split writes on Turso — products hot fields + one offers row per offer (with
  *  price hist) — and the D1-shaped catalog UPDATE goes only to the silent D1
@@ -567,8 +578,8 @@ async function writeCatalogState(env: Env, r: Row, offers: Offer[], best: Offer,
   const stmts = [
     env.DB.prepare('UPDATE products SET low=?, med30=?, drop_pct=?, drop_at=?, heat=?, checked_at=?, updated_at=? WHERE id=?')
       .bind(low, med30, dropPct, dropAt, Math.max(0, heat), now, now, r.id),
-    ...offers.map((o) => env.DB.prepare('INSERT INTO offers (product_id,store,url,price,list_price,in_stock,updated_at,hist) VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(product_id,url) DO UPDATE SET store=excluded.store, price=excluded.price, list_price=excluded.list_price, in_stock=excluded.in_stock, updated_at=excluded.updated_at, hist=excluded.hist')
-      .bind(r.id, o.s, o.u, o.p, o.l ?? null, o.k ? 1 : 0, o.t || now, JSON.stringify(o.h ?? []))),
+    ...offers.map((o) => env.DB.prepare(OFFER_MATERIALIZE_SQL)
+      .bind(r.id, o.s, o.u, o.p, o.l ?? null, o.k ? 1 : 0, o.t || now, JSON.stringify(o.h ?? []), o.u, r.id)),
   ];
   await env.DB.batch(stmts);
   await d1BackupMirror(env, 'UPDATE catalog SET offers=?, price=?, list_price=?, store=?, url=?, n_offers=?, in_stock=?, low=?, med30=?, drop_pct=?, drop_at=?, heat=?, checked_at=?, updated_at=? WHERE id=?',
@@ -750,6 +761,15 @@ export async function urlOwners(env: Env, urls: string[]): Promise<Map<string, s
   return out;
 }
 
+/** Pure decision for upsertOffer's owner merge (duplicate-link fix round 2, 2026-12-06):
+ *  merge into the URL's owner whenever the resolved product does not already carry this
+ *  URL — round 1 checked only when no product was found (`!r`), so an existing twin
+ *  product appended URLs owned by another product. Returns the owner id to merge into,
+ *  or null to keep the resolved product. */
+export function ownerMergeTarget(rHasUrl: boolean, owner: string | null, selfId: string): string | null {
+  return !rHasUrl && owner && owner !== selfId ? owner : null;
+}
+
 export async function upsertOffer(env: Env, ex: Extracted, url: string, storeId: string, src: string): Promise<{ id: string; created: boolean }> {
   const brand = guessBrand(ex.title, ex.brand);
   let key = matchKey({ title: ex.title, brand, gtin: ex.gtin, mpn: ex.mpn });
@@ -768,14 +788,20 @@ export async function upsertOffer(env: Env, ex: Extracted, url: string, storeId:
     const fr = await env.DB.prepare('SELECT * FROM catalog WHERE id=?').bind(fid).first<Row>();
     if (fr) { r = fr; id = fid; } else { key = fine; id = fid; r = null; }
   }
-  // Duplicate-link root fix (2026-12-05): if this URL already belongs to another product
-  // (a title variant derived a different id), merge into the owner instead of creating a
-  // second product carrying the same URL. Reproduced root: 1 URL -> 3 product ids.
-  if (!r) {
+  // Duplicate-link root fix (2026-12-05; widened 2026-12-06): if this URL already belongs
+  // to another product (a title variant derived a different id), merge into the owner
+  // instead of carrying the same URL on a second product. Reproduced root: 1 URL -> 3
+  // product ids. Round 1 ran this only when no product was found (`!r`); the 2026-12-06
+  // post-reset writes proved an EXISTING twin product that does not yet carry the URL
+  // must be checked too — so the check now runs whenever the resolved product does not
+  // already carry this URL (the normal refresh path, URL present, pays no extra read).
+  const rHasUrl = r ? parseJ<Offer[]>(r.offers, []).some((o) => o.u === url) : false;
+  if (!rHasUrl) {
     const owner = await urlOwner(env, url).catch(() => null);
-    if (owner && owner !== id) {
-      const or = await env.DB.prepare('SELECT * FROM catalog WHERE id=?').bind(owner).first<Row>().catch(() => null);
-      if (or) { r = or; id = owner; }
+    const target = ownerMergeTarget(rHasUrl, owner, id);
+    if (target) {
+      const or = await env.DB.prepare('SELECT * FROM catalog WHERE id=?').bind(target).first<Row>().catch(() => null);
+      if (or) { r = or; id = target; }
     }
   }
   if (r) {
@@ -796,8 +822,8 @@ export async function upsertOffer(env: Env, ex: Extracted, url: string, storeId:
     await env.DB.batch([
       env.DB.prepare('INSERT INTO products (id,mkey,title,title_ar,brand,category,image,gtin,cond,source,first_seen,updated_at,checked_at,low,med30,heat) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,0)')
         .bind(id, key, ex.title.slice(0, 200), isAr ? ex.title.slice(0, 200) : null, brand, cat, ex.image ?? null, ex.gtin ?? null, condition(ex.title), src, now, now, now, ex.price, ex.price),
-      env.DB.prepare('INSERT INTO offers (product_id,store,url,price,list_price,in_stock,updated_at,hist) VALUES (?,?,?,?,?,?,?,?)')
-        .bind(id, storeId, url, ex.price, ex.listPrice ?? null, offer.k, now, JSON.stringify(offer.h)),
+      env.DB.prepare(OFFER_CREATE_SQL)
+        .bind(id, storeId, url, ex.price, ex.listPrice ?? null, offer.k, now, JSON.stringify(offer.h), url, id),
     ]);
     await d1BackupMirror(env, 'INSERT INTO catalog (id,mkey,title,title_ar,brand,category,image,gtin,cond,price,list_price,store,url,n_offers,in_stock,offers,low,med30,heat,source,first_seen,updated_at,checked_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,1,?,?,?,?,0,?,?,?,?)',
       [id, key, ex.title.slice(0, 200), isAr ? ex.title.slice(0, 200) : null, brand, cat, ex.image ?? null, ex.gtin ?? null, condition(ex.title), ex.price, ex.listPrice ?? null, storeId, url, offer.k, JSON.stringify([offer]), ex.price, ex.price, src, now, now, now]);
