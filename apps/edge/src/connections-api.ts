@@ -2,8 +2,9 @@
 // write endpoints rate-limited, every change goes to the admin audit log (never with the key).
 import { audit } from './admin';
 import { buildConn, flushUsage, publicConn, PROVIDERS, PURPOSES, readDoc, testConn, USES, writeDoc, type Conn, type ConnInput } from './connections';
+import { open } from './security/crypto';
 import { allow } from './security/ratelimit';
-import { type Env, fail } from './util';
+import { type Env, fail, json } from './util';
 
 type On = (m: string, path: string, h: (c: any) => unknown) => void;
 const MAX = 30;
@@ -74,6 +75,21 @@ export function registerConnections(on: On, d: { needAdmin: (c: any) => Promise<
     await flushUsage(c.env, true).catch(() => undefined);
     await audit(c.env, who, 'connection.test', { id: conn!.id, name: conn!.name, ok: r.ok, status: r.status }).catch(() => undefined);
     return { ...r, item: publicConn(conn!) };
+  });
+
+  // Reveal a stored key to the owner (super admin only — needAdmin). The value is decrypted on demand,
+  // never cached (no-store), rate-limited, and every reveal is audited (who/when/which connection — never the value).
+  on('POST', '/api/v2/hub/connections/:id/reveal', async (c) => {
+    const who = await d.needAdmin(c);
+    if (!(await allow(c.env, 'RL_OTP', `connreveal:${who}`))) fail(429, 'slow_down', 'استنى دقيقة قبل إظهار تاني');
+    const doc = await readDoc(c.env, true, true);
+    const conn = doc.items.find((x) => x.id === c.p[0]);
+    if (!conn) fail(404, 'not_found', 'الربط مش موجود');
+    if (!conn!.keySealed) fail(400, 'no_key', 'الربط ده من غير مفتاح');
+    let key: string;
+    try { key = await open(c.env.FIELD_KEYS, `conn:${conn!.id}`, conn!.keySealed!); } catch { fail(500, 'decrypt_failed', 'مش قادر أفك تشفير المفتاح دلوقتي'); }
+    await audit(c.env, who, 'connection.reveal', { id: conn!.id, name: conn!.name, provider: conn!.provider }).catch(() => undefined);
+    return json({ ok: true, id: conn!.id, key: key! }, 200, { 'cache-control': 'no-store' });
   });
 
   // Global kill switch (all connections off at once, instantly reversible) + Workers AI fallback switch.

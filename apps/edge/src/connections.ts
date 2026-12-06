@@ -3,7 +3,8 @@
 // A connection is an API key ALONE (known provider, its official endpoint is built in) or an API key
 // PLUS a real base URL (any OpenAI-compatible / REST / webhook / feed endpoint).
 //  • Keys (and custom header values) are sealed with the AES-256-GCM field keyring (FIELD_KEYS), bound
-//    to the connection id, and are WRITE-ONLY: the API only ever returns "••••last4".
+//    to the connection id. Listings only ever return "••••last4"; the single exception is the owner-only
+//    reveal endpoint (POST /api/v2/hub/connections/:id/reveal — needAdmin, no-store, audited).
 //  • Every outbound URL passes the SSRF guard (https only, port 443, no IP literals / internal / our own
 //    hosts / wildcard-DNS names) and redirects are NEVER followed (they would carry the key elsewhere).
 //  • Per-connection controls: enabled, where used, purpose, priority (= fallback order), daily cap,

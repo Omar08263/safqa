@@ -4,7 +4,7 @@ import { installTaps } from './asmr.js';
 import { installOwner } from './owner.js';
 import { installBrain } from './brain.js';
 import { installSystems } from './systems.js';
-import { installConnections } from './connections.js';
+import { installConnections } from './connections.js?v=1';
 import { installGate } from './gate.js?v=2';
 import { installCommunity } from './community.js';
 import { installOrg } from './org.js?v=8';

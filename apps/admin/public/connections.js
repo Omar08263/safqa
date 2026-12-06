@@ -1,12 +1,13 @@
 // Safqa Hub → «🔌 الربط والمفاتيح»: API keys (alone or with a real URL), per-connection controls,
 // kill switch, usage counters and the «تحكم شامل» quick panel (flags + systems in one place).
-// Keys are write-only: the server only ever sends back "••••last4".
+// Listings only ever show "••••last4"; the owner can reveal a key on demand («إظهار المفتاح» →
+// POST /api/v2/hub/connections/:id/reveal, no-store, audited) — it auto-hides after 15 s.
 import { play } from './asmr.js';
 
 export function installConnections({ PAGES, VIEWS, api, post, esc, ago, toast }) {
   const at = PAGES.findIndex((p) => p[0] === 'systems');
   PAGES.splice(at < 0 ? PAGES.length : at + 1, 0, ['connections', '🔌', 'الربط والمفاتيح']);
-  if (!document.querySelector('link[data-conn-css]')) { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = '/connections.css'; l.dataset.connCss = '1'; document.head.append(l); }
+  if (!document.querySelector('link[data-conn-css]')) { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = '/connections.css?v=1'; l.dataset.connCss = '1'; document.head.append(l); }
 
   const num = (n) => `<bdi class="num">${Number(n ?? 0).toLocaleString('en-US')}</bdi>`;
   const AUTH = { bearer: 'Bearer (Authorization)', header: 'هيدر مخصص', query: 'بارامتر في الرابط', path: 'جزء من المسار (تيليجرام)', none: 'من غير مصادقة' };
@@ -47,6 +48,7 @@ export function installConnections({ PAGES, VIEWS, api, post, esc, ago, toast })
         ${c.model ? `<span class="pill mut">🧠 <bdi class="mono">${esc(c.model)}</bdi></span>` : ''}
         <span class="pill mut">أولوية ${num(c.priority)}</span>
       </div>
+      ${c.hasKey ? `<div class="cn-reveal"><button class="btn s" data-reveal>👁️ إظهار المفتاح</button><bdi class="mono cn-secret" data-secret hidden></bdi><button class="btn s" data-copy hidden>📋 نسخ</button><button class="btn s" data-hide hidden>🙈 إخفاء</button></div>` : ''}
       <div class="cn-meta small muted"><span>📍 ${esc(use)}</span><span>🎯 ${esc(pur)}</span></div>
       <div class="cn-usage">
         <div><span class="muted small">النهارده</span><b>${num(u.calls)}${c.dailyCap ? ` <span class="muted small">من ${num(c.dailyCap)}</span>` : ''}</b></div>
@@ -77,7 +79,7 @@ export function installConnections({ PAGES, VIEWS, api, post, esc, ago, toast })
       </div>
       <div class="cn-grid">
         <div><label class="cn-l">الاسم</label><input class="input" name="name" maxlength="60" value="${esc(c?.name || '')}" placeholder="مثلًا: Groq الأساسي"></div>
-        <div><label class="cn-l">المفتاح (API key)</label><input class="input mono" name="apiKey" type="password" autocomplete="new-password" spellcheck="false" placeholder="${c?.hasKey ? `سيبه فاضي عشان يفضل ${esc(c.keyMask)}` : 'الصق المفتاح هنا'}"><span class="small muted">بيتشفّر على السيرفر ومش بيظهر تاني.</span></div>
+        <div><label class="cn-l">المفتاح (API key)</label><input class="input mono" name="apiKey" type="password" autocomplete="new-password" spellcheck="false" placeholder="${c?.hasKey ? `سيبه فاضي عشان يفضل ${esc(c.keyMask)}` : 'الصق المفتاح هنا'}"><span class="small muted">بيتشفّر على السيرفر — وتقدر تظهره لنفسك من زر «إظهار المفتاح» في الكارت.</span></div>
         <div data-f="url"><label class="cn-l">الرابط الحقيقي (https)</label><input class="input mono" name="baseUrl" inputmode="url" spellcheck="false" value="${esc(c?.mode === 'key_url' ? c.baseUrl : '')}" placeholder="${esc(p.base || 'https://api.example.com/v1')}"><span class="small muted">https بس، من غير IP أو عناوين داخلية.</span></div>
         <div data-f="model"><label class="cn-l">اسم الموديل</label><input class="input mono" name="model" value="${esc(c?.model ?? p.model ?? '')}" placeholder="${esc(p.model || 'model-name')}"></div>
         <div data-f="target"><label class="cn-l" data-tl>${esc(p.targetLabel || 'المستلم / الهدف')}</label><input class="input mono" name="target" value="${esc(c?.target || '')}"></div>
@@ -208,7 +210,7 @@ export function installConnections({ PAGES, VIEWS, api, post, esc, ago, toast })
         <div class="cn-list">${S.items.length ? S.items.map(card).join('') : '<div class="card empty cn-empty"><b>مفيش ربط لسه</b><p class="muted small">اضغط «ربط جديد» وحط مفتاح API لوحده، أو مفتاح مع رابط حقيقي.</p></div>'}</div>
         <div class="card cn-ctrl"><h3 class="cn-h2">🎛️ تحكم شامل</h3><div id="ctrl"></div></div>
         <div class="card cn-ctrl"><h3 class="cn-h2">🌍 طبقات الطوارئ للداتابيز</h3><div id="dbtiers"></div></div>
-        <p class="small muted cn-foot">كل تغيير بيتسجل في «سجل كل حاجة». المفاتيح مش بترجع للمتصفح أبدًا. الحدود (يومي/دقيقة) بتتحسب على السيرفر بتاع الموقع، وفي حالات نادرة ممكن تتعدّى بنسبة بسيطة لو الطلبات جت من أكتر من سيرفر في نفس اللحظة.</p>`;
+        <p class="small muted cn-foot">كل تغيير بيتسجل في «سجل كل حاجة». المفاتيح مش بترجع للمتصفح إلا لما تدوس «إظهار المفتاح» بنفسك، وكل إظهار بيتسجل. الحدود (يومي/دقيقة) بتتحسب على السيرفر بتاع الموقع، وفي حالات نادرة ممكن تتعدّى بنسبة بسيطة لو الطلبات جت من أكتر من سيرفر في نفس اللحظة.</p>`;
       v.querySelector('#kill').onclick = async () => { const on = !S.kill; if (on && !confirm('تقفل كل الربط دلوقتي؟')) return; const r = await run(() => post('/api/v2/hub/connections/kill', { kill: on })); if (r) { S = r; play(on ? 'no' : 'ok'); toast(on ? '⛔ كل الربط اتقفل' : '✅ الربط رجع'); draw(); } };
       v.querySelector('#wai').onclick = async () => { const r = await run(() => post('/api/v2/hub/connections/kill', { workersAiFallback: !S.workersAiFallback })); if (r) { S = r; draw(); } };
       v.querySelector('#add').onclick = () => {
@@ -230,6 +232,22 @@ export function installConnections({ PAGES, VIEWS, api, post, esc, ago, toast })
           out.innerHTML = `${r.ok ? '✅' : '❌'} ${esc(r.message)} · ${r.status ? `HTTP ${num(r.status)} · ` : ''}${ms(r.ms)}`;
           play(r.ok ? 'chime' : 'no');
         };
+        const rv = el.querySelector('[data-reveal]');
+        if (rv) {
+          const sec = el.querySelector('[data-secret]'), cp = el.querySelector('[data-copy]'), hd = el.querySelector('[data-hide]');
+          let timer = 0;
+          const hide = () => { clearTimeout(timer); sec.textContent = ''; sec.hidden = true; cp.hidden = true; hd.hidden = true; rv.hidden = false; };
+          rv.onclick = async () => {
+            rv.disabled = true;
+            const r = await run(() => post(`/api/v2/hub/connections/${c.id}/reveal`));
+            rv.disabled = false;
+            if (!r?.key) return;
+            sec.textContent = r.key; sec.hidden = false; cp.hidden = false; hd.hidden = false; rv.hidden = true;
+            clearTimeout(timer); timer = setTimeout(hide, 15_000);
+          };
+          cp.onclick = async () => { try { await navigator.clipboard.writeText(sec.textContent); toast('✅ اتنسخ'); } catch { toast('⚠️ النسخ مش متاح هنا — حدّد النص وانسخه يدويًا'); } };
+          hd.onclick = hide;
+        }
         el.querySelector('[data-edit]').onclick = () => {
           const slot = el.querySelector('.cn-form-slot');
           if (slot.firstChild) { slot.innerHTML = ''; return; }
