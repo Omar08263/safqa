@@ -324,6 +324,74 @@ export async function tursoSearchRows(env: Env, o: TursoSearchOpts, budgetMs = 3
   return raw ? shapeTursoRows(raw) : null;
 }
 
+// ---------------- Turso split-table card pools (read-economy fix, 2026-12-06) ----------------
+// The catalog VIEW evaluates 3 correlated subqueries (best-offer pick, COUNT offers,
+// EXISTS in_stock) for EVERY product row a query scans. Queries whose filters cannot
+// ride an offers index through the view (brand=?, list_price > price*x, LIKE over
+// titles, GROUP BY store) therefore bill ~4 rows_read per catalog product
+// (~220k rows per call at 55k products — measured via wbudget read:api 46.5M rows in
+// ~7 h on 2026-12-06). These helpers run the same card pools directly on the split
+// products/offers tables: filters ride products/offers indexes (migration 0020 adds
+// (category,heat), (brand,heat), (category,brand,heat)), the only per-row subquery
+// left is the n_offers COUNT over idx_offers_product for rows actually returned.
+// Same column order as buildTursoSearchSql so shapeTursoRows applies unchanged.
+export interface TursoCardsOpts {
+  category?: string | null; brand?: string | null; store?: string | null;
+  min?: number; max?: number; cond?: string | null; inStock?: boolean;
+  excludeId?: string | null; ids?: string[]; discMin?: number;
+  withHist?: boolean; limit?: number;
+}
+/** Pure SQL builder (unit-tested): heat-ordered card pool on split tables. */
+export function buildTursoCardsSql(o: TursoCardsOpts): { sql: string; args: unknown[] } {
+  const filt: string[] = ['o.price < 1000000']; const args: unknown[] = [];
+  if (o.category) { filt.push('p.category=?'); args.push(o.category); }
+  if (o.brand !== undefined) { filt.push('p.brand IS ?'); args.push(o.brand); }
+  if (o.store) { filt.push('o.store=?'); args.push(o.store); }
+  if (o.min) { filt.push('o.price>=?'); args.push(o.min); }
+  if (o.max) { filt.push('o.price<=?'); args.push(o.max); }
+  if (o.cond) { filt.push('p.cond=?'); args.push(o.cond); }
+  if (o.inStock) filt.push('o.in_stock=1');
+  if (o.excludeId) { filt.push('p.id<>?'); args.push(o.excludeId); }
+  if (o.discMin) { filt.push('o.list_price > o.price * ?'); args.push(o.discMin); }
+  if (o.ids?.length) { filt.push(`p.id IN (${o.ids.map(() => '?').join(',')})`); args.push(...o.ids); }
+  const limit = Math.min(Math.max(o.limit ?? 120, 1), 1000);
+  const sql = `SELECT p.id,p.title,p.title_ar,p.brand,p.category,p.image,p.gtin,p.cond,p.first_seen,p.updated_at,o.store,o.url,o.price,o.list_price,o.in_stock,o.updated_at,(SELECT COUNT(*) FROM offers x WHERE x.product_id=p.id)${o.withHist ? ',o.hist' : ''} FROM products p JOIN offers o ON o.product_id=p.id WHERE ${filt.join(' AND ')} ORDER BY p.heat DESC, o.price ASC LIMIT ${limit}`;
+  return { sql, args };
+}
+
+export async function tursoCardsRaw(env: Env, o: TursoCardsOpts, budgetMs = 2500): Promise<unknown[][] | null> {
+  const { sql, args } = buildTursoCardsSql(o);
+  return withinMs(tursoQueryArgs(env, sql, args, budgetMs + 200), budgetMs, null);
+}
+
+export async function tursoCards(env: Env, o: TursoCardsOpts, budgetMs = 2500): Promise<Row[] | null> {
+  const raw = await tursoCardsRaw(env, o, budgetMs);
+  return raw ? shapeTursoRows(raw) : null;
+}
+
+/** Pure SQL builder (unit-tested): LIKE fallback ids on the products table only —
+ *  one 55k-row scan with NO per-row subqueries, vs ~220k rows through the VIEW. */
+export function buildTursoLikeIdsSql(words: string[], o: { cat?: string | null; cond?: string | null }): { sql: string; args: unknown[] } {
+  const filt: string[] = []; const args: unknown[] = [];
+  for (const w of words) { filt.push('(p.title LIKE ? OR p.title_ar LIKE ?)'); args.push(`%${w}%`, `%${w}%`); }
+  if (o.cat) { filt.push('p.category=?'); args.push(o.cat); }
+  if (o.cond) { filt.push('p.cond=?'); args.push(o.cond); }
+  const sql = `SELECT p.id FROM products p WHERE ${filt.join(' AND ')} ORDER BY p.heat DESC LIMIT 400`;
+  return { sql, args };
+}
+
+/** Text-search LIKE fallback on split tables (2026-12-06): ids by title LIKE, then
+ *  card rows for those ids with the offer-side filters applied. Null on any failure
+ *  (caller falls back to the VIEW path exactly as before). */
+export async function tursoLikeSearch(env: Env, words: string[], o: { cat: string | null; store: string | null; min: number; max: number; cond: string | null; inStock: boolean }, budgetMs = 3000): Promise<Row[] | null> {
+  const { sql, args } = buildTursoLikeIdsSql(words, o);
+  const idRows = await withinMs(tursoQueryArgs(env, sql, args, budgetMs + 200), budgetMs, null);
+  if (!idRows) return null;
+  const ids = idRows.map((r) => String(r[0])).filter(Boolean);
+  if (!ids.length) return [];
+  return tursoCards(env, { ids, store: o.store, min: o.min, max: o.max, inStock: o.inStock, limit: 1000 }, budgetMs);
+}
+
 /** Synthesize a D1-catalog-shaped row from Turso product + offers (offers JSON, single-point history). Pure. */
 export function shapeTursoProductRow(p: unknown[], offers: unknown[][]): Row | null {
   if (!p?.length || !offers.length) return null;

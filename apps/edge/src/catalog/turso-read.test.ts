@@ -1,7 +1,7 @@
 // Phase ب Turso read cutover (2026-12-02): pure-function tests for the Turso search SQL builder,
 // card-row shaping (cheapest-offer dedupe) and product-row synthesis. No network, no D1.
 import { describe, expect, it } from 'vitest';
-import { buildTursoSearchSql, shapeTursoProductRow, shapeTursoRows } from './shard';
+import { buildTursoCardsSql, buildTursoLikeIdsSql, buildTursoSearchSql, shapeTursoProductRow, shapeTursoRows } from './shard';
 
 describe('buildTursoSearchSql', () => {
   it('store browse: filters + price ceiling + bound args', () => {
@@ -18,6 +18,49 @@ describe('buildTursoSearchSql', () => {
     expect(sql).toContain('products_fts MATCH ?');
     expect(args).toContain('"iphone"* "15"* "pro"* "max"* "ultra"* "mega"*');
     expect(args.join(' ')).not.toContain('here');
+  });
+});
+
+describe('buildTursoCardsSql (split-table card pools, 2026-12-06)', () => {
+  it('similar pool: category + brand IS + exclude id, heat-ordered, bounded limit', () => {
+    const { sql, args } = buildTursoCardsSql({ category: 'phones', brand: 'Apple', excludeId: 'p9', limit: 40 });
+    expect(sql).toContain('p.category=?');
+    expect(sql).toContain('p.brand IS ?');
+    expect(sql).toContain('p.id<>?');
+    expect(sql).toContain('ORDER BY p.heat DESC, o.price ASC LIMIT 40');
+    expect(sql).toContain('FROM products p JOIN offers o ON o.product_id=p.id');
+    expect(args).toEqual(['phones', 'Apple', 'p9']);
+  });
+  it('brand null binds IS NULL semantics (brandless products stay matchable)', () => {
+    const { sql, args } = buildTursoCardsSql({ category: 'phones', brand: null, limit: 40 });
+    expect(sql).toContain('p.brand IS ?');
+    expect(args).toEqual(['phones', null]);
+  });
+  it('disc pool + hist column for the fake-discount radar', () => {
+    const { sql, args } = buildTursoCardsSql({ discMin: 1.1, inStock: true, withHist: true, limit: 800 });
+    expect(sql).toContain('o.list_price > o.price * ?');
+    expect(sql).toContain('o.in_stock=1');
+    expect(sql).toContain(',o.hist FROM products');
+    expect(args).toEqual([1.1]);
+  });
+  it('ids pool binds every id (LIKE fallback second stage)', () => {
+    const { sql, args } = buildTursoCardsSql({ ids: ['p1', 'p2'], store: 'noon', limit: 1000 });
+    expect(sql).toContain('p.id IN (?,?)');
+    expect(args).toEqual(['noon', 'p1', 'p2']);
+  });
+  it('limit is clamped to [1,1000]', () => {
+    expect(buildTursoCardsSql({ limit: 99999 }).sql).toContain('LIMIT 1000');
+    expect(buildTursoCardsSql({ limit: 0 }).sql).toContain('LIMIT 1');
+  });
+});
+
+describe('buildTursoLikeIdsSql (2026-12-06)', () => {
+  it('ANDs per-word title LIKEs on products only, heat-ordered', () => {
+    const { sql, args } = buildTursoLikeIdsSql(['iphone', 'pro'], { cat: 'phones', cond: 'new' });
+    expect(sql).toContain('FROM products p');
+    expect(sql).not.toContain('catalog');
+    expect(sql).toContain('ORDER BY p.heat DESC LIMIT 400');
+    expect(args).toEqual(['%iphone%', '%iphone%', '%pro%', '%pro%', 'phones', 'new']);
   });
 });
 

@@ -12,7 +12,7 @@ import * as amz from './amazon-page';
 import { aiExtract, healedSelector } from './ingest';
 import { dealDna, fakeDiscount, seasonAdvice } from './insights';
 import { getHomeDeals } from './home-deals';
-import { diversifyByStore, enrichHot, mergeCardRows, mirrorProductToTurso, SHARD_STORES, shardMeta, shardProduct, shardSearch, tursoCatCounts, tursoCounts, tursoProductRow, tursoReadMode, tursoSearchRows, tursoStoreCounts, unionProductRows } from './shard';
+import { diversifyByStore, enrichHot, mergeCardRows, mirrorProductToTurso, SHARD_STORES, shardMeta, shardProduct, shardSearch, tursoCards, tursoCatCounts, tursoCounts, tursoLikeSearch, tursoProductRow, tursoReadMode, tursoSearchRows, tursoStoreCounts, unionProductRows } from './shard';
 import { d1BackupMirror, isTursoPrimary } from '../infra/tursodb';
 import { markDirty } from '../failover/dirty';
 import { bump, deltasForCreate, deltasForSave, readCounters, seedCounters } from './counters';
@@ -288,8 +288,17 @@ export async function search(env: Env, sp: URLSearchParams) {
       // it has no rowid, so the D1 FTS5 join (c.rowid=f.rowid) is structurally
       // impossible there. LIKE over the view is the Turso search path (same
       // normalised text the Turso LIKE search in shard.ts uses).
-      const like = words.map(() => '(c.title LIKE ? OR c.title_ar LIKE ?)').join(' AND ');
-      rows = (await env.DB.prepare(`SELECT ${CARD_COLS} FROM catalog c WHERE ${like}${where} ORDER BY heat DESC LIMIT 400`).bind(...words.flatMap((w) => [`%${w}%`, `%${w}%`]), ...binds).all<Row>()).results;
+      // Read-economy fix (2026-12-06): the LIKE runs on the products table only
+      // (one ~55k-row scan, no per-row VIEW subqueries ≈ 3-4× cheaper than the
+      // VIEW version's ~220k rows); card rows for the matched ids come from the
+      // split tables. Any failure falls back to the VIEW LIKE unchanged.
+      const t = await tursoLikeSearch(env, words, { cat, store, min, max, cond, inStock }).catch(() => null);
+      if (t) {
+        rows = await enrichHot(env, t);
+      } else {
+        const like = words.map(() => '(c.title LIKE ? OR c.title_ar LIKE ?)').join(' AND ');
+        rows = (await env.DB.prepare(`SELECT ${CARD_COLS} FROM catalog c WHERE ${like}${where} ORDER BY heat DESC LIMIT 400`).bind(...words.flatMap((w) => [`%${w}%`, `%${w}%`]), ...binds).all<Row>()).results;
+      }
       if (short.length) rows = rows.filter((r) => short.every((s) => normAr(`${r.title} ${r.title_ar ?? ''}`).split(' ').some((w) => w.startsWith(s))));
     } else if (words.length) {
       const strict = words.map(ftsQuote).join(' AND ');
@@ -398,11 +407,18 @@ export async function product(env: Env, id: string, exec?: ExecutionContext) {
   // Phase ب: Turso heavy catalog fills products D1 lacks (or unions offers when both have it).
   if (tmode === 'on' && tursoRow) r = r ? unionProductRows(r, tursoRow) : tursoRow;
   if (!r) return null;
-  const [similarRes, war] = await Promise.all([
-    env.DB.prepare(`SELECT ${CARD_COLS} FROM catalog WHERE category=? AND id<>? AND brand IS ? AND price < 1000000 ORDER BY heat DESC LIMIT 8`).bind(r.category, id, r.brand).all<Row>(),
-    warP,
-  ]);
-  const similar = similarRes.results;
+  // Similar products (2026-12-06 read-economy fix): the VIEW version scans the whole
+  // category subset evaluating its per-row subqueries (~44k rows_read for a big
+  // category). Turso-primary reads the split tables via the (category,brand,heat)
+  // index instead; any Turso failure falls back to the VIEW query unchanged.
+  const similarP = (async (): Promise<Row[]> => {
+    if (isTursoPrimary(env)) {
+      const t = await tursoCards(env, { category: r.category ?? null, brand: r.brand ?? null, excludeId: id, limit: 40 }).catch(() => null);
+      if (t) return (await enrichHot(env, t)).slice(0, 8);
+    }
+    return (await env.DB.prepare(`SELECT ${CARD_COLS} FROM catalog WHERE category=? AND id<>? AND brand IS ? AND price < 1000000 ORDER BY heat DESC LIMIT 8`).bind(r.category, id, r.brand).all<Row>()).results;
+  })();
+  const [similar, war] = await Promise.all([similarP, warP]);
   // Refresh on view (Keepa-style): a stale Shopify offer is re-read right away in the background.
   if (exec && r.checked_at && Date.now() - Date.parse(r.checked_at) > 6 * 3600_000) exec.waitUntil(refreshProduct(env, r).catch(() => null));
   return productView(env, r, similar, war);
@@ -846,8 +862,15 @@ export async function upsertOffer(env: Env, ex: Extracted, url: string, storeId:
 export async function coupons(env: Env, store?: string | null) {
   const rows = (await env.DB.prepare(`SELECT * FROM coupons WHERE status='visible' AND (expires IS NULL OR expires > ?) ${store ? 'AND store=?' : ''} ORDER BY (worked - failed) DESC, created_at DESC LIMIT 100`).bind(nowIso(), ...(store ? [store] : [])).all<Row>()).results;
   // Real store-side sales from the feeds (the store's own compare-at price), as a second section.
-  const sales = (await env.DB.prepare(`SELECT ${CARD_COLS} FROM catalog WHERE list_price > price * 1.15 AND in_stock=1 ORDER BY heat DESC LIMIT 24`).all<Row>()).results;
-  return { coupons: rows.map((c) => ({ ...c, store: storeInfo(c.store) })), storeSales: sales.map(toCard) };
+  // Turso-primary (2026-12-06): split-table disc pool — the VIEW version full-scans
+  // ~55k products × per-row subqueries on every 120 s cache recompute.
+  let sales: Row[] | null = null;
+  if (isTursoPrimary(env)) {
+    const t = await tursoCards(env, { discMin: 1.15, inStock: true, limit: 120 }).catch(() => null);
+    if (t) sales = (await enrichHot(env, t)).slice(0, 24);
+  }
+  if (!sales) sales = (await env.DB.prepare(`SELECT ${CARD_COLS} FROM catalog WHERE list_price > price * 1.15 AND in_stock=1 ORDER BY heat DESC LIMIT 24`).all<Row>()).results;
+  return { coupons: rows.map((c) => ({ ...c, store: storeInfo(c.store) })), storeSales: (sales ?? []).map(toCard) };
 }
 
 // ---------------- feed / meta ----------------
@@ -856,9 +879,23 @@ export async function feed(env: Env, sp: URLSearchParams) {
   const brands = (sp.get('brands') ?? '').split(',').map((b) => normAr(b)).filter(Boolean).slice(0, 5);
   const max = Number(sp.get('max') ?? 0) || 0;
   const out: Row[] = [];
-  for (const c of cats) out.push(...(await env.DB.prepare(`SELECT ${CARD_COLS} FROM catalog WHERE category=? AND in_stock=1 ${max ? 'AND price<=?' : ''} ORDER BY heat DESC LIMIT 12`).bind(c, ...(max ? [max] : [])).all<Row>()).results);
-  for (const b of brands) out.push(...(await env.DB.prepare(`SELECT ${CARD_COLS} FROM catalog WHERE brand=? AND in_stock=1 ORDER BY heat DESC LIMIT 8`).bind(b).all<Row>()).results);
-  if (out.length < 12) out.push(...(await env.DB.prepare(`SELECT ${CARD_COLS} FROM catalog WHERE in_stock=1 ORDER BY heat DESC LIMIT 24`).all<Row>()).results);
+  // Turso-primary (2026-12-06 read-economy fix): split-table pools via the
+  // (category,heat)/(brand,heat) indexes. The VIEW versions billed ~33k rows per
+  // category and ~220k per brand (full scan × per-row subqueries) on every 180 s
+  // cache recompute. Any Turso failure falls back to the VIEW query unchanged.
+  const turso = isTursoPrimary(env);
+  for (const c of cats) {
+    const t = turso ? await tursoCards(env, { category: c, inStock: true, max, limit: 60 }).catch(() => null) : null;
+    out.push(...(t ? (await enrichHot(env, t)).slice(0, 12) : (await env.DB.prepare(`SELECT ${CARD_COLS} FROM catalog WHERE category=? AND in_stock=1 ${max ? 'AND price<=?' : ''} ORDER BY heat DESC LIMIT 12`).bind(c, ...(max ? [max] : [])).all<Row>()).results));
+  }
+  for (const b of brands) {
+    const t = turso ? await tursoCards(env, { brand: b, inStock: true, limit: 40 }).catch(() => null) : null;
+    out.push(...(t ? (await enrichHot(env, t)).slice(0, 8) : (await env.DB.prepare(`SELECT ${CARD_COLS} FROM catalog WHERE brand=? AND in_stock=1 ORDER BY heat DESC LIMIT 8`).bind(b).all<Row>()).results));
+  }
+  if (out.length < 12) {
+    const t = turso ? await tursoCards(env, { inStock: true, limit: 120 }).catch(() => null) : null;
+    out.push(...(t ? (await enrichHot(env, t)).slice(0, 24) : (await env.DB.prepare(`SELECT ${CARD_COLS} FROM catalog WHERE in_stock=1 ORDER BY heat DESC LIMIT 24`).all<Row>()).results));
+  }
   const seen = new Set<string>();
   const items = out.filter((r) => (seen.has(r.id) ? false : (seen.add(r.id), true))).sort((a, b) => b.heat - a.heat).slice(0, 40).map(toCard);
   return { items, personalised: cats.length + brands.length > 0 };
@@ -881,7 +918,10 @@ export async function meta(env: Env) {
   const liveCountsP = (async () => {
     const c = await readCounters(env).catch(() => null);
     if (c) return { products: c.products, offers: c.offers, stores: [...c.stores].map(([store, n]) => ({ store, n })), cats: [...c.cats].map(([category, n]) => ({ category, n })), fromCounters: true, source: c.source };
-    const scanned = await memo(env, 'meta:live', 60, async () => {
+    // Fallback scan memo 60 s -> 300 s (2026-12-06): a counters outage must not turn
+    // into ~171k rows_read every minute (~10M/h); the self-seed below re-seeds the
+    // counters from this scan, so 5 min of staleness is the worst case, once.
+    const scanned = await memo(env, 'meta:live', 300, async () => {
       // Turso-primary: scan the split tables, never the catalog VIEW (its per-row
       // JSON subqueries made these GROUP BYs take seconds and blow the meta deadline).
       if (isTursoPrimary(env)) {
@@ -904,7 +944,12 @@ export async function meta(env: Env) {
     liveCountsP,
     // Turso-only (2026-12-04): shard counts already ignored when Turso serves — skip the D1 shard read.
     isTursoPrimary(env) ? Promise.resolve(null) : shardMeta(env).catch(() => null),
-    tursoCounts(env).catch(() => null),
+    // Read-economy fix (2026-12-06): when the summary counters are fresh they ARE
+    // the headline truth (bumped on every Edge + hunter write, reconciled 6-hourly)
+    // — skip tursoCounts' two full-table COUNT(*) scans (~113k rows_read per 15-min
+    // memo expiry ≈ 450k/h) and the extra Turso round trip on meta's hot path.
+    // The exact scan still runs whenever counters are missing/stale.
+    liveCountsP.then((lc) => (lc.fromCounters ? { products: lc.products, offers: lc.offers } : tursoCounts(env).catch(() => null))).catch(() => null),
     env.DB.prepare('SELECT * FROM stores ORDER BY products DESC').all<Row>(),
     // drops24 was an unmemoised index-range COUNT on every meta() call (2026-12-03 fix: 60 s memo).
     memo(env, 'meta:drops24', 60, async () => (await env.DB.prepare('SELECT COUNT(*) n FROM drops WHERE at > ?').bind(new Date(Date.now() - 86400_000).toISOString()).first<{ n: number }>())?.n ?? 0),
@@ -976,23 +1021,37 @@ export async function computeTiers(env: Env): Promise<{ A: number; B: number; at
   if (prev.at && Date.now() - Date.parse(prev.at) < 20 * 3600_000) {
     const cur = parseJ<{ map?: Record<string, string> }>(await sget(env, 'tiers:v1'), {});
     const vals = Object.values(cur.map ?? {});
-    return { A: vals.filter((v) => v === 'A').length, B: vals.filter((v) => v === 'B').length, at: prev.at };
+    const out = { A: vals.filter((v) => v === 'A').length, B: vals.filter((v) => v === 'B').length, at: prev.at };
+    // Keep the tiny tiers:info summary fresh so tiersInfo() never parses the map.
+    await sput(env, 'tiers:info', JSON.stringify(out)).catch(() => undefined);
+    return out;
   }
   const drops30 = (await env.DB.prepare('SELECT product_id, COUNT(*) n FROM drops WHERE at > ? GROUP BY product_id').bind(new Date(Date.now() - 30 * 86400_000).toISOString()).all<{ product_id: string; n: number }>()).results;
-  const total = (await env.DB.prepare('SELECT COUNT(*) n FROM catalog').first<{ n: number }>())?.n ?? 0;
-  const heatTop = (await env.DB.prepare('SELECT id FROM catalog ORDER BY heat DESC LIMIT ?').bind(Math.max(50, Math.round(total * 0.03))).all<{ id: string }>()).results;
+  // Turso-primary (2026-12-06): count + heat-top on the products table — the catalog
+  // VIEW versions evaluate its per-row subqueries for all ~55k products nightly.
+  const turso = isTursoPrimary(env);
+  const total = (await env.DB.prepare(turso ? 'SELECT COUNT(*) n FROM products' : 'SELECT COUNT(*) n FROM catalog').first<{ n: number }>())?.n ?? 0;
+  const heatTop = (await env.DB.prepare(turso ? 'SELECT id FROM products ORDER BY heat DESC LIMIT ?' : 'SELECT id FROM catalog ORDER BY heat DESC LIMIT ?').bind(Math.max(50, Math.round(total * 0.03))).all<{ id: string }>()).results;
   const map: Record<string, string> = {};
   for (const r of drops30) map[r.product_id] = r.n >= 3 ? 'A' : 'B';
   for (const r of heatTop) map[r.id] = 'A';
   const at = nowIso();
   await sput(env, 'tiers:v1', JSON.stringify({ at, map }));
   const vals = Object.values(map);
-  return { A: vals.filter((v) => v === 'A').length, B: vals.filter((v) => v === 'B').length, at };
+  const out = { A: vals.filter((v) => v === 'A').length, B: vals.filter((v) => v === 'B').length, at };
+  await sput(env, 'tiers:info', JSON.stringify(out)).catch(() => undefined);
+  return out;
 }
 export async function tierMap(env: Env): Promise<Record<string, string>> {
   return memo(env, 'tiers:map', 3600, async () => parseJ<{ map?: Record<string, string> }>(await sget(env, 'tiers:v1'), {}).map ?? {}).catch(() => ({}));
 }
 export async function tiersInfo(env: Env): Promise<{ A: number; B: number; at: string | null }> {
+  // Read-economy fix (2026-12-06): meta() calls this on every compute — parsing the
+  // ~311 KB tiers:v1 map (and shipping it from Turso) each time was pure waste.
+  // computeTiers maintains a tiny tiers:info summary; fall back to the legacy parse
+  // only until the next nightly compute writes it.
+  const info = parseJ<{ A?: number; B?: number; at?: string | null }>(await sget(env, 'tiers:info'), {});
+  if (typeof info.A === 'number' && typeof info.B === 'number') return { A: info.A, B: info.B, at: info.at ?? null };
   const t = parseJ<{ at?: string; map?: Record<string, string> }>(await sget(env, 'tiers:v1'), {});
   const vals = Object.values(t.map ?? {});
   return { A: vals.filter((v) => v === 'A').length, B: vals.filter((v) => v === 'B').length, at: t.at ?? null };

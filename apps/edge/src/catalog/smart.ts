@@ -13,6 +13,8 @@ import { systemOn } from '../systems/registry';
 import type { Env } from '../util';
 import { fail, nowIso, parseJ, rateLimit } from '../util';
 import { cached, type On, storeInfo, toCard } from './api';
+import { isTursoPrimary } from '../infra/tursodb';
+import { enrichHot, shapeTursoRows, tursoCardsRaw } from './shard';
 import { health } from './ingest';
 import { fakeDiscount, optimizeBasket, priceWars, SEASONS, seasonAdvice, type OfferLite } from './insights';
 
@@ -151,6 +153,25 @@ export function registerSmart(on: On, authenticate: (env: Env, req: Request) => 
   on('GET', '/api/v5/health', (c) => cached(c.req, 60, () => health(c.env), c.exec));
   on('GET', '/api/v5/seasons', (c) => cached(c.req, 3600, async () => ({ seasons: SEASONS, now: seasonAdvice(Date.now(), c.url.searchParams.get('cat')) }), c.exec));
   on('GET', '/api/v5/radar/fake', (c) => cached(c.req, 600, async () => {
+    // Turso-primary (2026-12-06 read-economy fix): split-table disc pool with offer
+    // history — the VIEW version full-scans ~55k products × per-row subqueries (and
+    // builds every offers JSON) on every 600 s recompute. Same verdicts: the offer
+    // judged is the product's cheapest in-stock disc offer (the VIEW's best offer).
+    if (isTursoPrimary(c.env)) {
+      const raw = await tursoCardsRaw(c.env, { discMin: 1.1, inStock: true, withHist: true, limit: 800 }).catch(() => null);
+      if (raw) {
+        const cards = await enrichHot(c.env, shapeTursoRows(raw));
+        const histById = new Map<string, unknown>();
+        for (const r of raw) { const id = String(r[0]); if (!histById.has(id)) histById.set(id, r[17]); }
+        const items = cards.map((r) => {
+          const hRaw = histById.get(String(r.id));
+          const h = parseJ<[number, number][]>(typeof hRaw === 'string' ? hRaw : '', []);
+          const o = { p: Number(r.price), l: r.list_price == null ? null : Number(r.list_price), h: h.length ? h : [[Math.floor((Date.parse(String(r.checked_at ?? '')) || Date.now()) / 60000), Number(r.price)]] } as unknown as OfferLite;
+          return { r, f: fakeDiscount(o) };
+        }).filter((x) => x.f.flag).slice(0, 40);
+        return { scanned: cards.length, items: items.map((x) => ({ ...toCard(x.r), fake: x.f })), note: 'Only products whose store shows a "was" price; checked against the prices we actually recorded.' };
+      }
+    }
     const rows = (await c.env.DB.prepare('SELECT * FROM catalog WHERE list_price > price * 1.1 AND in_stock=1 ORDER BY heat DESC LIMIT 400').all<Row>()).results;
     const items = rows.map((r) => { const o = parseJ<OfferLite[]>(r.offers, []).find((x) => x.p === r.price); return { r, f: fakeDiscount(o ?? null) }; }).filter((x) => x.f.flag).slice(0, 40);
     return { scanned: rows.length, items: items.map((x) => ({ ...toCard(x.r), fake: x.f })), note: 'Only products whose store shows a "was" price; checked against the prices we actually recorded.' };

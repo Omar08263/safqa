@@ -10,6 +10,7 @@ import * as Budget from '../infra/budget';
 import type { Env } from '../util';
 import { nowIso, parseJ } from '../util';
 import { guessBrand, matchKey, normAr, plausibleEgp, productId, type Extracted } from './core';
+import { isTursoPrimary } from '../infra/tursodb';
 import { type Offer, refreshProduct, robotsOk, saveOffers, UA, upsertOffer, urlOwners } from './api';
 
 // biome-ignore lint/suspicious/noExplicitAny: D1 rows.
@@ -142,13 +143,25 @@ export async function ingestTick(env: Env): Promise<RunLog[]> {
 export async function adaptiveRecrawl(env: Env, n = 4) {
   if (!(await Budget.allow(env, n * 6))) return { skipped: 'write budget' };
   // Candidate ids memoised 1 h (index-friendly UNION, no OR over the whole catalog), then fresh rows by primary key.
-  const ids = await memo(env, 'recrawl:ids', 3600, async () => (await env.DB.prepare(`SELECT product_id AS id FROM watchlist
+  // Turso-primary (2026-12-06 read-economy fix): candidate ids + rows from the
+  // products table — the VIEW versions evaluate its per-row subqueries (and
+  // length(offers) forces the json_group_array build) for every candidate row.
+  // olen (volatility proxy) = summed offer-history length on split tables.
+  const turso = isTursoPrimary(env);
+  const ids = await memo(env, 'recrawl:ids', 3600, async () => (await env.DB.prepare(turso
+    ? `SELECT product_id AS id FROM watchlist
+    UNION SELECT id FROM (SELECT id FROM products ORDER BY heat DESC LIMIT 200)
+    UNION SELECT id FROM products WHERE drop_at IS NOT NULL AND drop_at > ?`
+    : `SELECT product_id AS id FROM watchlist
     UNION SELECT id FROM (SELECT id FROM catalog ORDER BY heat DESC LIMIT 200)
     UNION SELECT id FROM catalog WHERE drop_at IS NOT NULL AND drop_at > ?`).bind(new Date(Date.now() - 3 * 86400_000).toISOString()).all<{ id: string }>()).results.map((r) => r.id).filter(Boolean).slice(0, 600));
   const rows: Row[] = [];
   for (let i = 0; i < ids.length; i += 90) {
     const part = ids.slice(i, i + 90);
-    rows.push(...(await env.DB.prepare(`SELECT c.id, c.heat, c.checked_at, c.drop_at, c.n_offers, length(c.offers) AS olen, (SELECT COUNT(*) FROM watchlist w WHERE w.product_id=c.id) AS watchers
+    rows.push(...(await env.DB.prepare(turso
+      ? `SELECT p.id, p.heat, p.checked_at, p.drop_at, (SELECT COUNT(*) FROM offers o WHERE o.product_id=p.id) AS n_offers, (SELECT COALESCE(SUM(length(COALESCE(o.hist,''))),0) FROM offers o WHERE o.product_id=p.id) AS olen, (SELECT COUNT(*) FROM watchlist w WHERE w.product_id=p.id) AS watchers
+      FROM products p WHERE p.id IN (${part.map(() => '?').join(',')})`
+      : `SELECT c.id, c.heat, c.checked_at, c.drop_at, c.n_offers, length(c.offers) AS olen, (SELECT COUNT(*) FROM watchlist w WHERE w.product_id=c.id) AS watchers
       FROM catalog c WHERE c.id IN (${part.map(() => '?').join(',')})`).bind(...part).all<Row>()).results);
   }
   const now = Date.now();
@@ -174,7 +187,15 @@ export async function adaptiveRecrawl(env: Env, n = 4) {
 /** Freshness + health per source, for /#/sources and the Hub dashboard. */
 export async function health(env: Env) {
   // Per-store aggregate scans the whole catalog: memoised 1 h (was run by the brain every 15 min).
-  const per = await memo(env, 'health:stores', 3600, async () => (await env.DB.prepare(`SELECT store, COUNT(*) n, MAX(checked_at) newest, MIN(checked_at) oldest,
+  // Turso-primary (2026-12-06 read-economy fix): split-table JOIN (~58k covering rows)
+  // instead of the catalog VIEW GROUP BY (~220k rows with per-row subqueries). Store
+  // counts become COUNT(DISTINCT product_id) per store — the same semantics meta()
+  // counters use, so /sources and the homepage chips agree.
+  const per = await memo(env, 'health:stores', 3600, async () => (await env.DB.prepare(isTursoPrimary(env)
+    ? `SELECT o.store AS store, COUNT(DISTINCT o.product_id) n, MAX(p.checked_at) newest, MIN(p.checked_at) oldest,
+      SUM(CASE WHEN p.checked_at > ? THEN 1 ELSE 0 END) fresh24, SUM(CASE WHEN p.first_seen > ? THEN 1 ELSE 0 END) new24
+      FROM offers o JOIN products p ON p.id=o.product_id GROUP BY o.store ORDER BY n DESC`
+    : `SELECT store, COUNT(*) n, MAX(checked_at) newest, MIN(checked_at) oldest,
       SUM(CASE WHEN checked_at > ? THEN 1 ELSE 0 END) fresh24, SUM(CASE WHEN first_seen > ? THEN 1 ELSE 0 END) new24
       FROM catalog GROUP BY store ORDER BY n DESC`).bind(new Date(Date.now() - 86400_000).toISOString(), new Date(Date.now() - 86400_000).toISOString()).all<Row>()).results);
   const log = parseJ<RunLog[]>(await sget(env, 'ingest:log'), []);

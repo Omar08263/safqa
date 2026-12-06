@@ -6,6 +6,7 @@
 // seeded (migration 0017 + seed), every function here no-ops/falls back to the old scan path —
 // deploying this code before the migration changes nothing.
 import { sget, sput } from '../infra/state';
+import { isTursoPrimary } from '../infra/tursodb';
 import type { Env } from '../util';
 
 // biome-ignore lint/suspicious/noExplicitAny: D1 rows.
@@ -102,6 +103,25 @@ export async function reconcileCounters(env: Env, force = false): Promise<boolea
     if (!force) {
       const last = Number((await sget(env, 'counters:reconcileAt')) ?? 0);
       if (last && Date.now() - last < 6 * 3600_000) return false;
+    }
+    // Turso-primary (2026-12-06 read-economy fix): reconcile on the split tables.
+    // The catalog VIEW version evaluates its per-row subqueries for all ~55k
+    // products (~220k+ rows_read per reconcile, wbudget read:counters); the split
+    // scans bill ~171k covering-index rows and match meta()'s Turso semantics
+    // (store = COUNT(DISTINCT product_id) per store). Source 2 = Turso bootstrap.
+    if (isTursoPrimary(env)) {
+      const [tot, byStore, byCat] = await Promise.all([
+        env.DB.prepare('SELECT (SELECT COUNT(*) FROM products) AS products, (SELECT COUNT(*) FROM offers) AS offers').first<{ products: number; offers: number }>(),
+        env.DB.prepare('SELECT store, COUNT(DISTINCT product_id) AS n FROM offers GROUP BY store').all<Row>(),
+        env.DB.prepare('SELECT category, COUNT(*) AS n FROM products GROUP BY category').all<Row>(),
+      ]);
+      await seedCounters(env, {
+        products: tot?.products ?? 0, offers: tot?.offers ?? 0,
+        stores: byStore.results.map((r) => [String(r.store), Number(r.n)] as [string, number]),
+        cats: byCat.results.map((r) => [String(r.category ?? 'other'), Number(r.n)] as [string, number]),
+      }, 2);
+      await sput(env, 'counters:reconcileAt', String(Date.now()));
+      return true;
     }
     const [tot, byStore, byCat] = await Promise.all([
       env.DB.prepare('SELECT COUNT(*) AS products, COALESCE(SUM(n_offers),0) AS offers FROM catalog').first<{ products: number; offers: number }>(),
