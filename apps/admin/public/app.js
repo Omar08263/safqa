@@ -8,7 +8,7 @@ import { installConnections } from './connections.js';
 import { installGate } from './gate.js?v=2';
 import { installCommunity } from './community.js';
 import { installOrg } from './org.js?v=8';
-import { installAgentRoom } from './agent-room.js?v=1';
+import { installAgentRoom } from './agent-room.js?v=2';
 import { installOffline } from './offline-ai.js?v=1';
 import { installSecurity, otpView } from './security.js';
 import { makeApi } from './cmd.js?v=2';
@@ -70,8 +70,14 @@ async function completeLogin() {
     const claims = JSON.parse(decodeURIComponent(escape(atob(tok.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')))));
     if (!saved || saved.state !== h.get('state') || claims.nonce !== saved.nonce || Date.now() - saved.at > 10 * 60_000) throw new Error('state');
   } catch { return toast('محاولة دخول غير صالحة — جرّب تاني'); }
-  const r = await fetch(`${API}/api/auth/google`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ credential: tok }) });
-  const j = await r.json();
+  // Boot path: a network failure here must never kill the whole module (eternal boot screen).
+  let r, j;
+  try {
+    const ac = new AbortController(); const to = setTimeout(() => ac.abort(), 15_000);
+    r = await fetch(`${API}/api/auth/google`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ credential: tok }), signal: ac.signal });
+    clearTimeout(to);
+    j = await r.json().catch(() => null);
+  } catch { return toast('محاولة دخول غير صالحة — جرّب تاني'); }
   if (!r.ok) return toast(j?.error?.message || 'فشل الدخول');
   store.set(j.accessToken, j.refreshToken);
 }
