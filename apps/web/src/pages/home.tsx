@@ -150,7 +150,7 @@ export function HomePage() {
           { v: v5meta?.products ?? 0, l: tr('منتج من متاجر مصرية', 'products from Egyptian stores'), icon: BadgeCheck },
           { v: v5meta?.offers ?? 0, l: tr('عرض من المتاجر', 'store offers'), icon: Layers },
           { v: v5meta?.drops24 ?? 0, l: tr('نزول سعر آخر 24 ساعة', 'price drops in 24h'), icon: ShieldAlert },
-          { v: hd?.stats.maxDiscountPct ?? 0, l: tr('أكبر خصم حقيقي دلوقتي', 'biggest real discount now'), icon: TrendingDown, pct: true },
+          { v: hd?.stats.maxDiscountPct ?? 0, l: tr('أكبر خصم معلن دلوقتي', 'biggest claimed discount now'), icon: TrendingDown, pct: true },
         ].map((s, i) => (
           <Reveal key={s.l} delay={i * 80}>
             <Spotlight className="glass rounded-3xl p-5">

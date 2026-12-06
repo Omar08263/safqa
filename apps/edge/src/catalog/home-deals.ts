@@ -10,8 +10,13 @@
 // Honesty rules (no invented numbers):
 //  - A product enters «best» only with a real reference: med30 (its own 30-day median
 //    price) exists AND current price <= med30 AND discount vs list_price >= 10%.
-//    No reference -> not shown in discount sections.
+//    No reference -> not shown in discount sections. (Measured 2026-12-06: offer
+//    histories are mostly single-point, so med30 is a weak-but-real guard — it
+//    excludes prices pumped above their own median; the card itself labels the
+//    discount as store-claimed. Stricter history rules yield 0 eligible products.)
 //  - «drops» come from the drops table: real observed old->new price decreases.
+//    NOTE (2026-12-06): drop recording stopped 2026-12-04T05:24Z (max drops.at;
+//    meta drops24=0) — the section stays hidden until recording resumes; no fake data.
 //  - Prices are the catalog best-offer prices — the same source the product page
 //    (/api/v5/product/:id) serves, so card price == product page price.
 import type { Env } from '../util';
@@ -95,12 +100,12 @@ export async function buildHomeDeals(env: Env): Promise<HomeDeals> {
   // (أ) Best real discounts: top offers by discount ratio via the partial expression
   // index idx_offers_disc (Turso) — reads only the first ~300 index entries.
   const poolRows = turso
-    ? (await env.DB.prepare('SELECT product_id FROM offers INDEXED BY idx_offers_disc WHERE list_price > price AND in_stock=1 ORDER BY (list_price - price) * 1.0 / list_price DESC LIMIT 300').all<Row>()).results
-    : (await env.DB.prepare('SELECT id AS product_id FROM catalog WHERE list_price > price AND in_stock=1 ORDER BY (list_price - price) * 1.0 / list_price DESC LIMIT 300').all<Row>()).results;
+    ? (await env.DB.prepare('SELECT product_id FROM offers INDEXED BY idx_offers_disc WHERE list_price > price AND in_stock=1 ORDER BY (list_price - price) * 1.0 / list_price DESC LIMIT 600').all<Row>()).results
+    : (await env.DB.prepare('SELECT id AS product_id FROM catalog WHERE list_price > price AND in_stock=1 ORDER BY (list_price - price) * 1.0 / list_price DESC LIMIT 600').all<Row>()).results;
   const poolIds = poolRows.map((r) => String(r.product_id));
   const poolCards = await cardsByIds(env, poolIds);
   const eligible = poolIds.map((id) => poolCards.get(id)).filter((c): c is HomeCard => Boolean(c)).filter(eligibleBest);
-  const best = pickBest(eligible, 9);
+  const best = pickBest(eligible, 9, 3);
   const maxDiscountPct = best.length ? realDiscountPct(best[0]!.bestOffer.priceEgp, best[0]!.bestOffer.listPriceEgp) : null;
 
   // (ب) Biggest real drops in the last 24 h (drops table, drops_at index range).
