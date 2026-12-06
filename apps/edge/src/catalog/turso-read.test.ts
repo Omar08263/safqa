@@ -28,7 +28,7 @@ describe('buildTursoCardsSql (split-table card pools, 2026-12-06)', () => {
     expect(sql).toContain('p.brand IS ?');
     expect(sql).toContain('p.id<>?');
     expect(sql).toContain('ORDER BY p.heat DESC, o.price ASC LIMIT 40');
-    expect(sql).toContain('FROM products p JOIN offers o ON o.product_id=p.id');
+    expect(sql).toContain('FROM products p CROSS JOIN offers o ON o.product_id=p.id');
     expect(args).toEqual(['phones', 'Apple', 'p9']);
   });
   it('brand null binds IS NULL semantics (brandless products stay matchable)', () => {
