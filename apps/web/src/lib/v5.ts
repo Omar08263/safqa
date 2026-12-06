@@ -106,7 +106,9 @@ export const useV5Meta = () => {
   });
 };
 export const useV5Product = (id: string) => useQuery({ queryKey: ['v5', 'product', id], queryFn: () => v5.product(id), enabled: Boolean(id), retry: 1, refetchInterval: 60_000 });
-export const useHomeDeals = () => useQuery({ queryKey: ['v5', 'home-deals'], queryFn: v5.homeDeals, staleTime: 5 * 60_000, retry: 1 });
+// retry 3: the snapshot is KV/edge-cached, so a retry after a slow-network abort is
+// cheap and fast — the homepage sections must not vanish on one 8 s timeout.
+export const useHomeDeals = () => useQuery({ queryKey: ['v5', 'home-deals'], queryFn: v5.homeDeals, staleTime: 5 * 60_000, retry: 3 });
 export function useV5Deals(cat: string | undefined, sort: string) {
   // Keyset paging (2026-12-03): page 0/1 keep the server's pool/OFFSET semantics;
   // from page 2 on, the server's nextCursor drives keyset queries (no OFFSET scan).
