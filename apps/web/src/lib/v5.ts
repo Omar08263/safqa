@@ -19,6 +19,9 @@ export type V5Product = V5Card & { dna?: { score: number; grade: string; factors
 export interface V5Meta { products?: number; offers?: number; stores: { slug: string; nameAr: string; nameEn: string; domain: string; kind: string; products: number; lastCrawl: string | null }[]; categories: { slug: string; nameAr: string; nameEn: string; emoji: string; n: number }[]; at?: string; drops24: number; amazon: boolean; noon: boolean }
 export interface SearchRes { items: V5Card[]; page: number; more: boolean; total: number | null; fuzzy: boolean; query?: string; facets?: { categories: { id: string; n: number }[]; stores: { id: string; n: number }[] }; /** keyset cursor for the next browse page (2026-12-03); null = use page/OFFSET */ nextCursor?: string | null }
 export interface Drop { dropId: number; old: number; new: number; pct: number; at: string; store: { slug: string; nameAr: string; nameEn: string }; product: V5Card }
+/** Homepage real-deals snapshot (2026-12-06): built from the live catalog every ~15 min into KV. */
+export interface HomeDropItem { card: V5Card; drop: { old: number; new: number; pct: number; at: string; store: { slug: string; nameAr: string; nameEn: string } } }
+export interface HomeDealsRes { at: string | null; best: V5Card[]; drops: HomeDropItem[]; newest: V5Card[]; stats: { maxDiscountPct: number | null; eligible: number } }
 
 export interface NotifyPrefs { opted_in: number; mode: 'instant' | 'digest' | 'off'; quiet_start: number; quiet_end: number; digest_hour: number; min_drop: number; max_per_day: number; auto_track: number }
 export const isV5Id = (id: string) => /^p[0-9a-f]{20}$/.test(id);
@@ -67,6 +70,7 @@ export const v5 = {
   search: (o: { q?: string; cat?: string; store?: string; sort?: string; min?: number; max?: number; cond?: string; instock?: boolean; page?: number; limit?: number; cursor?: string }) => get<SearchRes>(`/api/v5/search?${qs(o)}`),
   suggest: (q: string) => get<{ items: { id: string; title: string; image: string | null; price: number; store: string }[]; fuzzy: boolean }>(`/api/v5/suggest?${qs({ q })}`),
   deals: (o: { cat?: string; sort?: string; page?: number; limit?: number; cursor?: string }) => get<SearchRes>(`/api/v5/deals?${qs(o)}`),
+  homeDeals: () => get<HomeDealsRes>('/api/v5/home-deals'),
   feed: (o: { cats?: string; brands?: string; max?: number }) => get<{ items: V5Card[]; personalised: boolean }>(`/api/v5/feed?${qs(o)}`),
   product: (id: string) => takeEarly<V5Product>(id) ?? get<V5Product>(`/api/v5/product/${id}`),
   compare: (ids: string[]) => get<{ items: V5Product[] }>(`/api/v5/compare?ids=${ids.join(',')}`),
@@ -102,6 +106,7 @@ export const useV5Meta = () => {
   });
 };
 export const useV5Product = (id: string) => useQuery({ queryKey: ['v5', 'product', id], queryFn: () => v5.product(id), enabled: Boolean(id), retry: 1, refetchInterval: 60_000 });
+export const useHomeDeals = () => useQuery({ queryKey: ['v5', 'home-deals'], queryFn: v5.homeDeals, staleTime: 5 * 60_000, retry: 1 });
 export function useV5Deals(cat: string | undefined, sort: string) {
   // Keyset paging (2026-12-03): page 0/1 keep the server's pool/OFFSET semantics;
   // from page 2 on, the server's nextCursor drives keyset queries (no OFFSET scan).

@@ -11,6 +11,7 @@ import * as amazon from './amazon';
 import * as amz from './amazon-page';
 import { aiExtract, healedSelector } from './ingest';
 import { dealDna, fakeDiscount, seasonAdvice } from './insights';
+import { getHomeDeals } from './home-deals';
 import { diversifyByStore, enrichHot, mergeCardRows, mirrorProductToTurso, SHARD_STORES, shardMeta, shardProduct, shardSearch, tursoCatCounts, tursoCounts, tursoProductRow, tursoReadMode, tursoSearchRows, tursoStoreCounts, unionProductRows } from './shard';
 import { d1BackupMirror, isTursoPrimary } from '../infra/tursodb';
 import { markDirty } from '../failover/dirty';
@@ -1021,6 +1022,10 @@ export function register(on: On, authenticate: (env: Env, req: Request) => Promi
   on('GET', '/api/v5/suggest', (c) => cached(c.req, 300, async () => { const sp = new URLSearchParams({ q: c.url.searchParams.get('q') ?? '', limit: '8' }); const r = await search(c.env, sp); return { items: r.items.map((x) => ({ id: x.id, title: x.titleAr, image: x.image, price: x.lowestPriceEgp, store: x.bestOffer.store.nameAr })), fuzzy: r.fuzzy }; }, c.exec));
   on('GET', '/api/v5/deals', (c) => cached(c.req, 120, () => search(c.env, new URLSearchParams({ cat: c.url.searchParams.get('cat') ?? '', sort: c.url.searchParams.get('sort') ?? 'heat', limit: c.url.searchParams.get('limit') ?? '40', page: c.url.searchParams.get('page') ?? '0', cursor: c.url.searchParams.get('cursor') ?? '', instock: '1' })), c.exec));
   on('GET', '/api/v5/feed', (c) => cached(c.req, 180, () => feed(c.env, c.url.searchParams), c.exec));
+  // Homepage real-deals snapshot (2026-12-06): KV-backed (built every ~15 min by cron),
+  // so the homepage v4 sections show live catalog deals instead of the frozen 2026-11-18
+  // demo snapshot. Edge-cached 60 s; the KV payload itself is the freshness bound.
+  on('GET', '/api/v5/home-deals', (c) => cached(c.req, 60, () => getHomeDeals(c.env), c.exec));
   // 2026-12-03 (D1 read-quota fix): product page edge-cached 90 s (was uncached — every view
   // cost a full-row read + similar scan + war count). 404s throw before caching; error
   // bodies are never cached (see cached()). The web client refetches every 60 s, so a

@@ -9,14 +9,14 @@ import { Countdown } from '../components/countdown';
 import { HomeV5 } from '../components/home-v5';
 import { SimpleHome } from '../f30/simple-home';
 import { FeaturedDeals } from '../components/featured-deals';
-import { useV5Meta } from '../lib/v5';
+import { CardGrid, V5DealCard } from '../components/v5';
+import { useHomeDeals, useV5Meta } from '../lib/v5';
 import { PriceFreshness } from '../components/price-freshness';
 import { Button } from '../components/ui/button';
 import { features } from '../features/registry';
 import { ProductThumb } from '../features/visuals';
 import { CountUp, Reveal, Spotlight } from '../fx/fx';
-import { track, useActivity } from '../lib/activity';
-import { useCatalog } from '../lib/catalog';
+import { track } from '../lib/activity';
 import { greeting, useDevice } from '../lib/device';
 import { usePrefs } from '../lib/prefs';
 import { useSession } from '../lib/session';
@@ -28,11 +28,13 @@ export function HomePage() {
   const { locale, t } = usePrefs();
   const tr = useTr();
   const navigate = useNavigate();
-  const [activity] = useActivity();
   const deals = useQuery({ queryKey: ['deals'], queryFn: () => client.deals() });
   const stores = useQuery({ queryKey: ['stores'], queryFn: () => client.stores() });
   const calendar = useQuery({ queryKey: ['calendar'], queryFn: () => client.calendar() });
-  const catalog = useCatalog();
+  // Homepage deal sections come from the live home-deals snapshot (2026-12-06), built
+  // from the real Turso catalog every ~15 min — never the frozen 2026-11-18 demo
+  // snapshot that /api/products/search still serves to legacy screens.
+  const homeDeals = useHomeDeals();
   const v5meta = useV5Meta().data;
   // Store chips come from the LIVE catalog meta (every registered store + real product
   // counts), never the static demo snapshot — the snapshot froze 10 stores with stale
@@ -40,19 +42,16 @@ export function HomePage() {
   const storeChips = v5meta?.stores?.length
     ? [...v5meta.stores].sort((a, b) => b.products - a.products).map((s) => ({ slug: s.slug, nameAr: s.nameAr, nameEn: s.nameEn, label: s.products > 0 ? tr(`${s.products.toLocaleString('en')} منتج`, `${s.products.toLocaleString('en')} products`) : tr('⏳ بيتجهز', '⏳ Getting ready') }))
     : (stores.data?.items ?? []).map((s) => ({ slug: s.slug, nameAr: s.nameAr, nameEn: s.nameEn, label: t(`status.${s.adapterStatus}`) }));
-  const all = catalog.data?.items ?? [];
-  const offers = all.reduce((n, p) => n + p.offerCount, 0);
-  const fakeCount = (deals.data?.suspicious ?? []).length;
-  const realDiscounts = all.filter((p) => p.bestOffer && !p.bestOffer.fakeDiscount && (p.bestOffer.discountPct ?? 0) > 0);
-  const avgDiscount = realDiscounts.length ? realDiscounts.reduce((s, p) => s + (p.bestOffer?.discountPct ?? 0), 0) / realDiscounts.length : 0;
-  const top = [...all].sort((a, b) => (b.bestOffer?.dealScore ?? 0) - (a.bestOffer?.dealScore ?? 0)).slice(0, 3);
-  const drops = [...realDiscounts].sort((a, b) => (b.bestOffer?.discountPct ?? 0) - (a.bestOffer?.discountPct ?? 0)).slice(0, 6);
+  const hd = homeDeals.data;
+  const top = (hd?.best ?? []).slice(0, 3);
+  const dropItems = hd?.drops ?? [];
+  const newest = hd?.newest ?? [];
+  const tickerItems = [...new Map([...(hd?.best ?? []), ...dropItems.map((d) => d.card), ...newest].map((p) => [p.id, p])).values()];
   const next = calendar.data?.items[0];
-  const recent = activity.views.map((v) => all.find((p) => p.id === v.id)).filter(Boolean).slice(0, 4);
   const Arrow = locale === 'ar' ? ArrowLeft : ArrowRight;
   const device = useDevice();
   const tickerRef = useRef<HTMLDivElement>(null);
-  useAutoScroll(tickerRef, 0.5, all.length > 0);
+  useAutoScroll(tickerRef, 0.5, tickerItems.length > 0);
 
   function onSearch(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -130,13 +129,13 @@ export function HomePage() {
       </section>
 
       {/* TICKER — wrapper is always reserved so late catalog data cannot shift the page */}
-      <div ref={tickerRef} className="ticker-wrap ds-marquee glass -mt-8 rounded-full py-2.5" style={{ minHeight: 44 }} aria-label={tr('شريط الأسعار', 'Price ticker')} aria-hidden={!all.length}>
+      <div ref={tickerRef} className="ticker-wrap ds-marquee glass -mt-8 rounded-full py-2.5" style={{ minHeight: 44 }} aria-label={tr('شريط الأسعار', 'Price ticker')} aria-hidden={!tickerItems.length}>
           <div className="ticker text-sm">
-            {[...all, ...all].map((p, i) => (
-              <Link key={`${p.id}-${i}`} to="/product/$id" params={{ id: p.id }} className="flex items-center gap-2 whitespace-nowrap">
+            {[...tickerItems, ...tickerItems].map((p, i) => (
+              <Link key={`${p.id}-${i}`} to="/p/$id" params={{ id: p.id }} className="flex items-center gap-2 whitespace-nowrap">
                 <span className="font-semibold">{localized(locale, { ar: p.titleAr, en: p.titleEn })}</span>
                 <span className="num">{formatEGP(p.bestOffer?.priceEgp ?? 0, locale)}</span>
-                {p.bestOffer?.discountPct ? <span className={p.bestOffer.fakeDiscount ? 'text-destructive' : 'text-palm'}>▼ {Math.round(p.bestOffer.discountPct)}%</span> : null}
+                {p.bestOffer?.discountPct ? <span className="text-palm">▼ {Math.round(p.bestOffer.discountPct)}%</span> : null}
               </Link>
             ))}
           </div>
@@ -145,13 +144,13 @@ export function HomePage() {
       <FeaturedDeals />
       <HomeV5 />
 
-      {/* STATS (curated v4 snapshot) */}
+      {/* STATS (live catalog meta + home-deals snapshot, 2026-12-06) */}
       <section className="grid grid-cols-2 gap-3 md:grid-cols-4">
         {[
-          { v: all.length, l: tr('منتج مختار بتحليل كامل', 'curated, fully analysed'), icon: BadgeCheck },
-          { v: offers, l: tr('عرض من المتاجر', 'store offers'), icon: Layers },
-          { v: fakeCount, l: tr('خصم مشبوه اتكشف', 'suspicious discounts caught'), icon: ShieldAlert },
-          { v: avgDiscount, l: tr('متوسط الخصم الحقيقي', 'average real discount'), icon: TrendingDown, pct: true },
+          { v: v5meta?.products ?? 0, l: tr('منتج من متاجر مصرية', 'products from Egyptian stores'), icon: BadgeCheck },
+          { v: v5meta?.offers ?? 0, l: tr('عرض من المتاجر', 'store offers'), icon: Layers },
+          { v: v5meta?.drops24 ?? 0, l: tr('نزول سعر آخر 24 ساعة', 'price drops in 24h'), icon: ShieldAlert },
+          { v: hd?.stats.maxDiscountPct ?? 0, l: tr('أكبر خصم حقيقي دلوقتي', 'biggest real discount now'), icon: TrendingDown, pct: true },
         ].map((s, i) => (
           <Reveal key={s.l} delay={i * 80}>
             <Spotlight className="glass rounded-3xl p-5">
@@ -163,15 +162,15 @@ export function HomePage() {
         ))}
       </section>
 
-      {/* TOP 3 */}
+      {/* TOP 3 — biggest proven real discounts (price <= own 30-day median) */}
       {top.length ? (
         <section>
-          <SectionTitle icon={<Medal className="h-5 w-5" />} title={tr('أحسن 3 صفقات النهارده', "Today's top 3 deals")} to="/search" more={tr('كل الصفقات', 'All deals')} />
+          <SectionTitle icon={<Medal className="h-5 w-5" />} title={tr('أحسن 3 صفقات النهارده', "Today's top 3 deals")} to="/hot" more={tr('كل الصفقات', 'All deals')} />
           <div className="deal-grid">
             {top.map((p, i) => (
               <Reveal key={p.id} delay={i * 100} className="relative">
                 <span className="absolute -top-3 start-4 z-20 grid h-9 w-9 place-items-center rounded-full text-lg shadow-lg" style={{ background: ['#f0b429', '#cbd5e1', '#d4935a'][i] }}>{i + 1}</span>
-                <DealCard product={p} index={i} />
+                <V5DealCard product={p} index={i} />
               </Reveal>
             ))}
           </div>
@@ -198,17 +197,30 @@ export function HomePage() {
         </Reveal>
       ) : null}
 
-      {/* REAL DROPS */}
-      <section>
-        <SectionTitle icon={<TrendingDown className="h-5 w-5" />} title={tr('أكبر خصومات حقيقية', 'Biggest real discounts')} to="/insights" more={tr('تحليلات السوق', 'Market insights')} />
-        {deals.isLoading ? <StateMessage kind="loading" /> : null}
-        {deals.isError ? <StateMessage kind="error" onRetry={() => void deals.refetch()} /> : null}
-        <div className="deal-grid">
-          {drops.map((p, i) => (
-            <Reveal key={p.id} delay={(i % 3) * 90}><DealCard product={p} index={i + 3} /></Reveal>
-          ))}
-        </div>
-      </section>
+      {/* REAL DROPS — biggest observed price drops in the last 24 h (drops table) */}
+      {dropItems.length ? (
+        <section>
+          <SectionTitle icon={<TrendingDown className="h-5 w-5" />} title={tr('أكبر نزولات آخر 24 ساعة', 'Biggest drops in 24h')} to="/drops" more={tr('كل النزولات', 'All drops')} />
+          <div className="deal-grid">
+            {dropItems.map(({ card: p, drop }, i) => (
+              <Reveal key={p.id} delay={(i % 3) * 90} className="relative">
+                <span className="num absolute -top-3 start-4 z-20 rounded-full bg-palm px-2.5 py-1 text-xs font-extrabold text-white shadow-lg">▼ {Math.round(drop.pct)}%</span>
+                <V5DealCard product={p} index={i + 3} />
+              </Reveal>
+            ))}
+          </div>
+        </section>
+      ) : null}
+
+      {/* NEWEST — latest captured offers */}
+      {newest.length ? (
+        <section>
+          <SectionTitle icon={<Sparkles className="h-5 w-5" />} title={tr('أحدث العروض', 'Newest offers')} to="/hot" more={tr('كل الصفقات', 'All deals')} />
+          <CardGrid items={newest} />
+        </section>
+      ) : null}
+
+      {homeDeals.isLoading && !hd ? <StateMessage kind="loading" /> : null}
 
       {deals.data && deals.data.suspicious.length > 0 ? (
         <section>
@@ -217,15 +229,6 @@ export function HomePage() {
             {deals.data.suspicious.map((product, i) => (
               <Reveal key={`${product.id}-${product.bestOffer?.id}`} delay={(i % 3) * 90}><DealCard product={product} index={i + 6} /></Reveal>
             ))}
-          </div>
-        </section>
-      ) : null}
-
-      {recent.length ? (
-        <section>
-          <SectionTitle title={tr('شفته مؤخرًا', 'Recently viewed')} to="/dashboard" more={tr('لوحة التحكم', 'Dashboard')} />
-          <div className="deal-grid">
-            {recent.map((p, i) => (p ? <DealCard key={p.id} product={p} index={i} /> : null))}
           </div>
         </section>
       ) : null}

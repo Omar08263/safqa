@@ -15,6 +15,7 @@ import { brainTick, registerBrain } from './brain';
 import { autopilotTick, notifyOwner } from './autopilot';
 import { tierById } from './tiers';
 import * as V5 from './catalog/api';
+import { maybeBuildHomeDeals } from './catalog/home-deals';
 import { tursoCounts, tursoReadMode } from './catalog/shard';
 import { reconcileCounters } from './catalog/counters';
 import * as Ingest from './catalog/ingest';
@@ -985,6 +986,9 @@ export default {
       if (bgOk) await Hunter.drainOverflow(env, 4).catch((e) => console.log('overflow drain', String(e)));
       await D1G.alertIfNeeded(env, notifyOwner).catch((e) => console.log('d1guard alert', String(e)));
       if (bgOk) await autopilotTick(env, d).catch((e) => console.log('autopilot', String(e)));
+      // Homepage real-deals snapshot (2026-12-06): rebuild at most every ~14 min (KV-gated
+      // inside); bounded index queries only — see catalog/home-deals.ts for the budget.
+      if (bgOk) await maybeBuildHomeDeals(env).catch((e) => console.log('home-deals', String(e)));
       await uptimeTick(env, d).catch((e) => console.log('uptime', String(e)));
       if (d.getUTCMinutes() % 30 < 10) await orgTick(rawEnv); // AI organisation heartbeat (the OrgDO also self-schedules)
       await T.drainOutbox(env);
