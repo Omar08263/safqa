@@ -355,7 +355,13 @@ export function buildTursoCardsSql(o: TursoCardsOpts): { sql: string; args: unkn
   if (o.discMin) { filt.push('o.list_price > o.price * ?'); args.push(o.discMin); }
   if (o.ids?.length) { filt.push(`p.id IN (${o.ids.map(() => '?').join(',')})`); args.push(...o.ids); }
   const limit = Math.min(Math.max(o.limit ?? 120, 1), 1000);
-  const sql = `SELECT p.id,p.title,p.title_ar,p.brand,p.category,p.image,p.gtin,p.cond,p.first_seen,p.updated_at,o.store,o.url,o.price,o.list_price,o.in_stock,o.updated_at,(SELECT COUNT(*) FROM offers x WHERE x.product_id=p.id)${o.withHist ? ',o.hist' : ''} FROM products p JOIN offers o ON o.product_id=p.id WHERE ${filt.join(' AND ')} ORDER BY p.heat DESC, o.price ASC LIMIT ${limit}`;
+  // Heat-driven pools must scan products in heat order and stop at LIMIT: with a
+  // plain JOIN the planner instead scans ALL offers via idx_offers_price and sorts
+  // (~58k rows per call — EXPLAIN-verified 2026-12-06). CROSS JOIN pins products as
+  // the outer loop (heat/category/brand indexes). Store-filtered and id pools stay
+  // offers/PK-driven, where the planner already picks the right index.
+  const join = !o.store && !o.ids?.length ? 'CROSS JOIN' : 'JOIN';
+  const sql = `SELECT p.id,p.title,p.title_ar,p.brand,p.category,p.image,p.gtin,p.cond,p.first_seen,p.updated_at,o.store,o.url,o.price,o.list_price,o.in_stock,o.updated_at,(SELECT COUNT(*) FROM offers x WHERE x.product_id=p.id)${o.withHist ? ',o.hist' : ''} FROM products p ${join} offers o ON o.product_id=p.id WHERE ${filt.join(' AND ')} ORDER BY p.heat DESC, o.price ASC LIMIT ${limit}`;
   return { sql, args };
 }
 

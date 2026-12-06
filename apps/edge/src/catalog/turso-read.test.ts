@@ -48,6 +48,12 @@ describe('buildTursoCardsSql (split-table card pools, 2026-12-06)', () => {
     expect(sql).toContain('p.id IN (?,?)');
     expect(args).toEqual(['noon', 'p1', 'p2']);
   });
+  it('heat-driven pools CROSS JOIN (planner must not scan all offers); store/ids pools stay JOIN', () => {
+    expect(buildTursoCardsSql({ discMin: 1.1, inStock: true, limit: 800 }).sql).toContain('FROM products p CROSS JOIN offers o');
+    expect(buildTursoCardsSql({ category: 'phones', limit: 60 }).sql).toContain('CROSS JOIN');
+    expect(buildTursoCardsSql({ store: 'noon', limit: 60 }).sql).toContain('FROM products p JOIN offers o');
+    expect(buildTursoCardsSql({ ids: ['p1'], limit: 60 }).sql).toContain('FROM products p JOIN offers o');
+  });
   it('limit is clamped to [1,1000]', () => {
     expect(buildTursoCardsSql({ limit: 99999 }).sql).toContain('LIMIT 1000');
     expect(buildTursoCardsSql({ limit: 0 }).sql).toContain('LIMIT 1');
