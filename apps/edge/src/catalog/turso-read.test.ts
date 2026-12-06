@@ -15,7 +15,7 @@ describe('buildTursoSearchSql', () => {
     const { sql, args } = buildTursoSearchSql({ q: 'iphone 15 pro max ultra mega extra words here', store: null, cat: 'phones', min: 100, max: 9000, cond: 'new', inStock: true, limit: 40 });
     expect(sql).toContain('p.category=?');
     expect(sql).toContain('o.in_stock=1');
-    expect(sql).toContain('products_fts MATCH ?');
+    expect(sql).toContain('products_fts MATCH ? LIMIT 1200');
     expect(args).toContain('"iphone"* "15"* "pro"* "max"* "ultra"* "mega"*');
     expect(args.join(' ')).not.toContain('here');
   });
@@ -48,10 +48,11 @@ describe('buildTursoCardsSql (split-table card pools, 2026-12-06)', () => {
     expect(sql).toContain('p.id IN (?,?)');
     expect(args).toEqual(['noon', 'p1', 'p2']);
   });
-  it('heat-driven pools CROSS JOIN (planner must not scan all offers); store/ids pools stay JOIN', () => {
+  it('heat-driven pools CROSS JOIN (planner must not scan all offers); ids pools stay JOIN', () => {
     expect(buildTursoCardsSql({ discMin: 1.1, inStock: true, limit: 800 }).sql).toContain('FROM products p CROSS JOIN offers o');
     expect(buildTursoCardsSql({ category: 'phones', limit: 60 }).sql).toContain('CROSS JOIN');
-    expect(buildTursoCardsSql({ store: 'noon', limit: 60 }).sql).toContain('FROM products p JOIN offers o');
+    // store pools are heat-driven too (43k rows plain-JOIN vs 1.6k CROSS, measured)
+    expect(buildTursoCardsSql({ store: 'noon', limit: 60 }).sql).toContain('FROM products p CROSS JOIN offers o');
     expect(buildTursoCardsSql({ ids: ['p1'], limit: 60 }).sql).toContain('FROM products p JOIN offers o');
   });
   it('limit is clamped to [1,1000]', () => {

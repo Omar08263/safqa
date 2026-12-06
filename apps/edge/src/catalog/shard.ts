@@ -295,7 +295,10 @@ export function buildTursoSearchSql(o: TursoSearchOpts): { sql: string; args: un
   // index (kept in sync by triggers) answers in ms. Prefix phrases approximate
   // the old substring behaviour; the LIKE pool path remains the fallback.
   if (tokens.length) {
-    filt.push('p.id IN (SELECT id FROM products_fts WHERE products_fts MATCH ?)');
+    // LIMIT inside the FTS subquery caps the matched-product set before the offers
+    // join: without it, common tokens ('pro' = 46k rows_read measured 2026-12-06)
+    // join+sort every match. 1200 ids ≈ 9.5k rows_read worst case, pool unchanged.
+    filt.push('p.id IN (SELECT id FROM products_fts WHERE products_fts MATCH ? LIMIT 1200)');
     args.push(tokens.map((t) => `"${t.replace(/"/g, '')}"*`).join(' '));
   }
   const sql = `SELECT p.id,p.title,p.title_ar,p.brand,p.category,p.image,p.gtin,p.cond,p.first_seen,p.updated_at,o.store,o.url,o.price,o.list_price,o.in_stock,o.updated_at,(SELECT COUNT(*) FROM offers x WHERE x.product_id=p.id) FROM products p JOIN offers o ON o.product_id=p.id WHERE ${filt.join(' AND ')} ORDER BY o.price ASC LIMIT 400`;
@@ -357,10 +360,11 @@ export function buildTursoCardsSql(o: TursoCardsOpts): { sql: string; args: unkn
   const limit = Math.min(Math.max(o.limit ?? 120, 1), 1000);
   // Heat-driven pools must scan products in heat order and stop at LIMIT: with a
   // plain JOIN the planner instead scans ALL offers via idx_offers_price and sorts
-  // (~58k rows per call — EXPLAIN-verified 2026-12-06). CROSS JOIN pins products as
-  // the outer loop (heat/category/brand indexes). Store-filtered and id pools stay
-  // offers/PK-driven, where the planner already picks the right index.
-  const join = !o.store && !o.ids?.length ? 'CROSS JOIN' : 'JOIN';
+  // (~58k rows per call — EXPLAIN-verified 2026-12-06; store pools too: noon
+  // heat-ordered = 43k rows vs 1.6k heat-driven, measured). CROSS JOIN pins
+  // products as the outer loop (heat/category/brand indexes). Id pools stay
+  // PK-driven JOIN, where the planner already picks the right index.
+  const join = !o.ids?.length ? 'CROSS JOIN' : 'JOIN';
   const sql = `SELECT p.id,p.title,p.title_ar,p.brand,p.category,p.image,p.gtin,p.cond,p.first_seen,p.updated_at,o.store,o.url,o.price,o.list_price,o.in_stock,o.updated_at,(SELECT COUNT(*) FROM offers x WHERE x.product_id=p.id)${o.withHist ? ',o.hist' : ''} FROM products p ${join} offers o ON o.product_id=p.id WHERE ${filt.join(' AND ')} ORDER BY p.heat DESC, o.price ASC LIMIT ${limit}`;
   return { sql, args };
 }

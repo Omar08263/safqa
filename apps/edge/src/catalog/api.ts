@@ -323,7 +323,19 @@ export async function search(env: Env, sp: URLSearchParams) {
     // store-diversity ranking (see diversifyByStore); page > 0 keeps the plain SQL path.
     if (page === 0 && !sp.get('cursor') && (!store || SHARD_STORES.has(store))) {
       const pool = store ? limit + 1 : 200;
-      rows = (await env.DB.prepare(`SELECT ${CARD_COLS} FROM catalog c WHERE 1=1${where} ${sort === 'drop' ? 'AND c.drop_at IS NOT NULL' : ''} ORDER BY ${order} LIMIT ?`).bind(...binds, pool).all<Row>()).results;
+      // Turso read-economy (2026-12-06): the VIEW browse below costs 90k–394k
+      // rows_read per call (measured) and fires whenever tursoSearchRows times
+      // out. For the default heat sort, the split-table heat pool returns the
+      // same hottest-first cards for ~1.6–6.6k rows. Other sorts keep the VIEW
+      // (their pools are sort-ordered, not heat-ordered); any Turso failure
+      // falls through to the VIEW unchanged.
+      if (isTursoPrimary(env) && sort === 'heat') {
+        const t = await tursoCards(env, { store, category: cat, min, max, cond, inStock, limit: pool }).catch(() => null);
+        if (t?.length) rows = await enrichHot(env, t);
+      }
+      if (!rows.length) {
+        rows = (await env.DB.prepare(`SELECT ${CARD_COLS} FROM catalog c WHERE 1=1${where} ${sort === 'drop' ? 'AND c.drop_at IS NOT NULL' : ''} ORDER BY ${order} LIMIT ?`).bind(...binds, pool).all<Row>()).results;
+      }
       if (!isTursoPrimary(env)) {
         const srows = await shardSearch(env, '', store, pool, 1000, sort).catch(() => [] as Row[]);
         if (srows.length) rows = mergeCardRows(rows, srows);
