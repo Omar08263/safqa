@@ -9,7 +9,7 @@ import { seal } from '../security/crypto';
 import { readMetered } from './reads';
 import type { Env } from '../util';
 import { AGENTS, agentById, type OrgAgent } from './agents';
-import { appendChatMessage, roomSignal, toolById, type OrgChatMessage } from './tools';
+import { appendChatMessage, freshDmState, freshTeamState, isRoomTool, roomSignal, toolById, type DmThreadMeta, type OrgChatMessage, type TeamRoomMeta } from './tools';
 import { sendRiwaqRoomEvent } from './owner-notify';
 import { DEPUTY_ID, isControlRole, mcpAllowedToolIds, mcpCanCall } from './mcp-policy';
 import { mcpRoleById } from './mcp-roles';
@@ -40,10 +40,17 @@ export class OrgDO {
   private async load(): Promise<Session> {
     if (this.s && this.s.use.day === cairoDay()) return this.s;
     if (this.s) await this.save(); // flush yesterday's counters before rolling over
-    const [cfg, rt, providers, use] = await Promise.all([
+    const [cfg, rt, providers, use, dmIndex, teamsIndex] = await Promise.all([
       this.state.storage.get<Cfg>('cfg'), this.state.storage.get<Session['rt']>('rt'), this.state.storage.get<ProviderCfg[]>('providers'), this.state.storage.get<Session['use']>(`use:${cairoDay()}`),
+      this.state.storage.get<DmThreadMeta[]>('dm:index'), this.state.storage.get<TeamRoomMeta[]>('teams:index'),
     ]);
-    this.s = { cfg: { ...freshCfg(), ...(cfg ?? {}) }, rt: { ...freshRt(), ...(rt ?? {}) }, providers: providers ?? [], use: { ...freshUsage(cairoDay()), ...(use ?? {}) } };
+    const dm = freshDmState(); dm.index = dmIndex ?? [];
+    const teams = freshTeamState(); teams.index = teamsIndex ?? [];
+    await Promise.all([
+      ...dm.index.map(async (m) => { dm.msgs[m.id] = (await this.state.storage.get<OrgChatMessage[]>(`dm:${m.id}`)) ?? []; }),
+      ...teams.index.map(async (m) => { teams.msgs[m.id] = (await this.state.storage.get<OrgChatMessage[]>(`team:${m.id}`)) ?? []; }),
+    ]);
+    this.s = { cfg: { ...freshCfg(), ...(cfg ?? {}) }, rt: { ...freshRt(), ...(rt ?? {}) }, providers: providers ?? [], use: { ...freshUsage(cairoDay()), ...(use ?? {}) }, dm, teams };
     // Turso-only (2026-12-04): a D1-quota pause persisted from d1/dual days must not
     // block Turso-served work (org ticks, MCP calls, hub commands) — clear it on load.
     if (isTursoPrimary(this.rawEnv) && this.s.rt.pauseUntil) {
@@ -55,12 +62,16 @@ export class OrgDO {
   }
   private async save() {
     const s = this.s!;
-    await this.state.storage.put({ cfg: s.cfg, rt: s.rt, providers: s.providers, [`use:${s.use.day}`]: s.use });
+    const extra: Record<string, unknown> = {};
+    if (s.dm) { extra['dm:index'] = s.dm.index; for (const id of s.dm.dirty) extra[`dm:${id}`] = s.dm.msgs[id] ?? []; }
+    if (s.teams) { extra['teams:index'] = s.teams.index; for (const id of s.teams.dirty) extra[`team:${id}`] = s.teams.msgs[id] ?? []; }
+    await this.state.storage.put({ cfg: s.cfg, rt: s.rt, providers: s.providers, [`use:${s.use.day}`]: s.use, ...extra });
+    s.dm?.dirty.clear(); s.teams?.dirty.clear();
   }
   private view() {
     const s = this.s!;
     for (const a of AGENTS) art(s, a.id);
-    return { cfg: { ...s.cfg, mcp: (s.cfg.mcp ?? []).map(({ hash, ...x }) => x), github: s.cfg.github ? { repo: s.cfg.github.repo, hasKey: Boolean(s.cfg.github.key) } : null }, rt: s.rt, use: s.use, providers: s.providers.map((p) => maskProvider(p, s.use.prov[p.id])), busy: this.busy };
+    return { cfg: { ...s.cfg, mcp: (s.cfg.mcp ?? []).map(({ hash, ...x }) => x), github: s.cfg.github ? { repo: s.cfg.github.repo, hasKey: Boolean(s.cfg.github.key) } : null }, rt: s.rt, dm: s.dm?.index ?? [], teams: s.teams?.index ?? [], use: s.use, providers: s.providers.map((p) => maskProvider(p, s.use.prov[p.id])), busy: this.busy };
   }
   private enqueue(agent: string, by: string) {
     if (agent === '__council') return false;
@@ -183,13 +194,13 @@ export class OrgDO {
           if (!t) return j({ ok: false, note: 'unknown tool' });
           const args = b.args && typeof b.args === 'object' && !Array.isArray(b.args) ? b.args as Record<string, unknown> : {};
           if (!mcpCanCall(toolName, args, c.scopes, mcpAllowedToolIds(c, s.cfg), c.agentId)) return j({ ok: false, note: 'الأداة مش ضمن صلاحيات التوكن أو الدور المحدد' }, 403);
-          const safeWhileStopped = t.tier === 'read' || (toolName === 'team.chat' && args.action === 'read');
+          const safeWhileStopped = t.tier === 'read' || (isRoomTool(toolName) && (args.action === 'read' || args.action === 'list'));
           if (!safeWhileStopped && s.cfg.kill) return j({ ok: false, note: 'زر الإيقاف الكامل شغال' });
           if (!safeWhileStopped && (s.rt.pauseUntil ?? 0) > Date.now()) return j({ ok: false, note: s.rt.pauseWhy });
           const now = Date.now(); const w = (this.mcpHits.get(c.id) ?? []).filter((t) => now - t < 60_000);
           if (w.length >= 20) return j({ ok: false, note: 'rate limit: 20 calls/min per client' });
           w.push(now); this.mcpHits.set(c.id, w);
-          const pseudo: OrgAgent = { id: `mcp:${c.name}`.slice(0, 40), ar: `MCP ${c.name}`, emoji: '🔌', title: 'عميل MCP', team: 'site', reportsTo: 'owner', every: 0, tier: 'fast', tools: [t.id], context: [], persona: '', dailyRuns: 0 };
+          const pseudo: OrgAgent = { id: `mcp:${c.name}`.slice(0, 40), ar: `MCP ${c.name}`, emoji: '🔌', title: 'عميل MCP', team: 'site', reportsTo: 'owner', every: 0, tier: 'fast', tools: [t.id], context: [], persona: '', dailyRuns: 0, actorId: c.agentId ?? `mcp:${c.name}` };
           const previousRoomMessages = this.roomMessageIds();
           c.calls++; c.lastUsed = new Date().toISOString();
           const r = await callMcpTool(this.env, s, pseudo, t, args, c.name);
@@ -209,7 +220,7 @@ export class OrgDO {
           const t = toolById(String(b.tool));
           if (!t) return j({ ok: false, note: 'أداة مش معروفة' });
           seen.push(id); if (seen.length > 100) seen.shift();
-          const pseudo: OrgAgent = { id: 'hub-ai', ar: 'المساعد أوفلاين', emoji: '🧠', title: 'مساعد المتصفح', team: 'site', reportsTo: 'owner', every: 0, tier: 'fast', tools: [t.id], context: [], persona: '', dailyRuns: 0 };
+          const pseudo: OrgAgent = { id: 'hub-ai', ar: 'المساعد أوفلاين', emoji: '🧠', title: 'مساعد المتصفح', team: 'site', reportsTo: 'owner', every: 0, tier: 'fast', tools: [t.id], context: [], persona: '', dailyRuns: 0, actorId: 'owner' };
           const previousRoomMessages = this.roomMessageIds();
           const r = await callGuardedTool(this.env, s, pseudo, t, b.args ?? {}, 'المساعد أوفلاين', 'hub-ai');
           await this.save();

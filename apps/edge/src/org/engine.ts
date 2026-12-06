@@ -12,14 +12,14 @@ import { type Env, nowIso, uid } from '../util';
 import { AGENTS, agentById, DEFAULT_GOAL, type OrgAgent } from './agents';
 import { chat, hubConnections, type ProviderCfg, type Usage } from './providers';
 import { readBudget } from './reads';
-import { type AgentControl, type OrgChatMessage, type Tool, type ToolCtx, toolById, TOOLS } from './tools';
+import { type AgentControl, type DmState, isRoomTool, type OrgChatMessage, type TeamState, type Tool, type ToolCtx, toolById, TOOLS } from './tools';
 
 export interface AgentCfg { enabled?: boolean; pin?: string | null; perms?: Record<string, boolean> }
 export interface McpClient { id: string; name: string; scopes: string[]; agentId?: string; hash: string; createdAt: string; calls: number; lastUsed: string | null; revoked: boolean }
 export interface Cfg { kill: boolean; goal: string; agents: Record<string, AgentCfg>; github?: { key: string | null; repo: string } | null; mcp?: McpClient[] }
 export interface AgentRt { status: 'idle' | 'queued' | 'running' | 'waiting' | 'error' | 'off'; lastRun?: string; nextRun?: number; note?: string; runs: number; fails: number; model?: string; runsToday: number; day: string; startedAt?: number; lastActions?: string[] }
 export interface Rt { agents: Record<string, AgentRt>; plan?: { at: string; summary: string; model: string }; queue: { agent: string; by: string; at: number; topic?: string }[]; lastTick?: string; pauseUntil?: number; pauseWhy?: string; council?: import('./council').Council | null; chat?: OrgChatMessage[] }
-export interface Session { cfg: Cfg; rt: Rt; use: Usage; providers: ProviderCfg[]; hub?: Awaited<ReturnType<typeof hubConnections>> }
+export interface Session { cfg: Cfg; rt: Rt; use: Usage; providers: ProviderCfg[]; hub?: Awaited<ReturnType<typeof hubConnections>>; dm?: DmState; teams?: TeamState }
 
 export const freshCfg = (): Cfg => ({ kill: false, goal: DEFAULT_GOAL, agents: {}, github: null });
 export const freshRt = (): Rt => ({ agents: {}, queue: [] });
@@ -39,7 +39,7 @@ const clip = (v: unknown, n: number) => { const t = typeof v === 'string' ? v : 
 
 async function callTool(s: Session, env: Env, a: OrgAgent, t: Tool, args: Record<string, any>, rows: Row[], model: string | null, quotaReserved = false) {
   const t0 = Date.now();
-  if (s.cfg.kill && t.tier !== 'read' && t.id !== 'team.chat') { rows.push({ agent: a.id, tool: t.id, tier: t.tier, input: clip(args, 400), result: 'زر الإيقاف الكامل شغال', ok: 0, ms: 0, model }); return { ok: false, note: 'kill' }; }
+  if (s.cfg.kill && t.tier !== 'read' && !isRoomTool(t.id)) { rows.push({ agent: a.id, tool: t.id, tier: t.tier, input: clip(args, 400), result: 'زر الإيقاف الكامل شغال', ok: 0, ms: 0, model }); return { ok: false, note: 'kill' }; }
   if (!quotaReserved) {
     if ((s.use.tools[t.id] ?? 0) >= t.perDay) { rows.push({ agent: a.id, tool: t.id, tier: t.tier, input: clip(args, 400), result: 'وصل للحد اليومي للأداة', ok: 0, ms: 0, model }); return { ok: false, note: 'الحد اليومي' }; }
     s.use.tools[t.id] = (s.use.tools[t.id] ?? 0) + 1;
@@ -81,7 +81,7 @@ async function callTool(s: Session, env: Env, a: OrgAgent, t: Tool, args: Record
       return { ok: true, note: on ? `${target.ar} اشتغل` : `${target.ar} اتوقف` };
     },
   };
-  const ctx: ToolCtx = { env, agent: a.id, use: s.use, github: s.cfg.github, chat: (s.rt.chat ??= []), control };
+  const ctx: ToolCtx = { env, agent: a.id, actorId: a.actorId ?? a.id, use: s.use, github: s.cfg.github, chat: (s.rt.chat ??= []), dm: s.dm, teams: s.teams, control };
   let out: { ok: boolean; note: string; data?: unknown };
   try { out = await t.run!(ctx, args ?? {}); } catch (e) { out = { ok: false, note: String((e as Error).message ?? e).slice(0, 200) }; }
   rows.push({ agent: a.id, tool: t.id, tier: t.tier, input: clip(args, 400), result: clip(out.data ? `${out.note} · ${clip(out.data, 600)}` : out.note, 900), ok: out.ok ? 1 : 0, ms: Date.now() - t0, model });

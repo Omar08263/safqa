@@ -237,6 +237,14 @@ export function installOrg({ PAGES, VIEWS, api, post, esc, ago, toast }) {
     const state = { request: '📥 طلب تطوير — يحتاج فرز', queued: '⏳ في الطابور', todo: '🕓 مستنية', doing: '⚙️ شغالة', done: '✅ خلصت' }[t.status] || t.status;
     return `<article class="agent-room-task"><div class="row" style="gap:6px"><b>${esc(t.title)}</b><span class="sp"></span><span class="pill mut">${esc(state)}</span></div><small class="muted">${esc(a?.ar || t.agent)} · من ${esc(t.by_agent || 'المالك')} · ${ago(t.updated_at || t.at)}</small>${t.detail ? `<p class="small">${esc(t.detail)}</p>` : ''}${t.result ? `<small class="muted org-res">${esc(t.result)}</small>` : ''}</article>`;
   }).join('') || '<p class="small muted">مفيش مهام في الطابور.</p>';
+  const roomTeams = (d) => {
+    const teams = d.state?.teams || [];
+    const dms = d.state?.dm || [];
+    const name = (id) => (d.agents || []).find((a) => a.id === id)?.ar || id;
+    const teamRows = teams.map((t) => `<article class="agent-room-task"><div class="row" style="gap:6px"><b>${esc(t.title)}</b><span class="sp"></span><span class="pill ${t.status === 'open' ? 'ok' : 'mut'}">${t.status === 'open' ? '🟢 شغال' : '✅ اتقفل'}</span></div><small class="muted">قائد: ${esc(name(t.leader))} · ${t.members.length} أعضاء · ${t.count} رسالة${t.taskId ? ' · مرتبط بمهمة' : ''}</small>${t.summary ? `<p class="small">${esc(t.summary)}</p>` : ''}</article>`).join('');
+    const dmRows = dms.map((t) => `<article class="agent-room-task"><div class="row" style="gap:6px"><b>💬 ${esc(name(t.parties[0]))} ↔ ${esc(name(t.parties[1]))}</b><span class="sp"></span><span class="pill mut">${t.count} رسالة</span></div><small class="muted">آخر نشاط ${ago(t.lastAt)}</small></article>`).join('');
+    return (teamRows + dmRows) || '<p class="small muted">لسه مفيش فرق أو رسائل خاصة — الوكلاء بيفتحوها بأدوات team_room وteam_dm.</p>';
+  };
   function drawRoom(v, d) {
     const box = v.querySelector('#room-messages');
     const input = v.querySelector('#room-text');
@@ -252,13 +260,15 @@ export function installOrg({ PAGES, VIEWS, api, post, esc, ago, toast }) {
         <div class="agent-room-grid"><section class="card agent-room-chat"><div class="row" style="justify-content:space-between"><b>المحادثة المشتركة</b><span class="pill info">تتحدّث تلقائيًا</span></div><div id="room-messages" class="agent-room-messages" role="log" aria-live="polite"></div><form id="room-form" class="agent-room-send"><textarea class="input" id="room-text" maxlength="1500" rows="2" placeholder="اكتب رسالة للغرفة…" aria-label="رسالة رواق الوكلاء"></textarea><button class="btn p" type="submit">إرسال</button></form><small class="muted">الرسالة تظهر للمالك ووكلاء MCP المصرح لهم بالدردشة.</small></section>
           <div class="agent-room-side"><section class="card"><div class="row" style="justify-content:space-between"><b>وكلاء صفقة</b><span class="pill room-run-state ${d.cfg?.kill ? 'bad' : 'ok'}">${d.cfg?.kill ? 'الإيقاف شغال' : 'جاهزين للتحكم'}</span></div><div id="room-agents" class="agent-room-agents"></div></section>
           <section class="card"><b>وزّع مهمة</b><form id="room-dispatch" class="col" style="gap:8px;margin-top:8px"><select id="room-agent" aria-label="اختر الوكيل">${(d.agents || []).filter((a) => a.every > 0 && d.cfg?.agents?.[a.id]?.enabled !== false).map((a) => `<option value="${esc(a.id)}">${a.emoji} ${esc(a.ar)}</option>`).join('')}</select><input class="input" id="room-title" maxlength="160" placeholder="عنوان مختصر للمهمة" required /><textarea class="input" id="room-detail" maxlength="600" rows="3" placeholder="التفاصيل المطلوبة" required></textarea><button class="btn p" type="submit" ${d.cfg?.kill || !(d.agents || []).some((a) => a.every > 0 && d.cfg?.agents?.[a.id]?.enabled !== false) ? 'disabled' : ''}>📋 وزّع المهمة</button></form></section>
-          <section class="card"><b>المهام الأخيرة</b><div id="room-tasks" class="agent-room-tasks"></div></section></div></div>`;
+          <section class="card"><b>المهام الأخيرة</b><div id="room-tasks" class="agent-room-tasks"></div></section>
+          <section class="card"><b>فرق المهام والرسائل الخاصة</b><div id="room-teams" class="agent-room-tasks"></div></section></div></div>`;
     }
     const msgBox = v.querySelector('#room-messages');
     const liveInput = v.querySelector('#room-text');
     if (msgBox) msgBox.innerHTML = roomMessages(d.messages);
     const agentsBox = v.querySelector('#room-agents'); if (agentsBox) agentsBox.innerHTML = roomAgents(d) || '<p class="small muted">مفيش وكلاء قابلين للتشغيل.</p>';
     const tasksBox = v.querySelector('#room-tasks'); if (tasksBox) tasksBox.innerHTML = roomTasks(d.board, d.agents || []);
+    const teamsBox = v.querySelector('#room-teams'); if (teamsBox) teamsBox.innerHTML = roomTeams(d);
     const runnable = (d.agents || []).filter((a) => a.every > 0 && d.cfg?.agents?.[a.id]?.enabled !== false);
     const agentSelect = v.querySelector('#room-agent');
     if (agentSelect) { const selected = agentSelect.value; agentSelect.innerHTML = runnable.map((a) => `<option value="${esc(a.id)}">${a.emoji} ${esc(a.ar)}</option>`).join(''); if (runnable.some((a) => a.id === selected)) agentSelect.value = selected; }

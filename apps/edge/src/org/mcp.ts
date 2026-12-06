@@ -25,7 +25,7 @@ export function mcpToolList(scopes: string[], allowedIds?: string[], agentId?: s
   return TOOLS.filter((t) => mcpCanListTool(t.id, scopes, permitted, agentId)).map((t) => ({
     name: t.id.replace('.', '_'),
     title: t.ar,
-    description: `${t.desc}${t.id === 'team.chat' ? ' [read is available with read scope; send requires agent-control scope]' : t.tier === 'approval' ? ' [creates a proposal only; the owner approves in Safqa Hub]' : t.tier === 'auto' ? ' [writes; daily-capped; reversible]' : ' [read-only]'}`,
+    description: `${t.desc}${t.id === 'team.chat' || t.id === 'team.dm' || t.id === 'team.room' ? ' [read/list are available with read scope; writes require agent-control scope]' : t.tier === 'approval' ? ' [creates a proposal only; the owner approves in Safqa Hub]' : t.tier === 'auto' ? ' [writes; daily-capped; reversible]' : ' [read-only]'}`,
     inputSchema: schemaFor(t.args),
     annotations: { readOnlyHint: t.tier === 'read', destructiveHint: false, idempotentHint: t.tier === 'read', openWorldHint: t.id === 'store.fetch' },
   }));

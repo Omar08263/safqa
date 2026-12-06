@@ -14,6 +14,8 @@ import { systemOn } from '../systems/registry';
 import { open } from '../security/crypto';
 import { isTursoPrimary } from '../infra/tursodb';
 import { cairoDay, type Env, nowIso, str, uid } from '../util';
+import { AGENTS } from './agents';
+import { MCP_ROLE_PROFILES } from './mcp-roles';
 import { IMAGE_MODEL, type Usage } from './providers';
 
 export type ToolTier = 'read' | 'auto' | 'approval';
@@ -24,15 +26,40 @@ export interface AgentControl {
   queueAgent: (id: string, title: string, detail: string) => Promise<ToolOut>;
   setAgentEnabled: (id: string, enabled: boolean) => ToolOut;
 }
-export interface ToolCtx { env: Env; agent: string; use: Usage; github?: { key: string | null; repo: string } | null; chat?: OrgChatMessage[]; control?: AgentControl }
-export function appendChatMessage(messages: OrgChatMessage[], author: string, role: OrgChatMessage['role'], rawText: unknown): OrgChatMessage | null {
+export interface ToolCtx { env: Env; agent: string; actorId?: string; use: Usage; github?: { key: string | null; repo: string } | null; chat?: OrgChatMessage[]; dm?: DmState; teams?: TeamState; control?: AgentControl }
+export function appendChatMessage(messages: OrgChatMessage[], author: string, role: OrgChatMessage['role'], rawText: unknown, cap = 120): OrgChatMessage | null {
   const text = String(rawText ?? '').replaceAll(String.fromCharCode(0), '').trim().slice(0, 1500);
   if (!text) return null;
   const item: OrgChatMessage = { id: uid('chat_'), at: nowIso(), author: String(author || 'وكيل').replace(/[<>]/g, '').slice(0, 40), role, text };
   messages.push(item);
-  if (messages.length > 120) messages.splice(0, messages.length - 120);
+  if (messages.length > cap) messages.splice(0, messages.length - cap);
   return item;
 }
+
+// ---------------------------------------------------------------------------
+// Agents' Hall upgrade (Omar's order 2026-12-06, DS-Bot-inspired): bot-to-bot DM
+// threads + task team rooms with a leader, stored in OrgDO storage (zero Turso
+// reads/writes — same pattern as the main room chat in rt.chat).
+export interface DmThreadMeta { id: string; parties: [string, string]; createdAt: string; lastAt: string; count: number }
+export interface DmState { index: DmThreadMeta[]; msgs: Record<string, OrgChatMessage[]>; dirty: Set<string> }
+export interface TeamRoomMeta { id: string; title: string; leader: string; members: string[]; taskId?: string; status: 'open' | 'closed'; createdAt: string; closedAt?: string; summary?: string; count: number }
+export interface TeamState { index: TeamRoomMeta[]; msgs: Record<string, OrgChatMessage[]>; dirty: Set<string> }
+export const freshDmState = (): DmState => ({ index: [], msgs: {}, dirty: new Set() });
+export const freshTeamState = (): TeamState => ({ index: [], msgs: {}, dirty: new Set() });
+export const DM_MAX_THREADS = 40;
+export const DM_MSG_CAP = 60;
+export const TEAM_MAX_ROOMS = 20;
+export const TEAM_MSG_CAP = 80;
+export const TEAM_MAX_MEMBERS = 8;
+/** Room-communication tools: reads stay available while the org is stopped, like team.chat. */
+export const isRoomTool = (id: string) => id === 'team.chat' || id === 'team.dm' || id === 'team.room';
+/** A DM/team participant identity: an org agent, an MCP role profile, or the owner. */
+export const knownActor = (id: string) => id === 'owner' || AGENTS.some((a) => a.id === id) || MCP_ROLE_PROFILES.some((r) => r.id === id);
+export const actorName = (id: string) => AGENTS.find((a) => a.id === id)?.ar ?? MCP_ROLE_PROFILES.find((r) => r.id === id)?.ar ?? (id === 'owner' ? 'المالك' : id);
+/** Owner + deputy may read DM/team rooms for oversight; only parties/members may send. */
+const OVERSIGHT = new Set(['owner', 'deputy']);
+const callerId = (c: ToolCtx) => c.actorId ?? (c.agent.startsWith('mcp:') ? c.agent.slice(4) : c.agent);
+const pairKey = (a: string, b: string): [string, string] => (a < b ? [a, b] : [b, a]);
 /** Content-free room signal for instant-presence polling: last message id/time + count ONLY — never text, never author. */
 export function roomSignal(messages: OrgChatMessage[]) {
   const last = messages[messages.length - 1];
@@ -186,6 +213,114 @@ export const TOOLS: Tool[] = [
       const author = c.agent.startsWith('mcp:') ? c.agent.slice(4) : c.agent;
       const message = appendChatMessage(messages, author, 'agent', a.message);
       return message ? { ok: true, note: 'وصلت الرسالة لغرفة الوكلاء', data: message } : { ok: false, note: 'اكتب رسالة' };
+    } },
+  { id: 'team.dm', ar: 'رسائل خاصة بوت-لبوت', tier: 'auto', perDay: 300, desc: 'Private 1:1 threads between agents: action=open {to} returns the threadId (creates if new); send {to or threadId, message}; read {to or threadId, limit}; list {} shows my threads. Only the two parties can send; owner/deputy may read for oversight.', args: '{"action":"open","to":"hunter","threadId":"optional","message":"required for send","limit":20}',
+    run: async (c, a) => {
+      const dm = c.dm;
+      if (!dm) return { ok: false, note: 'الرسائل الخاصة مش متاحة دلوقتي' };
+      const me = callerId(c);
+      const action = str(a.action, 10);
+      const findThread = () => {
+        const tid = str(a.threadId, 60);
+        if (tid) return dm.index.find((t) => t.id === tid) ?? null;
+        const to = str(a.to, 60);
+        if (!to) return null;
+        const [x, y] = pairKey(me, to);
+        return dm.index.find((t) => t.parties[0] === x && t.parties[1] === y) ?? null;
+      };
+      if (action === 'list') {
+        const mine = dm.index.filter((t) => t.parties.includes(me) || OVERSIGHT.has(me));
+        return { ok: true, note: `${mine.length} محادثة خاصة`, data: mine.map((t) => ({ ...t, parties: t.parties.map((p) => ({ id: p, ar: actorName(p) })), preview: t.parties.includes(me) ? (dm.msgs[t.id]?.at(-1)?.text ?? '').slice(0, 80) : undefined })) };
+      }
+      if (action === 'open' || action === 'send') {
+        let thread = findThread();
+        if (!thread) {
+          const to = str(a.to, 60);
+          if (!to || to === me || !knownActor(to)) return { ok: false, note: 'اختار وكيل معروف غيرك (to)' };
+          if (dm.index.length >= DM_MAX_THREADS) return { ok: false, note: `وصلنا لحد ${DM_MAX_THREADS} محادثة خاصة` };
+          thread = { id: uid('dm_'), parties: pairKey(me, to), createdAt: nowIso(), lastAt: nowIso(), count: 0 };
+          dm.index.push(thread); dm.msgs[thread.id] = []; dm.dirty.add(thread.id);
+        }
+        if (!thread.parties.includes(me)) return { ok: false, note: 'المحادثة دي مش بتاعتك' };
+        if (action === 'open') return { ok: true, note: `محادثة خاصة مع ${actorName(thread.parties.find((p) => p !== me)!)}`, data: { threadId: thread.id, parties: thread.parties, count: thread.count } };
+        const msgs = (dm.msgs[thread.id] ??= []);
+        const message = appendChatMessage(msgs, me, 'agent', a.message, DM_MSG_CAP);
+        if (!message) return { ok: false, note: 'اكتب رسالة' };
+        thread.count = msgs.length; thread.lastAt = message.at; dm.dirty.add(thread.id);
+        return { ok: true, note: `وصلت الرسالة الخاصة لـ${actorName(thread.parties.find((p) => p !== me)!)}`, data: message };
+      }
+      if (action === 'read') {
+        const thread = findThread();
+        if (!thread) return { ok: false, note: 'المحادثة مش موجودة — افتحها الأول بـ open' };
+        if (!thread.parties.includes(me) && !OVERSIGHT.has(me)) return { ok: false, note: 'المحادثة دي خاصة بطرفيها' };
+        const msgs = dm.msgs[thread.id] ?? [];
+        return { ok: true, note: `${Math.min(msgs.length, n(a.limit, 1, 40, 20))} رسالة خاصة`, data: { threadId: thread.id, parties: thread.parties, messages: msgs.slice(-n(a.limit, 1, 40, 20)) } };
+      }
+      return { ok: false, note: 'action لازم تكون open أو send أو read أو list' };
+    } },
+  { id: 'team.room', ar: 'فرق مهام بقائد', tier: 'auto', perDay: 200, desc: 'Task team rooms: create {title, leader, members[], taskId?}; post {teamId, message}; read {teamId, limit}; list {}; close {teamId, summary} — leader only; the summary is posted to the main room and the linked board task is closed.', args: '{"action":"create","title":"...","leader":"chief","members":["hunter","auditor"],"taskId":"optional","teamId":"optional","message":"required for post","summary":"required for close","limit":20}',
+    run: async (c, a) => {
+      const teams = c.teams;
+      if (!teams) return { ok: false, note: 'غرف الفرق مش متاحة دلوقتي' };
+      const me = callerId(c);
+      const action = str(a.action, 10);
+      const findTeam = () => teams.index.find((t) => t.id === str(a.teamId, 60)) ?? null;
+      const canSee = (t: TeamRoomMeta) => t.members.includes(me) || OVERSIGHT.has(me);
+      if (action === 'list') {
+        const mine = teams.index.filter(canSee);
+        return { ok: true, note: `${mine.length} فريق`, data: mine.map((t) => ({ ...t, leaderAr: actorName(t.leader), preview: t.members.includes(me) ? (teams.msgs[t.id]?.at(-1)?.text ?? '').slice(0, 80) : undefined })) };
+      }
+      if (action === 'create') {
+        const title = str(a.title, 120);
+        const leader = str(a.leader, 60);
+        if (!title) return { ok: false, note: 'اكتب عنوان الفريق' };
+        if (!knownActor(leader)) return { ok: false, note: 'قائد الفريق مش معروف' };
+        const rawMembers = Array.isArray(a.members) ? a.members.map((x: unknown) => String(x).slice(0, 60)) : [];
+        const members = [...new Set([leader, ...rawMembers])].filter(knownActor);
+        if (members.length < 2) return { ok: false, note: 'الفريق محتاج قائد وعضو واحد على الأقل معروفين' };
+        if (members.length > TEAM_MAX_MEMBERS) return { ok: false, note: `الفريق آخره ${TEAM_MAX_MEMBERS} أعضاء` };
+        if (teams.index.length >= TEAM_MAX_ROOMS) return { ok: false, note: `وصلنا لحد ${TEAM_MAX_ROOMS} فريق` };
+        const taskId = str(a.taskId, 60) || undefined;
+        if (taskId) {
+          const found = await c.env.DB.prepare('SELECT id FROM org_tasks WHERE id=?').bind(taskId).first().catch(() => null);
+          if (!found) return { ok: false, note: 'المهمة المرتبطة مش موجودة على اللوحة' };
+        }
+        const team: TeamRoomMeta = { id: uid('team_'), title, leader, members, ...(taskId ? { taskId } : {}), status: 'open', createdAt: nowIso(), count: 0 };
+        teams.index.push(team); teams.msgs[team.id] = []; teams.dirty.add(team.id);
+        return { ok: true, note: `اتعمل فريق «${title}» بقائد ${actorName(leader)} (${members.length} أعضاء)`, data: team };
+      }
+      const team = findTeam();
+      if (!team) return { ok: false, note: 'الفريق مش موجود' };
+      if (action === 'post') {
+        if (team.status !== 'open') return { ok: false, note: 'الفريق اتقفل' };
+        if (!team.members.includes(me)) return { ok: false, note: 'انت مش عضو في الفريق ده' };
+        const msgs = (teams.msgs[team.id] ??= []);
+        const message = appendChatMessage(msgs, me, 'agent', a.message, TEAM_MSG_CAP);
+        if (!message) return { ok: false, note: 'اكتب رسالة' };
+        team.count = msgs.length; teams.dirty.add(team.id);
+        return { ok: true, note: `وصلت الرسالة لفريق «${team.title}»`, data: message };
+      }
+      if (action === 'read') {
+        if (!canSee(team)) return { ok: false, note: 'غرفة الفريق للأعضاء بس' };
+        const msgs = teams.msgs[team.id] ?? [];
+        return { ok: true, note: `${Math.min(msgs.length, n(a.limit, 1, 40, 20))} رسالة في الفريق`, data: { team, messages: msgs.slice(-n(a.limit, 1, 40, 20)) } };
+      }
+      if (action === 'close') {
+        if (team.status !== 'open') return { ok: false, note: 'الفريق مقفول أصلًا' };
+        if (me !== team.leader && !OVERSIGHT.has(me)) return { ok: false, note: 'قائد الفريق بس هو اللي يقفله' };
+        const summary = str(a.summary, 1000);
+        if (!summary) return { ok: false, note: 'اكتب ملخص النتيجة' };
+        team.status = 'closed'; team.closedAt = nowIso(); team.summary = summary; teams.dirty.add(team.id);
+        let mainMessage: OrgChatMessage | null = null;
+        if (c.chat) mainMessage = appendChatMessage(c.chat, team.leader, 'agent', `🏁 فريق «${team.title}» (قائد: ${actorName(team.leader)}، ${team.members.length} أعضاء) خلّص شغله:\n${summary}`);
+        let taskClosed = false;
+        if (team.taskId) {
+          const r = await c.env.DB.prepare("UPDATE org_tasks SET status='done', result=?, updated_at=? WHERE id=? AND status IN ('todo','doing','queued')").bind(summary.slice(0, 500), nowIso(), team.taskId).run().catch(() => null);
+          taskClosed = Boolean(r);
+        }
+        return { ok: true, note: `اتقفل فريق «${team.title}» والملخص اتنشر في الغرفة الرئيسية`, data: { team, mainRoomMessageId: mainMessage?.id ?? null, taskClosed } };
+      }
+      return { ok: false, note: 'action لازم تكون create أو post أو read أو list أو close' };
     } },
   { id: 'deal.feature', ar: 'نشر عروض متأكد منها في «صيد اليوم»', tier: 'auto', critic: true, perDay: 6, desc: 'Publish verified deals to the homepage «صيد اليوم» (server re-verifies; can be rolled back).', args: '{"ids":["id1","id2"]}',
     run: async (c, a) => {

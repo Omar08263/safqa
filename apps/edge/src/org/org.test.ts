@@ -173,9 +173,10 @@ describe('mcp server', () => {
     expect(profile.id).toBe(MCP_DEPUTY_CUE_ID);
     expect(AGENTS.some((agent) => agent.id === MCP_DEPUTY_CUE_ID)).toBe(false);
     const expectedToolIds = TOOLS.map((tool) => tool.id);
-    expect(expectedToolIds).toHaveLength(31);
+    // 33 since the Agents' Hall upgrade (2026-12-06): + team.dm + team.room (auto tier).
+    expect(expectedToolIds).toHaveLength(33);
     expect(TOOLS.filter((tool) => tool.tier === 'read')).toHaveLength(13);
-    expect(TOOLS.filter((tool) => tool.tier === 'auto')).toHaveLength(9);
+    expect(TOOLS.filter((tool) => tool.tier === 'auto')).toHaveLength(11);
     expect(TOOLS.filter((tool) => tool.tier === 'approval')).toHaveLength(9);
     expect(profile.tools).toEqual(expectedToolIds);
     const ids = mcpAllowedToolIds(

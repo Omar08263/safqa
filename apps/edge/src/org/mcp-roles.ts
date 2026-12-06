@@ -22,6 +22,9 @@ const BLACK_CUE_DEPUTY_TOOLS = [
   'agents.run',
   'agents.configure',
   'team.chat',
+  // Agents' Hall upgrade (Omar's order 2026-12-06): deliberate expansion — DM threads + team rooms.
+  'team.dm',
+  'team.room',
   'deal.feature',
   'notify.optin',
   'banner.image',

@@ -43,6 +43,19 @@ The owner and authorized MCP clients share one persistent room in Safqa Hub. For
 Messages are capped at 1,500 characters and the room keeps the latest 120. `agents_run` and `agents_configure` are available only
 when that control scope is granted. Each client is checked against its bound role and current owner tool permissions on every call,
 not only in `tools/list`. Sensitive proposal actions require the role-tools scope and still need the owner's approval.
+
+### DM threads, team rooms, and the Chief (Agents' Hall upgrade, 2026-12-06)
+
+- `team_dm` — private 1:1 threads between agents: `open {to}`, `send {to|threadId, message}`, `read {to|threadId, limit}`,
+  `list {}`. One thread per pair; only the two parties can send; owner/deputy may read for oversight. Stored in OrgDO
+  storage (no Turso cost), max 40 threads × 60 messages.
+- `team_room` — task team rooms with a leader: `create {title, leader, members[], taskId?}`, `post {teamId, message}`,
+  `read {teamId, limit}`, `list {}`, `close {teamId, summary}` (leader only; the summary is posted to the main room and
+  the linked board task is closed). Max 20 teams × 8 members × 80 messages.
+- `chief` (الشيف) — a lead org agent (reports to `mudir`) that coordinates team rooms: distributes board tasks to teams,
+  follows execution, and aggregates results back to the main room.
+- Scope rules mirror `team_chat`: `read`/`list` work with read scope; writes need agent-control scope; reads stay
+  available while the kill switch is on.
 Tools marked for critic review (`deal_feature`, `notify_optin`, `github_pr`) run only after the critic approves. A veto, unclear response,
 disabled critic, or unavailable model creates a pending owner proposal instead of executing the tool.
 

@@ -8,7 +8,7 @@ export const MCP_CONTROL_TOOLS = ['agents.run', 'agents.configure'] as const;
 export const DEPUTY_ID = 'deputy';
 /** Roles that may hold the agent-control scope (run/configure agents + send room messages). */
 export const isControlRole = (id?: string) => id === 'mudir' || id === DEPUTY_ID;
-const MANAGER_READ_TOOLS = ['agents.status', 'team.chat'] as const;
+const MANAGER_READ_TOOLS = ['agents.status', 'team.chat', 'team.dm', 'team.room'] as const;
 const isTier = (tier: string) =>
   tier === 'read' || tier === 'auto' || tier === 'approval';
 
@@ -60,7 +60,7 @@ export function mcpCanListTool(
   if (!tool || !isTier(tool.tier)) return false;
   if ((MCP_CONTROL_TOOLS as readonly string[]).includes(toolId))
     return scopes.includes('control');
-  if (toolId === 'team.chat') return true; // read is available with read scope; send is checked at call time
+  if (toolId === 'team.chat' || toolId === 'team.dm' || toolId === 'team.room') return true; // read is available with read scope; send is checked at call time
   return tool.tier === 'read' || scopes.includes('auto');
 }
 
@@ -77,7 +77,7 @@ export function mcpCanCall(
   if (!tool || !isTier(tool.tier)) return false;
   if ((MCP_CONTROL_TOOLS as readonly string[]).includes(toolId))
     return scopes.includes('control');
-  if (toolId === 'team.chat')
-    return args.action === 'read' || scopes.includes('control');
+  if (toolId === 'team.chat' || toolId === 'team.dm' || toolId === 'team.room')
+    return args.action === 'read' || args.action === 'list' || scopes.includes('control');
   return tool.tier === 'read' || scopes.includes('auto');
 }
