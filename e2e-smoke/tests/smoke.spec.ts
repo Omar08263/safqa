@@ -170,7 +170,7 @@ test('status: /status renders without crashing, even with partial API data @smok
   page.on('pageerror', (e) => errors.push(String(e)));
   await goto(page, '/status');
   await expect(page.getByText('Something went wrong!')).toHaveCount(0);
-  await expect(page.getByText('حالة الخدمة')).toBeVisible({ timeout: 90_000 });
+  await expect(page.getByRole('heading', { name: 'نبض صفقة' })).toBeVisible({ timeout: 90_000 });
   // At least one status section renders (check rows, D1 budget, or failover card).
   await expect(page.getByText(/الموقع|قاعدة البيانات|الكتالوج|لوحة التحكم|ميزانية قاعدة البيانات|بيرد دلوقتي من/).first()).toBeVisible({ timeout: 90_000 });
   // No uncaught exception at any point during load/render.
