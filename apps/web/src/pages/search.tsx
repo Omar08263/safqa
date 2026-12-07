@@ -37,11 +37,11 @@ export function SearchPage({ search }: { search: SearchFilters }) {
   if (res.isError) return <LegacySearchPage search={search} />;
   const update = (patch: SearchFilters) => void navigate({ to: '/search', search: { ...search, ...patch } });
   const d = res.data;
-  const catName = (slug: string) => { const c = meta.data?.categories.find((x) => x.slug === slug); return c ? `${c.emoji} ${locale === 'ar' ? c.nameAr : c.nameEn}` : slug; };
-  const storeName = (slug: string) => { const st = meta.data?.stores.find((x) => x.slug === slug); return st ? (locale === 'ar' ? st.nameAr : st.nameEn) : slug; };
+  const catName = (slug: string) => { const c = meta.data?.categories?.find((x) => x.slug === slug); return c ? `${c.emoji} ${locale === 'ar' ? c.nameAr : c.nameEn}` : slug; };
+  const storeName = (slug: string) => { const st = meta.data?.stores?.find((x) => x.slug === slug); return st ? (locale === 'ar' ? st.nameAr : st.nameEn) : slug; };
   return (
     <div>
-      <SearchTop search={search} count={d?.total ?? d?.items.length} />
+      <SearchTop search={search} count={d?.total ?? d?.items?.length ?? 0} />
       {search.q ? <SemanticBoost query={search.q} /> : null}
       {d?.fuzzy ? <p className="mb-3 rounded-2xl bg-primary/10 px-4 py-2 text-sm">{tr(`ملقيناش «${search.q}» بالظبط — دي أقرب نتايج (بنستحمل الأخطاء الإملائية 😉)`, `No exact match for “${search.q}” — closest results`)}</p> : null}
       <div className="ds-search grid gap-6 lg:grid-cols-[240px_1fr]">
@@ -50,7 +50,7 @@ export function SearchPage({ search }: { search: SearchFilters }) {
             <p className="mb-2 text-sm font-bold">{tr('القسم', 'Category')}</p>
             <div className="flex flex-wrap gap-1.5">
               <button type="button" onClick={() => update({ category: undefined })} className={`press rounded-full px-3 py-1 text-xs font-semibold ${!search.category ? 'bg-foreground text-background' : 'bg-accent'}`}>{tr('الكل', 'All')}</button>
-              {(d?.facets?.categories ?? meta.data?.categories.filter((c) => c.n).map((c) => ({ id: c.slug, n: c.n })) ?? []).map((f) => (
+              {(d?.facets?.categories ?? (meta.data?.categories ?? []).filter((c) => c.n).map((c) => ({ id: c.slug, n: c.n })) ?? []).map((f) => (
                 <button key={f.id} type="button" onClick={() => update({ category: f.id })} className={`press rounded-full px-3 py-1 text-xs font-semibold ${search.category === f.id ? 'bg-foreground text-background' : 'bg-accent'}`}>{catName(f.id)} <span className="num opacity-60">{f.n}</span></button>
               ))}
             </div>

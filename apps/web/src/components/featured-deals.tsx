@@ -2,6 +2,7 @@
 import { Link } from '@tanstack/react-router';
 import { Target } from 'lucide-react';
 import { flagOn, flagValue } from '../lib/remote';
+import { num } from '../lib/status-guards';
 import { useState } from 'react';
 import { useTr } from '../lib/tr';
 
@@ -27,7 +28,7 @@ export function FeaturedDeals() {
               <span className="absolute start-2 top-2 rounded-full bg-emerald-600 px-2 py-0.5 text-xs font-extrabold text-white">−{d.pct}%</span>
             </div>
             <p className="line-clamp-2 text-sm font-semibold">{d.title}</p>
-            <p className="mt-1"><b className="text-lg text-primary">{d.price.toLocaleString('en-US')} ج</b> <s className="text-xs text-muted-foreground">{d.old.toLocaleString('en-US')}</s></p>
+            <p className="mt-1"><b className="text-lg text-primary">{num(d.price)} ج</b> <s className="text-xs text-muted-foreground">{num(d.old)}</s></p>
             <p className="line-clamp-2 text-[11px] text-muted-foreground">{d.store ? `${d.store} · ` : ''}{d.why}</p>
           </Link>
         ))}

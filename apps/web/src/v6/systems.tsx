@@ -33,7 +33,7 @@ export function SystemsPage() {
             <li key={s.id} className="rounded-3xl border border-border bg-card p-4">
               <p className="flex items-center justify-between gap-2 text-lg font-bold"><span>{s.emoji} {locale === 'ar' ? s.nameAr : s.nameEn}</span><span className={`rounded-full px-2 py-0.5 text-xs font-bold ${s.on ? 'bg-palm/15 text-palm' : 'bg-accent text-muted'}`}>{s.on ? tr('شغّال', 'On') : tr('متوقف', 'Off')}</span></p>
               <p className="mt-1 text-sm">{locale === 'ar' ? s.forUsers : FOR_EN[s.id] ?? s.forUsers}</p>
-              <p className="t-meta mt-2">{tr('مبني على فكرة', 'Built on')}: <a href={s.oss.url} target="_blank" rel="noopener noreferrer" className="font-semibold text-primary">{s.oss.name}</a> · {s.oss.license}</p>
+              <p className="t-meta mt-2">{tr('مبني على فكرة', 'Built on')}: <a href={s.oss?.url ?? '#'} target="_blank" rel="noopener noreferrer" className="font-semibold text-primary">{s.oss?.name ?? ''}</a> · {s.oss?.license ?? ''}</p>
               {LINKS[s.id] ? <Link to={LINKS[s.id]!.to} className="mt-2 inline-block text-sm font-bold text-primary">{locale === 'ar' ? LINKS[s.id]!.ar : LINKS[s.id]!.en} ←</Link> : null}
             </li>
           ))}

@@ -54,7 +54,7 @@ function Radar() {
       <p className="text-sm">{tr('بنقارن «السعر قبل الخصم» اللي المتجر كاتبه بأعلى سعر شفناه فعلاً، وبنكشف لو السعر اتغلّى قبل «الخصم» بأيام.', 'We compare the store\'s "was" price with the highest price we actually saw, and catch prices raised just before a "sale".')} <span className="t-meta">({tr(`اتفحص ${q.data?.scanned ?? 0} منتج عليه خصم`, `${q.data?.scanned ?? 0} discounted products scanned`)})</span></p>
       {q.data?.items.length ? (
         <>
-          <ul className="space-y-2">{q.data.items.slice(0, 8).map((p) => <li key={p.id} className="rounded-2xl bg-destructive/10 px-4 py-2 text-sm"><Link to="/p/$id" params={{ id: p.id }} className="font-bold hover:underline">{localized(locale, { ar: p.titleAr, en: p.titleEn })}</Link> — {locale === 'ar' ? p.fake.ar : p.fake.en}</li>)}</ul>
+          <ul className="space-y-2">{q.data.items.slice(0, 8).map((p) => <li key={p.id} className="rounded-2xl bg-destructive/10 px-4 py-2 text-sm"><Link to="/p/$id" params={{ id: p.id }} className="font-bold hover:underline">{localized(locale, { ar: p.titleAr, en: p.titleEn })}</Link> — {locale === 'ar' ? p.fake?.ar ?? '' : p.fake?.en ?? ''}</li>)}</ul>
           <CardGrid items={q.data.items} showVotes={false} />
         </>
       ) : <Empty e="✅" ar="مفيش خصم وهمي مؤكد لحد دلوقتي. الرادار بيقوى كل يوم مع تراكم تاريخ الأسعار (بدأنا التسجيل نوفمبر 2026)." en="No confirmed fake discounts yet. The radar gets sharper daily as price history accumulates (recording since Nov 2026)." />}
@@ -70,7 +70,7 @@ function Wars() {
   return q.data?.items.length ? (
     <div className="space-y-3">
       <p className="text-sm">{tr('منتجات متجرين أو أكتر بيكسّروا سعرها على بعض في آخر أسبوعين — غالبًا السعر لسه هينزل.', 'Products two or more stores keep undercutting each other on (last 2 weeks): prices may fall further.')}</p>
-      <ul className="space-y-2">{q.data.items.map((p) => <li key={p.id} className="flex flex-wrap items-center gap-2 rounded-2xl border border-border bg-card px-4 py-2 text-sm"><span>⚔️</span><Link to="/p/$id" params={{ id: p.id }} className="font-bold hover:underline">{localized(locale, { ar: p.titleAr, en: p.titleEn })}</Link>{p.war.map((s) => <span key={s.slug} className="rounded-full bg-accent px-2 py-0.5 text-xs">{locale === 'ar' ? s.nameAr : s.nameEn} ×{s.drops}</span>)}</li>)}</ul>
+      <ul className="space-y-2">{q.data.items.map((p) => <li key={p.id} className="flex flex-wrap items-center gap-2 rounded-2xl border border-border bg-card px-4 py-2 text-sm"><span>⚔️</span><Link to="/p/$id" params={{ id: p.id }} className="font-bold hover:underline">{localized(locale, { ar: p.titleAr, en: p.titleEn })}</Link>{(p.war ?? []).map((s) => <span key={s.slug} className="rounded-full bg-accent px-2 py-0.5 text-xs">{locale === 'ar' ? s.nameAr : s.nameEn} ×{s.drops}</span>)}</li>)}</ul>
     </div>
   ) : <Empty e="🕊️" ar="مفيش حروب أسعار دلوقتي. أول ما متجرين يبدأوا يكسّروا على بعض هتظهر هنا." en="No price wars right now. They show up as soon as two stores start undercutting each other." />;
 }

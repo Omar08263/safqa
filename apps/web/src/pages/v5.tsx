@@ -12,6 +12,7 @@ import { CountUp, PageHeader, Skeleton, confetti, useToast } from '../fx/fx';
 import { signedInToBackend } from '../lib/edge';
 import { usePrefs } from '../lib/prefs';
 import { useSession } from '../lib/session';
+import { num } from '../lib/status-guards';
 import { Money, NumText } from '../lib/money';
 import { useTr } from '../lib/tr';
 import { ago, noteInterest, noteView, useLiveDrops, useV5Deals, useV5Meta, useV5Product, v5, type V5Card } from '../lib/v5';
@@ -64,7 +65,7 @@ export function HotPage({ cat, sort = 'heat' }: { cat?: string; sort?: string })
   const tr = useTr();
   const navigate = useNavigate();
   const q = useV5Deals(cat, sort);
-  const items = useMemo(() => q.data?.pages.flatMap((p) => p.items) ?? [], [q.data]);
+  const items = useMemo(() => q.data?.pages.flatMap((p) => p.items ?? []) ?? [], [q.data]);
   const set = (p: { cat?: string; sort?: string }) => void navigate({ to: '/hot', search: { cat, sort, ...p } });
   const sorts = [['heat', '🔥 الأسخن', '🔥 Hottest'], ['drop', '📉 نزل حالًا', '📉 Just dropped'], ['new', '🆕 جديد', '🆕 New'], ['price', '💸 الأرخص', '💸 Cheapest']] as const;
   return (
@@ -149,9 +150,23 @@ export function V5ProductPage({ id }: { id: string }) {
   if (q.isPending) return <div className="space-y-6" aria-busy="true"><div className="t-meta flex h-4 items-center"><Skeleton className="h-3 w-32" /></div><div className="grid gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]"><div><Skeleton className="aspect-square w-full rounded-3xl" /><div className="mt-2 h-6" /></div><div className="space-y-4"><Skeleton className="h-8 w-3/4" /><Skeleton className="h-36 w-full rounded-3xl" /><Skeleton className="h-12 w-2/3 rounded-full" /><Skeleton className="h-40 w-full rounded-3xl" /></div></div></div>;
   if (q.isError && String(q.error).includes('v5 404')) return <ProductNotFound />;
   if (q.isError || !p) return <Offline onRetry={() => q.refetch()} />;
-  const offer = p.bestOffer!;
   const cat = p.category ?? { slug: 'other', nameAr: 'متنوع', nameEn: 'Other' };
   const title = localized(locale, { ar: p.titleAr, en: p.titleEn });
+  // 2026-12-07 (whole-site sweep, P0): the product exists but has no live
+  // offers — show a "no prices right now" state, never crash on bestOffer!.
+  const offer = p.bestOffer;
+  if (!offer || !offer.store || typeof offer.priceEgp !== 'number') {
+    return (
+      <div className="space-y-6">
+        <div>
+          {p.brand ? <p className="text-sm font-bold uppercase tracking-wide text-primary">{p.brand}</p> : null}
+          <h1 className="mt-1 text-2xl font-bold leading-tight sm:text-3xl">{title}</h1>
+          <p className="t-meta mt-2">{tr('المنتج ده موجود بس مفيش أسعار حية ليه دلوقتي — جرّب تاني كمان شوية أو شوف البدائل تحت.', 'This product exists but has no live prices right now — check back soon or see the alternatives below.')}</p>
+        </div>
+        {p.similar.length ? <section><h2 className="mb-3 text-lg font-bold">{tr('بدائل من نفس القسم', 'Similar picks')}</h2><CardGrid items={p.similar} showVotes={false} /></section> : null}
+      </div>
+    );
+  }
   const share = `${location.origin}/p/${p.id}`;
   const saving = p.offers.length > 1 ? Math.max(...p.offers.filter((o) => o.inStock).map((o) => o.priceEgp)) - offer.priceEgp : 0;
   return (
@@ -304,11 +319,11 @@ export function CouponsPage() {
       <PageHeader kicker={tr('كوبونات وتخفيضات', 'Coupons & sales')} title={tr('مركز الكوبونات 🎟️', 'Coupons hub 🎟️')} lede={tr('كوبونات بيشاركها المجتمع مع نسبة نجاحها الحقيقية، وتحت منها تخفيضات المتاجر نفسها من بياناتهم الرسمية.', 'Community coupons with real success rates, plus the stores’ own sales from their feeds.')} icon={<Tag className="h-6 w-6" />} />
       <section className="space-y-3">
         <h2 className="text-lg font-bold">{tr('كوبونات المجتمع', 'Community coupons')}</h2>
-        {q.isPending ? <Skeleton className="h-24 w-full" /> : q.isError ? <Offline onRetry={() => q.refetch()} /> : !q.data.coupons.length ? (
+        {q.isPending ? <Skeleton className="h-24 w-full" /> : q.isError ? <Offline onRetry={() => q.refetch()} /> : !(q.data?.coupons ?? []).length ? (
           <p className="rounded-3xl border border-dashed border-border p-6 text-center text-muted">{tr('لسه محدش شارك كوبون — كن أول واحد 👇 (مش هنحط كوبونات وهمية)', 'No coupons yet — be the first 👇 (we never post fake ones)')}</p>
         ) : (
           <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {q.data.coupons.map((c) => {
+            {(q.data?.coupons ?? []).map((c) => {
               const total = c.worked + c.failed;
               return (
                 <li key={c.id} className="rounded-3xl border border-dashed border-primary/60 bg-card p-4">
@@ -473,13 +488,13 @@ export function HealthPanel() {
         <table className="w-full text-sm">
           <thead className="t-meta text-start"><tr><th className="p-3 text-start">{tr('المتجر', 'Store')}</th><th className="p-3 text-start">{tr('منتجات', 'Products')}</th><th className="p-3 text-start">{tr('آخر فحص', 'Last check')}</th><th className="p-3 text-start">{tr('أقدم سعر', 'Oldest price')}</th><th className="p-3 text-start">{tr('الطريقة', 'Method')}</th></tr></thead>
           <tbody>
-            {h.stores.map((s) => {
+            {(h.stores ?? []).map((s) => {
               const newest = ageMin(s.newestCheck); const oldest = ageMin(s.oldestCheck);
               const dot = s.pausedUntil ? 'bg-destructive' : newest != null && newest < 180 ? 'bg-palm' : newest != null && newest < 1440 ? 'bg-saffron' : 'bg-muted';
               return (
                 <tr key={s.store} className="border-t border-border">
                   <td className="p-3 font-semibold"><span className={`me-2 inline-block h-2.5 w-2.5 rounded-full ${dot}`} aria-hidden="true" />{s.store}</td>
-                  <td className="num p-3">{s.products.toLocaleString(locale === 'ar' ? 'ar-EG' : 'en-US')}</td>
+                  <td className="num p-3">{num(s.products)}</td>
                   <td className="p-3">{ageTxt(newest)}</td>
                   <td className="p-3">{ageTxt(oldest)}</td>
                   <td className="p-3">{s.pausedUntil ? tr('متوقف مؤقتًا (المتجر طلب نهدى)', 'paused (store asked us to slow down)') : s.feed ? tr('فيد رسمي · كل 10 دقايق', 'official feed · every 10 min') : tr('خريطة الموقع + JSON-LD', 'sitemap + JSON-LD')}</td>
@@ -490,7 +505,7 @@ export function HealthPanel() {
         </table>
       </div>
       <div className="grid gap-3 md:grid-cols-3">
-        <div className="rounded-3xl border border-border bg-card p-4 text-sm"><p className="font-bold">🤖 {tr('وكلاء الإضافة', 'Ingestion agents')}</p>{h.ingest.length ? <ul className="mt-2 space-y-1">{h.ingest.slice(0, 6).map((x, i) => <li key={i} className="t-meta">{ageTxt(ageMin(x.at))} · {x.store} · {x.kind}: +{x.added} / ↻{x.updated}{x.note ? ` · ${x.note}` : ''}</li>)}</ul> : <p className="t-meta mt-2">{tr('أول دورة جاية خلال 10 دقايق.', 'First cycle within 10 minutes.')}</p>}</div>
+        <div className="rounded-3xl border border-border bg-card p-4 text-sm"><p className="font-bold">🤖 {tr('وكلاء الإضافة', 'Ingestion agents')}</p>{(h.ingest ?? []).length ? <ul className="mt-2 space-y-1">{(h.ingest ?? []).slice(0, 6).map((x, i) => <li key={i} className="t-meta">{ageTxt(ageMin(x.at))} · {x.store} · {x.kind}: +{x.added} / ↻{x.updated}{x.note ? ` · ${x.note}` : ''}</li>)}</ul> : <p className="t-meta mt-2">{tr('أول دورة جاية خلال 10 دقايق.', 'First cycle within 10 minutes.')}</p>}</div>
         <div className="rounded-3xl border border-border bg-card p-4 text-sm"><p className="font-bold">🎯 {tr('إعادة الفحص الذكية', 'Adaptive recrawl')}</p><p className="t-meta mt-2">{h.recrawl ? tr(`آخر دورة ${ageTxt(ageMin(h.recrawl.at))} · ${h.recrawl.checked} منتج`, `last ${ageTxt(ageMin(h.recrawl.at))} · ${h.recrawl.checked} products`) : tr('بتبدأ مع أول دورة.', 'Starts with the first cycle.')}</p><p className="t-meta mt-1">{tr('المراقَب كل ساعة، السخن كل 90 دقيقة–3 ساعات، الباقي كل 6 ساعات.', 'Watched hourly, hot every 90 min–3 h, the rest every 6 h.')}</p></div>
         <div className="rounded-3xl border border-border bg-card p-4 text-sm"><p className="font-bold">🩹 {tr('مستخرج بيصلّح نفسه', 'Self-healing extractor')}</p><p className="t-meta mt-2">{tr(`متاجر اتصلّح استخراجها بالذكاء الاصطناعي: ${Object.keys(h.selfHealedHosts ?? {}).length}`, `Hosts healed by AI: ${Object.keys(h.selfHealedHosts ?? {}).length}`)}</p><p className="t-meta mt-1">{tr(`نزول أسعار آخر 24 ساعة: ${h.drops24h}`, `Drops in last 24 h: ${h.drops24h}`)}</p></div>
       </div>

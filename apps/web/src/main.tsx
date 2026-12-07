@@ -67,7 +67,10 @@ if (afterBoot) router.history.replace(afterBoot);
 const ref = new URLSearchParams(window.location.search).get('ref');
 if (ref) {
   const key = 'safqa.referral.v1';
-  const current = JSON.parse(window.localStorage.getItem(key) ?? '{}');
+  // 2026-12-07 (whole-site sweep, P1): a corrupt value in this key + ?ref=
+  // threw at boot and the whole app never mounted (blank page).
+  let current: { code?: string; referredBy?: string } = {};
+  try { current = JSON.parse(window.localStorage.getItem(key) ?? '{}'); } catch { current = {}; }
   if (current.code !== ref && !current.referredBy)
     window.localStorage.setItem(
       key,

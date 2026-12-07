@@ -8,6 +8,7 @@ import { Card, PageHeader, Skeleton } from '../fx/fx';
 import { communityBadges, rankOf } from '../lib/community';
 import { signedInToBackend } from '../lib/edge';
 import { usePrefs } from '../lib/prefs';
+import { num } from '../lib/status-guards';
 import { useTr } from '../lib/tr';
 import { thisMonth, useFollowCount, useFollowingFeed, useLeaderboard, useMember, useMyFollows, useReport } from './api';
 import { FollowButton } from './social';
@@ -33,11 +34,11 @@ export function LeaderboardPage() {
       <div className="flex gap-2" role="tablist">
         {(['week', 'all'] as const).map((p) => <button key={p} type="button" role="tab" aria-selected={period === p} onClick={() => setPeriod(p)} className={`press rounded-full border px-4 py-2 text-sm font-bold ${period === p ? 'border-transparent bg-foreground text-background' : 'border-border bg-card'}`}>{p === 'week' ? tr('الأسبوع ده', 'This week') : tr('كل الوقت', 'All time')}</button>)}
       </div>
-      {q.isPending ? <Skeleton className="h-64 w-full rounded-3xl" /> : q.isError ? <Empty emoji="📡" text={tr('مش قادرين نجيب الترتيب دلوقتي — جرّب كمان شوية', 'Could not load the ranking right now')} /> : !q.data.items.length ? (
+      {q.isPending ? <Skeleton className="h-64 w-full rounded-3xl" /> : q.isError ? <Empty emoji="📡" text={tr('مش قادرين نجيب الترتيب دلوقتي — جرّب كمان شوية', 'Could not load the ranking right now')} /> : !(q.data?.items ?? []).length ? (
         <Empty emoji="🎯" text={period === 'week' ? tr('لسه محدش جمع نقط الأسبوع ده — شارك عرض أو قيّم منتج وتبقى الأول', 'No points yet this week — be the first') : tr('لسه مفيش أعضاء بنقط', 'No members with points yet')} />
       ) : (
         <ol className="divide-y divide-border overflow-hidden rounded-3xl border border-border bg-card" data-qa="leaderboard">
-          {q.data.items.map((r) => {
+          {(q.data?.items ?? []).map((r) => {
             const rk = rankOf(r.member.xp);
             return (
               <li key={r.member.id}>
@@ -45,7 +46,7 @@ export function LeaderboardPage() {
                   <span className="w-9 flex-none text-center text-xl font-bold">{MEDAL[r.rank - 1] ?? <bdi className="num text-base text-muted">{r.rank}</bdi>}</span>
                   <Avatar name={r.member.name} picture={r.member.picture} />
                   <div className="min-w-0 flex-1"><p className="flex items-center gap-1 truncate font-bold">{r.member.name} <VerifiedMark userId={r.member.id} size={15} /></p><p className="t-meta">{rk.emoji} {tr(rk.ar, rk.en)}</p></div>
-                  <span className="text-end"><bdi className="num text-lg font-black">{r.points.toLocaleString('en-US')}</bdi><span className="block text-[11px] text-muted">{tr('نقطة', 'pts')}</span></span>
+                  <span className="text-end"><bdi className="num text-lg font-black">{num(r.points)}</bdi><span className="block text-[11px] text-muted">{tr('نقطة', 'pts')}</span></span>
                 </Link>
               </li>
             );

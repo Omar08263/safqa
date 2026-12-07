@@ -7,6 +7,7 @@ import { EDGE_URL, edge } from './edge';
 import { takeEarly } from './early';
 import { play } from './sound';
 import { fallback, rememberGood } from './fallback';
+import { normalizeV5Product } from './v5-guards';
 
 export interface V5Extra { heat: number; hot: number; cold: number; low: number | null; med30: number | null; dropPct: number | null; dropAt: string | null; firstSeen: string; checkedAt: string | null }
 export type V5Card = ProductCard & { image?: string | null; /** store the photo came from (may differ from the best-price store) */ imageStore?: string | null; condition?: string; v5?: V5Extra };
@@ -15,7 +16,7 @@ export interface Prediction { verdict: 'buy' | 'wait' | 'fair' | 'unknown'; conf
 export interface DnaFactor { key: string; points: number; ar: string; en: string; tone: 'good' | 'bad' | 'neutral' }
 export interface FakeInfo { flag: boolean; kind?: string; ar: string; en: string }
 export interface SeasonInfo { ar: string; en: string; days: number | null; active: { id: string; ar: string; en: string } | null; next?: { id: string; ar: string; en: string; from: string } }
-export type V5Product = V5Card & { dna?: { score: number; grade: string; factors: DnaFactor[] }; fake?: FakeInfo; season?: SeasonInfo; war?: { stores: number; drops: number } | null; specs: Record<string, unknown>; offers: V5Offer[]; history: { at: string; price: number; store: string }[]; series: { at: string; price: number }[]; prediction: Prediction; similar: V5Card[]; votes: { hot: number; cold: number } };
+export type V5Product = V5Card & { dna?: { score: number; grade: string; factors: DnaFactor[] }; fake?: FakeInfo; season?: SeasonInfo; war?: { stores: number; drops: number } | null; specs: Record<string, unknown>; offers: V5Offer[]; history: { at: string; price: number; store: string }[]; series: { at: string; price: number }[]; prediction: Prediction | null; similar: V5Card[]; votes: { hot: number; cold: number } };
 export interface V5Meta { products?: number; offers?: number; stores: { slug: string; nameAr: string; nameEn: string; domain: string; kind: string; products: number; lastCrawl: string | null }[]; categories: { slug: string; nameAr: string; nameEn: string; emoji: string; n: number }[]; at?: string; drops24: number; amazon: boolean; noon: boolean }
 export interface SearchRes { items: V5Card[]; page: number; more: boolean; total: number | null; fuzzy: boolean; query?: string; facets?: { categories: { id: string; n: number }[]; stores: { id: string; n: number }[] }; /** keyset cursor for the next browse page (2026-12-03); null = use page/OFFSET */ nextCursor?: string | null }
 export interface Drop { dropId: number; old: number; new: number; pct: number; at: string; store: { slug: string; nameAr: string; nameEn: string }; product: V5Card }
@@ -74,7 +75,10 @@ export const v5 = {
   deals: (o: { cat?: string; sort?: string; page?: number; limit?: number; cursor?: string }) => get<SearchRes>(`/api/v5/deals?${qs(o)}`),
   homeDeals: () => get<HomeDealsRes>('/api/v5/home-deals'),
   feed: (o: { cats?: string; brands?: string; max?: number }) => get<{ items: V5Card[]; personalised: boolean }>(`/api/v5/feed?${qs(o)}`),
-  product: (id: string) => takeEarly<V5Product>(id) ?? get<V5Product>(`/api/v5/product/${id}`),
+  // 2026-12-07 (whole-site sweep): every product payload is normalized at the
+  // client boundary — a partial shape (missing offers/history/votes/prediction)
+  // can never reach a page that maps over it.
+  product: async (id: string) => normalizeV5Product(await (takeEarly<V5Product>(id) ?? get<V5Product>(`/api/v5/product/${id}`))),
   compare: (ids: string[]) => get<{ items: V5Product[] }>(`/api/v5/compare?ids=${ids.join(',')}`),
   drops: (since = 0, limit = 30) => get<{ items: Drop[]; last: number }>(`/api/v5/drops?${qs({ since, limit })}`),
   coupons: (store?: string) => get<{ coupons: { id: string; store: { slug: string; nameAr: string; nameEn: string }; code: string | null; title: string; expires: string | null; worked: number; failed: number; created_at: string }[]; storeSales: V5Card[] }>(`/api/v5/coupons?${qs({ store })}`),
@@ -157,7 +161,9 @@ export function useLiveDrops(max = 12) {
         es = new EventSource(`${EDGE_URL}/api/v5/live?since=${last.current}`);
         es.addEventListener('hello', () => setLive(true));
         es.addEventListener('drops', (e) => {
-          const fresh = JSON.parse((e as MessageEvent).data) as Drop[];
+          let fresh: Drop[];
+          try { fresh = JSON.parse((e as MessageEvent).data) as Drop[]; } catch { return; } // a corrupt SSE message kills the live stream only if it throws (2026-12-07)
+          if (!Array.isArray(fresh)) return;
           last.current = Math.max(last.current, ...fresh.map((x) => x.dropId));
           if (fresh.length) { setFlash(Date.now()); if (document.visibilityState === 'visible') play('deal'); }
           setItems((cur) => [...fresh, ...cur.filter((c) => !fresh.some((f) => f.dropId === c.dropId))].slice(0, max));
@@ -190,7 +196,7 @@ export async function v5AsDetail(id: string) {
   return {
     ...p,
     median30: p.v5?.med30 ?? null,
-    min90: p.prediction.low90 ?? p.v5?.low ?? null,
+    min90: p.prediction?.low90 ?? p.v5?.low ?? null,
     offers: p.offers.map((o) => ({ id: `${id}-${o.store.slug}`, store: o.store, url: o.url, priceEgp: o.priceEgp, listPriceEgp: o.listPriceEgp, inStock: o.inStock, checkedAt: o.checkedAt })),
   };
 }
@@ -200,7 +206,7 @@ export async function v5AsHistory(id: string) {
 }
 export async function v5AsPrediction(id: string) {
   const p = await v5.product(id);
-  return { recommendation: p.prediction.verdict === 'buy' ? 'buy_now' : p.prediction.verdict === 'wait' ? 'wait' : 'unknown' };
+  return { recommendation: p.prediction?.verdict === 'buy' ? 'buy_now' : p.prediction?.verdict === 'wait' ? 'wait' : 'unknown' };
 }
 
 // ---------------- auto price tracking for everything you view (on this device; synced if signed in) ----------------

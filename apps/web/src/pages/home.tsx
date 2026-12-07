@@ -89,7 +89,7 @@ export function HomePage() {
                     (seeded from this device's last good meta — see useV5Meta). It must never
                     fall back to the bundled snapshot count (229) while meta is in flight;
                     until a real count exists, neutral text without any number. */}
-                {v5meta?.products ? tr(`بنتابع ${v5meta.products.toLocaleString('en')} منتج و${(v5meta.offers ?? 0).toLocaleString('en')} عرض في ${v5meta.stores.filter((s) => s.products).length} متاجر مصرية`, `Tracking ${v5meta.products.toLocaleString('en')} products and ${(v5meta.offers ?? 0).toLocaleString('en')} offers across ${v5meta.stores.filter((s) => s.products).length} Egyptian stores`) : tr('بنتابع أسعار المنتجات في متاجر مصرية', 'Tracking product prices across Egyptian stores')}
+                {v5meta?.products ? tr(`بنتابع ${v5meta.products.toLocaleString('en')} منتج و${(v5meta.offers ?? 0).toLocaleString('en')} عرض في ${(v5meta.stores ?? []).filter((s) => s.products).length} متاجر مصرية`, `Tracking ${v5meta.products.toLocaleString('en')} products and ${(v5meta.offers ?? 0).toLocaleString('en')} offers across ${(v5meta.stores ?? []).filter((s) => s.products).length} Egyptian stores`) : tr('بنتابع أسعار المنتجات في متاجر مصرية', 'Tracking product prices across Egyptian stores')}
               </span>
               <PriceFreshness className="ms-2 mt-2 sm:mt-0" />
             <p className="mt-5 text-[15px] font-semibold text-muted" data-testid="greeting">

@@ -79,7 +79,11 @@ export function V5DealCard({ product, index = 0, showVotes = true }: { product: 
   const tr = useTr();
   const compare = useCompare();
   const toast = useToast();
-  const offer = product.bestOffer!;
+  // 2026-12-07 (whole-site sweep, P0): bestOffer is nullable by schema and the
+  // server returns null for a product with no offers — a card without a price
+  // renders nothing instead of crashing the whole list (v4 DealCard pattern).
+  const offer = product.bestOffer;
+  if (!offer || !offer.store || typeof offer.priceEgp !== 'number' || !Number.isFinite(offer.priceEgp)) return null;
   const x = product.v5;
   const ar = locale === 'ar';
   const title = localized(locale, { ar: product.titleAr, en: product.titleEn });
@@ -162,13 +166,18 @@ export function LiveTicker() {
   );
 }
 
-export function PredictionCard({ p }: { p: Prediction }) {
+export function PredictionCard({ p }: { p: Prediction | null | undefined }) {
   const { locale } = usePrefs();
   const tr = useTr();
   const ar = locale === 'ar';
-  const conf = Math.round(p.confidence * 100);
+  // 2026-12-07 (whole-site sweep, P1): a missing prediction or an unknown
+  // verdict renders nothing — destructuring map[p.verdict] crashed the page.
+  if (!p) return null;
+  const conf = Math.round((typeof p.confidence === 'number' ? p.confidence : 0) * 100);
   const map = { buy: ['اشتري دلوقتي', 'Buy now', 'var(--palm)', '🟢'], wait: ['استنى شوية', 'Wait', 'var(--clay)', '⏳'], fair: ['سعر عادي', 'Fair price', 'var(--saffron)', '⚖️'], unknown: ['لسه بنتعلم', 'Learning', 'var(--muted)', '🔭'] } as const;
-  const [la, le, color, emoji] = map[p.verdict];
+  const entry = map[p.verdict as keyof typeof map];
+  if (!entry) return null;
+  const [la, le, color, emoji] = entry;
   return (
     <div className="relative overflow-hidden rounded-3xl border border-border bg-card p-4">
       <div className="pointer-events-none absolute -end-10 -top-10 h-32 w-32 rounded-full opacity-20 blur-2xl" style={{ background: color }} />

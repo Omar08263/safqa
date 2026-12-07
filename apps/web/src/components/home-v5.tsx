@@ -31,7 +31,7 @@ export function HomeV5() {
   const stats = [
     { v: m?.products ?? 0, l: tr('منتج من متاجر مصرية', 'products from Egyptian stores'), icon: Database },
     { v: m?.offers ?? 0, l: tr('عرض سعر متتبَّع', 'tracked price offers'), icon: Layers },
-    { v: m?.stores.filter((s) => s.products).length ?? 0, l: tr('متجر بيتحدّث تلقائي', 'auto-refreshed stores'), icon: Store },
+    { v: (m?.stores ?? []).filter((s) => s.products).length ?? 0, l: tr('متجر بيتحدّث تلقائي', 'auto-refreshed stores'), icon: Store },
     { v: m?.drops24 ?? 0, l: tr('نزول سعر آخر 24 ساعة', 'price drops in 24h'), icon: TrendingDown },
   ];
   return (
