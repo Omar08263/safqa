@@ -49,17 +49,20 @@ export function realDiscountPct(price: number | null | undefined, list: number |
   return Math.round(((list - price) / list) * 1000) / 10;
 }
 
-/** Reject bare 1-word brand-only titles (e.g. "Samsung") from homepage showcase slots. */
-export function hasQualityTitle(title: string | null | undefined): boolean {
+/** Reject bare brand-only titles (e.g. title="Samsung", brand="samsung") from homepage showcase slots. */
+export function hasQualityTitle(title: string | null | undefined, brand?: string | null): boolean {
   const t = String(title ?? '').trim();
-  return t.length >= 10 && t.split(/\s+/).length >= 2;
+  if (!t) return false;
+  const b = String(brand ?? '').trim();
+  if (b && t.toLowerCase() === b.toLowerCase()) return false;
+  return true;
 }
 
 /** A card may appear in discount sections only with a real reference (med30) and a real discount. */
 export function eligibleBest(card: HomeCard): boolean {
   const o = card.bestOffer;
   if (!o?.inStock) return false;
-  if (!hasQualityTitle(card.titleAr || card.titleEn)) return false;
+  if (!hasQualityTitle(card.titleAr || card.titleEn, card.brand)) return false;
   const price = o.priceEgp;
   if (!price || price < MIN_PRICE || price >= MAX_SANE_PRICE) return false;
   const pct = realDiscountPct(price, o.listPriceEgp);
