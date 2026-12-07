@@ -130,16 +130,51 @@ document.addEventListener('click', (e) => {
   panel.classList.remove('on');
   btn.setAttribute('aria-expanded', 'false');
 });
+const NAV_CATS = [
+  ['all', 'الكل'],
+  ['ai', '🤖 الذكاء والقيادة'],
+  ['ops', '🛒 الكتالوج والعمليات'],
+  ['community', '👥 المجتمع والمحتوى'],
+  ['sys', '🛡️ النظام والأمان'],
+];
+const TAB_CAT = {
+  hub: 'ai', decisions: 'ai', autopilot: 'ai', brain: 'ai', genius: 'ai', nexus: 'ai', agentcenter: 'ai', aiorg: 'ai', agentroom: 'ai', agentlab: 'ai', offai: 'ai',
+  catalog: 'ops', payments: 'ops', codes: 'ops', events: 'ops', reports: 'ops', deploys: 'ops',
+  members: 'community', moderation: 'community', trust: 'community', chats: 'community', content: 'community', news: 'community', notify: 'community',
+  flags: 'sys', systems: 'sys', connections: 'sys', gate: 'sys', security: 'sys', audit: 'sys', settings: 'sys', pair: 'sys',
+};
+let nxHudCache = { at: 0, data: null };
+async function hydrateNexusHud() {
+  const el = document.getElementById('nxHud');
+  if (!el) return;
+  if (!nxHudCache.data || Date.now() - nxHudCache.at > 60_000) {
+    const d = await fetch('https://raw.githubusercontent.com/Omar08263/safqa-nexus/main/state/latest.json', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+    if (d) nxHudCache = { at: Date.now(), data: d };
+  }
+  const d = nxHudCache.data;
+  if (!d) return;
+  const cls = d.score >= 85 ? 'ok' : d.score >= 60 ? 'warn' : 'bad';
+  const k = d.site?.products ? `${(d.site.products / 1000).toFixed(1)}K` : '';
+  el.innerHTML = `<span class="nx-dot ${cls}"></span><span>⚡ ${d.score}/100${k ? ` · ${k}` : ''}</span>`;
+}
 function shell(title, body) {
   document.documentElement.dataset.section = SECTION[page()] || 'account';
   const cur = page();
   hubMarkSeen(cur, post);
-  const nav = PAGES.map(([id, e, t]) => `<a href="#/${id}" class="${cur === id ? 'on' : ''}" title="${t}"><span class="nav-ico">${e}</span><span class="nav-lab">${t}</span>${counts[id] ? `<span class="badge">${counts[id]}</span>` : ''}${hubNewTag(id)}</a>`).join('');
-  $('#app').innerHTML = `<div class="layout"><header class="topbar"><div class="topbar-row"><div class="brand"><img src="/icons/admin-192.png" alt=""><div><b>Safqa Hub</b><small>الموقع + التطبيق + الإدارة</small></div></div><span class="sp"></span>${cmd.slotHtml()}${lookHtml()}<div class="me">${me?.picture ? `<img src="${esc(me.picture)}" alt="">` : ''}<span>${esc(me?.name || '')}</span><button class="btn s" id="logout">خروج</button></div></div><nav class="nav">${nav}</nav></header>
+  const savedCat = localStorage.getItem('adm.navcat') || 'all';
+  const activeCat = NAV_CATS.some(([k]) => k === savedCat) ? savedCat : 'all';
+  const visiblePages = activeCat === 'all' ? PAGES : PAGES.filter(([id]) => (TAB_CAT[id] || 'sys') === activeCat || id === cur);
+  const catBar = `<div class="nav-cats">${NAV_CATS.map(([k, label]) => `<button type="button" class="nav-cat ${activeCat === k ? 'on' : ''}" data-navcat="${k}">${label}</button>`).join('')}</div>`;
+  const nav = visiblePages.map(([id, e, t]) => `<a href="#/${id}" class="${cur === id ? 'on' : ''}" title="${t}"><span class="nav-ico">${e}</span><span class="nav-lab">${t}</span>${counts[id] ? `<span class="badge">${counts[id]}</span>` : ''}${hubNewTag(id)}</a>`).join('');
+  $('#app').innerHTML = `<div class="layout"><header class="topbar"><div class="topbar-row"><div class="brand"><img src="/icons/admin-192.png" alt=""><div><b>Safqa Hub</b><small>الموقع + التطبيق + الإدارة</small></div></div><a href="#/nexus" class="nx-hud" id="nxHud" title="Safqa Nexus OS"><span class="nx-dot"></span><span>⚡ Nexus</span></a><span class="sp"></span>${cmd.slotHtml()}${lookHtml()}<div class="me">${me?.picture ? `<img src="${esc(me.picture)}" alt="">` : ''}<span>${esc(me?.name || '')}</span><button class="btn s" id="logout">خروج</button></div></div>${catBar}<nav class="nav">${nav}</nav></header>
   <main class="main"><div class="top"><h1>${title}</h1></div><div id="view">${body}</div></main></div>`;
   $('#logout').onclick = async () => { await post('/api/auth/logout', { refreshToken: store.r }).catch(() => 0); store.set(null, null); render(); };
+  for (const b of document.querySelectorAll('[data-navcat]')) {
+    b.onclick = () => { localStorage.setItem('adm.navcat', b.dataset.navcat); shell(title, $('#view')?.innerHTML ?? body); };
+  }
   bindLookBtn();
   cmd.mount();
+  hydrateNexusHud();
 }
 const loading = '<div class="empty"><span class="spin"></span></div>';
 

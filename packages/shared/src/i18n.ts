@@ -247,6 +247,18 @@ export function translate(locale: Locale, key: MessageKey): string {
   return dictionaries[locale][key];
 }
 
+const DISPLAY_ENTITIES: Record<string, string> = { quot: '"', apos: "'", lt: '<', gt: '>', nbsp: ' ', ndash: '–', mdash: '—', amp: '&' };
+function decodeDisplayText(input: string): string {
+  if (!input || !input.includes('&')) return input;
+  return input.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (m, e: string) => {
+    if (e[0] === '#') {
+      const code = e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : Number(e.slice(1));
+      return Number.isFinite(code) && code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : m;
+    }
+    return DISPLAY_ENTITIES[e.toLowerCase()] ?? m;
+  });
+}
+
 export function localized(locale: Locale, value: { ar: string; en: string }): string {
-  return locale === 'ar' ? value.ar : value.en;
+  return decodeDisplayText(locale === 'ar' ? value.ar : value.en);
 }

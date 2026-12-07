@@ -248,6 +248,7 @@ export async function testProvider(env: Env, p: ProviderCfg): Promise<{ ok: bool
     const out = await openaiCompat(env, p, model, [{ role: 'user', content: 'Reply with the single word: OK' }], 30, 0);
     return { ok: Boolean(out.text), ms: Date.now() - t0, note: out.text ? `شغال ✓ (${model})` : 'رد فاضي', models };
   } catch (e) {
-    return { ok: false, ms: Date.now() - t0, note: String((e as Error).message ?? e).slice(0, 120) };
+    console.log('testProvider', p.kind, String((e as Error).message ?? e).slice(0, 120));
+    return { ok: false, ms: Date.now() - t0, note: 'تعذّر الاتصال بالمزوّد' };
   }
 }
