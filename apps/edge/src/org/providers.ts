@@ -9,7 +9,7 @@ import { open, seal } from '../security/crypto';
 import { activeFor, callConn, type Conn, providerById, workersAiAllowed } from '../connections';
 import type { Env } from '../util';
 
-export type Kind = 'selfhost' | 'workers-ai' | 'groq' | 'gemini' | 'openrouter' | 'nvidia' | 'hf' | 'sambanova';
+export type Kind = 'selfhost' | 'workers-ai' | 'groq' | 'gemini' | 'openrouter' | 'nvidia' | 'hf' | 'sambanova' | 'github';
 export type Tier = 'smart' | 'fast' | 'cheap';
 export type Msg = { role: 'system' | 'user' | 'assistant'; content: string };
 
@@ -31,6 +31,7 @@ export const PRESETS: Record<Exclude<Kind, 'workers-ai'>, Preset> = {
   nvidia: { kind: 'nvidia', ar: 'NVIDIA NIM (تجربة مجانية)', base: 'https://integrate.api.nvidia.com/v1', keyNeeded: true, models: [], dailyCap: 300, rpm: 30, note: 'مجاني للتجربة والنماذج الأولية (حوالي 40 طلب/دقيقة). مش للإنتاج حسب شروطهم — احتياطي بس.', signup: 'https://build.nvidia.com' },
   sambanova: { kind: 'sambanova', ar: 'SambaNova Cloud (مجاني من غير كارت)', base: 'https://api.sambanova.ai/v1', keyNeeded: true, models: ['gpt-oss-120b', 'gemma-4-31B-it'], dailyCap: 36, rpm: 15, note: 'الخطة المجانية (من غير كارت): 20 طلب/دقيقة و20 طلب/يوم و200 ألف توكن/يوم لكل موديل. موديلاتهم «Preview» للتجربة — احتياطي أخير بس.', signup: 'https://cloud.sambanova.ai/apis' },
   hf: { kind: 'hf', ar: 'Hugging Face Inference', base: 'https://router.huggingface.co/v1', keyNeeded: true, models: ['Qwen/Qwen3.8-27B', 'deepseek-ai/DeepSeek-V4.1-Flash', 'google/gemma-4-31B-it'], dailyCap: 50, rpm: 10, note: 'الحساب المجاني دلوقتي من غير رصيد شهري (PRO بس $2/شهر). يشتغل بس لو عندك رصيد — متدفعش حاجة عشانه.', signup: 'https://huggingface.co/settings/tokens' },
+  github: { kind: 'github', ar: 'GitHub Models (مجاني بتوكن GitHub)', base: 'https://models.github.ai/inference', keyNeeded: true, models: ['deepseek/DeepSeek-R1', 'meta/Llama-3.3-70B-Instruct', 'microsoft/Phi-4'], dailyCap: 120, rpm: 15, note: 'مجاني باستخدام GitHub Personal Access Token (صلاحية models:read). ممتاز للمهام البرمجية والتحليل بدون بطاقة ائتمان.', signup: 'https://github.com/settings/tokens' },
 };
 
 export interface ProviderCfg {

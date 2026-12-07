@@ -16,7 +16,8 @@ import { mcpRoleById } from './mcp-roles';
 import { callGuardedTool, callMcpTool } from './engine';
 import { art, type Cfg, freshCfg, freshRt, runAgent, type Session, cairoDay } from './engine';
 import { type Council, pickParticipants, runCouncil } from './council';
-import { buildProvider, freshUsage, maskProvider, type ProviderCfg, testProvider } from './providers';
+import { buildProvider, baseUrlOk, freshUsage, maskProvider, type ProviderCfg, testProvider } from './providers';
+import { discoverExternalAgent, type ExternalAgentCfg, maskExternalAgent } from './a2a';
 
 const PER_ALARM = 2;
 const sha = async (t: string) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)))].map((x) => x.toString(16).padStart(2, '0')).join('');
@@ -71,7 +72,7 @@ export class OrgDO {
   private view() {
     const s = this.s!;
     for (const a of AGENTS) art(s, a.id);
-    return { cfg: { ...s.cfg, mcp: (s.cfg.mcp ?? []).map(({ hash, ...x }) => x), github: s.cfg.github ? { repo: s.cfg.github.repo, hasKey: Boolean(s.cfg.github.key) } : null }, rt: s.rt, dm: s.dm?.index ?? [], teams: s.teams?.index ?? [], use: s.use, providers: s.providers.map((p) => maskProvider(p, s.use.prov[p.id])), busy: this.busy };
+    return { cfg: { ...s.cfg, mcp: (s.cfg.mcp ?? []).map(({ hash, ...x }) => x), external: (s.cfg.external ?? []).map(maskExternalAgent), github: s.cfg.github ? { repo: s.cfg.github.repo, hasKey: Boolean(s.cfg.github.key) } : null }, rt: s.rt, dm: s.dm?.index ?? [], teams: s.teams?.index ?? [], use: s.use, providers: s.providers.map((p) => maskProvider(p, s.use.prov[p.id])), busy: this.busy };
   }
   private enqueue(agent: string, by: string) {
     if (agent === '__council') return false;
@@ -250,6 +251,48 @@ export class OrgDO {
               const key = b.github.key ? await seal(this.rawEnv.FIELD_KEYS, 'org-github', String(b.github.key).trim().slice(0, 300)) : s.cfg.github?.key ?? null;
               s.cfg.github = { repo, key };
             }
+          }
+          await this.save();
+          return j({ ok: true, state: this.view() });
+        }
+        case '/external': {
+          const list = (s.cfg.external ??= []);
+          const op = String(b.op ?? '');
+          if (op === 'discover') {
+            const d = await discoverExternalAgent(this.rawEnv, String(b.url ?? ''));
+            return j(d, d.ok ? 200 : 400);
+          }
+          if (op === 'remove') {
+            s.cfg.external = list.filter((x) => x.id !== b.id);
+          } else if (op === 'toggle') {
+            const item = list.find((x) => x.id === b.id);
+            if (!item) return j({ error: 'مش موجود' }, 404);
+            item.enabled = typeof b.enabled === 'boolean' ? b.enabled : !item.enabled;
+          } else if (op === 'add') {
+            if (list.length >= 20) return j({ error: 'كفاية 20 وكيل خارجي' }, 409);
+            const kind = b.kind === 'mcp' || b.kind === 'webhook' ? b.kind : 'a2a';
+            const chk = baseUrlOk(this.rawEnv, String(b.url ?? ''));
+            if (!chk.ok) return j({ error: chk.why }, 400);
+            const name = String(b.name ?? '').trim().slice(0, 60);
+            if (!name) return j({ error: 'اكتب اسم الوكيل الخارجي' }, 400);
+            const rawTok = typeof b.token === 'string' && b.token.trim() ? b.token.trim().slice(0, 400) : null;
+            if (rawTok && !this.rawEnv.FIELD_KEYS) return j({ error: 'مفيش FIELD_KEYS — مش هنحفظ توكن من غير تشفير' }, 400);
+            const token = rawTok ? await seal(this.rawEnv.FIELD_KEYS, 'org-external', rawTok) : null;
+            const skills = Array.isArray(b.skills) ? b.skills.map((x: unknown) => String(x).trim().slice(0, 60)).filter(Boolean).slice(0, 12) : [];
+            const entry: ExternalAgentCfg = {
+              id: `ext_${crypto.randomUUID().replace(/-/g, '').slice(0, 10)}`,
+              kind,
+              name,
+              url: chk.url,
+              description: String(b.description ?? '').trim().slice(0, 240),
+              skills,
+              token,
+              enabled: true,
+              addedAt: new Date().toISOString(),
+            };
+            list.push(entry);
+          } else {
+            return j({ error: 'op?' }, 400);
           }
           await this.save();
           return j({ ok: true, state: this.view() });

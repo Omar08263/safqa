@@ -16,7 +16,7 @@ import { type AgentControl, type DmState, isRoomTool, type OrgChatMessage, type 
 
 export interface AgentCfg { enabled?: boolean; pin?: string | null; perms?: Record<string, boolean> }
 export interface McpClient { id: string; name: string; scopes: string[]; agentId?: string; hash: string; createdAt: string; calls: number; lastUsed: string | null; revoked: boolean }
-export interface Cfg { kill: boolean; goal: string; agents: Record<string, AgentCfg>; github?: { key: string | null; repo: string } | null; mcp?: McpClient[] }
+export interface Cfg { kill: boolean; goal: string; agents: Record<string, AgentCfg>; github?: { key: string | null; repo: string } | null; mcp?: McpClient[]; external?: import('./a2a').ExternalAgentCfg[] }
 export interface AgentRt { status: 'idle' | 'queued' | 'running' | 'waiting' | 'error' | 'off'; lastRun?: string; nextRun?: number; note?: string; runs: number; fails: number; model?: string; runsToday: number; day: string; startedAt?: number; lastActions?: string[] }
 export interface Rt { agents: Record<string, AgentRt>; plan?: { at: string; summary: string; model: string }; queue: { agent: string; by: string; at: number; topic?: string }[]; lastTick?: string; pauseUntil?: number; pauseWhy?: string; council?: import('./council').Council | null; chat?: OrgChatMessage[] }
 export interface Session { cfg: Cfg; rt: Rt; use: Usage; providers: ProviderCfg[]; hub?: Awaited<ReturnType<typeof hubConnections>>; dm?: DmState; teams?: TeamState }

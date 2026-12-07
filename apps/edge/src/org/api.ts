@@ -5,6 +5,7 @@ import { type Env, fail, nowIso, parseJ } from '../util';
 import { AGENTS, TEAMS } from './agents';
 import { toolCatalog } from './engine';
 import { handleMcp } from './mcp';
+import { agentCard, handleA2a } from './a2a';
 import { MCP_ROLE_PROFILES } from './mcp-roles';
 import { hubConnections, neuronBudget, PRESETS, WORKERS_AI } from './providers';
 import { readBudget } from './reads';
@@ -131,6 +132,18 @@ export function registerOrg(on: On, d: Deps) {
   });
   on('POST', '/mcp', (c) => handleMcp(c.req, c.env));
   on('GET', '/mcp', (c) => handleMcp(c.req, c.env));
+  on('GET', '/.well-known/agent.json', (c) => new Response(JSON.stringify(agentCard(c.url.origin)), { headers: { 'content-type': 'application/json; charset=utf-8', 'access-control-allow-origin': '*', 'cache-control': 'public, max-age=300' } }));
+  on('GET', '/.well-known/agent-card.json', (c) => new Response(JSON.stringify(agentCard(c.url.origin)), { headers: { 'content-type': 'application/json; charset=utf-8', 'access-control-allow-origin': '*', 'cache-control': 'public, max-age=300' } }));
+  on('POST', '/a2a', (c) => handleA2a(c.req, c.env));
+  on('GET', '/a2a', (c) => handleA2a(c.req, c.env));
+  on('OPTIONS', '/a2a', (c) => handleA2a(c.req, c.env));
+  on('POST', '/api/v2/hub/org/external', async (c) => {
+    const who = await owner(c);
+    const b = await d.body(c);
+    const out = await orgCall(c.env, '/external', b);
+    if (b.op !== 'discover') await AP.opsLog(c.env, who, 'org_external', `🌐 وكيل خارجي (${String(b.op ?? '')}): ${String(b.name ?? b.id ?? '').slice(0, 60)}`, { op: b.op, kind: b.kind, id: b.id }, 'info').catch(() => undefined);
+    return out;
+  });
   on('POST', '/api/v2/hub/org/settings', async (c) => {
     const who = await owner(c);
     const b = await d.body(c);
