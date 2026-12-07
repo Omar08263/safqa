@@ -486,7 +486,15 @@ export async function chatViaConnections(env: Env, kind: string, messages: Msg[]
 export async function hasNotifyConnections(env: Env): Promise<boolean> {
   try { return (await activeFor(env, 'notify')).length > 0; } catch { return false; }
 }
-const plain = (h: string) => h.replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+const plain = (h: string) => {
+  let s = h;
+  let prev: string;
+  do {
+    prev = s;
+    s = s.replace(/<[^>]*>/g, '');
+  } while (s !== prev);
+  return s.replace(/[<>]/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+};
 /** Sends an owner notification (Telegram-HTML text) through every enabled «إشعارات» connection. Returns how many accepted it. */
 export async function notifyViaConnections(env: Env, html: string): Promise<number> {
   let list: Conn[];

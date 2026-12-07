@@ -24,7 +24,9 @@ export function parseKeyring(spec: string | undefined): { kid: string; raw: Uint
     if (i < 1) throw new Error('FIELD_KEYS entry must be kid:base64');
     const kid = p.slice(0, i);
     if (!/^[a-z0-9]{1,8}$/i.test(kid)) throw new Error('bad kid');
-    const raw = b64urlDecode(p.slice(i + 1).replace(/=+$/, ''));
+    let b64Val = p.slice(i + 1);
+    while (b64Val.endsWith('=')) b64Val = b64Val.slice(0, -1);
+    const raw = b64urlDecode(b64Val);
     if (raw.length !== 32) throw new Error('FIELD_KEYS keys must be 32 bytes');
     return { kid, raw };
   });

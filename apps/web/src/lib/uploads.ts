@@ -67,18 +67,27 @@ async function canvasThumb(source: CanvasImageSource, w: number, h: number): Pro
 
 async function imageMeta(blob: Blob) {
   const bmp = await createImageBitmap(blob);
-  const thumb = await canvasThumb(bmp, bmp.width, bmp.height);
-  return { width: bmp.width, height: bmp.height, thumb };
+  try {
+    const thumb = await canvasThumb(bmp, bmp.width, bmp.height);
+    return { width: bmp.width, height: bmp.height, thumb };
+  } finally {
+    bmp.close();
+  }
 }
 
 function videoMeta(blob: Blob): Promise<{ width?: number; height?: number; duration?: number; thumb?: Blob }> {
+  if (!blob.type.startsWith('video/')) return Promise.resolve({});
   return new Promise((resolve) => {
     const url = URL.createObjectURL(blob);
     const v = document.createElement('video');
     v.muted = true;
     v.preload = 'metadata';
-    v.src = url;
+    let settled = false;
+    const timer = setTimeout(() => done({}), 6000);
     const done = (out: { width?: number; height?: number; duration?: number; thumb?: Blob }) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
       URL.revokeObjectURL(url);
       resolve(out);
     };
@@ -87,7 +96,8 @@ function videoMeta(blob: Blob): Promise<{ width?: number; height?: number; durat
     };
     v.onseeked = async () => done({ width: v.videoWidth, height: v.videoHeight, duration: v.duration, thumb: await canvasThumb(v, v.videoWidth, v.videoHeight) });
     v.onerror = () => done({});
-    setTimeout(() => done({}), 6000);
+    if (url.startsWith('blob:')) v.src = url;
+    else done({});
   });
 }
 

@@ -14,7 +14,8 @@ export function parseRobots(text: string): RobotsRules {
   let current: RobotGroup | null = null;
 
   for (const rawLine of text.split(/\r?\n/)) {
-    const line = rawLine.replace(/#.*$/, '').trim();
+    const hashIdx = rawLine.indexOf('#');
+    const line = (hashIdx >= 0 ? rawLine.slice(0, hashIdx) : rawLine).trim();
     if (!line) continue;
     const separator = line.indexOf(':');
     if (separator < 0) continue;

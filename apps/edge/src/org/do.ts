@@ -262,7 +262,13 @@ export class OrgDO {
             if (op === 'update' && !prev) return j({ error: 'مش موجود' }, 404);
             if (op === 'add' && s.providers.filter((p) => p.kind === b.kind && p.kind !== 'selfhost').length) return j({ error: 'مسموح حساب/مفتاح واحد بس لكل مزوّد (من غير تجميع حصص)' }, 409);
             if (op === 'add' && s.providers.length >= 8) return j({ error: 'كفاية 8 مزوّدين' }, 409);
-            const p = await buildProvider(this.rawEnv, b, prev).catch((e) => { throw Object.assign(new Error(String(e.message)), { user: true }); });
+            let p: ProviderCfg;
+            try {
+              p = await buildProvider(this.rawEnv, b, prev);
+            } catch (e) {
+              console.log('orgdo provider', String((e as Error).message ?? e).slice(0, 200));
+              return j({ error: 'بيانات المزوّد غير صالحة' }, 400);
+            }
             s.providers = prev ? s.providers.map((x) => (x.id === p.id ? p : x)) : [...s.providers, p];
           } else if (op === 'test') {
             const p = s.providers.find((x) => x.id === b.id);
@@ -279,7 +285,6 @@ export class OrgDO {
       }
       return j({ error: 'not found' }, 404);
     } catch (e) {
-      if ((e as { user?: boolean }).user) return j({ error: (e as Error).message }, 400);
       console.log('orgdo', String((e as Error).stack ?? e).slice(0, 300));
       return j({ error: 'حصلت مشكلة' }, 500);
     }

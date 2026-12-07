@@ -39,8 +39,18 @@ export const DEFAULT_CFG: GateCfg = { enabled: true, provider: 'auto', deepseekC
 
 export const normalizeCode = (s: string) => String(s ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 24);
 export function newCode(): string {
-  const b = crypto.getRandomValues(new Uint8Array(12));
-  const ch = [...b].map((x) => ALPHA[x % ALPHA.length]).join('');
+  const limit = 256 - (256 % ALPHA.length);
+  const chars: string[] = [];
+  while (chars.length < 12) {
+    const b = crypto.getRandomValues(new Uint8Array(16));
+    for (const x of b) {
+      if (x < limit) {
+        chars.push(ALPHA[x % ALPHA.length]!);
+        if (chars.length === 12) break;
+      }
+    }
+  }
+  const ch = chars.join('');
   return `SAFQA-${ch.slice(0, 4)}-${ch.slice(4, 8)}-${ch.slice(8, 12)}`;
 }
 export function codePrefix(code: string): string {

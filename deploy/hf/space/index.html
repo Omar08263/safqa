@@ -18,8 +18,14 @@
     var path = location.pathname.replace(/\/index\.html$/, '/') || '/';
     if (h.charAt(1) === '/') { path = h.slice(1); h = ''; }
     else if (/id_token=|error=/.test(h)) { path = '/login'; h = ''; }
+    path = '/' + path.replace(/^\/+/, '');
     var q = location.search || '';
-    location.replace(NEW + path + (path.indexOf('?') === -1 ? q : '') + h);
+    var dest = new URL(NEW);
+    try {
+      var candidate = new URL(path + (path.indexOf('?') === -1 ? q : '') + h, NEW);
+      if (candidate.origin === NEW) dest = candidate;
+    } catch {}
+    location.replace(dest.href);
   })();
 </script>
 <style>body{font-family:system-ui,sans-serif;background:#f7f3ea;color:#1d1a14;display:grid;place-items:center;min-height:100vh;margin:0;text-align:center;padding:16px}a{color:#b77900;font-weight:700}main{max-width:420px}</style>

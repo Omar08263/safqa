@@ -97,7 +97,13 @@ export async function notifyOwner(env: Env, html: string) {
     const { systemOn } = await import('./systems/registry');
     if (await systemOn(env, 'ntfy')) {
       const owners = (await env.DB.prepare(`SELECT id FROM users WHERE lower(email) IN (${emails.map(() => '?').join(',')})`).bind(...emails).all<{ id: string }>()).results;
-      const text = html.replace(/<[^>]+>/g, '');
+      let text = html;
+      let prevText: string;
+      do {
+        prevText = text;
+        text = text.replace(/<[^>]*>/g, '');
+      } while (text !== prevText);
+      text = text.replace(/[<>]/g, '');
       const [title, ...rest] = text.split('\n');
       for (const o of owners) await pushUser(env, o.id, { title: title || 'صفقة', message: rest.join('\n').trim() || text, click: 'https://safqa-admin.pages.dev', tags: ['rotating_light'], priority: 4 });
     }

@@ -117,7 +117,7 @@ export function guessBrand(title: string, given?: string | null): string | null 
   const g = normAr(given ?? '');
   if (g && g !== 'generic' && g !== 'other' && g.length < 30) return g;
   const t = searchText(title);
-  for (const b of KNOWN_BRANDS) if (new RegExp(`(^|\\s)${b.replace(/[+&]/g, '\\$&')}(\\s|$)`).test(t)) return b;
+  for (const b of KNOWN_BRANDS) if (new RegExp(`(^|\\s)${b.replace(/[\\^$.*+?()[\]{}|&]/g, '\\$&')}(\\s|$)`).test(t)) return b;
   for (const [re, b] of LINE_BRANDS) if (re.test(t)) return b;
   return null;
 }
@@ -245,7 +245,7 @@ const num = (v: unknown): number | null => {
   const n = typeof v === 'number' ? v : Number(String(v).replace(/[^\d.]/g, ''));
   return Number.isFinite(n) && n > 0 ? n : null;
 };
-const decode = (s: string) => s.replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16))).replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(Number(d)));
+const decode = (s: string) => s.replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16))).replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(Number(d))).replace(/&amp;/g, '&');
 
 // biome-ignore lint/suspicious/noExplicitAny: schema.org JSON is free-form.
 type J = any;

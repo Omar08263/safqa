@@ -111,7 +111,7 @@ async function runTools(
 /** A number the user actually wrote. The model is not allowed to supply one. */
 export function statedBudget(message: string): number | undefined {
   const patterns = [
-    /(?:تحت|أقل\s*من|اقل\s*من|ميزانية|بحد\s*أقصى|حد\s*أقصى|مش\s*أكتر\s*من|under|below|budget|at most|max(?:imum)?)\s*[:-]?\s*(\d{3,7})/i,
+    /(?:تحت|أقل\s{0,4}من|اقل\s{0,4}من|ميزانية|بحد\s{0,4}أقصى|حد\s{0,4}أقصى|مش\s{0,4}أكتر\s{0,4}من|under|below|budget|at most|max(?:imum)?)\s{0,4}[:-]?\s{0,4}(\d{3,7})/i,
     /(\d{3,7})\s*(?:جنيه|جنيهًا|ج\.م|egp|le)\b/i,
   ];
   for (const pattern of patterns) {

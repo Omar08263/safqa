@@ -171,22 +171,35 @@ export function VerifyPage() {
 // =====================================================================================================
 async function compress(file: File, max = 1600, q = 0.82): Promise<File> {
   const bmp = await createImageBitmap(file);
-  const s = Math.min(1, max / Math.max(bmp.width, bmp.height));
-  const c = document.createElement('canvas');
-  c.width = Math.round(bmp.width * s); c.height = Math.round(bmp.height * s);
-  c.getContext('2d')!.drawImage(bmp, 0, 0, c.width, c.height);
-  const webp: Blob | null = await new Promise((r) => c.toBlob(r, 'image/webp', q));
-  const blob = webp && webp.type === 'image/webp' ? webp : ((await new Promise<Blob | null>((r) => c.toBlob(r, 'image/jpeg', q))) as Blob);
-  return new File([blob], file.name.replace(/\.\w+$/, blob.type === 'image/webp' ? '.webp' : '.jpg'), { type: blob.type });
+  try {
+    const s = Math.min(1, max / Math.max(bmp.width, bmp.height));
+    const c = document.createElement('canvas');
+    c.width = Math.round(bmp.width * s); c.height = Math.round(bmp.height * s);
+    c.getContext('2d')!.drawImage(bmp, 0, 0, c.width, c.height);
+    const webp: Blob | null = await new Promise((r) => c.toBlob(r, 'image/webp', q));
+    const blob = webp && webp.type === 'image/webp' ? webp : ((await new Promise<Blob | null>((r) => c.toBlob(r, 'image/jpeg', q))) as Blob);
+    return new File([blob], file.name.replace(/\.\w+$/, blob.type === 'image/webp' ? '.webp' : '.jpg'), { type: blob.type });
+  } finally {
+    bmp.close();
+  }
 }
 async function videoPoster(file: File): Promise<{ poster: File; duration: number }> {
+  if (!file.type.startsWith('video/')) throw new Error('video');
   const url = URL.createObjectURL(file);
   try {
     const v = document.createElement('video');
-    v.muted = true; v.playsInline = true; v.preload = 'auto'; v.src = url;
-    await new Promise<void>((res, rej) => { v.onloadeddata = () => res(); v.onerror = () => rej(new Error('video')); setTimeout(() => rej(new Error('timeout')), 8000); });
+    v.muted = true; v.playsInline = true; v.preload = 'auto';
+    if (url.startsWith('blob:')) v.src = url;
+    await new Promise<void>((res, rej) => {
+      const t = setTimeout(() => rej(new Error('timeout')), 8000);
+      v.onloadeddata = () => { clearTimeout(t); res(); };
+      v.onerror = () => { clearTimeout(t); rej(new Error('video')); };
+    });
     v.currentTime = Math.min(1, (v.duration || 2) / 2);
-    await new Promise<void>((res) => { v.onseeked = () => res(); setTimeout(res, 1500); });
+    await new Promise<void>((res) => {
+      const t = setTimeout(res, 1500);
+      v.onseeked = () => { clearTimeout(t); res(); };
+    });
     const c = document.createElement('canvas');
     const s = Math.min(1, 1280 / Math.max(v.videoWidth, v.videoHeight));
     c.width = Math.round(v.videoWidth * s); c.height = Math.round(v.videoHeight * s);

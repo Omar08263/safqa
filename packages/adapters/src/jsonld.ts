@@ -57,9 +57,20 @@ function collectNodes(value: unknown, into: JsonRecord[]): void {
 
 function extractScripts(html: string): unknown[] {
   const blocks: unknown[] = [];
-  const pattern = /<script[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi;
-  for (const match of html.matchAll(pattern)) {
-    const raw = match[1]?.trim();
+  const lower = html.toLowerCase();
+  let pos = 0;
+  while (pos < html.length) {
+    const start = lower.indexOf('<script', pos);
+    if (start < 0) break;
+    const openEnd = lower.indexOf('>', start + 7);
+    if (openEnd < 0) break;
+    const openTag = lower.slice(start, openEnd + 1);
+    const closeStart = lower.indexOf('</script', openEnd + 1);
+    if (closeStart < 0) break;
+    const closeEnd = lower.indexOf('>', closeStart + 8);
+    pos = closeEnd < 0 ? html.length : closeEnd + 1;
+    if (!/type\s*=\s*["']application\/ld\+json["']/i.test(openTag)) continue;
+    const raw = html.slice(openEnd + 1, closeStart).trim();
     if (!raw) continue;
     try {
       blocks.push(JSON.parse(raw));

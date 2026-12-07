@@ -141,7 +141,8 @@ export default {
         const hit = await edgeCache.match(cacheKey).catch(() => undefined);
         if (hit) { const h = new Headers(hit.headers); h.set('x-safqa-stale', '1'); return new Response(hit.body, { status: 200, headers: h }); }
       }
-      return json({ error: 'internal', message: String(e).slice(0, 200) }, 500);
+      console.log('shard err', String(e).slice(0, 200));
+      return json({ error: 'internal', message: 'internal error' }, 500);
     }
   },
 };

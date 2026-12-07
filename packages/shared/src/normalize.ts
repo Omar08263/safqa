@@ -60,7 +60,7 @@ export function normalizeTitle(input: string): string {
   text = text
     .replace(/&/g, ' and ')
     .replace(/[^a-z0-9\u0600-\u06ff\s]/g, ' ')
-    .replace(/(\d+)\s*(gb|tb|kg|ml|l)\b/g, '$1 $2')
+    .replace(/\b(\d+)\s{0,10}(gb|tb|kg|ml|l)\b/g, '$1 $2')
     .replace(/\s+/g, ' ')
     .trim();
   return text;

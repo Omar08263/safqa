@@ -71,16 +71,31 @@ export function storeFromHost(host: string): string | null {
   return null;
 }
 
+const NAMED_ENTITIES: Record<string, string> = { quot: '"', apos: "'", lt: '<', gt: '>', nbsp: ' ', ndash: '–', mdash: '—', amp: '&' };
+function decodeEntities(s: unknown): string {
+  const str = typeof s === 'string' ? s : '';
+  if (!str.includes('&')) return str;
+  return str.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (m, e: string) => {
+    if (e[0] === '#') {
+      const code = e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : Number(e.slice(1));
+      return Number.isFinite(code) && code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : m;
+    }
+    return NAMED_ENTITIES[e.toLowerCase()] ?? m;
+  });
+}
+
 /** Card in the v4 ProductCard shape (so existing UI renders it) plus v5 fields. */
 export function toCard(r: Row) {
   const cat = categoryBySlug(r.category);
   const disc = r.list_price && r.list_price > r.price ? Math.round(((r.list_price - r.price) / r.list_price) * 100) : null;
   const score = Math.max(10, Math.min(99, Math.round(50 + (r.heat ?? 0) / 3)));
+  const titleEn = decodeEntities(r.title);
+  const titleAr = decodeEntities(r.title_ar || r.title);
   return {
-    id: r.id, titleAr: r.title_ar || r.title, titleEn: r.title, brand: r.brand, model: null, ean: r.gtin ?? null, image: r.image, imageStore: imageStore(r.image),
+    id: r.id, titleAr, titleEn, brand: r.brand, model: null, ean: r.gtin ?? null, image: r.image, imageStore: imageStore(r.image),
     category: cat ? { slug: cat.slug, nameAr: cat.ar, nameEn: cat.en } : { slug: 'other', nameAr: 'متنوع', nameEn: 'Other' },
     offerCount: r.n_offers, lowestPriceEgp: r.price, condition: r.cond,
-    bestOffer: { id: `${r.id}:${r.store}`, url: r.url, title: r.title, priceEgp: r.price, listPriceEgp: r.list_price, inStock: Boolean(r.in_stock), condition: r.cond === 'new' ? 'new' : 'used', rating: null,
+    bestOffer: { id: `${r.id}:${r.store}`, url: r.url, title: titleEn, priceEgp: r.price, listPriceEgp: r.list_price, inStock: Boolean(r.in_stock), condition: r.cond === 'new' ? 'new' : 'used', rating: null,
       dealScore: score, dealLabel: score >= 80 ? 'great' : score >= 65 ? 'good' : 'fair', fakeDiscount: false, fakeDiscountReason: null, discountPct: disc, lastSeenAt: r.checked_at ?? r.updated_at, store: { ...storeInfo(r.store), adapterStatus: 'ok' } },
     v5: { heat: Math.round(r.heat ?? 0), hot: r.hot ?? 0, cold: r.cold ?? 0, low: r.low, med30: r.med30, dropPct: r.drop_pct, dropAt: r.drop_at, firstSeen: r.first_seen, checkedAt: r.checked_at },
   };

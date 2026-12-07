@@ -10,7 +10,7 @@ export function installOrg({ PAGES, VIEWS, api, post, esc, ago, toast }) {
   const TIER = { read: ['قراءة', 'info'], auto: ['ينفّذ', 'ok'], approval: ['بموافقتك', 'warn'] };
   const n = (x) => `<bdi>${Number(x || 0).toLocaleString('en-US')}</bdi>`;
   const later = (ms) => { if (!ms) return '—'; const m = Math.round((ms - Date.now()) / 60000); return m <= 0 ? 'دلوقتي' : m < 60 ? `بعد <bdi>${m}</bdi> دقيقة` : `بعد <bdi>${Math.round(m / 60)}</bdi> ساعة`; };
-  const shortModel = (m) => (m ? esc(String(m).replace(/^workers-ai\|@cf\//, '').replace('|', ' · ')) : '—');
+  const shortModel = (m) => (m ? esc(String(m).replace(/^workers-ai\|@cf\//, '').replaceAll('|', ' · ')) : '—');
   let timer = null;
   let last = null;
 

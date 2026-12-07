@@ -77,7 +77,7 @@ async function probe(input: string) {
   const prodRe = sample ? new URL(sample).pathname.replace(/[a-z0-9]+(?:-[a-z0-9]+)+/i, '[a-z0-9-]+').replace(/\d+/g, '\\d+') : '';
   console.log('\n// ---- paste into deploy/catalog/stores.ts ----');
   console.log(kind === 'sitemap'
-    ? `  { id: '${id}', nameAr: '${id}', nameEn: '${id}', domain: '${host}', base: '${base}', kind: 'sitemap', sitemaps: [${JSON.stringify(sitemaps[0] ?? `${base}/sitemap.xml`).replace(/"/g, "'")}], product: /${prodRe.replace(/\//g, '\\/')}$/, budget: 400 },`
+    ? `  { id: '${id}', nameAr: '${id}', nameEn: '${id}', domain: '${host}', base: '${base}', kind: 'sitemap', sitemaps: [${JSON.stringify(sitemaps[0] ?? `${base}/sitemap.xml`).replace(/"/g, "'")}], product: /${prodRe.replace(/\\/g, '\\\\').replace(/\//g, '\\/')}$/, budget: 400 },`
     : `  { id: '${id}', nameAr: '${id}', nameEn: '${id}', domain: '${host}', base: '${base}', kind: '${kind}' },${kind === 'woocommerce' ? '  // needs the woocommerce adapter (see docs/roadmap-v5.md)' : ''}`);
 }
 
