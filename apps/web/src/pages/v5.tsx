@@ -98,7 +98,37 @@ export function V5ProductPage({ id }: { id: string }) {
   const q = useV5Product(id);
   const p = q.data;
   const ar = locale === 'ar';
-  useEffect(() => { if (p) { noteInterest(p, 2); noteView(p.id, p.bestOffer?.priceEgp); document.title = `${p.titleAr} · صفقة`; } }, [p]);
+  useEffect(() => {
+    if (!p) return undefined;
+    const cleanTitle = localized(locale, { ar: p.titleAr, en: p.titleEn });
+    noteInterest(p, 2);
+    noteView(p.id, p.bestOffer?.priceEgp);
+    document.title = `${cleanTitle} · صفقة`;
+    const o = p.bestOffer;
+    if (!o) return undefined;
+    const ld = {
+      '@context': 'https://schema.org',
+      '@type': 'Product',
+      name: cleanTitle,
+      ...(p.brand ? { brand: { '@type': 'Brand', name: p.brand } } : {}),
+      ...(p.image ? { image: [p.image] } : {}),
+      ...(p.ean ? { gtin: p.ean } : {}),
+      offers: {
+        '@type': 'Offer',
+        url: `${location.origin}/p/${p.id}`,
+        priceCurrency: 'EGP',
+        price: o.priceEgp,
+        availability: o.inStock ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
+        seller: { '@type': 'Organization', name: o.store?.nameEn || o.store?.nameAr || 'Safqa' },
+      },
+    };
+    const script = document.createElement('script');
+    script.type = 'application/ld+json';
+    script.dataset.safqaLd = 'product';
+    script.textContent = JSON.stringify(ld);
+    document.head.appendChild(script);
+    return () => { script.remove(); };
+  }, [p, locale]);
   // Great deal (≥20% under its recent price and at its lowest ever): one quiet confetti burst per product per session.
   useEffect(() => {
     if (!p) return undefined;
@@ -145,7 +175,7 @@ export function V5ProductPage({ id }: { id: string }) {
           <div>
             {p.brand ? <p className="text-sm font-bold uppercase tracking-wide text-primary">{p.brand}</p> : null}
             <h1 className="mt-1 text-2xl font-bold leading-tight sm:text-3xl">{title}</h1>
-            {p.titleAr !== p.titleEn ? <p className="t-meta mt-1" dir="auto">{ar ? p.titleEn : p.titleAr}</p> : null}
+            {p.titleAr !== p.titleEn ? <p className="t-meta mt-1" dir="auto">{localized(ar ? 'en' : 'ar', { ar: p.titleAr, en: p.titleEn })}</p> : null}
           </div>
           <div className="flex flex-wrap items-end justify-between gap-3 rounded-3xl border border-border bg-card p-4">
             <div className="min-w-0 flex-[1_1_18rem]">
@@ -170,7 +200,7 @@ export function V5ProductPage({ id }: { id: string }) {
             <a href={offer.url} target="_blank" rel="noopener noreferrer nofollow" className="press inline-flex items-center gap-2 rounded-full bg-primary px-5 py-3 font-bold text-primary-foreground shadow-lg shadow-[var(--glow)]"><ExternalLink className="h-4 w-4" />{tr(`روح لـ ${offer.store.nameAr}`, `Go to ${offer.store.nameEn}`)}</a>
             <button type="button" onClick={() => (signedInToBackend() ? watch.mutate() : toast(tr('سجّل دخول الأول عشان تراقب المنتج', 'Sign in first'), 'info'))} className="press inline-flex items-center gap-2 rounded-full border border-border bg-card px-4 py-3 font-bold"><Bell className="h-4 w-4" />{tr('راقب السعر', 'Watch price')}</button>
             <a href={waLink(`${title} بـ ${formatEGP(offer.priceEgp, 'ar')} على صفقة 👇\n${share}`)} target="_blank" rel="noopener noreferrer" className="press inline-flex items-center gap-2 rounded-full border border-border bg-card px-4 py-3 font-bold"><Share2 className="h-4 w-4" />{tr('شارك', 'Share')}</a>
-            <ShareImageButton input={{ title: p.titleAr || title, price: offer.priceEgp, oldPrice: offer.listPriceEgp, store: offer.store.nameAr, image: p.image, url: share, low: p.v5?.low }} />
+            <ShareImageButton input={{ title, price: offer.priceEgp, oldPrice: offer.listPriceEgp, store: offer.store.nameAr, image: p.image, url: share, low: p.v5?.low }} />
           </div>
           <div className="flex flex-wrap items-center gap-2 text-sm" data-qa="follow-row">
             <span className="t-meta">{tr('تابع عشان عروضه تظهرلك:', 'Follow to see their deals:')}</span>

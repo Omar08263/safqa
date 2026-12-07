@@ -327,10 +327,29 @@ VIEWS.agents = async (v) => {
 };
 
 VIEWS.catalog = async (v) => {
-  const s = await api('/api/v2/admin/stats');
-  const snap = await fetch(`${API}/api/v2/snapshot`).then((r) => r.json()).catch(() => null);
-  v.innerHTML = `<div class="grid g4"><div class="card kpi"><span class="e">🕒</span><div class="v" style="font-size:20px">${s.snapshot ? ago(s.snapshot.recordedAt) : '—'}</div><div class="l">آخر سحب للأسعار (تحديث يومي 8 الصبح بتوقيت القاهرة)</div></div><div class="card kpi"><span class="e">🛒</span><div class="v">${s.products}</div><div class="l">منتج بأسعار حقيقية</div></div><div class="card kpi"><span class="e">📤</span><div class="v" style="font-size:20px">${s.snapshot ? ago(s.snapshot.pushedAt) : '—'}</div><div class="l">آخر رفع للباك إند</div></div></div>
-  <div class="card tw" style="margin-top:12px"><table><thead><tr><th>المنتج</th><th>أرخص سعر</th><th>المتاجر</th><th>تقييم الصفقة</th></tr></thead><tbody>${(snap?.all || []).map((p) => `<tr><td><a href="${SITE}/product/${p.id}" target="_blank">${esc(p.titleAr)}</a><div class="small muted">${esc(p.titleEn)}</div></td><td><b>${fmt(p.lowestPriceEgp)} ج</b></td><td class="small">${p.offerCount} · ${esc(p.bestOffer?.store?.nameAr || '')}</td><td>${p.bestOffer?.dealScore ?? '—'}/100</td></tr>`).join('')}</tbody></table></div>`;
+  const [meta, hd] = await Promise.all([
+    api('/api/v5/meta').catch(() => null),
+    api('/api/v5/home-deals').catch(() => null),
+  ]);
+  const stores = [...(meta?.stores || [])].sort((a, b) => (b.products || 0) - (a.products || 0));
+  const activeStores = stores.filter((x) => (x.products || 0) > 0).length;
+  const best = hd?.best || [];
+  v.innerHTML = `<div class="grid g4">
+      <div class="card kpi"><span class="e">🛒</span><div class="v">${fmt(meta?.products || 0)}</div><div class="l">منتج حي في Turso</div></div>
+      <div class="card kpi"><span class="e">🏷️</span><div class="v">${fmt(meta?.offers || 0)}</div><div class="l">عرض سعر مجمّع</div></div>
+      <div class="card kpi"><span class="e">🏬</span><div class="v">${activeStores}/${stores.length}</div><div class="l">متاجر مصرية نشطة</div></div>
+      <div class="card kpi"><span class="e">🔥</span><div class="v">${hd?.stats?.maxDiscountPct ? `${hd.stats.maxDiscountPct}%` : '—'}</div><div class="l">أكبر خصم معلن الآن</div></div>
+    </div>
+    <div class="card tw" style="margin-top:12px">
+      <div class="row" style="margin-bottom:8px"><b>🏬 حالة المتاجر الحية</b><span class="sp"></span><button class="btn s" id="wakeAvail">📦 فحص المتاجر الفارغة</button></div>
+      <table><thead><tr><th>المتجر</th><th>الدومين</th><th>المنتجات</th><th>الحالة</th></tr></thead><tbody>${stores.map((st) => `<tr><td><b>${esc(st.nameAr || st.slug)}</b> <span class="small muted">${esc(st.nameEn || '')}</span></td><td class="small mono">${esc(st.domain || '—')}</td><td><b>${fmt(st.products || 0)}</b></td><td>${(st.products || 0) > 0 ? '<span class="pill ok">نشط</span>' : '<span class="pill warn">فارغ (0)</span>'}</td></tr>`).join('')}</tbody></table>
+    </div>
+    <div class="card tw" style="margin-top:12px">
+      <div class="row" style="margin-bottom:8px"><b>🔥 أقوى العروض المعروضة على الصفحة الرئيسية الآن</b><span class="sp"></span><span class="small muted">${hd?.at ? `تحديث ${ago(hd.at)}` : ''}</span></div>
+      <table><thead><tr><th>المنتج</th><th>السعر الحالي</th><th>قبل الخصم</th><th>المتجر</th></tr></thead><tbody>${best.map((p) => `<tr><td><a href="${SITE}/p/${esc(p.id)}" target="_blank">${esc(p.titleAr || p.titleEn)}</a></td><td><b>${fmt(p.bestOffer?.priceEgp || p.lowestPriceEgp)} ج</b></td><td class="small muted">${p.bestOffer?.listPriceEgp ? `${fmt(p.bestOffer.listPriceEgp)} ج` : '—'}</td><td class="small">${esc(p.bestOffer?.store?.nameAr || '')}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">لا توجد عروض حالياً</td></tr>'}</tbody></table>
+    </div>`;
+  const wa = $('#wakeAvail');
+  if (wa) wa.onclick = async () => { try { await post('/api/v2/hub/org/run', { agent: 'availability' }); toast('تم تشغيل مراقب التوفر لفحص المتاجر ✅'); } catch (e) { toast(`⚠️ ${e.message}`); } };
 };
 
 VIEWS.broadcast = async (v) => {
