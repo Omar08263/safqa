@@ -27,6 +27,8 @@ export interface NotifyPrefs { opted_in: number; mode: 'instant' | 'digest' | 'o
 export const isV5Id = (id: string) => /^p[0-9a-f]{20}$/.test(id);
 async function get<T>(path: string): Promise<T> {
   // 🔀 API (which itself fails over D1 → replica → KV → static) → static snapshot → this device's last-good copy.
+  // EXCEPTION: /api/v5/meta never takes the static tier (fallback.ts, 2026-12-07, case 26) — a slow meta
+  // must surface as «no number», never as the bundled snapshot's 229.
   let err: unknown;
   try {
     const r = await fetch(`${EDGE_URL}${path}`, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout?.(8000) });

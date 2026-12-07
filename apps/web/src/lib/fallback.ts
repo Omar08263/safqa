@@ -1,6 +1,7 @@
 // 🔀 Client tiers of the DB failover (docs/db-failover.md): when the API can't answer a catalog read, the site
 // answers from (1) the static snapshot shipped with the site (/fb/v5/*, rebuilt on every deploy from the replica)
 // and (2) this browser's own last-good copy of the exact request. Search runs locally over the static index.
+// EXCEPTION: /api/v5/meta never takes tier (1) — see fallback() (2026-12-07, case 26).
 const BASE = '/fb/v5';
 const CACHE = 'safqa-v5-lastgood';
 const KEEP = /^\/api\/v5\/(search|deals|suggest|feed|meta|drops|product\/)/;
@@ -83,14 +84,28 @@ export function rememberGood(path: string, body: unknown) {
 }
 export type FallbackTier = 'static' | 'device';
 export let lastFallback: { tier: FallbackTier; path: string; at: number } | null = null;
-/** API unavailable: static snapshot first (fresh daily, full catalog), then this device's last-good copy. */
+/** API unavailable: static snapshot first (fresh daily, full catalog), then this device's last-good copy.
+ * EXCEPTION — /api/v5/meta (2026-12-07, case 26 recurrence, 4th occurrence of the
+ * «wrong counter value» category): meta must NEVER resolve from the static snapshot.
+ * Its bundled count (229) is not a real catalog count: on a slow meta fetch the 8 s
+ * timeout in v5.ts fell through to this snapshot and the homepage badge displayed
+ * «229 منتج» as if live (local smoke 4/6, API 60,251), and v5.meta() then wrote 229
+ * into the localStorage mirror, poisoning the seed for later visits. For meta only
+ * the device's last-good copy — a real past value — may answer; with no live answer
+ * and no device copy the call returns null, get() throws, and the badge renders its
+ * neutral text (no number). The generalised rule: absence of the real value is never
+ * displayed as a substitute value from a different source. */
+async function deviceCopy<T>(path: string): Promise<T | null> {
+  if (typeof caches === 'undefined') return null;
+  const hit = await caches.open(CACHE).then((c) => c.match(new Request(`/__lastgood${path}`))).catch(() => undefined);
+  if (!hit) return null;
+  lastFallback = { tier: 'device', path, at: Date.now() };
+  return (await hit.json()) as T;
+}
 export async function fallback<T>(path: string): Promise<T | null> {
   if (!KEEP.test(path)) return null;
+  if (new URL(path, 'https://x').pathname === '/api/v5/meta') return deviceCopy<T>(path);
   const s = await fromStatic(path).catch(() => null);
   if (s) { lastFallback = { tier: 'static', path, at: Date.now() }; return s as T; }
-  if (typeof caches !== 'undefined') {
-    const hit = await caches.open(CACHE).then((c) => c.match(new Request(`/__lastgood${path}`))).catch(() => undefined);
-    if (hit) { lastFallback = { tier: 'device', path, at: Date.now() }; return (await hit.json()) as T; }
-  }
-  return null;
+  return deviceCopy<T>(path);
 }
