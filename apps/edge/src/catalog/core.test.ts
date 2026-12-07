@@ -37,6 +37,20 @@ describe('v5 catalog core', () => {
     expect(matchKey({ title: 'Samsung Galaxy A55 5G 256GB' })).toBe('t:samsung:a55-galaxy:256:');
     expect(matchKey({ title: 'Apple iPhone 15 Pro 256GB Natural Titanium' })).toBe(matchKey({ title: 'iPhone 15 Pro, 256 GB - Natural Titanium', brand: 'Apple' }));
   });
+  it('keeps bare-number product lines apart (Baseus Diamond vs Sapphire, 2026-12-07)', () => {
+    // "13/14" are the phone sizes, not the product line: without distinguishing
+    // words both screen protectors keyed to t:baseus:1-13-14-pro:: and the hunter
+    // attached the Diamond offer to the Sapphire row (live fix: split to
+    // p02beb99838ed08b99a24). Same wording, different store prefix: still one key.
+    const diamond = 'OS-Baseus Diamond Series HD All-Tempered-Glass Screen Protector for iP 13/13 Pro/14, Clear (Pack of 1, with cleaning kit and EasyStick installation tool)';
+    const sapphire = 'OS-Baseus Sapphire Series HD Tempered-Glass Screen Protector (with Dust Filter) for iP 13/13 Pro/14, (Pack of 1, with cleaning kit and dust-proof installation tool) Clear';
+    const diamondReworded = 'Baseus Diamond Series HD All-Tempered-Glass Screen Protector iP 13/13 Pro/14 Clear Pack of 1 cleaning kit EasyStick installation tool';
+    expect(matchKey({ title: diamond, brand: 'baseus' })).not.toBe(matchKey({ title: sapphire, brand: 'baseus' }));
+    expect(matchKey({ title: diamond, brand: 'baseus' })).toBe(matchKey({ title: diamondReworded, brand: 'baseus' }));
+    const diamondMax = 'OS-Baseus Diamond Series HD All-Tempered-Glass Screen Protector for iP 13 Pro Max/14 Plus, Clear (Pack of 1, with cleaning kit and EasyStick installation tool)';
+    const sapphirePrivacy = 'OS-Baseus Sapphire Series Privacy Protection Tempered Glass Screen Protector (with Dust Filter) for iP 13/13 Pro/14/13 Pro Max/14 Plus / 14 Pro / 14 Pro Max, (Pack of 1, with cleaning kit and dust-pro';
+    expect(matchKey({ title: diamondMax, brand: 'baseus' })).not.toBe(matchKey({ title: sapphirePrivacy, brand: 'baseus' }));
+  });
   it('prefers GTIN when present', () => {
     expect(matchKey({ title: 'x', gtin: '0194253401234' })).toBe(matchKey({ title: 'something else', gtin: '0194253401234' }));
   });
