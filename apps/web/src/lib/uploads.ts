@@ -96,8 +96,13 @@ function videoMeta(blob: Blob): Promise<{ width?: number; height?: number; durat
     };
     v.onseeked = async () => done({ width: v.videoWidth, height: v.videoHeight, duration: v.duration, thumb: await canvasThumb(v, v.videoWidth, v.videoHeight) });
     v.onerror = () => done({});
-    if (url.startsWith('blob:')) v.src = url;
-    else done({});
+    try {
+      const parsed = new URL(url);
+      if (parsed.protocol === 'blob:' && parsed.origin === location.origin) v.setAttribute('src', parsed.href);
+      else done({});
+    } catch {
+      done({});
+    }
   });
 }
 

@@ -189,7 +189,9 @@ async function videoPoster(file: File): Promise<{ poster: File; duration: number
   try {
     const v = document.createElement('video');
     v.muted = true; v.playsInline = true; v.preload = 'auto';
-    if (url.startsWith('blob:')) v.src = url;
+    const parsed = new URL(url);
+    if (parsed.protocol !== 'blob:' || parsed.origin !== location.origin) throw new Error('video');
+    v.setAttribute('src', parsed.href);
     await new Promise<void>((res, rej) => {
       const t = setTimeout(() => rej(new Error('timeout')), 8000);
       v.onloadeddata = () => { clearTimeout(t); res(); };

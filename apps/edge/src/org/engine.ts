@@ -83,7 +83,10 @@ async function callTool(s: Session, env: Env, a: OrgAgent, t: Tool, args: Record
   };
   const ctx: ToolCtx = { env, agent: a.id, actorId: a.actorId ?? a.id, use: s.use, github: s.cfg.github, chat: (s.rt.chat ??= []), dm: s.dm, teams: s.teams, control };
   let out: { ok: boolean; note: string; data?: unknown };
-  try { out = await t.run!(ctx, args ?? {}); } catch (e) { out = { ok: false, note: String((e as Error).message ?? e).slice(0, 200) }; }
+  try { out = await t.run!(ctx, args ?? {}); } catch (e) {
+    console.log('org tool err', t.id, String((e as Error).message ?? e).slice(0, 200));
+    out = { ok: false, note: 'تعذّر تنفيذ الأداة' };
+  }
   rows.push({ agent: a.id, tool: t.id, tier: t.tier, input: clip(args, 400), result: clip(out.data ? `${out.note} · ${clip(out.data, 600)}` : out.note, 900), ok: out.ok ? 1 : 0, ms: Date.now() - t0, model });
   return out;
 }
