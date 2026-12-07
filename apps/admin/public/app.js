@@ -84,16 +84,17 @@ async function completeLogin() {
 }
 
 // ---------------- router ----------------
+// Legacy tabs superseded by newer Hub modules (`hub`, `agentcenter`/`aiorg`/`nexus`, `notify`/`news`) are kept off the sidebar to avoid clutter.
 const PAGES = [
-  ['dashboard', '📊', 'الرئيسية'], ['payments', '💳', 'المدفوعات'], ['ops', '🤖', 'وكيل العمليات'], ['members', '👥', 'الأعضاء'], ['codes', '🎟️', 'أكواد الخصم'],
-  ['moderation', '⚖️', 'الإشراف والتظلمات'], ['content', '💬', 'المحتوى'], ['agents', '🧠', 'الوكلاء'], ['catalog', '🛒', 'الأسعار'], ['broadcast', '📣', 'الإعلانات'], ['settings', '⚙️', 'الإعدادات'],
+  ['payments', '💳', 'المدفوعات'], ['members', '👥', 'الأعضاء'], ['codes', '🎟️', 'أكواد الخصم'],
+  ['moderation', '⚖️', 'الإشراف والتظلمات'], ['content', '💬', 'المحتوى'], ['catalog', '🛒', 'الأسعار'], ['settings', '⚙️', 'الإعدادات'],
 ];
 let counts = {};
 const page = () => (location.hash.replace(/^#\/?/, '').split('?')[0] || 'hub');
 window.addEventListener('hashchange', () => render());
 
 // Same section hues as the site and the app (packages/brand/tokens.json).
-const SECTION = { dashboard: 'account', hub: 'account', payments: 'plans', codes: 'coupons', ops: 'ai', agents: 'ai', members: 'community', moderation: 'community', content: 'community', catalog: 'deals', broadcast: 'radar', settings: 'tools', connections: 'tools', gate: 'tools', events: 'deals', chats: 'community', aiorg: 'ai', agentroom: 'ai', agentcenter: 'ai', agentlab: 'ai', offai: 'ai' };
+const SECTION = { dashboard: 'account', hub: 'account', payments: 'plans', codes: 'coupons', ops: 'ai', agents: 'ai', members: 'community', moderation: 'community', content: 'community', catalog: 'deals', broadcast: 'radar', settings: 'tools', connections: 'tools', gate: 'tools', events: 'deals', chats: 'community', aiorg: 'ai', agentroom: 'ai', agentcenter: 'ai', agentlab: 'ai', offai: 'ai', nexus: 'ai' };
 function lookHtml() {
   const th = window.SafqaTheme?.getDesign?.() || window.SafqaTheme?.get?.() || { label: 'أوبسيديان وذهب', icon: '🌙' };
   return `<div class="look-wrap"><button class="btn s look-btn" id="lookBtn" type="button" title="الخط والتصميم" aria-haspopup="dialog" aria-expanded="false">${th.icon} ${th.label} · خط</button><div class="look-panel" id="lookPanel" role="dialog" aria-label="الخط والتصميم"></div></div>`;

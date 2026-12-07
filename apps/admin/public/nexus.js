@@ -67,28 +67,13 @@ export function installNexus({ PAGES, VIEWS, api, post, esc, ago, toast }) {
         </div>
 
         <div class="card">
-          <h3 style="margin:0">🎮 أوامر القيادة الفورية (تشغيل فوري للوكلاء)</h3>
-          <small class="muted">شغّل أي وكيل فوراً داخل صفقة هاب أو أرسل توجيهاً سيادياً لغرفة الوكلاء</small>
-          <div class="nx-pills">
-            ${[
-              ['mudir', '🧭 المدير'],
-              ['chief', '🎖️ الشيف'],
-              ['hunter', '🎯 صياد العروض'],
-              ['auditor', '🔍 مراجع الأسعار'],
-              ['availability', '📦 مراقب التوفر'],
-              ['qa', '🧪 مراقب الجودة'],
-              ['perf', '⚡ مراقب الأداء'],
-              ['security', '🛡️ مهندس الأمان'],
-            ].map(([id, label]) => `<button class="btn" data-nx-wake="${id}">${label}</button>`).join('')}
+          <div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:8px">
+            <h3 style="margin:0">🔍 التشخيص الذاتي والإجراءات المنفذة (آخر دورة OODA)</h3>
+            <div class="row" style="gap:6px">
+              <a class="btn" href="#/agentcenter">🕸️ مركز الوكلاء</a>
+              <a class="btn" href="#/agentroom">💬 رِواق الوكلاء</a>
+            </div>
           </div>
-          <div class="nx-form" style="margin-top:12px">
-            <input type="text" data-nx-cmd placeholder="اكتب أمراً تنفيذياً لـ رِواق الوكلاء (مثال: راجعوا المتاجر الفارغة اليوم)..." />
-            <button class="btn primary" data-nx-send-cmd style="max-width:220px">🚀 إرسال للرِواق</button>
-          </div>
-        </div>
-
-        <div class="card">
-          <h3 style="margin:0">🔍 التشخيص الذاتي والإجراءات المنفذة (آخر دورة OODA)</h3>
           <ul class="nx-list">
             ${(latest?.findings?.length
               ? latest.findings.map((f) => `<li class="nx-item">
@@ -178,16 +163,6 @@ export function installNexus({ PAGES, VIEWS, api, post, esc, ago, toast }) {
         finally { btn.disabled = false; }
       });
     }
-    el.querySelector('[data-nx-send-cmd]')?.addEventListener('click', async () => {
-      const inp = el.querySelector('[data-nx-cmd]');
-      const text = (inp?.value || '').trim();
-      if (!text) return toast('اكتب أمراً أولاً', 'warn');
-      try {
-        await post('/api/v2/hub/org/room', { text: `⚡ [أمر سيادي من Nexus OS] ${text}` });
-        inp.value = '';
-        toast('وصل الأمر السيادي إلى رِواق الوكلاء ✅');
-      } catch (e) { toast(`تعذّر الإرسال: ${e.message || e}`, 'bad'); }
-    });
     el.querySelector('[data-nx-ext-discover]')?.addEventListener('click', async () => {
       const url = (el.querySelector('[data-nx-ext-url]')?.value || '').trim();
       if (!url) return toast('أدخل رابط الوكيل أولاً', 'warn');
