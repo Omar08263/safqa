@@ -1,7 +1,7 @@
 /fonts/*
   Cache-Control: public, max-age=31536000, immutable
 /*
-  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; media-src 'self' data: blob:; connect-src 'self' https://safqa-api.safqaeg.workers.dev wss://safqa-api.safqaeg.workers.dev https://api.github.com; worker-src 'self'; frame-src 'none'; frame-ancestors 'none'; form-action 'self' https://accounts.google.com; base-uri 'none'; object-src 'none'; manifest-src 'self'; upgrade-insecure-requests; report-uri https://safqa-api.safqaeg.workers.dev/api/v2/csp-report
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; media-src 'self' data: blob:; connect-src 'self' https://safqa-api.safqaeg.workers.dev wss://safqa-api.safqaeg.workers.dev https://api.github.com https://raw.githubusercontent.com; worker-src 'self'; frame-src 'none'; frame-ancestors 'none'; form-action 'self' https://accounts.google.com; base-uri 'none'; object-src 'none'; manifest-src 'self'; upgrade-insecure-requests; report-uri https://safqa-api.safqaeg.workers.dev/api/v2/csp-report
   Strict-Transport-Security: max-age=63072000; includeSubDomains; preload
   X-Frame-Options: DENY
   X-Content-Type-Options: nosniff
@@ -18,6 +18,10 @@
 /org.js
   Cache-Control: no-cache
 /org.css
+  Cache-Control: no-cache
+/nexus.js
+  Cache-Control: no-cache
+/nexus.css
   Cache-Control: no-cache
 /styles.css
   Cache-Control: no-cache

@@ -1,0 +1,14 @@
+/* Safqa Hub — ⚡ Nexus OS v2.0 Sovereign Control Plane styles */
+.nx-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 10px; }
+.nx-kpi { padding: 14px; border-radius: 14px; background: var(--card, rgba(255,255,255,.04)); border: 1px solid var(--border, rgba(148,163,184,.2)); display: flex; flex-direction: column; gap: 4px; }
+.nx-kpi .k { font-size: 12px; opacity: .72; }
+.nx-kpi .v { font-size: 24px; font-weight: 800; line-height: 1.15; }
+.nx-score-ok { color: #10b981; }
+.nx-score-warn { color: #f59e0b; }
+.nx-score-bad { color: #ef4444; }
+.nx-list { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 8px; }
+.nx-item { padding: 10px 12px; border-radius: 12px; background: var(--surface, rgba(148,163,184,.08)); border: 1px solid var(--border, rgba(148,163,184,.16)); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; }
+.nx-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 8px; margin-top: 10px; }
+.nx-form input, .nx-form select { width: 100%; padding: 9px 11px; border-radius: 10px; border: 1px solid var(--border, rgba(148,163,184,.25)); background: var(--bg, transparent); color: inherit; font: inherit; font-size: 13px; }
+.nx-pills { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.nx-mono { font-family: ui-monospace, SFMono-Regular, monospace; font-size: 12px; opacity: .82; word-break: break-all; }
