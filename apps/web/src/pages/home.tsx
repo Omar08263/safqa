@@ -29,23 +29,26 @@ export function HomePage() {
   const tr = useTr();
   const navigate = useNavigate();
   const deals = useQuery({ queryKey: ['deals'], queryFn: () => client.deals() });
-  const stores = useQuery({ queryKey: ['stores'], queryFn: () => client.stores() });
   const calendar = useQuery({ queryKey: ['calendar'], queryFn: () => client.calendar() });
   // Homepage deal sections come from the live home-deals snapshot (2026-12-06), built
   // from the real Turso catalog every ~15 min — never the frozen 2026-11-18 demo
   // snapshot that /api/products/search still serves to legacy screens.
   const homeDeals = useHomeDeals();
   const v5meta = useV5Meta().data;
-  // Store chips come from the LIVE catalog meta (every registered store + real product
-  // counts), never the static demo snapshot — the snapshot froze 10 stores with stale
-  // «هيكل فقط»/«محاولة أولى» labels and hid Amazon/Noon entirely (Omar, 2026-12-02).
+  const stores = useQuery({ queryKey: ['stores'], queryFn: () => client.stores(), enabled: !v5meta?.stores?.length });
+  // Store chips come from the LIVE catalog meta (active stores with real products only — no empty placeholders).
   const storeChips = v5meta?.stores?.length
-    ? [...v5meta.stores].sort((a, b) => b.products - a.products).map((s) => ({ slug: s.slug, nameAr: s.nameAr, nameEn: s.nameEn, label: s.products > 0 ? tr(`${s.products.toLocaleString('en')} منتج`, `${s.products.toLocaleString('en')} products`) : tr('⏳ بيتجهز', '⏳ Getting ready') }))
+    ? [...v5meta.stores].filter((s) => s.products > 0).sort((a, b) => b.products - a.products).map((s) => ({ slug: s.slug, nameAr: s.nameAr, nameEn: s.nameEn, label: tr(`${s.products.toLocaleString('en')} منتج`, `${s.products.toLocaleString('en')} products`) }))
     : (stores.data?.items ?? []).map((s) => ({ slug: s.slug, nameAr: s.nameAr, nameEn: s.nameEn, label: t(`status.${s.adapterStatus}`) }));
   const hd = homeDeals.data;
-  const top = (hd?.best ?? []).slice(0, 3);
+  const hasRealTitle = (p: { titleAr?: string; titleEn?: string }) => {
+    const s = String(p.titleAr || p.titleEn || '').trim();
+    return s.length >= 10 && s.split(/\s+/).length >= 2;
+  };
+  const cleanBest = (hd?.best ?? []).filter(hasRealTitle);
+  const top = (cleanBest.length ? cleanBest : (hd?.best ?? [])).slice(0, 3);
   const dropItems = hd?.drops ?? [];
-  const newest = hd?.newest ?? [];
+  const newest = (hd?.newest ?? []).filter(hasRealTitle);
   const tickerItems = [...new Map([...(hd?.best ?? []), ...dropItems.map((d) => d.card), ...newest].map((p) => [p.id, p])).values()];
   const next = calendar.data?.items[0];
   const Arrow = locale === 'ar' ? ArrowLeft : ArrowRight;

@@ -22,25 +22,35 @@ export function installHub({ PAGES, VIEWS, api, post, esc, fmt, ago, toast }) {
   }));
 
   VIEWS.hub = async (v) => {
-    const [o, dep] = await Promise.all([api('/api/v2/hub/overview'), api('/api/v2/hub/deploys').catch(() => null)]);
+    const [o, dep, v5, nx] = await Promise.all([
+      api('/api/v2/hub/overview'),
+      api('/api/v2/hub/deploys').catch(() => null),
+      api('/api/v5/meta').catch(() => null),
+      fetch('https://raw.githubusercontent.com/Omar08263/safqa-nexus/main/state/latest.json', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).catch(() => null),
+    ]);
     const s = o.stats, h = new Date().toLocaleString('en-US', { timeZone: 'Africa/Cairo', hour: 'numeric', hour12: false });
     const hi = +h < 12 ? 'صباح الفل' : +h < 18 ? 'مساء النور' : 'مساء الفل';
     const up = dep?.surfaces?.filter((x) => x.ok).length ?? 0, tot = dep?.surfaces?.length ?? 0;
     const used = (s.aiUsage || []).reduce((a, x) => a + x.calls, 0);
     const maxH = Math.max(1, ...o.hourly.map((x) => x.n));
     const off = o.flags.filter((f) => !f.enabled);
+    const liveProducts = Number(v5?.products || nx?.site?.products || s.products || 0);
+    const liveOffers = Number(v5?.offers || nx?.site?.offers || 0);
+    const liveStores = Array.isArray(v5?.stores) ? v5.stores.filter((x) => x.products > 0).length : (nx?.site?.storesCount || 0);
+    const nxScore = nx?.score ?? null;
     v.innerHTML = `<section class="hero card"><div class="aurora"></div><div class="row" style="position:relative">
         <div class="col" style="flex:1;min-width:240px"><span class="small muted">SAFQA HUB · ${new Date().toLocaleDateString('ar-EG', { timeZone: 'Africa/Cairo', weekday: 'long', day: 'numeric', month: 'long' })}</span>
           <h2 style="margin:0;font-size:28px">${hi} يا ريّس 👋</h2>
           <p class="muted" style="margin:0">${o.escalations.length ? `في <b style="color:var(--gold)">${o.escalations.length}</b> قرار محتاجك — الباقي الوكلاء ماسكينه.` : 'مفيش حاجة محتاجاك دلوقتي — الوكلاء ماسكين الدنيا ✨'}</p>
-          <div class="row" style="margin-top:8px"><button class="btn g" id="runAll" data-sfx="whoosh">⚡ شغّل كل الوكلاء دلوقتي</button><a class="btn" href="#/decisions">🧭 القرارات</a><a class="btn" href="#/flags">🎛️ المزايا</a></div></div>
+          <div class="row" style="margin-top:8px"><button class="btn g" id="runAll" data-sfx="whoosh">⚡ شغّل كل الوكلاء دلوقتي</button><a class="btn" href="#/nexus">⚡ Nexus OS</a><a class="btn" href="#/decisions">🧭 القرارات</a><a class="btn" href="#/flags">🎛️ المزايا</a></div></div>
         <div class="row" style="gap:18px">
           <div class="gauge">${ring(tot ? (up / tot) * 100 : 0, up === tot ? '#22c55e' : '#f59e0b', 84)}<b>${up}/${tot}</b><small>الخدمات شغالة</small></div>
+          <div class="gauge">${ring(nxScore ?? 0, nxScore >= 85 ? '#10b981' : nxScore >= 60 ? '#f59e0b' : '#ef4444', 84)}<b>${nxScore != null ? `${nxScore}%` : '—'}</b><small>صحة Nexus</small></div>
           <div class="gauge">${ring((1 - used / Math.max(1, s.aiBudget)) * 100, '#a78bfa', 84)}<b>${s.aiBudgetLeft}</b><small>نداء AI فاضل</small></div>
           <div class="gauge">${ring(Math.min(100, (o.errors24 / 50) * 100), o.errors24 > 20 ? '#ef4444' : '#38bdf8', 84)}<b>${o.errors24}</b><small>أخطاء 24س</small></div>
         </div></div></section>
       <div class="grid g4" style="margin-top:14px">
-        ${[['👥', 'الأعضاء', fmt(s.users), `+${s.newUsers24h} النهارده`], ['💳', 'مدفوعات مستنية', `<a href="#/payments">${s.paymentsPending}</a>`, 'إنستاباي'], ['💰', 'إيراد 30 يوم', `${fmt(s.revenue30)} ج`, `الإجمالي ${fmt(s.revenue)} ج`], ['🛒', 'منتجات', fmt(s.products), s.snapshot ? `آخر سحب ${ago(s.snapshot.recordedAt)}` : '']].map(([e, l, val, sub]) => `<div class="card kpi tilt"><span class="e">${e}</span><div class="v">${val}</div><div class="l">${l}</div><div class="small muted">${sub}</div></div>`).join('')}
+        ${[['👥', 'الأعضاء', fmt(s.users), `+${s.newUsers24h} النهارده`], ['💳', 'مدفوعات مستنية', `<a href="#/payments">${s.paymentsPending}</a>`, 'إنستاباي'], ['💰', 'إيراد 30 يوم', `${fmt(s.revenue30)} ج`, `الإجمالي ${fmt(s.revenue)} ج`], ['🛒', 'الكتالوج الحي', fmt(liveProducts), liveOffers ? `${fmt(liveOffers)} عرض · ${liveStores} متجر` : (s.snapshot ? `آخر سحب ${ago(s.snapshot.recordedAt)}` : '')]].map(([e, l, val, sub]) => `<div class="card kpi tilt"><span class="e">${e}</span><div class="v">${val}</div><div class="l">${l}</div><div class="small muted">${sub}</div></div>`).join('')}
       </div>
       <div class="grid g2" style="margin-top:14px">
         <div class="card"><div class="row"><b>🤝 فريق الإدارة الآلي</b><span class="sp"></span><a class="btn s" href="#/autopilot">كل الوكلاء</a></div>
