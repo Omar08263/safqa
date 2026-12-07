@@ -51,6 +51,9 @@ const NO_FAKE_EMPTY = /\bfrom\s+users\b/i;
 
 export function mirrorable(sql: string): boolean {
   if (/catalog_fts/i.test(sql)) return false;
+  // Temporary: `access_codes` has no D1 copy yet (migration 0021 pending) — skip the
+  // noisy failing mirror until then; Turso is the only read path for this table.
+  if (/\baccess_codes\b/i.test(sql)) return false;
   // legacy snapshot `products` (D1-only): legacy columns or the snapshot rebuild shape
   if (/\bproducts\b/i.test(sql) && /(title_en|deal_score|median30|min90|delete\s+from\s+products|insert\s+into\s+products)/i.test(sql)) return false;
   // writes to the D1 catalog table (split-schema mirror lives in catalog/shard.ts)

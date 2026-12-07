@@ -1,0 +1,136 @@
+// Safqa Hub → «🎟️ أكواد الدخول»: temporary access codes (Turso, hash-only).
+// Creation form + live countdown list + revoke. The full code shows once, at creation only.
+import { play } from './asmr.js';
+
+export function installAccessCodes({ PAGES, VIEWS, api, post, esc, toast }) {
+  const at = PAGES.findIndex((p) => p[0] === 'gate');
+  PAGES.splice(at < 0 ? PAGES.length : at + 1, 0, ['access-codes', '🎟️', 'أكواد الدخول']);
+  const num = (n) => `<bdi class="num">${Number(n ?? 0).toLocaleString('en-US')}</bdi>`;
+  const PRESETS = [
+    ['2m', 'دقيقتان'], ['15m', '15 دقيقة'], ['1h', 'ساعة'], ['4h', '4 ساعات'],
+    ['12h', '12 ساعة'], ['1d', 'يوم'], ['1w', 'أسبوع'], ['1mo', 'شهر'],
+  ];
+  const fmtLeft = (ms) => {
+    if (ms <= 0) return 'انتهى';
+    const s = Math.floor(ms / 1000);
+    if (s < 3600) return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+    const h = Math.floor(s / 3600);
+    if (h < 24) return `${h} ${h === 1 ? 'ساعة' : h === 2 ? 'ساعتان' : 'ساعات'} ${Math.floor((s % 3600) / 60)} دقيقة`;
+    const d = Math.floor(h / 24);
+    return `${d} ${d === 1 ? 'يوم' : d === 2 ? 'يومان' : 'أيام'}`;
+  };
+  const absTime = (epochSec) => { try { return new Date(epochSec * 1000).toLocaleString('ar-EG', { timeZone: 'Africa/Cairo', hour: 'numeric', minute: '2-digit' }); } catch { return ''; } };
+  const when = (epochSec) => { try { return new Date(epochSec * 1000).toLocaleString('ar-EG', { timeZone: 'Africa/Cairo', dateStyle: 'short', timeStyle: 'short' }); } catch { return ''; } };
+  const statusOf = (x, now) => (x.revoked ? 'revoked' : now >= x.expires_at ? 'expired' : (x.max_uses != null && x.uses >= x.max_uses) ? 'exhausted' : 'active');
+  const STATUS_AR = { active: ['نشط', 'ok'], expired: ['منتهي', 'mut'], exhausted: ['مستنفد', 'warn'], revoked: ['ملغى', 'bad'] };
+
+  VIEWS['access-codes'] = async (v) => {
+    let S = await api('/api/v2/admin/access-codes');
+    let fresh = null;
+    let preset = '1h';
+    let tick = null;
+    const startTick = () => {
+      if (tick) clearInterval(tick);
+      tick = setInterval(() => {
+        if (!document.contains(v)) { clearInterval(tick); tick = null; return; }
+        v.querySelectorAll('[data-exp]').forEach((el) => {
+          const ms = Number(el.dataset.exp) - Date.now();
+          el.textContent = ms <= 0 ? 'انتهى' : fmtLeft(ms);
+        });
+      }, 1000);
+    };
+    const draw = () => {
+      const codes = S.codes || [];
+      v.innerHTML = `
+        <div class="card">
+          <h3 class="cn-h2">🎟️ اعمل كود دخول مؤقت</h3>
+          <p class="small muted">الكود الكامل بيظهر مرة واحدة بس لما تعمله — انسخه فورًا. في القائمة بعدها يظهر مختصَر بس، والكود نفسه متخزَّن hash مش نص صريح.</p>
+          <div class="col" style="gap:12px">
+            <div>
+              <div class="small muted" style="margin-bottom:6px">المدة</div>
+              <div class="row" style="gap:8px;flex-wrap:wrap" role="radiogroup" aria-label="المدة">
+                ${PRESETS.map(([id, ar]) => `<label class="cn-chip"><input type="radio" name="dur" value="${id}" ${preset === id ? 'checked' : ''}> ${ar}</label>`).join('')}
+                <label class="cn-chip"><input type="radio" name="dur" value="custom" ${preset === 'custom' ? 'checked' : ''}> مخصص</label>
+              </div>
+              <div id="customDur" class="row" style="display:${preset === 'custom' ? 'flex' : 'none'};gap:8px;margin-top:8px;align-items:center">
+                <input id="cv" type="number" min="1" value="30" style="width:90px;padding:8px;border-radius:10px;font:inherit" aria-label="قيمة المدة">
+                <select id="cu" style="padding:8px;border-radius:10px;font:inherit" aria-label="وحدة المدة">
+                  <option value="minutes">دقيقة</option><option value="hours">ساعة</option><option value="days">يوم</option>
+                </select>
+              </div>
+            </div>
+            <label class="col small muted">عدد مرات الاستخدام الكلي (اختياري — سيبه فاضي = بلا حد)
+              <input id="mu" type="number" min="1" max="10000" placeholder="بلا حد" style="padding:8px;border-radius:10px;font:inherit">
+            </label>
+            <label class="col small muted">التسمية (اختياري — مثال: كود لصاحبي أحمد)
+              <input id="lb" type="text" maxlength="80" placeholder="كود لصاحبي أحمد" style="padding:8px;border-radius:10px;font:inherit">
+            </label>
+            <div class="row"><button class="btn p" id="mk" style="min-height:48px">➕ اعمل الكود</button><span class="small muted" style="align-self:center">الأكواد الأطول من يوم بتاخد حد افتراضي 10 استخدامات لو ماحددتش.</span></div>
+          </div>
+        </div>
+
+        ${fresh ? `<div class="card" style="background:rgba(230,186,86,.12);border:1px solid rgba(230,186,86,.45)">
+          <p style="margin:0 0 8px"><b>⚠️ انسخه دلوقتي — مش هيظهر تاني ولو قفلت الصفحة هيضيع</b></p>
+          <pre dir="ltr" style="margin:0;user-select:all;white-space:pre-wrap;padding:12px;border-radius:12px;background:rgba(0,0,0,.35);font-size:1.15rem">${esc(fresh.code)}</pre>
+          <div class="row" style="margin-top:10px;gap:8px;flex-wrap:wrap;align-items:center">
+            <button class="btn p" id="cp" style="min-height:48px">📋 نسخ الكود</button>
+            <span class="small muted">ينتهي ${absTime(fresh.expiresAt)} · ${fresh.maxUses == null ? 'بلا حد للاستخدام' : `حد ${num(fresh.maxUses)} مرة`}${fresh.label ? ` · «${esc(fresh.label)}»` : ''}</span>
+          </div>
+        </div>` : ''}
+
+        <div class="card">
+          <h3 class="cn-h2">📋 الأكواد (${num(codes.length)})</h3>
+          ${codes.length ? codes.map((x) => {
+            const st = statusOf(x, S.now);
+            return `<div class="row" style="gap:8px;align-items:center;padding:10px 0;border-bottom:1px solid rgba(255,255,255,.06);flex-wrap:wrap">
+              <div class="col" style="gap:2px;min-width:170px;flex:1">
+                <b>${esc(x.label || 'كود بدون تسمية')}</b>
+                <code dir="ltr" class="small muted">${esc(x.prefix)}</code>
+                <span class="small muted">اتعمل ${when(x.created_at)}${x.created_by ? ` · ${esc(x.created_by)}` : ''}</span>
+              </div>
+              <span class="pill ${STATUS_AR[st][1]}">${STATUS_AR[st][0]}</span>
+              <span class="small">⏳ ينتهي بعد <b data-exp="${x.expires_at * 1000}">${fmtLeft(x.expires_at * 1000 - Date.now())}</b> · ${absTime(x.expires_at)}</span>
+              <span class="small">استُخدم ${num(x.uses)}${x.max_uses == null ? ' · بلا حد' : ` من ${num(x.max_uses)}`}</span>
+              ${st === 'active' ? `<button class="btn" data-revoke="${esc(x.id)}" data-label="${esc(x.label || x.prefix)}">إلغاء</button>` : ''}
+            </div>`;
+          }).join('') : '<p class="small muted">مفيش أكواد لسه — اعمل أول كود من فوق.</p>'}
+        </div>`;
+      v.querySelectorAll('input[name="dur"]').forEach((r) => {
+        r.onchange = () => { preset = r.value; v.querySelector('#customDur').style.display = preset === 'custom' ? 'flex' : 'none'; };
+      });
+      v.querySelector('#mk').onclick = async () => {
+        const sel = v.querySelector('input[name="dur"]:checked')?.value || '1h';
+        const body = {};
+        if (sel === 'custom') { body.customValue = Number(v.querySelector('#cv').value); body.customUnit = v.querySelector('#cu').value; }
+        else body.preset = sel;
+        const mu = v.querySelector('#mu').value.trim();
+        if (mu) body.maxUses = Number(mu);
+        const lb = v.querySelector('#lb').value.trim();
+        if (lb) body.label = lb;
+        try {
+          const r = await post('/api/v2/admin/access-codes', body);
+          fresh = r; play('ok');
+          S = await api('/api/v2/admin/access-codes'); draw();
+        } catch (e) { play('no'); toast(`⚠️ ${e.message}`); }
+      };
+      const cp = v.querySelector('#cp');
+      if (cp) cp.onclick = async () => {
+        try { await navigator.clipboard.writeText(fresh.code); cp.textContent = '✅ اتنسخ'; setTimeout(() => { cp.textContent = '📋 نسخ الكود'; }, 2500); }
+        catch { toast('حدّد الكود وانسخه يدويًا'); }
+      };
+      v.querySelectorAll('[data-revoke]').forEach((btn) => {
+        btn.onclick = async () => {
+          const label = btn.getAttribute('data-label') || '';
+          if (!confirm(`تلغي الكود «${label}»؟ مش هينفع يتستخدم بعد كده، والجلسات اللي اتفتحت بيه هتتقفل لما يعيدوا التشغيل.`)) return;
+          try {
+            await post('/api/v2/admin/access-codes/revoke', { id: btn.getAttribute('data-revoke') });
+            play('ok'); toast('اتلغى');
+            S = await api('/api/v2/admin/access-codes'); draw();
+          } catch (e) { toast(`⚠️ ${e.message}`); }
+        };
+      });
+      startTick();
+    };
+    draw();
+  };
+}

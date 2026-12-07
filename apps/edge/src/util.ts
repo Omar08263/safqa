@@ -134,6 +134,11 @@ export function timingSafeEqual(a: string, b: string): boolean {
 async function hmacKey(secret: string) {
   return crypto.subtle.importKey('raw', enc.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign', 'verify']);
 }
+/** HMAC-SHA256 as b64url — used for peppered code hashes (never plain sha256 for secrets). */
+export async function hmacHex(key: string, msg: string): Promise<string> {
+  const sig = await crypto.subtle.sign('HMAC', await hmacKey(key), enc.encode(msg));
+  return b64url(sig);
+}
 export async function signJwt(payload: Record<string, unknown>, secret: string, ttlSec: number): Promise<string> {
   const now = Math.floor(Date.now() / 1000);
   const head = b64url(enc.encode(JSON.stringify({ alg: 'HS256', typ: 'JWT' })));

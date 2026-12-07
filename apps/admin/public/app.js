@@ -6,6 +6,7 @@ import { installBrain } from './brain.js';
 import { installSystems } from './systems.js';
 import { installConnections } from './connections.js?v=1';
 import { installGate } from './gate.js?v=2';
+import { installAccessCodes } from './access-codes.js?v=1';
 import { installCommunity } from './community.js';
 import { installOrg } from './org.js?v=8';
 import { installNexus } from './nexus.js?v=1';
@@ -94,7 +95,7 @@ const page = () => (location.hash.replace(/^#\/?/, '').split('?')[0] || 'hub');
 window.addEventListener('hashchange', () => render());
 
 // Same section hues as the site and the app (packages/brand/tokens.json).
-const SECTION = { dashboard: 'account', hub: 'account', payments: 'plans', codes: 'coupons', ops: 'ai', agents: 'ai', members: 'community', moderation: 'community', content: 'community', catalog: 'deals', broadcast: 'radar', settings: 'tools', connections: 'tools', gate: 'tools', events: 'deals', chats: 'community', aiorg: 'ai', agentroom: 'ai', agentcenter: 'ai', agentlab: 'ai', offai: 'ai', nexus: 'ai' };
+const SECTION = { dashboard: 'account', hub: 'account', payments: 'plans', codes: 'coupons', ops: 'ai', agents: 'ai', members: 'community', moderation: 'community', content: 'community', catalog: 'deals', broadcast: 'radar', settings: 'tools', connections: 'tools', gate: 'tools', 'access-codes': 'tools', events: 'deals', chats: 'community', aiorg: 'ai', agentroom: 'ai', agentcenter: 'ai', agentlab: 'ai', offai: 'ai', nexus: 'ai' };
 function lookHtml() {
   const th = window.SafqaTheme?.getDesign?.() || window.SafqaTheme?.get?.() || { label: 'أوبسيديان وذهب', icon: '🌙' };
   return `<div class="look-wrap"><button class="btn s look-btn" id="lookBtn" type="button" title="الخط والتصميم" aria-haspopup="dialog" aria-expanded="false">${th.icon} ${th.label} · خط</button><div class="look-panel" id="lookPanel" role="dialog" aria-label="الخط والتصميم"></div></div>`;
@@ -395,6 +396,7 @@ installOffline({ PAGES, VIEWS, api, post, esc, ago, toast });
 installSystems({ PAGES, VIEWS, api, post, esc, ago, toast });
 installConnections({ PAGES, VIEWS, api, post, esc, ago, toast });
 installGate({ PAGES, VIEWS, api, post, esc, toast });
+installAccessCodes({ PAGES, VIEWS, api, post, esc, toast });
 installCommunity({ PAGES, VIEWS, api, post, esc, ago, toast });
 installNews({ PAGES, VIEWS, api, post, esc, toast });
 installSecurity({ PAGES, VIEWS, api, post, esc, ago, toast });

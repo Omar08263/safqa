@@ -113,7 +113,7 @@ VISION_MODEL = "@cf/meta/llama-4-scout-17b-16e-instruct"
 AI_DAILY_CALL_BUDGET = "180"
 # Second write shard (sutoor safqa2) + Turso heavy catalogue (shadow until cutover).
 SHARD_API = "https://safqa-shard.sutoor.workers.dev"
-TURSO_DB_URL = "https://safqa-catalog-om4r.aws-eu-central-1.turso.io"
+TURSO_DB_URL = "https://safqa-catalog-om5r.aws-eu-central-1.turso.io"
 # AI organisation: its own share of the 10,000 free Workers AI neurons/day (the site chat keeps the rest).
 ORG_NEURON_BUDGET = "3500"
 # App request signatures: "monitor" = bad signatures rejected, unsigned still allowed (old app versions).

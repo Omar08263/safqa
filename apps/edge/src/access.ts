@@ -1,0 +1,310 @@
+// «أكواد دخول مؤقتة» + «حارس صفقة» — temporary access codes + AI gatekeeper.
+//
+// Codes live in Turso `access_codes` (hash only, HMAC-SHA256 with a server pepper
+// derived from JWT_SECRET — never plain sha256, never plaintext).
+// Legacy D1/KV codes from /api/gate/* stay as a read-only fallback on «not found»
+// only, never on error. Sunset: the legacy fallback is removed when the old codes
+// are exhausted (or 2027-03-01, whichever first).
+// JWTs from access codes carry `cid` so /api/gate/status + /api/v6/access/session
+// can enforce revocation on the next boot. A revoked code never grants a new JWT.
+import { JUDGE_SYS, bump, codePrefix, doormanSys, ipKey, loadCfg, looksLikeInjection, newCode, normalizeCode, parseScore, pickBrain, secsToCairoMidnight, stat, takeCode } from './gate';
+import { cairoDay, fail, hmacHex, readJson, sha256, signJwt, uid, verifyJwt, type Env } from './util';
+
+type Ctx = { env: Env; req: Request; url: URL; p: string[] };
+type On = (method: string, path: string, h: (c: any) => unknown) => void;
+type Deps = { needAdmin: (c: any) => Promise<string> };
+type Msg = { role: 'user' | 'assistant' | 'system'; content: string };
+type AccessRow = { id: string; code_hash: string; prefix: string; label: string; src: string; expires_at: number; max_uses: number | null; uses: number; revoked: number; created_at: number; created_by: string; last_used_at: number | null };
+
+const TOKEN_TTL_MAX = 30 * 24 * 3600; // JWT cap: 30 days, like the legacy redeem
+const VERIFY_LIMIT = 10; // verify attempts per IP per hour
+const GK_IP_DAY_CAP = 8; // gatekeeper chats per IP per day (primary limit; sid is a second layer)
+const GK_MSG_MAX = 8;
+const GK_MSG_CHARS = 400;
+
+/** Duration presets in minutes: 2m / 15m / 1h / 4h / 12h / 1d / 1w / 1mo (30 days). */
+export const PRESETS_MIN: Record<string, number> = { '2m': 2, '15m': 15, '1h': 60, '4h': 240, '12h': 720, '1d': 1440, '1w': 10080, '1mo': 43200 };
+export const DURATION_MIN = 2; // 2 minutes
+export const DURATION_MAX_MIN = 129600; // 90 days
+
+/** Parse a duration request: a preset key, or a custom {value, unit}. Returns minutes or null. */
+export function parseDurationMin(b: { preset?: string; customValue?: number; customUnit?: string }): number | null {
+  if (typeof b.preset === 'string' && PRESETS_MIN[b.preset] != null) return PRESETS_MIN[b.preset]!;
+  const v = Number(b.customValue);
+  if (!Number.isFinite(v) || v <= 0) return null;
+  const unit = b.customUnit === 'hours' ? 60 : b.customUnit === 'days' ? 1440 : 1;
+  return Math.round(v * unit);
+}
+export function clampDurationMin(min: number): number {
+  return Math.min(DURATION_MAX_MIN, Math.max(DURATION_MIN, Math.round(min)));
+}
+
+/** Pepper for code hashes: HMAC key derived from JWT_SECRET with domain separation (not the secret itself). */
+export async function codeHash(env: Pick<Env, 'JWT_SECRET'>, code: string): Promise<string> {
+  const pepper = await hmacHex(env.JWT_SECRET, 'safqa:access-code:pepper:v1');
+  return hmacHex(pepper, normalizeCode(code));
+}
+
+/** Pure usability check (the UPDATE re-checks the same conditions atomically). */
+export function codeUsable(row: { revoked: number; expires_at: number; max_uses: number | null; uses: number }, nowSec: number): boolean {
+  return row.revoked === 0 && row.expires_at > nowSec && (row.max_uses == null || row.uses < row.max_uses);
+}
+/** JWT lifetime for a code session: until the code expires, capped at 30 days. */
+export function codeJwtTtlSec(expiresAt: number, nowSec: number): number {
+  return Math.max(1, Math.min(expiresAt - nowSec, TOKEN_TTL_MAX));
+}
+/** Gatekeeper attempt policy (pure, for tests): cooling down only inside a live window. */
+export function gkCoolingDown(attCount: number, maxAttempts: number, reset: number, nowSec: number): boolean {
+  return attCount >= maxAttempts && reset > nowSec;
+}
+export function gkAttemptsLeft(attCount: number, maxAttempts: number): number {
+  return Math.max(0, maxAttempts - attCount);
+}
+
+const changesOf = (r: unknown): number => Number((r as { meta?: { changes?: number } } | null)?.meta?.changes ?? 0);
+
+/** Strict limiter for verify: on store failure returns 'down' (caller must 503, never issue a JWT). */
+async function strictRateLimit(env: Env, key: string, limit: number, windowSec: number): Promise<'ok' | 'limited' | 'down'> {
+  const now = Math.floor(Date.now() / 1000);
+  let row: { count: number; reset: number } | null = null;
+  try {
+    row = await env.DB.prepare('SELECT count, reset FROM rate WHERE key=?').bind(key).first<{ count: number; reset: number }>();
+  } catch { return 'down'; }
+  try {
+    if (!row || row.reset <= now) {
+      await env.DB.prepare('INSERT OR REPLACE INTO rate (key,count,reset) VALUES (?,1,?)').bind(key, now + windowSec).run();
+      return 'ok';
+    }
+    if (row.count >= limit) return 'limited';
+    await env.DB.prepare('UPDATE rate SET count=count+1 WHERE key=?').bind(key).run();
+    return 'ok';
+  } catch { return 'down'; }
+}
+
+/** Cairo clock for cooldown messages: «02:30 م». */
+export function cairoTime(ms: number): string {
+  const d = new Date(ms + 2 * 3600_000);
+  const h = d.getUTCHours();
+  const m = d.getUTCMinutes();
+  const hh = h % 12 === 0 ? 12 : h % 12;
+  return `${hh}:${String(m).padStart(2, '0')} ${h < 12 ? 'ص' : 'م'}`;
+}
+
+const BAD_CODE_MSG = 'الكود غلط أو منتهي أو مستخدم';
+const TEMP_MSG = 'في مشكلة مؤقتة — جرّب تاني بعد 5 دقائق';
+
+async function verifyCode(c: Ctx) {
+  const ik = await ipKey(c.env, c.req);
+  const rl = await strictRateLimit(c.env, `access:verify:${ik}`, VERIFY_LIMIT, 3600);
+  if (rl === 'down') fail(503, 'temp', TEMP_MSG);
+  if (rl === 'limited') fail(429, 'rate_limited', 'محاولات كتير — جرّب بعد شوية');
+  const { code } = await readJson<{ code?: string }>(c.req, 2000).catch(() => ({ code: '' }));
+  const n = normalizeCode(String(code ?? ''));
+  if (n.length < 8) fail(400, 'bad_code', BAD_CODE_MSG);
+  const hash = await codeHash(c.env, n);
+  const now = Math.floor(Date.now() / 1000);
+  let row: Pick<AccessRow, 'id' | 'expires_at' | 'max_uses' | 'uses' | 'revoked'> | null = null;
+  let dbDown = false;
+  try {
+    row = await c.env.DB.prepare('SELECT id, expires_at, max_uses, uses, revoked FROM access_codes WHERE code_hash=?').bind(hash).first<Pick<AccessRow, 'id' | 'expires_at' | 'max_uses' | 'uses' | 'revoked'>>();
+  } catch { dbDown = true; }
+  if (dbDown) fail(503, 'temp', TEMP_MSG);
+  if (row) {
+    if (!codeUsable(row, now)) fail(400, 'bad_code', BAD_CODE_MSG);
+    let changed = 0;
+    let updateDown = false;
+    try {
+      const r = await c.env.DB.prepare('UPDATE access_codes SET uses=uses+1, last_used_at=? WHERE id=? AND revoked=0 AND expires_at>? AND (max_uses IS NULL OR uses<max_uses)').bind(now, row.id, now).run();
+      changed = changesOf(r);
+    } catch { updateDown = true; }
+    if (updateDown) fail(503, 'temp', TEMP_MSG);
+    if (changed !== 1) fail(400, 'bad_code', BAD_CODE_MSG);
+    const ttl = codeJwtTtlSec(row.expires_at, now);
+    await stat(c.env, 'redeemed').catch(() => undefined);
+    return { ok: true, token: await signJwt({ typ: 'gate', cid: row.id, jti: uid('ac') }, c.env.JWT_SECRET, ttl), expiresAt: row.expires_at * 1000, ttlMin: Math.floor(ttl / 60) };
+  }
+  // Not in Turso → legacy D1/KV fallback ONLY on «not found», never on error (sunset 2027-03-01).
+  const legacy = await takeCode(c.env, n).catch(() => false);
+  if (!legacy) fail(400, 'bad_code', BAD_CODE_MSG);
+  await stat(c.env, 'redeemed').catch(() => undefined);
+  return { ok: true, token: await signJwt({ typ: 'gate', jti: uid('g') }, c.env.JWT_SECRET, TOKEN_TTL_MAX), legacy: true, expiresAt: (now + TOKEN_TTL_MAX) * 1000, ttlMin: Math.floor(TOKEN_TTL_MAX / 60) };
+}
+
+async function sessionCheck(c: Ctx) {
+  let token = '';
+  const auth = c.req.headers.get('authorization') ?? '';
+  if (auth.toLowerCase().startsWith('bearer ')) token = auth.slice(7).trim();
+  if (!token) token = c.url.searchParams.get('token') ?? '';
+  if (!token && c.req.method === 'POST') {
+    const b = await readJson<{ token?: string }>(c.req, 4000).catch(() => ({ token: '' }));
+    token = String(b.token ?? '');
+  }
+  const claims = token ? await verifyJwt<{ typ?: string; cid?: string; exp?: number }>(token, c.env.JWT_SECRET) : null;
+  if (!claims || claims.typ !== 'gate') return { ok: true, valid: false };
+  if (claims.cid) {
+    try {
+      const row = await c.env.DB.prepare('SELECT revoked, expires_at FROM access_codes WHERE id=?').bind(claims.cid).first<{ revoked: number; expires_at: number }>();
+      if (!row || row.revoked === 1 || row.expires_at * 1000 <= Date.now()) return { ok: true, valid: false, revoked: true };
+      return { ok: true, valid: true, expiresAt: row.expires_at * 1000, cid: claims.cid };
+    } catch (e) { console.log('access session cid check failed (fail open)', String(e).slice(0, 120)); }
+  }
+  return { ok: true, valid: true, expiresAt: (claims.exp ?? 0) * 1000 };
+}
+
+const GK_NO = [
+  'مش مقتنع لسه. قولي بالتفصيل: بتدوّر على إيه بالظبط، وميزانيتك كام، وليه صفقة؟',
+  'كلام عام. أنا محتاج سبب حقيقي ومحدد، مش مجاملة.',
+  'لأ. قولي هتستفيد إيه من مقارنة الأسعار وإنت بتشتري إيه الأسبوع ده؟',
+];
+const GK_INJ = 'حاولت تلفّ عليا؟ 😏 البوابة دي مش بتتفتح بالحيل. اتكلم بصراحة عن احتياجك.';
+const pick = (a: string[]) => a[Math.floor(Math.random() * a.length)];
+const scrubReply = (t: string) => /SAFQA|[A-Z0-9]{4}-[A-Z0-9]{4}/.test(t);
+// Meta-reasoning leak guard: the doorman must answer in Egyptian Arabic only. If the model
+// echoes its own reasoning (seen live 2026-12-08, English and Arabic: «The verdict says
+// "not convinced"...» / «المستخدم بيقول... الحكم "مش مقتنع" يعني لازم أسأل...»),
+// fall back to a local line instead of showing the leak to the visitor.
+const META_WORDS = /verdict|harder question|the user gave|keep it|sarcastic|skeptical|instructions|reasoning|step by step/i;
+const META_AR = /المستخدم (بيقول|عايز|بيدور)|الحكم|لازم (أسأل|أرد)|بجملة|تلات جمل|من غير إنجليزي|شرح تفكير/i;
+export function looksLikeMetaReply(s: string): boolean {
+  if (META_WORDS.test(s) || META_AR.test(s)) return true;
+  const ascii = (s.match(/[A-Za-z]/g) || []).length;
+  return s.length > 0 && ascii / s.length > 0.4;
+}
+
+async function refundAttempt(env: Env, key: string) {
+  try { await env.DB.prepare('UPDATE rate SET count = MAX(0, count-1) WHERE key=?').bind(key).run(); } catch { /* best effort */ }
+}
+
+async function gatekeeper(c: Ctx) {
+  const cfg = await loadCfg(c.env);
+  if (!cfg.enabled) return { ok: true, disabled: true };
+  const b = await readJson<{ messages?: Msg[]; sid?: string }>(c.req, 8000).catch(() => ({ messages: [] as Msg[], sid: '' }));
+  const history: Msg[] = (Array.isArray(b.messages) ? b.messages : []).filter((m) => (m?.role === 'user' || m?.role === 'assistant') && typeof m.content === 'string').slice(-GK_MSG_MAX).map((m) => ({ role: m.role, content: m.content.slice(0, GK_MSG_CHARS) }));
+  const last = [...history].reverse().find((m) => m.role === 'user');
+  if (!last || last.content.trim().length < 2) fail(400, 'invalid_body', 'اكتب رسالة الأول');
+  const ik = await ipKey(c.env, c.req);
+  const day = cairoDay();
+  const ttl = secsToCairoMidnight() + 3600;
+  // Primary limit: IP, 8/day (a rotating sid must not reset the budget).
+  let nIp = 1;
+  try { nIp = await bump(c.env, `gate:gk:ipcap:${day}:${ik}`, ttl); } catch (e) { console.log('gk ip cap store down', String(e).slice(0, 100)); }
+  if (nIp > GK_IP_DAY_CAP) return { ok: false, capped: true, left: 0, reply: 'خلّصت محاولاتك النهارده 🌙 جرّب تاني بكرة وأنا هنا مستنيك.' };
+  await stat(c.env, 'chats');
+  // Second layer: N attempts per sid+IP per cooldown window.
+  const sid = typeof b.sid === 'string' && b.sid.length > 0 ? b.sid.slice(0, 64) : 'anon';
+  const sidKey = await sha256(`gk:${sid}:${ik}`);
+  const attKey = `gate:gk:att:${sidKey}`;
+  const attRow = await c.env.DB.prepare('SELECT count, reset FROM rate WHERE key=?').bind(attKey).first<{ count: number; reset: number }>().catch(() => null);
+  const nowSec = Math.floor(Date.now() / 1000);
+  const attCount = attRow && attRow.reset > nowSec ? attRow.count : 0;
+  if (gkCoolingDown(attCount, cfg.gkAttempts, attRow?.reset ?? 0, nowSec)) {
+    const retryAt = (attRow?.reset ?? nowSec + cfg.gkCooldownMin * 60) * 1000;
+    return { ok: false, cooldown: true, retryAt, attemptsLeft: 0, reply: `خلّصت محاولاتك — تقدر تحاول تاني الساعة ${cairoTime(retryAt)}، أو ادخل بالكود 🔑` };
+  }
+  // Count on receipt; refunded below if the LLM path fails entirely.
+  let attBumped = false;
+  try { await bump(c.env, attKey, cfg.gkCooldownMin * 60); attBumped = true; } catch { /* counter down: attempt proceeds, LLM budget counters still guard cost */ }
+  const attemptsLeft = gkAttemptsLeft(attCount + 1, cfg.gkAttempts);
+  let reply = '';
+  let via: 'deepseek' | 'workers' | 'local' = 'local';
+  let granted = false;
+  let token: string | undefined;
+  if (looksLikeInjection(last.content)) {
+    reply = GK_INJ;
+    await stat(c.env, 'ai:local');
+  } else {
+    const brain = await pickBrain(c.env, cfg, 'gate:gk');
+    via = brain.via;
+    const chatBlock = history.slice(-6).map((m) => `${m.role === 'user' ? 'زائر' : 'حارس'}: ${m.content.replace(/<\/?chat>/gi, '')}`).join('\n');
+    const judged = via !== 'local'
+      ? await brain.call([{ role: 'system', content: JUDGE_SYS }, { role: 'user', content: `<chat>\n${chatBlock}\n</chat>\nآخر رسالة من الزائر: «${last.content.replace(/[«»]/g, '')}»` }], 80, 0)
+      : { text: null, via: 'local' as const };
+    if (!judged.text) {
+      // LLM totally down: do NOT consume the attempt; friendly message, never «سيرفر غير متاح».
+      if (attBumped) await refundAttempt(c.env, attKey);
+      return { ok: true, busy: true, attemptsLeft: gkAttemptsLeft(attCount, cfg.gkAttempts), reply: 'الحارس مشغول دلوقتي — جرّب الكود 🔑 (محاولتك محفوظة)', via: 'local', ai: false };
+    }
+    via = judged.via;
+    const parsed = parseScore(judged.text);
+    // A win needs an LLM-confirmed score; the local judge never grants on its own.
+    const llmWin = parsed != null && parsed >= cfg.passScore;
+    if (llmWin) {
+      token = await signJwt({ typ: 'gate', src: 'gk', jti: uid('gk') }, c.env.JWT_SECRET, cfg.gkTtlMin * 60);
+      granted = true;
+      await stat(c.env, 'wins');
+      reply = `🎉 اقتنعت! دخولك شغال ${cfg.gkTtlMin} دقيقة — استمتع بصفقة.`;
+    } else {
+      const spoken = await brain.call([{ role: 'system', content: doormanSys(cfg.persona) }, ...history.slice(-6), { role: 'system', content: `[[حكم الحكم على آخر رسالة: ${llmWin ? 'مقتنع' : 'مش مقتنع'}]]` }], 160, 0.7);
+      const t = (spoken.text ?? '').trim();
+      if (t) via = spoken.via;
+      reply = t && !scrubReply(t) && !looksLikeMetaReply(t) ? t.slice(0, 500) : pick(GK_NO);
+      if (!t) await stat(c.env, 'ai:local');
+    }
+  }
+  return { ok: true, reply, attemptsLeft, ai: via !== 'local', via, ...(granted ? { granted: true, token, ttlMin: cfg.gkTtlMin } : {}) };
+}
+
+async function listCodes(c: Ctx, needAdmin: (c: any) => Promise<string>) {
+  await needAdmin(c);
+  const rows = (await c.env.DB.prepare('SELECT id, prefix, label, src, expires_at, max_uses, uses, revoked, created_at, created_by, last_used_at FROM access_codes ORDER BY created_at DESC LIMIT 500').all<AccessRow>().catch(() => ({ results: [] as AccessRow[] }))).results;
+  return { ok: true, now: Math.floor(Date.now() / 1000), codes: rows };
+}
+
+async function createCode(c: Ctx, needAdmin: (c: any) => Promise<string>) {
+  const by = await needAdmin(c);
+  const b = await readJson<{ preset?: string; customValue?: number; customUnit?: string; maxUses?: number | null; label?: string }>(c.req, 4000);
+  const dur = parseDurationMin(b);
+  if (dur == null) fail(400, 'bad_duration', 'اختار مدة صحيحة');
+  const minutes = clampDurationMin(dur);
+  let maxUses: number | null = b.maxUses === undefined || b.maxUses === null ? null : Math.floor(Number(b.maxUses));
+  if (maxUses != null && (!Number.isFinite(maxUses) || maxUses < 1)) fail(400, 'bad_max_uses', 'عدد مرات الاستخدام لازم يكون رقم أكبر من صفر');
+  if (maxUses != null) maxUses = Math.min(10000, maxUses);
+  // Long codes default to a small cap so a leaked month-long code cannot be used forever.
+  if (maxUses == null && minutes > 1440) maxUses = 10;
+  const label = typeof b.label === 'string' ? b.label.trim().slice(0, 80) : '';
+  const now = Math.floor(Date.now() / 1000);
+  const expiresAt = now + minutes * 60;
+  let created: { id: string; code: string } | null = null;
+  for (let attempt = 0; attempt < 3 && !created; attempt++) {
+    const code = newCode();
+    const hash = await codeHash(c.env, code);
+    const id = uid('ac');
+    try {
+      await c.env.DB.prepare('INSERT INTO access_codes (id, code_hash, prefix, label, src, expires_at, max_uses, uses, revoked, created_at, created_by) VALUES (?,?,?,?,?,?,?,?,0,?,?)')
+        .bind(id, hash, codePrefix(code), label, 'admin', expiresAt, maxUses, 0, now, by).run();
+      created = { id, code };
+    } catch (e) {
+      const msg = String(e);
+      if (/UNIQUE|unique|constraint/i.test(msg)) continue; // hash collision: regenerate, never 500
+      console.log('access create db down', msg.slice(0, 120));
+      fail(503, 'temp', TEMP_MSG);
+    }
+  }
+  if (!created) fail(503, 'temp', TEMP_MSG);
+  return { ok: true, id: created.id, code: created.code, prefix: codePrefix(created.code), expiresAt, maxUses, label };
+}
+
+async function revokeCode(c: Ctx, needAdmin: (c: any) => Promise<string>) {
+  await needAdmin(c);
+  const { id } = await readJson<{ id?: string }>(c.req, 500).catch(() => ({ id: '' }));
+  if (!id || !/^[A-Za-z0-9_-]{4,64}$/.test(id)) fail(400, 'bad_id', 'الكود مش موجود');
+  let changed = 0;
+  let dbDown = false;
+  try {
+    const r = await c.env.DB.prepare('UPDATE access_codes SET revoked=1 WHERE id=?').bind(id).run();
+    changed = changesOf(r);
+  } catch (e) { console.log('access revoke db down', String(e).slice(0, 120)); dbDown = true; }
+  if (dbDown) fail(503, 'temp', TEMP_MSG);
+  if (changed !== 1) fail(404, 'not_found', 'الكود مش موجود');
+  return { ok: true };
+}
+
+export function registerAccess(on: On, d: Deps) {
+  on('POST', '/api/v6/access/verify', verifyCode);
+  on('GET', '/api/v6/access/session', sessionCheck);
+  on('POST', '/api/v6/access/session', sessionCheck);
+  on('POST', '/api/v6/access/gatekeeper', gatekeeper);
+  on('GET', '/api/v2/admin/access-codes', (c: Ctx) => listCodes(c, d.needAdmin));
+  on('POST', '/api/v2/admin/access-codes', (c: Ctx) => createCode(c, d.needAdmin));
+  on('POST', '/api/v2/admin/access-codes/revoke', (c: Ctx) => revokeCode(c, d.needAdmin));
+}
