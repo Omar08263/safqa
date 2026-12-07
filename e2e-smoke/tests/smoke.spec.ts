@@ -157,3 +157,22 @@ test('home: deals render on homepage @smoke', async ({ page }) => {
   await goto(page, '/');
   await expect(page.locator('a[href^="/p/"], a[href^="/product/"]').first()).toBeVisible({ timeout: 90_000 });
 });
+
+test('status: /status renders without crashing, even with partial API data @smoke', async ({ page }) => {
+  // Regression — 2026-12-07 Omar's phone: /status showed TanStack Router's
+  // «Something went wrong!» + «Cannot read properties of undefined (reading
+  // 'toLocaleString')» and went fully blank. Root cause: /api/v6/failover
+  // returned `replica: {error}` (no `products`) when the replica status timed
+  // out. The page must never crash on a partial payload from any of its
+  // sources (status summary, failover, d1 budget).
+  test.setTimeout(300_000);
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(String(e)));
+  await goto(page, '/status');
+  await expect(page.getByText('Something went wrong!')).toHaveCount(0);
+  await expect(page.getByText('حالة الخدمة')).toBeVisible({ timeout: 90_000 });
+  // At least one status section renders (check rows, D1 budget, or failover card).
+  await expect(page.getByText(/الموقع|قاعدة البيانات|الكتالوج|لوحة التحكم|ميزانية قاعدة البيانات|بيرد دلوقتي من/).first()).toBeVisible({ timeout: 90_000 });
+  // No uncaught exception at any point during load/render.
+  expect(errors, `page errors on /status:\n${errors.join('\n')}`).toEqual([]);
+});

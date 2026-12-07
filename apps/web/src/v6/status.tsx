@@ -5,11 +5,10 @@ import { edge } from '../lib/edge';
 import { PageHeader, Skeleton } from '../fx/fx';
 import { useTr } from '../lib/tr';
 import { usePrefs } from '../lib/prefs';
+import { num, normalizeStatus } from '../lib/status-guards';
+import type { StatusCheck, D1Budget, StatusSummary } from '../lib/status-guards';
 
 export const STATUS_URL = 'https://raw.githubusercontent.com/Omar08263/safqa/status-data/status/summary.json';
-export interface StatusCheck { id: string; name: string; nameEn: string; url: string; ok: boolean; ms: number; code: number; uptime24: number | null; uptime7d: number | null; p50: number | null; last: [string, number, 0 | 1][] }
-export interface D1Budget { reads: number; readCap: number; readPct: number; writes: number; writeCap: number; writePct: number; level: 'ok' | 'warn' | 'throttle' | 'critical'; source: string; day: string }
-export interface StatusSummary { at: string; ok: boolean; checks: StatusCheck[]; incidents: { id: string; at: string; until: string | null; note: string }[]; d1?: D1Budget | null }
 /** GitHub Actions data first (when the pulse workflow runs), else the Worker-cron monitor. */
 /** Newest of the GitHub Actions data (status-data branch) and the Worker-cron monitor. */
 // The APK monitor hit api.github.com (403 for shared CI/Worker IPs) until 07:16 Cairo; the real download worked.
@@ -19,7 +18,7 @@ function cleanFalseApk(s: StatusSummary): StatusSummary {
   const checks = s.checks.map((c) => {
     const name = NAME_FIX[c.name] ?? c.name;
     if (c.id !== 'app') return { ...c, name };
-    const last = c.last.map((p) => (!p[2] && Date.parse(p[0]) < APK_FALSE_UNTIL ? ([p[0], p[1], 1] as typeof p) : p));
+    const last = (c.last ?? []).map((p) => (!p[2] && Date.parse(p[0]) < APK_FALSE_UNTIL ? ([p[0], p[1], 1] as typeof p) : p));
     const lastPt = last[last.length - 1];
     const fix = (u: number | null) => (u == null ? u : Math.max(u, Math.round((1000 * last.filter((p) => p[2]).length) / Math.max(1, last.length)) / 10));
     return { ...c, name, last, ok: lastPt ? Boolean(lastPt[2]) : c.ok, uptime24: fix(c.uptime24), uptime7d: fix(c.uptime7d) };
@@ -35,7 +34,8 @@ export const fetchStatus = async (): Promise<StatusSummary> => {
   ]);
   const ok = [gh, wk].filter((x): x is StatusSummary => Boolean(x?.at && x.checks?.length)).map(cleanFalseApk);
   if (!ok.length) throw new Error('no data');
-  return { ...ok.sort((a, b) => Date.parse(b.at) - Date.parse(a.at))[0]!, d1: wk?.d1 ?? null };
+  const newest = ok.sort((a, b) => Date.parse(b.at) - Date.parse(a.at))[0]!;
+  return normalizeStatus({ ...newest, d1: wk?.d1 ?? null });
 };
 
 // 🔀 Which database tier is answering right now (docs/db-failover.md). Public endpoint, no secrets.
@@ -50,6 +50,9 @@ function FailoverCard({ fmt }: { fmt: (iso: string) => string }) {
   const tr = useTr();
   const q = useQuery({ queryKey: ['v6', 'failover'], queryFn: () => edge<Failover>('/api/v6/failover'), refetchInterval: 60_000, retry: 1 });
   const f = q.data; if (!f) return null;
+  // 2026-12-07 crash: /api/v6/failover returns `replica: {error}` (no `products`) when the replica
+  // status times out — a truthy object with no numbers. Only render a chip when the number exists.
+  const br = f.breaker ?? { state: 'closed', reason: null, openUntil: null, sim: null };
   const [icon, ar, en] = TIER[f.serving] ?? TIER['kv/static']!;
   return (
     <section className="rounded-3xl border border-border bg-card p-4" aria-label={tr('مصدر البيانات', 'Data source')}>
@@ -58,12 +61,12 @@ function FailoverCard({ fmt }: { fmt: (iso: string) => string }) {
         ? tr('الموقع بيقرأ وبيكتب من قاعدة Turso الأساسية. قاعدة D1 القديمة بقت نسخة احتياطية صامتة بس — حصتها اليومية ما بقتش في طريق الموقع.', 'The site reads and writes from the primary Turso database. The old D1 database is now only a silent backup — its daily quota is no longer in the site\u2019s path.')
         : tr('لو قاعدة البيانات وقفت، الموقع بيتحول لوحده للنسخة الاحتياطية في أقل من ثانية، وبيرجع لوحده أول ما ترجع. التعديلات (زي التصويت) بتتحفظ وتتنفذ بعدين.', 'If the database stops, the site switches to the replica automatically in under a second and switches back on recovery. Writes (like votes) are queued and replayed.')}</p>
       <p className="t-meta mt-2 flex flex-wrap gap-1.5">
-        {f.turso ? <span className="rounded-full bg-accent px-2 py-0.5">{tr('منتجات في Turso', 'Products in Turso')} <bdi className="num font-bold">{f.turso.products.toLocaleString('en-US')}</bdi></span> : null}
-        {f.breaker.state !== 'closed' && f.breaker.openUntil ? <span className="rounded-full bg-accent px-2 py-0.5">{tr('الرجوع المتوقع', 'Expected recovery')} {fmt(f.breaker.openUntil)}</span> : null}
-        {f.breaker.sim ? <span className="rounded-full bg-accent px-2 py-0.5">{tr('اختبار من المالك لحد', 'Owner test until')} {fmt(f.breaker.sim.until)}</span> : null}
-        {f.replica ? <span className="rounded-full bg-accent px-2 py-0.5">{tr('منتجات في النسخة الاحتياطية', 'Products in replica')} <bdi className="num font-bold">{f.replica.products.toLocaleString('en-US')}</bdi></span> : null}
+        {typeof f.turso?.products === 'number' ? <span className="rounded-full bg-accent px-2 py-0.5">{tr('منتجات في Turso', 'Products in Turso')} <bdi className="num font-bold">{num(f.turso.products)}</bdi></span> : null}
+        {br.state !== 'closed' && br.openUntil ? <span className="rounded-full bg-accent px-2 py-0.5">{tr('الرجوع المتوقع', 'Expected recovery')} {fmt(br.openUntil)}</span> : null}
+        {br.sim ? <span className="rounded-full bg-accent px-2 py-0.5">{tr('اختبار من المالك لحد', 'Owner test until')} {fmt(br.sim.until)}</span> : null}
+        {typeof f.replica?.products === 'number' ? <span className="rounded-full bg-accent px-2 py-0.5">{tr('منتجات في النسخة الاحتياطية', 'Products in replica')} <bdi className="num font-bold">{num(f.replica.products)}</bdi></span> : null}
         {f.replica?.lastInc ? <span className="rounded-full bg-accent px-2 py-0.5">{tr('آخر مزامنة', 'Last sync')} {fmt(f.replica.lastInc)}</span> : null}
-        {f.replica?.queue ? <span className="rounded-full bg-accent px-2 py-0.5">{tr('تعديلات مستنية', 'Queued writes')} <bdi className="num font-bold">{f.replica.queue}</bdi></span> : null}
+        {typeof f.replica?.queue === 'number' && f.replica.queue ? <span className="rounded-full bg-accent px-2 py-0.5">{tr('تعديلات مستنية', 'Queued writes')} <bdi className="num font-bold">{num(f.replica.queue)}</bdi></span> : null}
       </p>
     </section>
   );
@@ -72,7 +75,7 @@ function FailoverCard({ fmt }: { fmt: (iso: string) => string }) {
 function Bars({ last }: { last: StatusCheck['last'] }) {
   return (
     <div className="flex h-8 items-end gap-[2px]" aria-hidden>
-      {last.slice(-48).map(([t, ms, ok]) => <span key={t} title={`${t} · ${ms}ms`} className={`w-1.5 rounded-sm ${ok ? 'bg-palm' : 'bg-destructive'}`} style={{ height: `${Math.max(18, Math.min(100, ms / 20))}%`, opacity: ok ? 0.85 : 1 }} />)}
+      {(last ?? []).slice(-48).map(([t, ms, ok]) => <span key={t} title={`${t} · ${ms}ms`} className={`w-1.5 rounded-sm ${ok ? 'bg-palm' : 'bg-destructive'}`} style={{ height: `${Math.max(18, Math.min(100, ms / 20))}%`, opacity: ok ? 0.85 : 1 }} />)}
     </div>
   );
 }
@@ -102,7 +105,7 @@ export function StatusPage() {
                   <p className="t-meta flex flex-wrap gap-1.5">
                     <span className="rounded-full bg-accent px-2 py-0.5">{tr('آخر 24 ساعة', 'Last 24h')} <bdi className="num font-bold">{c.uptime24 == null ? '—' : `${c.uptime24}%`}</bdi></span>
                     <span className="rounded-full bg-accent px-2 py-0.5">{tr('آخر 7 أيام', 'Last 7 days')} <bdi className="num font-bold">{c.uptime7d == null ? '—' : `${c.uptime7d}%`}</bdi></span>
-                    <span className="rounded-full bg-accent px-2 py-0.5">{tr('السرعة', 'Speed')} <bdi className="num font-bold">{c.ms.toLocaleString('en-US')}</bdi> {tr('مللي ثانية', 'ms')}</span>
+                    <span className="rounded-full bg-accent px-2 py-0.5">{tr('السرعة', 'Speed')} <bdi className="num font-bold">{num(c.ms)}</bdi> {tr('مللي ثانية', 'ms')}</span>
                   </p>
                 </div>
                 <Bars last={c.last} />
@@ -116,7 +119,7 @@ export function StatusPage() {
               <p className="t-meta mt-1">{tr('دي ميزانية النسخة الاحتياطية بس — الموقع نفسه شغال من Turso ومش بيقف عليها. الباقة المجانية بتتجدد الساعة 2:00 بالليل (القاهرة).', 'This is only the backup copy\u2019s budget — the site itself runs on Turso and never stops on it. The free tier resets at 02:00 Cairo.')}</p>
               {([['قراءة', 'Reads', d.d1.reads, d.d1.readCap, d.d1.readPct], ['كتابة', 'Writes', d.d1.writes, d.d1.writeCap, d.d1.writePct]] as const).map(([ar, en, n, cap, pct]) => (
                 <div key={en} className="mt-3">
-                  <div className="t-meta flex justify-between"><span>{tr(ar, en)}</span><bdi className="num">{n.toLocaleString('en-US')} / {cap.toLocaleString('en-US')} ({pct}%)</bdi></div>
+                  <div className="t-meta flex justify-between"><span>{tr(ar, en)}</span><bdi className="num">{num(n)} / {num(cap)} ({typeof pct === 'number' ? `${pct}%` : '—'})</bdi></div>
                   <div className="mt-1 h-2 overflow-hidden rounded-full bg-accent"><div className={`h-full rounded-full ${pct >= 80 ? 'bg-destructive' : pct >= 60 ? 'bg-primary' : 'bg-palm'}`} style={{ width: `${Math.min(100, pct)}%` }} /></div>
                 </div>
               ))}

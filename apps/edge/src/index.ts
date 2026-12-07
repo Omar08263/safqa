@@ -621,7 +621,7 @@ on('POST', '/api/v2/owner/failover/sync', async (c) => { await needAdmin(c); con
 on('GET', '/api/v2/owner/failover/export', async (c) => { await needAdmin(c); const r = FO.replica(c.env); if (!r) fail(501, 'no_replica', 'replica not bound'); return (await r!.exportPart(c.url.searchParams.get('part') ?? '', c.url.searchParams.get('b') ?? '')) ?? fail(404, 'empty', 'replica has no data yet'); });
 async function failoverStatus(env: Env, withOv = false) {
   const rep = FO.replica(env);
-  const [breaker, replica, queueTier, extS] = await Promise.all([FOB.snapshot(env), rep ? FO.within(rep.status(), 800).catch((e) => ({ error: String(e).slice(0, 80) })) : null, Promise.resolve(FO.servingTier()), rep ? FO.within(rep.extStatus(), 800).catch(() => null) : null]);
+  const [breaker, replica, queueTier, extS] = await Promise.all([FOB.snapshot(env), rep ? FO.within(rep.status(), 800).catch(() => null) : null, Promise.resolve(FO.servingTier()), rep ? FO.within(rep.extStatus(), 800).catch(() => null) : null]);
   const ext = ExtT.STORES.map((s) => ({ id: s.id, label: s.label, free: s.free, configured: s.configured(env), order: ExtT.orderedStores(env).findIndex((o) => o.id === s.id) + 1 || null, health: extS?.providers?.[s.id] ?? null, breaker: ExtT.breakers()[s.id] ?? null }));
   // Full-move (2026-12-04): with Turso catalog reads ON, the primary handler serves
   // from Turso — the D1 breaker no longer decides who answers.
@@ -944,6 +944,14 @@ export default {
       exec.waitUntil((async () => { if (!(await D1G.backgroundAllowed(env))) { console.log('d1guard: brain skipped'); return; } Budget.setJob('brain'); await brainTick(env).catch((e) => console.log('brain', String(e))); await Budget.flush(env, true); })());
       return;
     }
+    if (ev.cron === '1,21,41 * * * *') {
+      // 🟢 نبض صفقة فقط (2026-12-07): uptime probes run in their OWN invocation with a fresh
+      // 50-subrequest budget. They used to run last inside the */10 handler, after ingest/recrawl/
+      // smart/autopilot/home-deals had eaten the budget — every probe then threw instantly
+      // ("Too many subrequests", ms=0) and /status showed the whole site DOWN while it was up.
+      exec.waitUntil((async () => { Budget.setJob('cron-uptime'); await uptimeTick(env, d).catch((e) => console.log('uptime', String(e))); await Budget.flush(env, true); })());
+      return;
+    }
     if (ev.cron === '5-55/10 * * * *') {
       // v5 ingestion agents: new arrivals + rotating price sweep, then adaptive recrawl, then smart notifications.
       exec.waitUntil((async () => {
@@ -989,7 +997,6 @@ export default {
       // Homepage real-deals snapshot (2026-12-06): rebuild at most every ~14 min (KV-gated
       // inside); bounded index queries only — see catalog/home-deals.ts for the budget.
       if (bgOk) await maybeBuildHomeDeals(env).catch((e) => console.log('home-deals', String(e)));
-      await uptimeTick(env, d).catch((e) => console.log('uptime', String(e)));
       if (d.getUTCMinutes() % 30 < 10) await orgTick(rawEnv); // AI organisation heartbeat (the OrgDO also self-schedules)
       await T.drainOutbox(env);
       // Last: priority recrawl of hot/watched products uses the remaining subrequest budget of this invocation.

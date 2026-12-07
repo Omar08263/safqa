@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { lastGoodKey, levelOf } from './d1guard';
 import { meter, pendingReads, hasPending } from './budget';
 
@@ -40,5 +40,27 @@ describe('usage() shares exhaustion across isolates', () => {
     await new Promise((r) => setTimeout(r, 0));
     const u = await usage(env);
     expect(u.level).toBe('critical');
+  });
+});
+
+describe('usage() in Turso-primary mode — honest percentages (2026-12-07)', () => {
+  it('reports the real metered readPct instead of a hardcoded 0', async () => {
+    vi.resetModules();
+    const { usage } = await import('./d1guard');
+    // wbudget: 38,202 writes, 29,553,823 reads today (live shape on 2026-12-07).
+    const stmt = { bind: () => stmt, first: async () => ({ n: 38202, r: 29553823 }), all: async () => ({ results: [] }), run: async () => ({}) };
+    const env = {
+      TURSO_DB_URL: 'https://safqa-catalog-om5r.aws-eu-central-1.turso.io',
+      TURSO_DB_TOKEN: 't',
+      DB_PRIMARY: 'turso',
+      DB: { prepare: () => stmt },
+      KV: { get: async () => null, put: async () => undefined },
+    } as never;
+    const u = await usage(env);
+    expect(u.reads).toBe(29553823);
+    expect(u.readPct).toBeCloseTo(591.1, 1);
+    expect(u.writePct).toBeCloseTo(38.2, 1);
+    // Level still reflects the SERVING database (Turso up), never the backup's quota.
+    expect(u.level).toBe('ok');
   });
 });

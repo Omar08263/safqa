@@ -64,7 +64,11 @@ export async function usage(env: Env): Promise<Usage> {
     let tursoOk = false;
     try { await env.DB.prepare('SELECT key FROM settings LIMIT 1').first(); tursoOk = true; } catch { /* serving DB down */ }
     const [mw, mr] = await Promise.all([Budget.usedToday(env).catch(() => 0), Budget.readsToday(env).catch(() => 0)]);
-    const u: Usage = { day, reads: mr, writes: mw, readPct: 0, writePct: Math.round((mw / WRITE_CAP) * 1000) / 10, pct: 0, level: tursoOk ? 'ok' : 'critical', source: 'metered', at: new Date().toISOString() };
+    // Honest percentages (2026-12-07): D1 is a silent backup now, but its metered numbers are
+    // displayed as information on /status — a hardcoded 0% next to 29M/5M reads was false data.
+    // The level still reflects the SERVING database (Turso), never the backup's quota.
+    const readPct = Math.round((mr / READ_CAP) * 1000) / 10, writePct = Math.round((mw / WRITE_CAP) * 1000) / 10;
+    const u: Usage = { day, reads: mr, writes: mw, readPct, writePct, pct: Math.max(readPct, writePct), level: tursoOk ? 'ok' : 'critical', source: 'metered', at: new Date().toISOString() };
     cache = { at: Date.now(), u };
     return u;
   }

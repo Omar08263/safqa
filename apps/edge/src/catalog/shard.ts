@@ -153,14 +153,14 @@ export function unionProductRows(main: Row, shard: Row): Row {
 }
 
 // ---------------- Turso shadow (dual-write parity check; reads stay on D1 until cutover) ----------------
-async function tursoQuery(env: Env, sql: string): Promise<unknown[][] | null> {
+async function tursoQuery(env: Env, sql: string, timeoutMs = 1200): Promise<unknown[][] | null> {
   if (!env.TURSO_DB_URL || !env.TURSO_DB_TOKEN) return null;
   try {
     const r = await fetch(`${env.TURSO_DB_URL}/v2/pipeline`, {
       method: 'POST',
       headers: { authorization: `Bearer ${env.TURSO_DB_TOKEN}`, 'content-type': 'application/json' },
       body: JSON.stringify({ requests: [{ type: 'execute', stmt: { sql } }, { type: 'close' }] }),
-      signal: AbortSignal.timeout(1200),
+      signal: AbortSignal.timeout(timeoutMs),
     });
     if (!r.ok) return null;
     const j = (await r.json()) as { results?: { response?: { result?: { rows?: { value: unknown }[][] } } }[] };
@@ -171,11 +171,13 @@ async function tursoQuery(env: Env, sql: string): Promise<unknown[][] | null> {
 
 export async function tursoCounts(env: Env): Promise<{ products: number; offers: number } | null> {
   if (!env.TURSO_DB_URL || !env.TURSO_DB_TOKEN) return null;
+  // Budgets (2026-12-07): the COUNT(*)×2 query takes ~2s from the Worker — the old 1200ms
+  // abort + 1500ms withinMs made the /status Turso chip (`turso: null`) vanish on most requests.
   return withinMs(memo(env, 'turso:counts', 900, async () => {
-    const rows = await tursoQuery(env, 'SELECT (SELECT COUNT(*) FROM products), (SELECT COUNT(*) FROM offers)');
+    const rows = await tursoQuery(env, 'SELECT (SELECT COUNT(*) FROM products), (SELECT COUNT(*) FROM offers)', 3000);
     if (!rows?.length) throw new Error('turso counts unavailable'); // never cache a null for 15 min
     return { products: Number(rows[0]![0]) || 0, offers: Number(rows[0]![1]) || 0 };
-  }).catch(() => null), 1500, null);
+  }).catch(() => null), 3500, null);
 }
 
 /** Per-store product counts from Turso (meta counter source when Turso reads are on). */
