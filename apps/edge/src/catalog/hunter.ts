@@ -96,6 +96,7 @@ export function registerHunter(on: On) {
       return { ok: false, budget: true, used, bgCap: Budget.BG_CAP, accepted: 0, results: [] };
     }
     let d1Count = 0;
+    let subreqCapped = false;
     const d1Accepted: (OvItem & { idx: number })[] = [];
     for (const v of valid) {
       if (d1Count >= room) break;
@@ -105,6 +106,10 @@ export function registerHunter(on: On) {
         d1Accepted.push(v);
         d1Count++;
       } catch (e) {
+        // Free-plan subrequest ceiling (50/invocation; every Turso query is one):
+        // keep what was saved and return the rest as skipped — the hunter re-sends
+        // them next batch. (Live 2026-12-09: these threw → 500 → whole batch lost.)
+        if (/Too many subrequests/i.test(String((e as Error)?.message ?? e))) { subreqCapped = true; break; }
         if (!isTursoPrimary(c.env) && (Budget.exhausted() || Budget.readsExhausted())) {
           const rest = valid.slice(valid.indexOf(v));
           if (await overflowTail(rest)) break;
@@ -116,11 +121,12 @@ export function registerHunter(on: On) {
     }
     const tail = valid.filter((v) => !results[v.idx]);
     let overflowed = 0;
-    if (tail.length && await overflowTail(tail)) overflowed = tail.length;
+    if (!subreqCapped && tail.length && await overflowTail(tail)) overflowed = tail.length;
     // mirror-test: dual-write D1-accepted items too (live write/read verification only).
     if (canOverflow && ovMode(c.env) === 'mirror-test' && d1Accepted.length) await ovWrite(c.env, d1Accepted).catch(() => null);
     const aligned = items.map((_, i) => results[i]).filter(Boolean);
-    return { ok: true, accepted: aligned.length, overflowed, skippedForBudget: Math.max(0, tail.length - overflowed), used: await Budget.usedToday(c.env), bgCap: Budget.BG_CAP, results: aligned };
+    const usedNow = subreqCapped ? used : await Budget.usedToday(c.env);
+    return { ok: true, accepted: aligned.length, overflowed, skippedForBudget: Math.max(0, tail.length - overflowed), ...(subreqCapped ? { partial: true, reason: 'subrequest_cap' } : {}), used: usedNow, bgCap: Budget.BG_CAP, results: aligned };
   });
 
   /** Neon overflow queue status (counts only). */
