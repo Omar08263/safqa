@@ -6,6 +6,7 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { EDGE_URL } from '../lib/auth-tokens';
 import './gate.css';
+import { clearTempSession, formatHMS, isExpiringSoon, readTempSession, writeTempSession } from './session';
 
 // Captured before installEdgeBridge() wraps window.fetch, so gate calls always go straight to the Worker.
 const rawFetch: typeof fetch = window.fetch.bind(window);
@@ -13,7 +14,7 @@ const TOKEN = 'safqa.gate.v1';
 const SID_KEY = 'safqa.gk.sid';
 const EXEMPT_PATH = /^\/(auth\/|admin|privacy|terms)/;
 const BOT = /bot|crawl|spider|slurp|facebookexternalhit|whatsapp|telegram|preview|lighthouse/i;
-type Step = 'check' | 'locked' | 'welcome' | 'open';
+type Step = 'check' | 'locked' | 'welcome' | 'open' | 'expired';
 type Tab = 'code' | 'guard';
 type Msg = { role: 'user' | 'assistant'; content: string };
 type Welcome = { via: 'code' | 'guard'; ttlMin: number | null; expiresAt: number | null };
@@ -60,6 +61,16 @@ function Shell({ children, cls = '' }: { children: ReactNode; cls?: string }) {
   );
 }
 
+function SessionTimer({ exp, now }: { exp: number; now: number }) {
+  const left = exp - now;
+  if (left <= 0) return null;
+  return (
+    <div className={`gt-timer${isExpiringSoon(left) ? ' soon' : ''}`} role="timer" aria-label="الوقت المتبقي من الدعوة">
+      <span className="gt-timer-dot" aria-hidden="true" />⏳ باقي من دعوتك <bdi className="gt-timer-num" dir="ltr">{formatHMS(left)}</bdi>
+    </div>
+  );
+}
+
 export function Gate({ children }: { children: ReactNode }) {
   const skip = BOT.test(navigator.userAgent) || EXEMPT_PATH.test(location.pathname);
   const cached = !!localStorage.getItem(TOKEN) || !!localStorage.getItem('safqa.access');
@@ -78,6 +89,16 @@ export function Gate({ children }: { children: ReactNode }) {
   const [attemptsLeft, setAttemptsLeft] = useState(3);
   const [cooldownUntil, setCooldownUntil] = useState<number | null>(null);
   const [nowTick, setNowTick] = useState(Date.now());
+  // Temporary session countdown (invite code / guard only — never owner or
+  // legacy tokens, which carry no expiresAt). Restored from storage on boot.
+  const [tempExp, setTempExp] = useState<number | null>(() => readTempSession()?.exp ?? null);
+
+  const expireSession = () => {
+    try { localStorage.removeItem(TOKEN); } catch { /* ignore */ }
+    clearTempSession();
+    setTempExp(null);
+    setStep('expired');
+  };
   // Legacy guard fallback (only if the new gatekeeper endpoint is unreachable)
   const [gkLegacy, setGkLegacy] = useState(false);
   const [left, setLeft] = useState<number | null>(null);
@@ -91,7 +112,20 @@ export function Gate({ children }: { children: ReactNode }) {
     let live = true;
     const token = localStorage.getItem(TOKEN) ?? '';
     call<{ enabled: boolean; unlocked: boolean }>('/api/gate/status', { token }, true)
-      .then((r) => { if (!live) return; if (r.unlocked) setStep('open'); else { localStorage.removeItem(TOKEN); setStep('locked'); } })
+      .then((r) => {
+        if (!live) return;
+        if (r.unlocked) {
+          const meta = readTempSession();
+          if (meta && meta.exp <= Date.now()) { expireSession(); return; }
+          if (meta) setTempExp(meta.exp);
+          setStep('open');
+        } else {
+          localStorage.removeItem(TOKEN);
+          clearTempSession();
+          setTempExp(null);
+          setStep('locked');
+        }
+      })
       .catch(() => { if (live && step === 'check') setStep('open'); }); // API down → fail open
     return () => { live = false; };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -101,6 +135,29 @@ export function Gate({ children }: { children: ReactNode }) {
     const t = setInterval(() => setNowTick(Date.now()), 20_000);
     return () => clearInterval(t);
   }, [cooldownUntil]);
+  // Temporary session: 1s countdown ticker + 60s server re-validation.
+  // At zero the session clears and the expiry panel shows on its own; an admin
+  // revoke kicks the session at the next status check, before local expiry.
+  useEffect(() => {
+    if (step !== 'open' || tempExp == null) return;
+    const check = async () => {
+      if (Date.now() >= tempExp) { expireSession(); return; }
+      try {
+        const token = localStorage.getItem(TOKEN) ?? '';
+        const r = await call<{ unlocked: boolean }>('/api/gate/status', { token }, true);
+        if (!r.unlocked) expireSession();
+      } catch { /* network blip: the local countdown still governs */ }
+    };
+    void check();
+    const tick = setInterval(() => {
+      setNowTick(Date.now());
+      if (Date.now() >= tempExp) expireSession();
+    }, 1000);
+    const recheck = setInterval(() => { void check(); }, 60_000);
+    const onVis = () => { if (!document.hidden) void check(); };
+    document.addEventListener('visibilitychange', onVis);
+    return () => { clearInterval(tick); clearInterval(recheck); document.removeEventListener('visibilitychange', onVis); };
+  }, [step, tempExp]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const openWith = (w: Welcome) => {
     setWelcome(w);
@@ -120,6 +177,7 @@ export function Gate({ children }: { children: ReactNode }) {
     try {
       const r = await call<{ token: string; expiresAt?: number; ttlMin?: number }>('/api/v6/access/verify', { code: c });
       localStorage.setItem(TOKEN, r.token);
+      if (r.expiresAt) { writeTempSession({ exp: r.expiresAt, via: 'code' }); setTempExp(r.expiresAt); }
       openWith({ via: 'code', ttlMin: r.ttlMin ?? null, expiresAt: r.expiresAt ?? null });
     } catch (e) {
       // Legacy fallback: codes minted by the old gate (D1/KV) are not in Turso.
@@ -140,7 +198,10 @@ export function Gate({ children }: { children: ReactNode }) {
       if (r.cooldown && r.retryAt) setCooldownUntil(r.retryAt);
       if (r.granted && r.token) {
         localStorage.setItem(TOKEN, r.token);
-        setTimeout(() => openWith({ via: 'guard', ttlMin: r.ttlMin ?? 30, expiresAt: null }), 900);
+        const exp = Date.now() + (r.ttlMin ?? 30) * 60_000;
+        writeTempSession({ exp, via: 'guard' });
+        setTempExp(exp);
+        setTimeout(() => openWith({ via: 'guard', ttlMin: r.ttlMin ?? 30, expiresAt: exp }), 900);
       }
     } catch (e) {
       // Fallback: old gate chat (same messages, old daily cap + 2-win code mint).
@@ -156,9 +217,28 @@ export function Gate({ children }: { children: ReactNode }) {
     } finally { setGuardBusy(false); }
   };
 
-  if (step === 'open') return <>{children}</>;
+  if (step === 'open') {
+    return (
+      <>
+        {tempExp != null && <SessionTimer exp={tempExp} now={nowTick} />}
+        {children}
+      </>
+    );
+  }
   if (step === 'check') return <div className="gt" aria-busy="true"><div className="gt-glow" /></div>;
   const logo = <img className="gt-logo" src="/brand/safqa-mark-512.webp" alt="صفقة" width={104} height={104} />;
+  if (step === 'expired') {
+    return (
+      <Shell cls="gt-wel"><div className="gt-card">
+        <img className="gt-logo big" src="/brand/safqa-mark-512.webp" alt="" />
+        <span className="gt-badge">انتهت الدعوة ✦</span>
+        <h1>انتهت مدة الدعوة</h1>
+        <p>خلص وقت دعوتك المؤقتة — الموقع اتقفل تاني لحد ما تدخل بدعوة جديدة.</p>
+        <button className="gt-btn gold" onClick={() => { setTab('code'); setStep('locked'); }}>🔑 ادخل بكود جديد</button>
+        <button className="gt-btn" onClick={() => { setTab('guard'); setStep('locked'); }}>🛡️ أقنع الحارس</button>
+      </div></Shell>
+    );
+  }
   if (step === 'welcome') {
     return (
       <Shell cls="gt-wel"><div className="gt-card">

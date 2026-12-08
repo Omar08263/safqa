@@ -14,10 +14,12 @@ describe('access codes: durations', () => {
     expect(parseDurationMin({ preset: '1w' })).toBe(10080);
     expect(parseDurationMin({ preset: '1mo' })).toBe(43200);
   });
-  it('parses custom minutes/hours/days and rejects bad input', () => {
+  it('parses custom minutes/hours/days/weeks/months and rejects bad input', () => {
     expect(parseDurationMin({ customValue: 45, customUnit: 'minutes' })).toBe(45);
     expect(parseDurationMin({ customValue: 3, customUnit: 'hours' })).toBe(180);
     expect(parseDurationMin({ customValue: 2, customUnit: 'days' })).toBe(2880);
+    expect(parseDurationMin({ customValue: 2, customUnit: 'weeks' })).toBe(20160);
+    expect(parseDurationMin({ customValue: 1, customUnit: 'months' })).toBe(43200);
     expect(parseDurationMin({ customValue: 0 })).toBeNull();
     expect(parseDurationMin({ customValue: -5, customUnit: 'hours' })).toBeNull();
     expect(parseDurationMin({})).toBeNull();

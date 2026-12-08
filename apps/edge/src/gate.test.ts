@@ -29,7 +29,7 @@ describe('gate', () => {
   });
 });
 
-import { codePrefix, DEFAULT_CFG, doormanSys, parseCfg, parseScore, SAFETY_RULES } from './gate';
+import { codePrefix, DEFAULT_CFG, doormanSys, parseCfg, parseScore, pickFresh, SAFETY_RULES } from './gate';
 
 describe('gate config', () => {
   it('clamps and defaults comfortably', () => {
@@ -60,5 +60,32 @@ describe('parseScore', () => {
     expect(parseScore('أقدر أقيمها 6 من 10')).toBe(6);
     expect(parseScore('99')).toBeNull();
     expect(parseScore('')).toBeNull();
+  });
+  it('recovers the score from reasoning-wrapped or truncated judge output', () => {
+    // Live 2026-12-08: the judge reasons first (repeating prices) and its JSON
+    // may be cut off by the token budget — the old code grabbed 25000 → null.
+    expect(parseScore('الميزانية واضحة والتفاصيل كاملة. {"score": 8}')).toBe(8);
+    expect(parseScore('{"score": 8')).toBe(8);
+    expect(parseScore('الميزانية 25000 جنيه والأسعار 24800 و25500 {"score": 8')).toBe(8);
+    expect(parseScore('الميزانية 25000 جنيه. أقيّم الرسالة بـ 8 من 10')).toBe(8);
+    expect(parseScore('The budget is 25000 EGP and prices are 24800/25500. Score: 9')).toBe(9);
+  });
+  it('still returns null when no score is present at all', () => {
+    expect(parseScore('الميزانية 25000 جنيه والأسعار 24800 و25500')).toBeNull();
+    expect(parseScore('{"score": ')).toBeNull();
+    expect(parseScore('{"score": 42}')).toBe(10); // JSON path clamps to [0,10] (pre-existing)
+  });
+});
+
+describe('pickFresh', () => {
+  const NO = ['سؤال عن الميزانية؟', 'سؤال عن الموديل؟', 'ليه صفقة بالذات؟'];
+  it('never repeats a fallback line already in the history', () => {
+    const history = [{ role: 'assistant' as const, content: 'سؤال عن الميزانية؟' }];
+    for (let i = 0; i < 20; i++) expect(pickFresh(NO, history)).not.toBe('سؤال عن الميزانية؟');
+    expect(pickFresh(NO, [])).toBeTypeOf('string');
+  });
+  it('falls back to the full list only when every line was used', () => {
+    const history = NO.map((content) => ({ role: 'assistant' as const, content }));
+    expect(NO).toContain(pickFresh(NO, history));
   });
 });

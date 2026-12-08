@@ -10,6 +10,26 @@ export function installAccessCodes({ PAGES, VIEWS, api, post, esc, toast }) {
     ['2m', 'دقيقتان'], ['15m', '15 دقيقة'], ['1h', 'ساعة'], ['4h', '4 ساعات'],
     ['12h', '12 ساعة'], ['1d', 'يوم'], ['1w', 'أسبوع'], ['1mo', 'شهر'],
   ];
+  const PRESET_MIN = { '2m': 2, '15m': 15, '1h': 60, '4h': 240, '12h': 720, '1d': 1440, '1w': 10080, '1mo': 43200 };
+  // Summary forms after «بعد»: 1 → واحدة/واحد، 2 → dual، 3–10 → جمع، 11+ → مفرد.
+  const DUR_WORDS = {
+    minutes: ['دقيقة', 'دقيقتين', 'دقائق', 'دقيقة واحدة'],
+    hours: ['ساعة', 'ساعتين', 'ساعات', 'ساعة واحدة'],
+    days: ['يوم', 'يومين', 'أيام', 'يوم واحد'],
+    weeks: ['أسبوع', 'أسبوعين', 'أسابيع', 'أسبوع واحد'],
+    months: ['شهر', 'شهرين', 'أشهر', 'شهر واحد'],
+  };
+  const UNIT_MIN = { minutes: 1, hours: 60, days: 1440, weeks: 10080, months: 43200 };
+  const durWord = (n, unit) => {
+    const [one, two, few, oneFull] = DUR_WORDS[unit];
+    if (n === 1) return oneFull;
+    if (n === 2) return two;
+    if (n >= 3 && n <= 10) return `${n} ${few}`;
+    return `${n} ${one}`;
+  };
+  const clampMin = (m) => Math.min(129600, Math.max(2, Math.round(m)));
+  // «بعد» forms for the fixed presets (labels above are nominative).
+  const PRESET_AFTER = { '2m': 'دقيقتين', '15m': '15 دقيقة', '1h': 'ساعة', '4h': '4 ساعات', '12h': '12 ساعة', '1d': 'يوم', '1w': 'أسبوع', '1mo': 'شهر' };
   const fmtLeft = (ms) => {
     if (ms <= 0) return 'انتهى';
     const s = Math.floor(ms / 1000);
@@ -25,6 +45,10 @@ export function installAccessCodes({ PAGES, VIEWS, api, post, esc, toast }) {
   const STATUS_AR = { active: ['نشط', 'ok'], expired: ['منتهي', 'mut'], exhausted: ['مستنفد', 'warn'], revoked: ['ملغى', 'bad'] };
 
   VIEWS['access-codes'] = async (v) => {
+    // The cn-chip selected state lives in connections.css, which loads lazily
+    // with the connections module — make sure it is present on this page too,
+    // or the presets render as plain text with no visible selection.
+    if (!document.querySelector('link[data-conn-css]')) { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = '/connections.css?v=1'; l.dataset.connCss = '1'; document.head.append(l); }
     let S = await api('/api/v2/admin/access-codes');
     let fresh = null;
     let preset = '1h';
@@ -49,21 +73,22 @@ export function installAccessCodes({ PAGES, VIEWS, api, post, esc, toast }) {
             <div>
               <div class="small muted" style="margin-bottom:6px">المدة</div>
               <div class="row" style="gap:8px;flex-wrap:wrap" role="radiogroup" aria-label="المدة">
-                ${PRESETS.map(([id, ar]) => `<label class="cn-chip"><input type="radio" name="dur" value="${id}" ${preset === id ? 'checked' : ''}> ${ar}</label>`).join('')}
-                <label class="cn-chip"><input type="radio" name="dur" value="custom" ${preset === 'custom' ? 'checked' : ''}> مخصص</label>
+                ${PRESETS.map(([id, ar]) => `<label class="cn-chip"><input type="radio" name="dur" value="${id}" ${preset === id ? 'checked' : ''}><span>${ar}</span></label>`).join('')}
+                <label class="cn-chip"><input type="radio" name="dur" value="custom" ${preset === 'custom' ? 'checked' : ''}><span>مخصص</span></label>
               </div>
               <div id="customDur" class="row" style="display:${preset === 'custom' ? 'flex' : 'none'};gap:8px;margin-top:8px;align-items:center">
-                <input id="cv" type="number" min="1" value="30" style="width:90px;padding:8px;border-radius:10px;font:inherit" aria-label="قيمة المدة">
+                <input id="cv" class="input" type="number" min="1" value="30" style="width:90px;padding:8px;border-radius:10px;font:inherit;background:var(--input-bg);color:var(--text)" aria-label="قيمة المدة">
                 <select id="cu" style="padding:8px;border-radius:10px;font:inherit" aria-label="وحدة المدة">
-                  <option value="minutes">دقيقة</option><option value="hours">ساعة</option><option value="days">يوم</option>
+                  <option value="minutes">دقائق</option><option value="hours">ساعات</option><option value="days">أيام</option><option value="weeks">أسابيع</option><option value="months">شهور</option>
                 </select>
               </div>
+              <div id="durSum" class="small" style="margin-top:8px;color:var(--accent-text,#e8c15a)">⏳ هينتهي بعد ساعة · ينتهي ${when(Date.now() / 1000 + 3600)}</div>
             </div>
             <label class="col small muted">عدد مرات الاستخدام الكلي (اختياري — سيبه فاضي = بلا حد)
-              <input id="mu" type="number" min="1" max="10000" placeholder="بلا حد" style="padding:8px;border-radius:10px;font:inherit">
+              <input id="mu" class="input" type="number" min="1" max="10000" placeholder="بلا حد" style="padding:8px;border-radius:10px;font:inherit;background:var(--input-bg);color:var(--text)">
             </label>
             <label class="col small muted">التسمية (اختياري — مثال: كود لصاحبي أحمد)
-              <input id="lb" type="text" maxlength="80" placeholder="كود لصاحبي أحمد" style="padding:8px;border-radius:10px;font:inherit">
+              <input id="lb" class="input" type="text" maxlength="80" placeholder="كود لصاحبي أحمد" style="padding:8px;border-radius:10px;font:inherit;background:var(--input-bg);color:var(--text)">
             </label>
             <div class="row"><button class="btn p" id="mk" style="min-height:48px">➕ اعمل الكود</button><span class="small muted" style="align-self:center">الأكواد الأطول من يوم بتاخد حد افتراضي 10 استخدامات لو ماحددتش.</span></div>
           </div>
@@ -96,8 +121,31 @@ export function installAccessCodes({ PAGES, VIEWS, api, post, esc, toast }) {
           }).join('') : '<p class="small muted">مفيش أكواد لسه — اعمل أول كود من فوق.</p>'}
         </div>`;
       v.querySelectorAll('input[name="dur"]').forEach((r) => {
-        r.onchange = () => { preset = r.value; v.querySelector('#customDur').style.display = preset === 'custom' ? 'flex' : 'none'; };
+        r.onchange = () => { preset = r.value; v.querySelector('#customDur').style.display = preset === 'custom' ? 'flex' : 'none'; updateDurSum(); };
       });
+      const updateDurSum = () => {
+        const sum = v.querySelector('#durSum');
+        if (!sum) return;
+        const sel = v.querySelector('input[name="dur"]:checked')?.value || '1h';
+        let rawMin;
+        let rel;
+        if (sel === 'custom') {
+          const val = Number(v.querySelector('#cv')?.value);
+          const unit = v.querySelector('#cu')?.value || 'minutes';
+          if (!(val > 0)) { sum.textContent = '⏳ اكتب قيمة للمدة (رقم أكبر من صفر)'; return; }
+          rawMin = val * (UNIT_MIN[unit] ?? 1);
+          rel = durWord(Math.round(val), unit);
+        } else {
+          rawMin = PRESET_MIN[sel] ?? 60;
+          rel = PRESET_AFTER[sel] ?? '';
+        }
+        const min = clampMin(rawMin);
+        const capped = min !== Math.round(rawMin);
+        sum.textContent = `⏳ هينتهي بعد ${rel} · ينتهي ${when(Date.now() / 1000 + min * 60)}${capped ? ' · الحد الأقصى 90 يوم' : ''}`;
+      };
+      v.querySelector('#cv').addEventListener('input', updateDurSum);
+      v.querySelector('#cu').addEventListener('change', updateDurSum);
+      updateDurSum();
       v.querySelector('#mk').onclick = async () => {
         const sel = v.querySelector('input[name="dur"]:checked')?.value || '1h';
         const body = {};

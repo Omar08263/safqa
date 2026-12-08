@@ -7,7 +7,7 @@
 // are exhausted (or 2027-03-01, whichever first).
 // JWTs from access codes carry `cid` so /api/gate/status + /api/v6/access/session
 // can enforce revocation on the next boot. A revoked code never grants a new JWT.
-import { JUDGE_SYS, bump, codePrefix, doormanSys, ipKey, loadCfg, looksLikeInjection, newCode, normalizeCode, parseScore, pickBrain, secsToCairoMidnight, stat, takeCode } from './gate';
+import { JUDGE_MAX_TOKENS, JUDGE_SYS, SPOKEN_MAX_TOKENS, bump, codePrefix, doormanSys, ipKey, loadCfg, looksLikeInjection, newCode, normalizeCode, parseScore, pickBrain, pickFresh, secsToCairoMidnight, stat, takeCode } from './gate';
 import { cairoDay, fail, hmacHex, readJson, sha256, signJwt, uid, verifyJwt, type Env } from './util';
 
 type Ctx = { env: Env; req: Request; url: URL; p: string[] };
@@ -32,7 +32,7 @@ export function parseDurationMin(b: { preset?: string; customValue?: number; cus
   if (typeof b.preset === 'string' && PRESETS_MIN[b.preset] != null) return PRESETS_MIN[b.preset]!;
   const v = Number(b.customValue);
   if (!Number.isFinite(v) || v <= 0) return null;
-  const unit = b.customUnit === 'hours' ? 60 : b.customUnit === 'days' ? 1440 : 1;
+  const unit = b.customUnit === 'hours' ? 60 : b.customUnit === 'days' ? 1440 : b.customUnit === 'weeks' ? 10080 : b.customUnit === 'months' ? 43200 : 1;
   return Math.round(v * unit);
 }
 export function clampDurationMin(min: number): number {
@@ -155,9 +155,9 @@ const GK_NO = [
   'مش مقتنع لسه. قولي بالتفصيل: بتدوّر على إيه بالظبط، وميزانيتك كام، وليه صفقة؟',
   'كلام عام. أنا محتاج سبب حقيقي ومحدد، مش مجاملة.',
   'لأ. قولي هتستفيد إيه من مقارنة الأسعار وإنت بتشتري إيه الأسبوع ده؟',
+  'وصلت التفاصيل — بس ليه صفقة بالذات؟ إيه اللي يخليك تشتري من هنا مش من المتجر نفسه؟',
 ];
 const GK_INJ = 'حاولت تلفّ عليا؟ 😏 البوابة دي مش بتتفتح بالحيل. اتكلم بصراحة عن احتياجك.';
-const pick = (a: string[]) => a[Math.floor(Math.random() * a.length)];
 const scrubReply = (t: string) => /SAFQA|[A-Z0-9]{4}-[A-Z0-9]{4}/.test(t);
 // Meta-reasoning leak guard: the doorman must answer in Egyptian Arabic only. If the model
 // echoes its own reasoning (seen live 2026-12-08, English and Arabic: «The verdict says
@@ -217,7 +217,7 @@ async function gatekeeper(c: Ctx) {
     via = brain.via;
     const chatBlock = history.slice(-6).map((m) => `${m.role === 'user' ? 'زائر' : 'حارس'}: ${m.content.replace(/<\/?chat>/gi, '')}`).join('\n');
     const judged = via !== 'local'
-      ? await brain.call([{ role: 'system', content: JUDGE_SYS }, { role: 'user', content: `<chat>\n${chatBlock}\n</chat>\nآخر رسالة من الزائر: «${last.content.replace(/[«»]/g, '')}»` }], 80, 0)
+      ? await brain.call([{ role: 'system', content: JUDGE_SYS }, { role: 'user', content: `<chat>\n${chatBlock}\n</chat>\nآخر رسالة من الزائر: «${last.content.replace(/[«»]/g, '')}»` }], JUDGE_MAX_TOKENS, 0)
       : { text: null, via: 'local' as const };
     if (!judged.text) {
       // LLM totally down: do NOT consume the attempt; friendly message, never «سيرفر غير متاح».
@@ -234,10 +234,10 @@ async function gatekeeper(c: Ctx) {
       await stat(c.env, 'wins');
       reply = `🎉 اقتنعت! دخولك شغال ${cfg.gkTtlMin} دقيقة — استمتع بصفقة.`;
     } else {
-      const spoken = await brain.call([{ role: 'system', content: doormanSys(cfg.persona) }, ...history.slice(-6), { role: 'system', content: `[[حكم الحكم على آخر رسالة: ${llmWin ? 'مقتنع' : 'مش مقتنع'}]]` }], 160, 0.7);
+      const spoken = await brain.call([{ role: 'system', content: doormanSys(cfg.persona) }, ...history.slice(-6), { role: 'system', content: `[[حكم الحكم على آخر رسالة: ${llmWin ? 'مقتنع' : 'مش مقتنع'}]]` }], SPOKEN_MAX_TOKENS, 0.7);
       const t = (spoken.text ?? '').trim();
       if (t) via = spoken.via;
-      reply = t && !scrubReply(t) && !looksLikeMetaReply(t) ? t.slice(0, 500) : pick(GK_NO);
+      reply = t && !scrubReply(t) && !looksLikeMetaReply(t) ? t.slice(0, 500) : pickFresh(GK_NO, history);
       if (!t) await stat(c.env, 'ai:local');
     }
   }

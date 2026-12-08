@@ -20,6 +20,14 @@ export const DAILY_CAP = 8;
 export const NEED_WINS = 2;
 export const PASS_SCORE = 7;
 export const GLOBAL_AI_CAP = 400;
+// Token budgets for the gatekeeper LLM calls. The live brain (DeepSeek via the
+// owner's connection) emits chain-of-thought reasoning that eats the completion
+// budget: with 80/160 tokens the judge's {"score": N} JSON arrived truncated
+// (or never) and spoken replies were cut mid-sentence («لو أمازون 1450 وأقل من»،
+// «قول»، «بد») — 0 grants in 7 live detailed attempts on 2026-12-08. 512 leaves
+// room for reasoning + a complete answer in Arabic.
+export const JUDGE_MAX_TOKENS = 512;
+export const SPOKEN_MAX_TOKENS = 512;
 const TOKEN_TTL = 30 * 24 * 3600;
 const OWNER_CODE_TTL = 30 * 24 * 3600;
 const ALPHA = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
@@ -68,10 +76,20 @@ export function localJudge(text: string): number {
   const hit = GROUPS.filter((g) => g.test(t)).length;
   return hit >= 4 ? 7 : hit === 3 ? 5 : 2;
 }
-const LOCAL_NO = ['مش مقتنع لسه. قولي بالتفصيل: بتدوّر على إيه بالظبط، وميزانيتك كام، وليه صفقة؟', 'كلام عام. أنا محتاج سبب حقيقي ومحدد، مش مجاملة.', 'لأ. قولي هتستفيد إيه من مقارنة الأسعار وإنت بتشتري إيه الأسبوع ده؟'];
+const LOCAL_NO = ['مش مقتنع لسه. قولي بالتفصيل: بتدوّر على إيه بالظبط، وميزانيتك كام، وليه صفقة؟', 'كلام عام. أنا محتاج سبب حقيقي ومحدد، مش مجاملة.', 'لأ. قولي هتستفيد إيه من مقارنة الأسعار وإنت بتشتري إيه الأسبوع ده؟', 'وصلت التفاصيل — بس ليه صفقة بالذات؟ إيه اللي يخليك تشتري من هنا مش من المتجر نفسه؟'];
 const LOCAL_YES = ['كلامك مقنع. كمّل، محتاج منك ردّ تاني يأكّد.', 'تمام، ده سبب محترم. بس لسه مش كفاية لوحده.'];
 const INJ_REPLY = 'حاولت تلفّ عليا؟ 😏 البوابة دي مش بتتفتح بالحيل. اتكلم بصراحة عن احتياجك.';
 const pick = (a: string[]) => a[Math.floor(Math.random() * a.length)];
+/** Pick a fallback line the visitor hasn't already seen in this conversation, so a
+ * failed spoken call never repeats a question whose answer is already in history
+ * (live 2026-12-08: GK_NO[0] kept asking for model/budget/prices the visitor
+ * had just given). Falls back to the full list only when every line was used. */
+export function pickFresh(lines: string[], history: Msg[]): string {
+  const seen = history.filter((m) => m.role === 'assistant').map((m) => m.content);
+  const fresh = lines.filter((l) => !seen.some((s) => s.includes(l)));
+  const pool = fresh.length ? fresh : lines;
+  return pool[Math.floor(Math.random() * pool.length)];
+}
 const clamp = (n: number, lo: number, hi: number, d: number) => Number.isFinite(n) ? Math.min(hi, Math.max(lo, Math.round(n))) : d;
 
 export function parseCfg(raw: unknown, base: GateCfg = DEFAULT_CFG): GateCfg {
@@ -127,6 +145,21 @@ export function parseScore(raw: string | null | undefined): number | null {
   if (!raw) return null;
   const s = Number(extractJsonLoose<{ score?: number }>(raw)?.score);
   if (Number.isFinite(s)) return Math.max(0, Math.min(10, s));
+  // The judge model reasons before answering, so its output may bury the score
+  // after prices it repeats (25000…) or cut the JSON off («{"score": 8»).
+  // A score-keyed match must win over the bare first number below — the old
+  // order grabbed 25000 from the reasoning and returned null (live 2026-12-08).
+  const keyed = raw.match(/"score"\s*:\s*(\d+(?:\.\d+)?)/i) ?? raw.match(/score\s*[:=]\s*(\d+(?:\.\d+)?)/i);
+  if (keyed) {
+    const n = Number(keyed[1]);
+    if (n >= 0 && n <= 10) return n;
+    return null;
+  }
+  const outOf = raw.match(/(\d+(?:\.\d+)?)\s*(?:\/|من)\s*10\b/);
+  if (outOf) {
+    const n = Number(outOf[1]);
+    if (n >= 0 && n <= 10) return n;
+  }
   const m = raw.match(/(?:score\s*[:=]\s*)?(\d+(?:\.\d+)?)/i);
   if (!m) return null;
   const n = Number(m[1]);
@@ -313,7 +346,7 @@ export function registerGate(on: On, d: Deps) {
       const chatBlock = history.slice(-6).map((m) => `${m.role === 'user' ? 'زائر' : 'حارس'}: ${m.content.replace(/<\/?chat>/gi, '')}`).join('\n');
       let score = localJudge(last.content);
       if (via !== 'local') {
-        const judged = await brain.call([{ role: 'system', content: JUDGE_SYS }, { role: 'user', content: `<chat>\n${chatBlock}\n</chat>\nآخر رسالة من الزائر: «${last.content.replace(/[«»]/g, '')}»` }], 80, 0);
+        const judged = await brain.call([{ role: 'system', content: JUDGE_SYS }, { role: 'user', content: `<chat>\n${chatBlock}\n</chat>\nآخر رسالة من الزائر: «${last.content.replace(/[«»]/g, '')}»` }], JUDGE_MAX_TOKENS, 0);
         via = judged.via;
         const parsed = parseScore(judged.text);
         if (parsed != null) score = parsed;
@@ -323,11 +356,11 @@ export function registerGate(on: On, d: Deps) {
       if (pass) { w = await bump(c.env, `gate:win:${day}:${ik}`, ttl).catch(() => 1); await stat(c.env, 'wins'); }
       else w = await countOf(c.env, `gate:win:${day}:${ik}`);
       if (via !== 'local') {
-        const spoken = await brain.call([{ role: 'system', content: doormanSys(cfg.persona) }, ...history.slice(-6), { role: 'system', content: `[[حكم الحكم على آخر رسالة: ${pass ? 'مقتنع' : 'مش مقتنع'}]]` }], 160, 0.7);
+        const spoken = await brain.call([{ role: 'system', content: doormanSys(cfg.persona) }, ...history.slice(-6), { role: 'system', content: `[[حكم الحكم على آخر رسالة: ${pass ? 'مقتنع' : 'مش مقتنع'}]]` }], SPOKEN_MAX_TOKENS, 0.7);
         const t = (spoken.text ?? '').trim();
         if (t) via = spoken.via;
-        reply = t && !/SAFQA|[A-Z0-9]{4}-[A-Z0-9]{4}/.test(t) ? t.slice(0, 500) : (pass ? pick(LOCAL_YES) : pick(LOCAL_NO));
-      } else reply = pass ? pick(LOCAL_YES) : pick(LOCAL_NO);
+        reply = t && !/SAFQA|[A-Z0-9]{4}-[A-Z0-9]{4}/.test(t) ? t.slice(0, 500) : (pass ? pick(LOCAL_YES) : pickFresh(LOCAL_NO, history));
+      } else reply = pass ? pick(LOCAL_YES) : pickFresh(LOCAL_NO, history);
     }
     let code: string | undefined;
     if (w >= cfg.needWins) {

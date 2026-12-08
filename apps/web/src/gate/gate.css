@@ -38,11 +38,18 @@
 .gt-code{direction:ltr;font-weight:700;font-size:1.15rem;letter-spacing:.1em;color:#2a1c04;padding:12px 14px;border-radius:14px;background:linear-gradient(180deg,#ffe8a3,#e6ba56);box-shadow:0 0 36px rgba(245,217,138,.45);animation:gt-breathe 2.4s ease-in-out infinite;user-select:all}
 .gt-wel h1{font-size:1.9rem}
 .gt-wel .gt-card{animation:gt-in .9s cubic-bezier(.2,.8,.2,1) both}
+/* Temporary-session countdown: fixed pill above every page, red HH:MM:SS. */
+.gt-timer{position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:2147482000;display:flex;align-items:center;gap:8px;padding:7px 16px;border-radius:999px;background:rgba(10,9,7,.88);border:1px solid rgba(230,186,86,.5);box-shadow:0 8px 30px rgba(0,0,0,.55),0 0 24px rgba(230,186,86,.18);color:#f4ead2;font-family:'IBM Plex Sans Arabic',system-ui,sans-serif;font-size:.88rem;font-weight:600;direction:rtl;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+.gt-timer-num{color:#ff6b5e;font-variant-numeric:tabular-nums;font-weight:800;letter-spacing:.06em;font-size:1rem}
+.gt-timer-dot{width:8px;height:8px;border-radius:50%;background:#ff6b5e;box-shadow:0 0 10px #ff6b5e}
+.gt-timer.soon{border-color:#ff6b5e;animation:gt-blink 1s ease-in-out infinite}
+.gt-timer.soon .gt-timer-dot{animation:gt-blink 1s ease-in-out infinite}
+@keyframes gt-blink{50%{opacity:.55}}
 @keyframes gt-in{from{opacity:0;transform:translateY(18px) scale(.97)}to{opacity:1;transform:none}}
 @keyframes gt-float{50%{transform:translateY(-6px)}}
 @keyframes gt-breathe{50%{opacity:.7;scale:1.06}}
 @keyframes gt-rise{0%{opacity:0;transform:translateY(0)}12%{opacity:1}100%{opacity:0;transform:translateY(-105vh) translateX(var(--dx,12px))}}
 @keyframes gt-spin{to{transform:rotate(360deg)}}
 @keyframes gt-shine{0%,100%{background-position:120% 0}50%{background-position:-120% 0}}
-@media (prefers-reduced-motion:reduce){.gt *{animation:none!important}.gt-p,.gt-aurora{display:none}}
+@media (prefers-reduced-motion:reduce){.gt *{animation:none!important}.gt-p,.gt-aurora{display:none}.gt-timer,.gt-timer .gt-timer-dot{animation:none!important}}
 @media (max-height:520px){.gt-logo{width:64px;height:64px}.gt-card{padding:16px}}
