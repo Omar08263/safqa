@@ -127,3 +127,23 @@ describe('memquery', () => {
     expect(M.deals(m, new URLSearchParams({})).items.map((x) => x.id)).toEqual(['pb', 'pa']);
   });
 });
+
+describe('staticPathFor — store-filtered search & stale demo ids (2026-12-08)', () => {
+  const UUID = 'ac17a1b6-d620-5f29-bff6-ef9a1f56692a';
+  const VALID = 'p0123456789abcdef0123';
+  it('search with a store filter never gets the deals list', () => {
+    expect(T.staticPathFor(new URL('https://api/api/v5/search?store=kimo'))).toBeNull();
+    expect(T.staticPathFor(new URL('https://api/api/v5/search?store=kimo&q=mouse'))).toBeNull();
+  });
+  it('deals pick drops non-v5 (UUID) items, null when only demo items remain', () => {
+    const s = T.staticPathFor(new URL('https://api/api/v5/deals?sort=heat'));
+    expect(s).not.toBeNull();
+    const mixed = { all: { heat: { items: [{ id: UUID }, { id: VALID }], total: 2 } } };
+    expect((s!.pick(mixed) as any).items.map((x: any) => x.id)).toEqual([VALID]);
+    const demoOnly = { all: { heat: { items: [{ id: UUID }], total: 1 } } };
+    expect(s!.pick(demoOnly)).toBeNull();
+  });
+  it('control: unfiltered search without q still maps to deals', () => {
+    expect(T.staticPathFor(new URL('https://api/api/v5/search'))?.file).toBe('/fb/v5/deals.json');
+  });
+});

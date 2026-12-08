@@ -12,7 +12,11 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 
 const API = (process.env.SAFQA_EDGE || 'https://safqa-api.safqaeg.workers.dev').replace(/\/$/, '');
-const TURSO = (process.env.TURSO_DB_URL || 'https://safqa-catalog-om4r.aws-eu-central-1.turso.io').replace(/\/$/, '');
+// Default must match the live catalog account in apps/edge/wrangler.toml (om5r since
+// the 2026-12-06 flip); the old om4r default + a token for another account made CI
+// fail with "turso 404 auth role not found" and ship the stale demo deals.json
+// (UUID ids -> dead /p/<uuid> links, live case 2026-12-08).
+const TURSO = (process.env.TURSO_DB_URL || 'https://safqa-catalog-om5r.aws-eu-central-1.turso.io').replace(/\/$/, '');
 const TOKEN = process.env.TURSO_FB_TOKEN || process.env.TURSO_DB_TOKEN || '';
 const OUT = process.env.OUT || join(homedir(), '.safqa/pages-assets/fb/v5');
 if (!TOKEN) { console.error('fb-turso: no Turso token — skipped'); process.exit(0); }

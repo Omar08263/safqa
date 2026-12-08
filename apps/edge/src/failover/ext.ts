@@ -105,10 +105,15 @@ export function extRoute(url: URL): { key: string; pick: (j: J) => unknown } | n
   if (pm) { const id = pm[1] as string; return { key: `p:${id.slice(1, 3)}`, pick: (j: J[]) => j.find((x) => x.id === id) ?? null }; }
   if (p === '/api/v5/meta') return { key: 'meta', pick: (j) => j.meta };
   if (p === '/api/v5/drops') return { key: 'meta', pick: (j) => j.drops };
+  // Store-filtered search must never get the deals blob (it ignores the store
+  // filter and, from a stale snapshot, linked dead UUID products — live case
+  // 2026-12-08, /search?store=kimo; same guard as tiers.staticPathFor).
+  if (p === '/api/v5/search' && sp.get('store')) return null;
   if (p === '/api/v5/deals' || p === '/api/v5/feed' || (p === '/api/v5/search' && !sp.get('q'))) {
     const sort = ['heat', 'drop', 'price', 'new'].includes(sp.get('sort') ?? '') ? (sp.get('sort') as string) : 'heat';
     const cat = sp.get('cat') || sp.get('category') || 'all'; const page = Number(sp.get('page') ?? 0) || 0; const limit = Math.min(Number(sp.get('limit') ?? 24) || 24, 24);
-    return { key: `d:${cat}:${sort}`, pick: (d) => { const items = d.items.slice(page * limit, page * limit + limit); return p === '/api/v5/feed' ? { items, personalised: false } : { ...d, items, page, more: d.items.length > (page + 1) * limit }; } };
+    // Only real v5 ids may be linked; a stale demo blob carries UUID ids.
+    return { key: `d:${cat}:${sort}`, pick: (d) => { const valid = (d.items ?? []).filter((x: J) => /^p[0-9a-f]{20}$/.test(x?.id ?? '')); if (!valid.length) return null; const items = valid.slice(page * limit, page * limit + limit); return p === '/api/v5/feed' ? { items, personalised: false } : { ...d, items, page, more: valid.length > (page + 1) * limit }; } };
   }
   return null;
 }

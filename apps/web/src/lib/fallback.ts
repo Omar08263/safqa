@@ -5,6 +5,10 @@
 const BASE = '/fb/v5';
 const CACHE = 'safqa-v5-lastgood';
 const KEEP = /^\/api\/v5\/(search|deals|suggest|feed|meta|drops|product\/)/;
+// Only real v5 product ids may be linked from a static snapshot: a stale demo
+// deals.json carries UUID ids whose /p/<uuid> pages are dead («المنتج ده مش
+// موجود», live case 2026-12-08). Anything else is dropped, never served.
+const V5_ID = /^p[0-9a-f]{20}$/;
 
 // biome-ignore lint/suspicious/noExplicitAny: mirrors the API JSON.
 type J = any;
@@ -56,9 +60,9 @@ async function fromStatic(path: string): Promise<J | null> {
   if ((p === '/api/v5/search' || p === '/api/v5/suggest') && q) {
     const ix = await loadIndex(); if (!ix) return null;
     const words = norm(q).split(' ').filter(Boolean);
-    const cat = sp.get('cat'); const limit = Math.min(Number(sp.get('limit') ?? 24) || 24, 100); const page = Number(sp.get('page') ?? 0) || 0;
+    const cat = sp.get('cat'); const store = sp.get('store'); const limit = Math.min(Number(sp.get('limit') ?? 24) || 24, 100); const page = Number(sp.get('page') ?? 0) || 0;
     const hits: J[][] = [];
-    ix.rows.forEach((r, i) => { if ((!cat || r[4] === cat) && words.every((w) => ix.text[i]!.includes(w))) hits.push(r); });
+    ix.rows.forEach((r, i) => { if ((!cat || r[4] === cat) && (!store || r[7] === store) && words.every((w) => ix.text[i]!.includes(w))) hits.push(r); });
     hits.sort((a, b) => (b[8] ?? 0) - (a[8] ?? 0));
     const sort = sp.get('sort'); if (sort === 'price') hits.sort((a, b) => a[5] - b[5]); else if (sort === '-price') hits.sort((a, b) => b[5] - a[5]);
     const items = await Promise.all(hits.slice(page * limit, page * limit + limit).map(cardOf));
@@ -66,13 +70,29 @@ async function fromStatic(path: string): Promise<J | null> {
     const count = (k: number) => Object.entries(hits.reduce<Record<string, number>>((a, r) => { const v = r[k] ?? 'other'; a[v] = (a[v] ?? 0) + 1; return a; }, {})).sort((a, b) => b[1] - a[1]).slice(0, 12).map(([id, n]) => ({ id, n }));
     return { items, page, more: hits.length > (page + 1) * limit, total: hits.length, fuzzy: false, query: q, facets: { categories: count(4), stores: count(7) } };
   }
+  // Store-filtered search without q (e.g. /search?store=kimo) must never be
+  // answered from deals.json — that list ignores the store filter and linked
+  // dead UUID products (live case 2026-12-08). Serve it from the search index
+  // filtered by store (and cat), or not at all when the index is absent.
+  if (p === '/api/v5/search' && !q && sp.get('store')) {
+    const ix = await loadIndex(); if (!ix) return null;
+    const store = sp.get('store'); const cat = sp.get('cat');
+    const limit = Math.min(Number(sp.get('limit') ?? 24) || 24, 100); const page = Number(sp.get('page') ?? 0) || 0;
+    const hits = ix.rows.filter((r) => V5_ID.test(r[0]) && r[7] === store && (!cat || r[4] === cat));
+    hits.sort((a, b) => (b[8] ?? 0) - (a[8] ?? 0));
+    const items = await Promise.all(hits.slice(page * limit, page * limit + limit).map(cardOf));
+    const count = (k: number) => Object.entries(hits.reduce<Record<string, number>>((a, r) => { const v = r[k] ?? 'other'; a[v] = (a[v] ?? 0) + 1; return a; }, {})).sort((a, b) => b[1] - a[1]).slice(0, 12).map(([id, n]) => ({ id, n }));
+    return { items, page, more: hits.length > (page + 1) * limit, total: hits.length, fuzzy: false, query: '', facets: { categories: count(4), stores: count(7) } };
+  }
   if (p === '/api/v5/deals' || p === '/api/v5/feed' || p === '/api/v5/search') {
     const d = await file('deals.json'); if (!d) return null;
     const sort = ['heat', 'drop', 'price', 'new'].includes(sp.get('sort') ?? '') ? sp.get('sort')! : 'heat';
     const list = d[sp.get('cat') || sp.get('category') || 'all']?.[sort] ?? d.all?.heat; if (!list) return null;
+    const valid = (list.items ?? []).filter((x: J) => V5_ID.test(x?.id ?? ''));
+    if (!valid.length) return null; // stale demo snapshot only — let the device copy answer instead
     const limit = Math.min(Number(sp.get('limit') ?? 24) || 24, 48); const page = Number(sp.get('page') ?? 0) || 0;
-    const items = list.items.slice(page * limit, page * limit + limit);
-    return p === '/api/v5/feed' ? { items, personalised: false } : { ...list, items, page, more: list.items.length > (page + 1) * limit };
+    const items = valid.slice(page * limit, page * limit + limit);
+    return p === '/api/v5/feed' ? { items, personalised: false } : { ...list, items, page, more: valid.length > (page + 1) * limit };
   }
   return null;
 }

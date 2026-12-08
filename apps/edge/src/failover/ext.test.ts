@@ -49,3 +49,21 @@ describe('ext tiers', () => {
     vi.unstubAllGlobals();
   });
 });
+
+describe('extRoute — store-filtered search & stale demo ids (2026-12-08)', () => {
+  const UUID = 'ac17a1b6-d620-5f29-bff6-ef9a1f56692a';
+  const VALID = 'p0123456789abcdef0123';
+  it('search with a store filter never gets the deals blob', () => {
+    expect(extRoute(new URL('https://x/api/v5/search?store=kimo'))).toBeNull();
+    expect(extRoute(new URL('https://x/api/v5/search?store=kimo&q=mouse'))).toBeNull();
+  });
+  it('deals pick drops non-v5 (UUID) items, null when only demo items remain', () => {
+    const r = extRoute(new URL('https://x/api/v5/deals?sort=heat'));
+    expect(r).not.toBeNull();
+    expect((r!.pick({ items: [{ id: UUID }, { id: VALID }], total: 2 }) as any).items.map((x: any) => x.id)).toEqual([VALID]);
+    expect(r!.pick({ items: [{ id: UUID }], total: 1 })).toBeNull();
+  });
+  it('control: unfiltered search without q still maps to the deals blob', () => {
+    expect(extRoute(new URL('https://x/api/v5/search'))?.key).toBe('d:all:heat');
+  });
+});
