@@ -330,7 +330,7 @@ export function Gate({ children }: { children: ReactNode }) {
 
   // Honest restriction: a clear Arabic page replaces the site for a level-2+
   // flagged visitor — general reason, end time, appeal. Nothing fake.
-  if (restricted !== false) {
+  if (restricted !== false && !skip) {
     return <RestrictedPage fp={getFingerprint()} restriction={restricted} />;
   }
   if (step === 'open') {
