@@ -2,7 +2,7 @@
   "expo": {
     "name": "صفقة",
     "slug": "safqa",
-    "version": "5.3.0",
+    "version": "5.4.0",
     "orientation": "default",
     "icon": "./assets/icon.png",
     "scheme": "safqa",
@@ -20,7 +20,7 @@
     },
     "android": {
       "package": "app.safqa.mobile",
-      "versionCode": 54,
+      "versionCode": 55,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-foreground.png",
         "monochromeImage": "./assets/adaptive-monochrome.png",
@@ -65,7 +65,7 @@
         "expo-splash-screen",
         {
           "image": "./assets/splash-icon.png",
-          "imageWidth": 200,
+          "imageWidth": 176,
           "backgroundColor": "#0A0908",
           "dark": {
             "backgroundColor": "#0A0908"
@@ -98,7 +98,8 @@
       "expo-web-browser",
       "./plugins/with-force-rtl.js",
       "./plugins/with-release-signing.js",
-      "./plugins/with-no-cleartext.js"
+      "./plugins/with-no-cleartext.js",
+      "expo-asset"
     ],
     "experiments": {
       "typedRoutes": false

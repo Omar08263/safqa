@@ -18,7 +18,12 @@ Notifications.setNotificationHandler({ handleNotification: async () => ({ should
 export default function Index() {
   const [state, setState] = useState<'boot' | 'pair' | 'in'>('boot');
   const url = Linking.useURL();
-  useEffect(() => { void Promise.all([hydrate(), initSfx()]).then(([on]) => { setState(on ? 'in' : 'pair'); void SplashScreen.hideAsync().catch(() => undefined); }); return onAuth((on) => setState(on ? 'in' : 'pair')); }, []);
+  useEffect(() => {
+    // A keystore read can throw (e.g. after a restore/reinstall the old SecureStore entry can't be decrypted): treat
+    // that as signed-out instead of leaving the app on a blank boot screen forever.
+    void Promise.all([hydrate().catch(() => false), initSfx().catch(() => undefined)]).then(([on]) => { setState(on ? 'in' : 'pair'); void SplashScreen.hideAsync().catch(() => undefined); });
+    return onAuth((on) => setState(on ? 'in' : 'pair'));
+  }, []);
   const deepCode = url ? Linking.parse(url).queryParams?.code : undefined;
   if (state === 'boot') return <View style={{ flex: 1, backgroundColor: C.bg }} />;
   return state === 'pair' ? <Pair initial={typeof deepCode === 'string' ? deepCode : ''} /> : <Main />;

@@ -3,10 +3,11 @@ import { router, Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useFonts } from 'expo-font';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { I18nManager, Text, TextInput } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { FxLayer } from '../components/fx';
+import { Intro } from '../components/intro';
 import { ToastProvider } from '../components/toast';
 import { SnapshotProvider } from '../lib/snapshot';
 import { hydrate, setSyncErrorHandler, syncWatchlist, useSettings } from '../lib/store';
@@ -37,6 +38,7 @@ export default function RootLayout() {
   const { ready, settings } = useSettings();
   const c = useColors();
   const dark = useMode() === 'dark';
+  const [intro, setIntro] = useState(true);
 
   useEffect(() => {
     if (!fontsLoaded) return;
@@ -93,7 +95,7 @@ export default function RootLayout() {
     <SafeAreaProvider>
       <SnapshotProvider>
         <ToastProvider>
-          <StatusBar style={dark ? 'light' : 'dark'} />
+          <StatusBar style={intro || dark ? 'light' : 'dark'} />
           <SyncErrors />
           <Stack
             screenOptions={{
@@ -119,6 +121,17 @@ export default function RootLayout() {
             <Stack.Screen name="account" options={{ title: 'حسابي وباقتي' }} />
           </Stack>
           <FxLayer />
+          {intro ? (
+            <Intro
+              logo={require('../../assets/splash-icon.png')}
+              glow={require('../../assets/intro-glow.png')}
+              title="صفقة"
+              tagline="أسعار حقيقية من المتاجر المصرية"
+              fontFamily={fontsLoaded ? faces.bold : undefined}
+              onShown={() => void SplashScreen.hideAsync().catch(() => undefined)}
+              onDone={() => setIntro(false)}
+            />
+          ) : null}
         </ToastProvider>
       </SnapshotProvider>
     </SafeAreaProvider>

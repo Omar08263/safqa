@@ -2,7 +2,7 @@
   "expo": {
     "name": "Safqa Hub",
     "slug": "safqa-hub",
-    "version": "1.1.0",
+    "version": "1.2.0",
     "orientation": "default",
     "icon": "./assets/icon.png",
     "scheme": "safqahub",
@@ -19,7 +19,7 @@
     },
     "android": {
       "package": "app.safqa.hub",
-      "versionCode": 3,
+      "versionCode": 4,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-foreground.png",
         "monochromeImage": "./assets/adaptive-monochrome.png",
@@ -54,7 +54,7 @@
         "expo-splash-screen",
         {
           "image": "./assets/splash-icon.png",
-          "imageWidth": 200,
+          "imageWidth": 176,
           "backgroundColor": "#0A0908"
         }
       ],
@@ -79,7 +79,8 @@
         }
       ],
       "./plugins/with-force-rtl.js",
-      "./plugins/with-release-signing.js"
+      "./plugins/with-release-signing.js",
+      "expo-asset"
     ],
     "experiments": {
       "typedRoutes": false

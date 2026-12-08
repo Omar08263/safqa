@@ -1,0 +1,95 @@
+// Animated start screen that takes over seamlessly from the native splash (same phoenix mark, same size, same
+// centre, same #0A0908 background), then plays ~1.7s of glow, gentle scale, a glass shimmer, a ripple ring and rising
+// embers, and fades away. It never waits for the network or anything else: the native splash is hidden as soon as
+// this layer has painted, and the layer removes itself on a hard timer even if an animation is interrupted.
+// Kept in sync with apps/hub/src/components/intro.tsx. Native-driver animations only; no Arabic text inside an
+// animated view (the wordmark is revealed by fading a veil above it).
+import { LinearGradient } from 'expo-linear-gradient';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { AccessibilityInfo, Animated, Easing, Image, type ImageSourcePropType, StyleSheet, Text, View } from 'react-native';
+
+/** Must equal the expo-splash-screen "imageWidth" in app.json so the hand-off is pixel-identical. */
+export const SPLASH_DP = 176;
+export const SPLASH_BG = '#0A0908';
+const EMBERS = ['#FFE29A', '#FFC233', '#F59E0B', '#F0B429', '#FFD166'];
+
+export function Intro({ logo, glow, title, tagline, onShown, onDone, fontFamily }: {
+  logo: ImageSourcePropType; glow: ImageSourcePropType; title: string; tagline?: string;
+  /** called once the layer is on screen — hide the native splash here */
+  onShown: () => void; onDone: () => void; fontFamily?: string;
+}) {
+  const t = useRef(new Animated.Value(0)).current; // 0..1 over the intro
+  const out = useRef(new Animated.Value(0)).current; // 0..1 exit
+  const [calm, setCalm] = useState<boolean | null>(null);
+  const shown = useRef(false), done = useRef(false);
+  const finish = () => { if (!done.current) { done.current = true; onDone(); } };
+  const show = () => { if (!shown.current) { shown.current = true; onShown(); } };
+
+  useEffect(() => {
+    let alive = true;
+    void AccessibilityInfo.isReduceMotionEnabled().then((v) => alive && setCalm(v)).catch(() => alive && setCalm(false));
+    const cap = setTimeout(finish, 3200); // hard cap: the intro can never hold the app
+    const safety = setTimeout(show, 600); // and the native splash can never stay up because of us
+    return () => { alive = false; clearTimeout(cap); clearTimeout(safety); };
+  }, []);
+
+  useEffect(() => {
+    if (calm === null) return;
+    const seq = calm
+      ? Animated.sequence([Animated.delay(450), Animated.timing(out, { toValue: 1, duration: 260, useNativeDriver: true })])
+      : Animated.sequence([
+          Animated.timing(t, { toValue: 1, duration: 1350, easing: Easing.linear, useNativeDriver: true }),
+          Animated.timing(out, { toValue: 1, duration: 380, easing: Easing.in(Easing.cubic), useNativeDriver: true }),
+        ]);
+    seq.start(() => finish());
+    return () => seq.stop();
+  }, [calm]);
+
+  const S = SPLASH_DP;
+  const embers = useMemo(() => Array.from({ length: 18 }, (_, i) => ({
+    x: (Math.random() - 0.5) * S * 0.9, y: S * (0.05 + Math.random() * 0.3), rise: 70 + Math.random() * 120,
+    drift: (Math.random() - 0.5) * 40, size: 2.5 + Math.random() * 3.5, c: EMBERS[i % EMBERS.length]!,
+    start: 0.08 + Math.random() * 0.35, len: 0.4 + Math.random() * 0.25,
+  })), [S]);
+
+  const ease = (a: number, b: number, from: number, to: number) => t.interpolate({ inputRange: [0, a, b, 1], outputRange: [from, from, to, to], extrapolate: 'clamp' });
+  const logoScale = Animated.multiply(
+    t.interpolate({ inputRange: [0, 0.3, 0.55, 1], outputRange: [1, 1.075, 1.04, 1.05], extrapolate: 'clamp' }),
+    out.interpolate({ inputRange: [0, 1], outputRange: [1, 1.22] }),
+  );
+  const glowOpacity = t.interpolate({ inputRange: [0, 0.3, 0.7, 1], outputRange: [0, 0.95, 0.7, 0.8], extrapolate: 'clamp' });
+  const glowScale = t.interpolate({ inputRange: [0, 0.35, 1], outputRange: [0.6, 1.12, 1.0], extrapolate: 'clamp' });
+  const ring = ease(0.12, 0.75, 0, 1);
+  const shimmerX = ease(0.25, 0.8, -S * 0.75, S * 0.75);
+  const veil = ease(0.32, 0.62, 1, 0);
+  const layer = out.interpolate({ inputRange: [0, 1], outputRange: [1, 0] });
+  // disc of the mark inside the 1024 artwork: centre (512, 562), radius ~350
+  const discR = S * 0.33, discCy = S * (562 / 1024 - 0.5);
+
+  return (
+    <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: SPLASH_BG, opacity: layer, alignItems: 'center', justifyContent: 'center', zIndex: 999, elevation: 999 }]} onLayout={() => requestAnimationFrame(show)}>
+      <Animated.Image source={glow} style={{ position: 'absolute', width: S * 2.4, height: S * 2.4, opacity: glowOpacity, transform: [{ scale: glowScale }] }} />
+      <Animated.View style={{ position: 'absolute', width: discR * 2.2, height: discR * 2.2, borderRadius: discR * 1.1, borderWidth: 1.5, borderColor: '#F0B429',
+        opacity: ring.interpolate({ inputRange: [0, 0.1, 1], outputRange: [0, 0.75, 0] }), transform: [{ translateY: discCy }, { scale: ring.interpolate({ inputRange: [0, 1], outputRange: [0.92, 1.9] }) }] }} />
+      {embers.map((e, i) => {
+        const p = t.interpolate({ inputRange: [0, e.start, Math.min(1, e.start + e.len), 1], outputRange: [0, 0, 1, 1], extrapolate: 'clamp' });
+        return <Animated.View key={i} style={{ position: 'absolute', width: e.size, height: e.size, borderRadius: e.size, backgroundColor: e.c, shadowColor: e.c, shadowOpacity: 1, shadowRadius: 4,
+          opacity: p.interpolate({ inputRange: [0, 0.15, 0.7, 1], outputRange: [0, 1, 0.8, 0] }),
+          transform: [{ translateX: Animated.add(e.x, Animated.multiply(p, e.drift)) }, { translateY: Animated.subtract(e.y, Animated.multiply(p, e.rise)) }] }} />;
+      })}
+      <Animated.View style={{ width: S, height: S, transform: [{ scale: logoScale }] }}>
+        <Image source={logo} style={{ width: S, height: S }} fadeDuration={0} onLoadEnd={show} />
+        <View style={{ position: 'absolute', left: S / 2 - discR, top: S / 2 + discCy - discR, width: discR * 2, height: discR * 2, borderRadius: discR, overflow: 'hidden' }}>
+          <Animated.View style={{ position: 'absolute', top: -discR, left: discR - S * 0.12, width: S * 0.24, height: discR * 4, transform: [{ translateX: shimmerX }, { rotate: '22deg' }] }}>
+            <LinearGradient start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }} colors={['rgba(255,236,190,0)', 'rgba(255,236,190,0.22)', 'rgba(255,236,190,0)']} style={{ flex: 1 }} />
+          </Animated.View>
+        </View>
+      </Animated.View>
+      <View style={{ position: 'absolute', top: '50%', marginTop: S * 0.62, alignItems: 'center', width: '100%' }}>
+        <Text style={{ color: '#FFD98A', fontSize: 30, letterSpacing: 0.5, fontFamily, fontWeight: fontFamily ? undefined : '700', textShadowColor: 'rgba(245,176,46,0.55)', textShadowRadius: 14 }}>{title}</Text>
+        {tagline ? <Text style={{ color: '#CDBB97', fontSize: 14, marginTop: 6, fontFamily }}>{tagline}</Text> : null}
+        <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: SPLASH_BG, opacity: veil }]} />
+      </View>
+    </Animated.View>
+  );
+}
