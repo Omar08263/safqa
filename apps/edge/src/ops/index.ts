@@ -233,7 +233,8 @@ export async function runOps(env: Env, id: AgentId, by = 'cron', st0?: OpsState)
     if (!out) break;
     calls++; via = out.via; model = out.model;
     const rep = parseReply(out.text);
-    if (!rep) { dropped++; st.lastRaw = `${out.via}: ${out.text.slice(0, 400)}`; continue; }
+    st.lastRaw = `${agent.id}/${out.via}: ${out.text.slice(0, 1200)}`;
+    if (!rep) { dropped++; continue; }
     if (rep.need.length && round < st.settings.rounds) {
       for (const n of rep.need) if (agent.extra.includes(n.tool) && n.tool === 'product.detail') { const pid = String(n.args.id ?? ''); if (targets.has(pid)) data[`product.detail:${pid}`] = await productDetail(env, pid); }
       continue;
