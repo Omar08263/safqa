@@ -84,6 +84,13 @@ export function validate(agent: OpsAgentDef, r: Reply, facts: Fact[], targets: S
     if (a.type === 'cache.purge') { actions.push({ ...a, target: 'config' }); continue; }
     if (a.type === 'run_agent' && !RUN_AGENTS_OK.includes(a.target)) { dropped++; continue; }
     if (a.type !== 'run_agent' && !targets.has(a.target)) { dropped++; continue; }
+    // Evidence must match the action: a product is only taken off the front page when a sensor said it is junk,
+    // a duplicate or out of stock; a merely stale/odd price gets re-read from the store instead.
+    if (a.type === 'product.demote' && !facts.some((f) => f.act?.type === 'product.demote' && f.act.target === a.target)) {
+      if (facts.some((f) => f.act?.type === 'product.recheck' && f.act.target === a.target)) actions.push({ ...a, type: 'product.recheck', why: `${a.why} (اتحوّل لإعادة قراءة — مفيش دليل يبرر التنزيل)` });
+      else dropped++;
+      continue;
+    }
     actions.push(a);
   }
   return { findings, actions, dropped };

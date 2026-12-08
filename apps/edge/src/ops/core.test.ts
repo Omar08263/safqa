@@ -35,6 +35,15 @@ describe('ops — validate (anti-hallucination)', () => {
   });
 });
 
+describe('ops — evidence must match the action', () => {
+  it('a stale item the model wants to demote is re-read instead; junk stays demotable', () => {
+    const cat = agentById('catalog') as OpsAgentDef;
+    const facts = catalogFacts([hot({ id: 's', checked_at: null }), hot({ id: 'j', title: 'test' })], [], [], NOW);
+    const v = validate(cat, { summary: '', need: [], findings: [], actions: [{ type: 'product.demote', target: 's', why: 'stale' }, { type: 'product.demote', target: 'j', why: 'junk' }] }, facts, new Set(['s', 'j']), 'workers-ai', 'now');
+    expect(v.actions.map((a) => `${a.type}:${a.target}`)).toEqual(['product.recheck:s', 'product.demote:j']);
+  });
+});
+
 describe('ops — policy', () => {
   const a = { type: 'product.demote' as const, target: 'p1', why: '' };
   it('reversible actions run alone only with auto on', () => {
