@@ -35,7 +35,7 @@ function LegalDoc({
   return (
     <div className="space-y-6">
       <PageHeader icon={icon} title={ar ? titleAr : titleEn} lede={ar ? ledeAr : ledeEn} kicker={kicker}>
-        <p className="text-xs text-muted">{tr('آخر تحديث: 18 نوفمبر 2026', 'Last updated: 18 November 2026')}</p>
+        <p className="text-xs text-muted">{tr('آخر تحديث: 9 ديسمبر 2026', 'Last updated: 9 December 2026')}</p>
       </PageHeader>
       <div className="flex flex-wrap gap-3 text-sm">
         <a href={otherHref} className="font-semibold text-primary">
@@ -92,11 +92,11 @@ const privacy: Section[] = [
     enTitle: 'Introduction',
     ar: [
       'تحترم صفقة خصوصيتك. تشرح هذه السياسة البيانات التي نتعامل معها عند استخدامك لموقع صفقة لمقارنة أسعار المتاجر المصرية — ومنها نون وأمازون مصر وبي.تك وغيرها — وكيف تُحفظ، ولماذا، وما حقوقك.',
-      'النسخة المتاحة حاليًا على هذا العنوان هي نسخة تجريبية ثابتة تعمل من المتصفح. لا يوجد خادم خلفي يستقبل حسابك أو قايمة المراقبة أو التنبيهات.',
+      "الموقع يعمل بخادم (Cloudflare Workers) وقاعدة بيانات. لو أنشأت حسابًا، تُحفظ بيانات حسابك وقوائمك وتنبيهاتك على خوادمنا لتعمل على أكثر من جهاز. بعض الأقسام أدناه كُتبت للنسخة التجريبية الأولى وسنحدّثها قريبًا؛ قسم «حماية البوابة ومنع الإساءة» محدّث بتاريخ 9 ديسمبر 2026.",
     ],
     en: [
       'Safqa respects your privacy. This policy explains the data we handle when you use the Safqa site to compare prices at Egyptian stores — including Noon, Amazon.eg, B.TECH and others — how it is stored, why, and what your rights are.',
-      'The site at this address is a static demo that runs in your browser. There is no backend server that receives your account, watchlist or alerts.',
+      "The site runs on a server (Cloudflare Workers) with a database. If you create an account, your account data, lists and alerts are stored on our servers so they work across devices. Some sections below were written for the first demo and will be updated soon; the \"Gate protection and abuse prevention\" section is current as of 9 December 2026.",
     ],
   },
   {
@@ -121,6 +121,24 @@ const privacy: Section[] = [
       'Account data: name, email and password (stored locally in the demo), and a profile picture if you add one or sign in with Google.',
       'Preferences: language, theme, watchlist, alerts, collections, budget and device settings.',
       'Public price data: product prices and availability from public store pages (for example JSON-LD), without signing into any of your store accounts.',
+    ],
+  },
+  {
+    arTitle: "حماية البوابة ومنع الإساءة (بصمة الجهاز وعنوان الشبكة)",
+    enTitle: "Gate protection and abuse prevention (device fingerprint and network address)",
+    ar: [
+      "ماذا نجمع: عند استخدام بوابة الدخول (الكود، الحارس، الألعاب) يحسب المتصفح «بصمة جهاز» من خصائص تقنية عامة: نوع المتصفح ولغته ونظام التشغيل، مقاس الشاشة وعمق الألوان، عدد أنوية المعالج والذاكرة التقريبية، المنطقة الزمنية، وطريقة رسم المتصفح للنصوص والرسومات (Canvas وWebGL والخطوط). هذه الخصائص تُحوَّل على جهازك إلى رمز مشفّر باتجاه واحد (hash) ولا تُرسل كما هي. ومع كل طلب نستخدم عنوان الشبكة (IP) بعد تحويله أيضًا إلى رمز مشفّر مع مفتاح سري — لا نخزّن عنوان IP نفسه.",
+      "لماذا: لمنع الإساءة فقط — مثل التلاعب بنتائج الألعاب، أو تجاوز الحدود اليومية، أو الأدوات الآلية — ولحفظ نقاطك وطريق الدخول الذي اخترته حتى لا تضيع إذا فتحت نافذة تصفح خفي. البصمة تعمل حتى في وضع التصفح الخفي لأنها تُحسب من خصائص الجهاز وليست ملف ارتباط. لا نستخدمها للإعلانات ولا للتتبع عبر مواقع أخرى ولا نبيعها أو نشاركها، ولا نربطها باسمك أو بريدك.",
+      "مدة الاحتفاظ: سجل البصمة/الشبكة ونقاطه يُحذف تلقائيًا بعد 7 أيام بلا نشاط (إلا لو عليه تقييد ساري، فيُحذف بعد انتهاء التقييد). سجل حركة النقاط يُحذف بعد 30 يومًا، وسجل المخالفات بعد 90 يومًا، والتقييد المنتهي بعد 30 يومًا من انتهائه.",
+      "التقييد والتظلم: لو اتقيّد دخولك، ستظهر لك صفحة واضحة فيها السبب العام وموعد انتهاء التقييد وزر «قدّم تظلم» يراجعه فريق صفقة بنفسه. شبكات الموبايل في مصر يشترك فيها ناس كتير في نفس العنوان، لذلك لا نقيّد عنوان شبكة كامل بسبب جهاز واحد.",
+      "الأساس القانوني وحقوقك: نعالج هذه البيانات لمصلحة مشروعة هي حماية الخدمة من الإساءة، وفقًا لقانون حماية البيانات الشخصية المصري رقم 151 لسنة 2020. من حقك طلب معرفة ما نحتفظ به عن جهازك أو حذفه أو الاعتراض على معالجته عبر نموذج التظلم أو وسائل التواصل في هذه الصفحة.",
+    ],
+    en: [
+      "What we collect: when you use the entry gate (code, guard, games) your browser computes a \"device fingerprint\" from general technical traits: browser type and language, operating system, screen size and colour depth, CPU cores and approximate memory, time zone, and how the browser draws text and graphics (Canvas, WebGL, fonts). These traits are turned into a one-way hash on your device and are not sent as-is. With each request we also use your network address (IP), likewise turned into a keyed hash — we do not store the IP address itself.",
+      "Why: abuse prevention only — e.g. tampering with game results, bypassing daily limits, or automated tools — and to keep your points and chosen entry path so they are not lost when you open a private window. The fingerprint works in private/incognito mode because it is computed from device traits, not stored in a cookie. We do not use it for advertising or cross-site tracking, we do not sell or share it, and we do not link it to your name or email.",
+      "Retention: the fingerprint/network record and its points are deleted automatically after 7 days of inactivity (unless an active restriction applies, in which case after it ends). The points log is deleted after 30 days, the violations log after 90 days, and an expired restriction 30 days after it ends.",
+      "Restrictions and appeals: if your access is restricted you will see a clear page with the general reason, when it ends, and an \"appeal\" button reviewed by the Safqa team. Mobile networks in Egypt share one address among many people, so we never restrict a whole network address because of one device.",
+      "Legal basis and your rights: we process this data under the legitimate interest of protecting the service from abuse, in line with Egypt’s Personal Data Protection Law No. 151 of 2020. You may ask what we hold about your device, ask for it to be deleted, or object to the processing, using the appeal form or the contact details on this page.",
     ],
   },
   {

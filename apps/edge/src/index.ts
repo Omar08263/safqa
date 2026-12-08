@@ -51,6 +51,7 @@ import { clientIp, guard, originAllowed, securityHeaders } from './security/guar
 import * as TwoFA from './security/owner2fa';
 import * as Def from './security/defense';
 import { API_ROBOTS, _tarpitActive } from './security/threat';
+import { purgeGuardData } from './abuse';
 import * as SecAgents from './security/agents';
 import * as D1G from './infra/d1guard';
 import { open as openField } from './security/crypto';
@@ -990,6 +991,8 @@ export default {
         // Rotated refresh tokens are kept 14 days for reuse detection; intrusion log 30 days. (Fails harmlessly before migration 0009.)
         await env.DB.prepare('DELETE FROM sessions WHERE rotated_at IS NOT NULL AND rotated_at < ?').bind(Date.now() - 14 * 86400_000).run().catch(() => undefined);
         await env.DB.prepare('DELETE FROM sec_events WHERE at < ?').bind(Date.now() - 30 * 86400_000).run().catch(() => undefined);
+        // Guard data retention (stated in /privacy): once a day at ~04:00 Cairo.
+        if (cairoH === 4) await purgeGuardData(env).catch(() => undefined);
       }
       if (T.tgEnabled(env) && cairoH === 9 && d.getUTCMinutes() >= 30 && d.getUTCMinutes() < 40) await T.queueDigests(env);
       await eventsTick(env, d.getTime()).catch((e) => console.log('events', String(e)));

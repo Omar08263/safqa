@@ -93,10 +93,10 @@ footer {
         <p class="kicker">صفقة Safqa</p>
         <h1>سياسة الخصوصية</h1>
         <p class="lede">كيف تتعامل صفقة مع بياناتك عند مقارنة أسعار نون وأمازون مصر والمتاجر المصرية الأخرى، خصوصًا في النسخة التجريبية التي تحفظ بياناتك على جهازك.</p>
-        <p class="meta">آخر تحديث: 18 نوفمبر 2026 · تسري من هذا التاريخ</p>
+        <p class="meta">آخر تحديث: 9 ديسمبر 2026 · تسري من هذا التاريخ</p>
       <h2>مقدمة</h2>
       <p>تحترم صفقة خصوصيتك. تشرح هذه السياسة البيانات التي نتعامل معها عند استخدامك لموقع صفقة لمقارنة أسعار المتاجر المصرية — ومنها نون وأمازون مصر وبي.تك وغيرها — وكيف تُحفظ، ولماذا، وما حقوقك.</p>
-      <p>النسخة المتاحة حاليًا على هذا العنوان هي <strong>نسخة تجريبية ثابتة</strong> تعمل من المتصفح. لا يوجد خادم خلفي يستقبل حسابك أو قايمة المراقبة أو التنبيهات.</p>
+      <p>الموقع يعمل بخادم (Cloudflare Workers) وقاعدة بيانات. لو أنشأت حسابًا، تُحفظ بيانات حسابك وقوائمك وتنبيهاتك على خوادمنا لتعمل على أكثر من جهاز. بعض الأقسام أدناه كُتبت للنسخة التجريبية الأولى وسنحدّثها قريبًا؛ قسم «حماية البوابة ومنع الإساءة» محدّث بتاريخ 9 ديسمبر 2026.</p>
       <h2>من نحن</h2>
       <p>صفقة (Safqa) منصة مستقلة لمقارنة الأسعار وكشف الخصومات المضخّمة لمساعدة المتسوق في مصر على معرفة السعر العادل قبل الشراء. صفقة ليست تابعة لنون أو أمازون أو أي متجر تُعرض أسعاره.</p>
       <p>للاستفسارات المتعلقة بالخصوصية راسلنا على <a href="mailto:rxcc@agentmail.to">rxcc@agentmail.to</a>.</p>
@@ -107,6 +107,12 @@ footer {
         <li><strong>تفضيلات الاستخدام:</strong> اللغة، المظهر، قايمة المراقبة، التنبيهات، المجموعات، الميزانية وإعدادات الجهاز.</li>
         <li><strong>بيانات الأسعار العامة:</strong> أسعار وتوفر المنتجات من الصفحات العامة للمتاجر (مثل بيانات JSON-LD)، دون الدخول إلى أي حساب لديك في تلك المتاجر.</li>
       </ul>
+      <h2 id="gate-protection">حماية البوابة ومنع الإساءة (بصمة الجهاز وعنوان الشبكة)</h2>
+      <p>ماذا نجمع: عند استخدام بوابة الدخول (الكود، الحارس، الألعاب) يحسب المتصفح «بصمة جهاز» من خصائص تقنية عامة: نوع المتصفح ولغته ونظام التشغيل، مقاس الشاشة وعمق الألوان، عدد أنوية المعالج والذاكرة التقريبية، المنطقة الزمنية، وطريقة رسم المتصفح للنصوص والرسومات (Canvas وWebGL والخطوط). هذه الخصائص تُحوَّل على جهازك إلى رمز مشفّر باتجاه واحد (hash) ولا تُرسل كما هي. ومع كل طلب نستخدم عنوان الشبكة (IP) بعد تحويله أيضًا إلى رمز مشفّر مع مفتاح سري — لا نخزّن عنوان IP نفسه.</p>
+      <p>لماذا: لمنع الإساءة فقط — مثل التلاعب بنتائج الألعاب، أو تجاوز الحدود اليومية، أو الأدوات الآلية — ولحفظ نقاطك وطريق الدخول الذي اخترته حتى لا تضيع إذا فتحت نافذة تصفح خفي. البصمة تعمل حتى في وضع التصفح الخفي لأنها تُحسب من خصائص الجهاز وليست ملف ارتباط. لا نستخدمها للإعلانات ولا للتتبع عبر مواقع أخرى ولا نبيعها أو نشاركها، ولا نربطها باسمك أو بريدك.</p>
+      <p>مدة الاحتفاظ: سجل البصمة/الشبكة ونقاطه يُحذف تلقائيًا بعد 7 أيام بلا نشاط (إلا لو عليه تقييد ساري، فيُحذف بعد انتهاء التقييد). سجل حركة النقاط يُحذف بعد 30 يومًا، وسجل المخالفات بعد 90 يومًا، والتقييد المنتهي بعد 30 يومًا من انتهائه.</p>
+      <p>التقييد والتظلم: لو اتقيّد دخولك، ستظهر لك صفحة واضحة فيها السبب العام وموعد انتهاء التقييد وزر «قدّم تظلم» يراجعه فريق صفقة بنفسه. شبكات الموبايل في مصر يشترك فيها ناس كتير في نفس العنوان، لذلك لا نقيّد عنوان شبكة كامل بسبب جهاز واحد.</p>
+      <p>الأساس القانوني وحقوقك: نعالج هذه البيانات لمصلحة مشروعة هي حماية الخدمة من الإساءة، وفقًا لقانون حماية البيانات الشخصية المصري رقم 151 لسنة 2020. من حقك طلب معرفة ما نحتفظ به عن جهازك أو حذفه أو الاعتراض على معالجته عبر نموذج التظلم أو وسائل التواصل في هذه الصفحة.</p>
       <h2>التخزين المحلي في النسخة التجريبية</h2>
       <p>في هذه النسخة التجريبية تُحفظ حساباتك وقوائم المتابعة والتنبيهات والإعدادات <strong>على جهازك فقط</strong> عبر تخزين المتصفح (localStorage). لا تُرسل هذه البيانات إلى خادم صفقة، ولا نطّلع عليها.</p>
       <p>يعني ذلك أيضًا أن مسح بيانات الموقع أو استخدام متصفح أو جهاز آخر يُظهر حسابًا فارغًا. أنت المتحكم: يمكنك تصدير بياناتك أو حذفها من صفحة الإعدادات في أي وقت.</p>
@@ -138,10 +144,10 @@ footer {
           <p class="kicker">Safqa</p>
           <h2 class="h1">Privacy Policy</h2>
           <p class="lede">How Safqa handles your data when you compare prices at Noon, Amazon.eg and other Egyptian stores, especially in the demo that keeps your data on your device.</p>
-          <p class="meta">Last updated: 18 November 2026 · Effective as of this date</p>
+          <p class="meta">Last updated: 9 December 2026 · Effective as of this date</p>
       <h2>Introduction</h2>
       <p>Safqa respects your privacy. This policy explains the data we handle when you use the Safqa site to compare prices at Egyptian stores — including Noon, Amazon.eg, B.TECH and others — how it is stored, why, and what your rights are.</p>
-      <p>The site at this address is a <strong>static demo</strong> that runs in your browser. There is no backend server that receives your account, watchlist or alerts.</p>
+      <p>The site runs on a server (Cloudflare Workers) with a database. If you create an account, your account data, lists and alerts are stored on our servers so they work across devices. Some sections below were written for the first demo and will be updated soon; the &quot;Gate protection and abuse prevention&quot; section is current as of 9 December 2026.</p>
       <h2>Who we are</h2>
       <p>Safqa is an independent price-comparison tool that also flags inflated discounts, so shoppers in Egypt can see a fair price before they buy. Safqa is not affiliated with Noon, Amazon, or any store whose prices appear here.</p>
       <p>For privacy questions, email <a href="mailto:rxcc@agentmail.to">rxcc@agentmail.to</a>.</p>
@@ -152,6 +158,12 @@ footer {
         <li><strong>Preferences:</strong> language, theme, watchlist, alerts, collections, budget and device settings.</li>
         <li><strong>Public price data:</strong> product prices and availability from public store pages (for example JSON-LD), without signing into any of your store accounts.</li>
       </ul>
+      <h2 id="gate-protection-en">Gate protection and abuse prevention (device fingerprint and network address)</h2>
+      <p>What we collect: when you use the entry gate (code, guard, games) your browser computes a &quot;device fingerprint&quot; from general technical traits: browser type and language, operating system, screen size and colour depth, CPU cores and approximate memory, time zone, and how the browser draws text and graphics (Canvas, WebGL, fonts). These traits are turned into a one-way hash on your device and are not sent as-is. With each request we also use your network address (IP), likewise turned into a keyed hash — we do not store the IP address itself.</p>
+      <p>Why: abuse prevention only — e.g. tampering with game results, bypassing daily limits, or automated tools — and to keep your points and chosen entry path so they are not lost when you open a private window. The fingerprint works in private/incognito mode because it is computed from device traits, not stored in a cookie. We do not use it for advertising or cross-site tracking, we do not sell or share it, and we do not link it to your name or email.</p>
+      <p>Retention: the fingerprint/network record and its points are deleted automatically after 7 days of inactivity (unless an active restriction applies, in which case after it ends). The points log is deleted after 30 days, the violations log after 90 days, and an expired restriction 30 days after it ends.</p>
+      <p>Restrictions and appeals: if your access is restricted you will see a clear page with the general reason, when it ends, and an &quot;appeal&quot; button reviewed by the Safqa team. Mobile networks in Egypt share one address among many people, so we never restrict a whole network address because of one device.</p>
+      <p>Legal basis and your rights: we process this data under the legitimate interest of protecting the service from abuse, in line with Egypt’s Personal Data Protection Law No. 151 of 2020. You may ask what we hold about your device, ask for it to be deleted, or object to the processing, using the appeal form or the contact details on this page.</p>
       <h2>Local storage in the demo</h2>
       <p>In this demo, your accounts, watchlists, alerts and settings are stored <strong>only on your device</strong> in the browser (localStorage). They are not sent to a Safqa server, and we cannot see them.</p>
       <p>Clearing site data, or using another browser or device, shows an empty account. You stay in control: export or delete this data from Settings at any time.</p>

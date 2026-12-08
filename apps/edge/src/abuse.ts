@@ -270,3 +270,17 @@ export function notebookLine(flag: Flag | null): { line: string; seqNo: number; 
   const ctx: VillainCtx = flag.fake_win === 1 ? 'fakeWin' : 'returnBanned';
   return { line: villainLine(ctx, flag.violations, { n: flag.seq_no }), seqNo: flag.seq_no, level: flag.level, fakeWin: flag.fake_win === 1 };
 }
+
+/** Retention (PDPL 151/2020 — stated in /privacy): guard identities idle 7 days
+ * are deleted with their device↔network links (unless an active restriction
+ * still needs them); the points ledger is kept 30 days, abuse events 90 days; expired non-permanent flags 30 days after they end; expired
+ * game challenges right away. Best effort — never throws. */
+export async function purgeGuardData(env: Env, nowSec = Math.floor(Date.now() / 1000)): Promise<void> {
+  const q = async (sql: string, ...args: unknown[]) => { await env.DB.prepare(sql).bind(...args).run().catch(() => undefined); };
+  await q('DELETE FROM guard_identities WHERE updated_at < ? AND (banned_until IS NULL OR banned_until < ?)', nowSec - 7 * 86400, nowSec);
+  await q('DELETE FROM identity_links WHERE last_seen < ?', nowSec - 7 * 86400);
+  await q('DELETE FROM points_ledger WHERE created_at < ?', nowSec - 30 * 86400);
+  await q('DELETE FROM abuse_events WHERE created_at < ?', nowSec - 90 * 86400);
+  await q('DELETE FROM abuse_flags WHERE level < 4 AND banned_until < ? AND last_seen < ?', nowSec - 30 * 86400, nowSec - 30 * 86400);
+  await q('DELETE FROM game_challenges WHERE expires_at < ?', nowSec - 86400);
+}
