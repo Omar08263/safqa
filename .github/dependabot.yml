@@ -13,3 +13,29 @@ updates:
     open-pull-requests-limit: 3
     groups:
       minor-and-patch: { update-types: [minor, patch] }
+  # The Expo apps pin native modules to the versions their Expo SDK expects (`npx expo install --check`).
+  # Dependabot bumping them (e.g. async-storage 2.2.0 -> 3.1.1, react-native-svg 15.16.0 -> .1) left the lockfiles out
+  # of sync and the native build mismatched, so these are owned by `expo install --fix`, not Dependabot.
+  - package-ecosystem: npm
+    directory: /apps/mobile
+    schedule: { interval: monthly }
+    open-pull-requests-limit: 0
+    ignore:
+      - dependency-name: "expo"
+      - dependency-name: "expo-*"
+      - dependency-name: "react"
+      - dependency-name: "react-native"
+      - dependency-name: "react-native-*"
+      - dependency-name: "@react-native-async-storage/*"
+      - dependency-name: "@types/react"
+  - package-ecosystem: npm
+    directory: /apps/hub
+    schedule: { interval: monthly }
+    open-pull-requests-limit: 0
+    ignore:
+      - dependency-name: "expo"
+      - dependency-name: "expo-*"
+      - dependency-name: "react"
+      - dependency-name: "react-native"
+      - dependency-name: "react-native-*"
+      - dependency-name: "@types/react"
