@@ -825,7 +825,7 @@ function cors(env: Env, req: Request): Record<string, string> {
   return {
     ...(ok ? { 'access-control-allow-origin': origin } : {}), // disallowed origins get no CORS grant at all
     'access-control-allow-methods': 'GET,POST,PUT,PATCH,DELETE,OPTIONS',
-    'access-control-allow-headers': 'authorization,content-type,x-safqa-ops,x-safqa-2fa,x-safqa-ts,x-safqa-nonce,x-safqa-sig,x-safqa-client,x-safqa-gate',
+    'access-control-allow-headers': 'authorization,content-type,x-safqa-ops,x-safqa-2fa,x-safqa-ts,x-safqa-nonce,x-safqa-sig,x-safqa-client,x-safqa-gate,x-safqa-fp',
     'access-control-max-age': '86400',
     'access-control-expose-headers': 'server-timing,retry-after',
     ...(ok ? { 'timing-allow-origin': origin } : {}),
