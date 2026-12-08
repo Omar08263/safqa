@@ -151,7 +151,7 @@ export interface Probe { name: string; ok: boolean; status: number; ms: number }
 export interface WfRun { name: string; event: string; status: string; conclusion: string | null; created_at: string; updated_at: string }
 export interface ConnUse { name: string; model: string; enabled: boolean; cap: number; calls: number; errors: number; lastStatus: number | null; uses: string[] }
 
-export function sreFacts(x: { probes: Probe[]; db?: { level?: string; readPct?: number; writePct?: number; mode?: string } | null; kvOk?: boolean; errors?: { msg: string; n: number }[]; runs?: WfRun[] | null; conns?: ConnUse[]; aiLeft?: number | null; brain?: { lastTick?: string | null; findings: { sev: string; title: string }[] } | null }, now: number): Fact[] {
+export function sreFacts(x: { probes: Probe[]; db?: { level?: string; readPct?: number; writePct?: number; reads?: number; writes?: number; mode?: string } | null; kvOk?: boolean; errors?: { msg: string; n: number }[]; runs?: WfRun[] | null; conns?: ConnUse[]; aiLeft?: number | null; brain?: { lastTick?: string | null; findings: { sev: string; title: string }[] } | null }, now: number): Fact[] {
   const f: Fact[] = [];
   let n = 0;
   const id = () => `S${++n}`;
@@ -160,7 +160,13 @@ export function sreFacts(x: { probes: Probe[]; db?: { level?: string; readPct?: 
     else if (p.ms > 4000) f.push({ id: id(), sev: 'warn', text: `${p.name} بطيء (${(p.ms / 1000).toFixed(1)} ثانية)` });
     else f.push({ id: id(), sev: 'info', text: `${p.name} شغال (${p.status}, ${p.ms}ms)` });
   }
-  if (x.db) f.push({ id: id(), sev: x.db.level === 'critical' ? 'crit' : (x.db.readPct ?? 0) > 85 || (x.db.writePct ?? 0) > 85 ? 'warn' : 'info', text: `قاعدة البيانات (${x.db.mode ?? '?'}): مستوى ${x.db.level ?? '?'} — قراءة ${x.db.readPct ?? '?'}% كتابة ${x.db.writePct ?? '?'}% من حصة D1 اليومية` });
+  if (x.db) {
+    if (x.db.mode === 'turso') {
+      // Turso free plan: ~500M rows read + 10M rows written per MONTH → ~16M reads / ~330k writes per day on average.
+      const r = x.db.reads ?? 0, w = x.db.writes ?? 0;
+      f.push({ id: id(), sev: x.db.level === 'critical' ? 'crit' : r > 16_000_000 || w > 330_000 ? 'warn' : 'info', text: `قاعدة البيانات الأساسية Turso: ${x.db.level === 'critical' ? 'مش بترد' : 'شغالة'} — النهارده اتقرا ${Math.round(r / 1e5) / 10} مليون صف واتكتب ${Math.round(w / 100) / 10} ألف (الحصة المجانية الشهرية ≈ 500 مليون قراءة و10 مليون كتابة، يعني ≈16 مليون قراءة/يوم في المتوسط)` });
+    } else f.push({ id: id(), sev: x.db.level === 'critical' ? 'crit' : (x.db.readPct ?? 0) > 85 || (x.db.writePct ?? 0) > 85 ? 'warn' : 'info', text: `قاعدة البيانات D1: مستوى ${x.db.level ?? '?'} — قراءة ${x.db.readPct ?? '?'}% كتابة ${x.db.writePct ?? '?'}% من الحصة اليومية` });
+  }
   if (x.kvOk === false) f.push({ id: id(), sev: 'warn', text: 'KV مش بيرد' });
   const errs = (x.errors ?? []).reduce((a, e) => a + e.n, 0);
   if (errs) f.push({ id: id(), sev: errs > 150 ? 'crit' : errs > 40 ? 'warn' : 'info', text: `${errs} خطأ عند الزوار في آخر ساعة — الأكتر: ${(x.errors ?? []).slice(0, 3).map((e) => `«${String(e.msg).slice(0, 70)}» ×${e.n}`).join('، ')}` });
@@ -226,7 +232,7 @@ ${agent.persona}
 ${facts.map((x) => `${x.id} [${x.sev}] ${x.text}`).join('\n') || '(مفيش)'}
 
 البيانات الخام (مختصرة):
-${JSON.stringify(data).slice(0, 7000)}
+${JSON.stringify(data).slice(0, 3500)}
 
 الإجراءات المسموحة ليك بس:
 ${acts}

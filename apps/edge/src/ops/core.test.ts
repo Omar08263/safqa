@@ -73,6 +73,12 @@ describe('ops — sensors → facts', () => {
     expect(f.some((x) => x.sev === 'warn' && x.text.includes('429'))).toBe(true);
     expect(f.some((x) => x.act?.type === 'github.issue')).toBe(true);
   });
+  it('sre: Turso reads judged against the Turso monthly free quota, not D1%', () => {
+    const hi = sreFacts({ probes: [], db: { mode: 'turso', level: 'ok', readPct: 988, reads: 49_000_000, writes: 20_000 } }, NOW);
+    const lo = sreFacts({ probes: [], db: { mode: 'turso', level: 'ok', readPct: 300, reads: 3_000_000, writes: 20_000 } }, NOW);
+    expect(hi[0]!.sev).toBe('warn');
+    expect(lo[0]!.sev).toBe('info');
+  });
   it('abuse: shared-IP bans flagged, single-violation appeal proposes an unban', () => {
     const f = abuseFacts(NOW, { bannedNow: 3, identities24: 40, events24: [], codes24: [], ipBansShared: [{ ip: 'ip:abc', fps: 7 }], pending: [{ id: 'ap1', fp: 'f'.repeat(32), msg: 'انا مظلوم', at: NOW / 1000 - 3600, banned: true, violations: 1 }] });
     expect(f.some((x) => x.act?.type === 'guard.unban')).toBe(true);

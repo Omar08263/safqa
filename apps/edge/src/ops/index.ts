@@ -53,7 +53,9 @@ export async function think(env: Env, st: OpsState, text: string): Promise<{ tex
     const conn = await findDeepseekConn(env).catch(() => null);
     if (conn) {
       st.calls.deepseek++;
-      const r = await chatViaConn(env, conn, msgs, 1400, 0.2).catch(() => null);
+      // Ops reasoning over ~40 facts takes the free model longer than a chat reply: own 50 s timeout (the run is
+      // background/owner-triggered, never on a visitor's request path). Same connection, same cap and redaction.
+      const r = await chatViaConn(env, { ...conn, timeoutMs: Math.max(conn.timeoutMs, 50_000) }, msgs, 900, 0.2).catch(() => null);
       if (r?.text) { st.lastAiErr = undefined; return { text: r.text, via: 'deepseek', model: r.model }; }
       const u = await usageFor(env, conn.id).catch(() => null);
       st.lastAiErr = `DeepSeek: ${u?.lastErr ?? 'رد فاضي'}`;
@@ -97,8 +99,8 @@ async function senseSre(env: Env): Promise<Sensed> {
   const site = (env.SITE_URL || 'https://safqaeg.pages.dev').replace(/\/$/, '');
   const [home, hub, snap, runs] = await Promise.all([probe('site', `${site}/`), probe('hub', 'https://safqa-admin.pages.dev/', 6000), probe('snapshot', `${site}/demo/snapshot.json`, 8000, 'bytes=0-1023'), hunterRuns()]);
   await snap.r?.body?.cancel().catch(() => undefined); await home.r?.body?.cancel().catch(() => undefined); await hub.r?.body?.cancel().catch(() => undefined);
-  let db: { level?: string; readPct?: number; writePct?: number; mode?: string } | null = null;
-  try { const u = await D1G.usage(env); db = { level: u.level, readPct: u.readPct, writePct: u.writePct, mode: dbMode(env) }; } catch { db = { level: 'critical', mode: dbMode(env) }; }
+  let db: { level?: string; readPct?: number; writePct?: number; reads?: number; writes?: number; mode?: string } | null = null;
+  try { const u = await D1G.usage(env); db = { level: u.level, readPct: u.readPct, writePct: u.writePct, reads: u.reads, writes: u.writes, mode: dbMode(env) }; } catch { db = { level: 'critical', mode: dbMode(env) }; }
   const api = { name: 'api', ok: db?.level !== 'critical', status: db?.level !== 'critical' ? 200 : 503, ms: 0 };
   let kvOk = true; try { await env.KV.get('ops:ping'); } catch { kvOk = false; }
   const errors = await q<{ msg: string; n: number }>(env, 'SELECT COALESCE(msg, kind) AS msg, COUNT(*) AS n FROM client_events WHERE at>? GROUP BY msg ORDER BY n DESC LIMIT 5', Date.now() - 3600_000).catch(() => []);
