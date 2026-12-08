@@ -67,11 +67,11 @@
 .gt-possessed .gt-card { box-shadow: 0 0 44px rgba(220, 38, 38, 0.65); border-color: rgba(220, 38, 38, 0.7); }
 
 /* ---- honest restriction page (replaces the fake browser pages, 2026-12-09) ---- */
-.gm-ban{position:fixed;inset:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;padding:16px;background:var(--bg,#fff8f1);color:var(--fg,#2a1d12);overflow:auto}
-.gm-ban-card{width:100%;max-width:520px;background:var(--elev,#fff);border:1px solid var(--line,#f0dcc8);border-radius:20px;padding:28px 22px;box-shadow:0 10px 40px rgba(120,60,10,.08);text-align:start}
+.gm-ban{position:fixed;inset:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;padding:16px;background:#17110c;color:#f6eadf;overflow:auto}
+.gm-ban-card{width:100%;max-width:520px;background:#221911;color:#f6eadf;border:1px solid #3a2a1c;border-radius:20px;padding:28px 22px;box-shadow:0 10px 40px rgba(0,0,0,.35);text-align:start}
 .gm-ban-icon{width:56px;height:56px;border-radius:16px;display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,#ff8a3d,#e8590c);color:#fff;font-size:28px;margin-bottom:14px}
-.gm-ban-h{font-size:22px;line-height:1.5;margin:0 0 10px;font-weight:800}
+.gm-ban-h{font-size:22px;line-height:1.5;margin:0 0 10px;font-weight:800;color:#ffd9a8}
 .gm-ban-p{line-height:1.8;margin:8px 0}
-.gm-ban-muted{line-height:1.7;margin:10px 0;font-size:14px;opacity:.75}
+.gm-ban-muted{line-height:1.7;margin:10px 0;font-size:14px;color:#c9b5a3}
 .gm-ban-btn{display:block;text-align:center;margin-top:14px;padding:12px 18px;border-radius:12px;font-weight:700;color:#fff;text-decoration:none;background:linear-gradient(135deg,#ff8a3d,#e8590c)}
-.gm-ban-link{display:inline-block;margin-top:12px;color:#e8590c;text-decoration:underline;font-size:14px}
+.gm-ban-link{display:inline-block;margin-top:12px;color:#ff9a52;text-decoration:underline;font-size:14px}
