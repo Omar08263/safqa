@@ -348,7 +348,7 @@ VIEWS.catalog = async (v) => {
     </div>
     <div class="card tw" style="margin-top:12px">
       <div class="row" style="margin-bottom:8px"><b>🔥 أقوى العروض المعروضة على الصفحة الرئيسية الآن</b><span class="sp"></span><span class="small muted">${hd?.at ? `تحديث ${ago(hd.at)}` : ''}</span></div>
-      <table><thead><tr><th>المنتج</th><th>السعر الحالي</th><th>قبل الخصم</th><th>المتجر</th></tr></thead><tbody>${best.map((p) => `<tr><td><a href="${SITE}/p/${esc(p.id)}" target="_blank">${esc(p.titleAr || p.titleEn)}</a></td><td><b>${fmt(p.bestOffer?.priceEgp || p.lowestPriceEgp)} ج</b></td><td class="small muted">${p.bestOffer?.listPriceEgp ? `${fmt(p.bestOffer.listPriceEgp)} ج` : '—'}</td><td class="small">${esc(p.bestOffer?.store?.nameAr || '')}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">لا توجد عروض حالياً</td></tr>'}</tbody></table>
+      <table><thead><tr><th>المنتج</th><th>السعر الحالي</th><th>قبل الخصم</th><th>المتجر</th></tr></thead><tbody>${best.map((p) => `<tr><td><a href="${SITE}/p/${esc(p.id)}" target="_blank">${esc(p.titleAr || p.titleEn)}</a></td><td><b>${fmt(p.bestOffer?.priceEgp || p.lowestPriceEgp)} ج</b></td><td class="small muted">${p.bestOffer?.listPriceEgp ? `${fmt(p.bestOffer.listPriceEgp)} ج` : '—'}</td><td class="small">${esc(p.bestOffer?.store?.nameAr || '')}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">مفيش عروض دلوقتي</td></tr>'}</tbody></table>
     </div>`;
   const wa = $('#wakeAvail');
   if (wa) wa.onclick = async () => { try { await post('/api/v2/hub/org/run', { agent: 'availability' }); toast('تم تشغيل مراقب التوفر لفحص المتاجر ✅'); } catch (e) { toast(`⚠️ ${e.message}`); } };
