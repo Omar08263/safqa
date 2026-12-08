@@ -110,6 +110,7 @@ export function Gate({ children }: { children: ReactNode }) {
   // Guard v2: one chosen path per identity (server-enforced), 0–20 points.
   const [path, setPath] = useState<Tab | null>(null);
   const [choosing, setChoosing] = useState(false);
+  const [pathNote, setPathNote] = useState('');
   const [lastGain, setLastGain] = useState('');
   const [privateMode, setPrivateMode] = useState(false);
   const [welcome, setWelcome] = useState<Welcome | null>(null);
@@ -150,9 +151,16 @@ export function Gate({ children }: { children: ReactNode }) {
   // a refused choice means an earlier path is still locked — honor its answer.
   const choosePath = async (p: Tab) => {
     try {
-      const r = await call<{ ok: boolean; path?: Tab; code?: string }>('/api/v6/access/path', { fp: getFingerprint(), path: p });
-      if (r.ok && r.path) { setPath(r.path); setTab(r.path); setChoosing(false); setLastGain(''); return; }
-      if (r.code === 'path_locked' && r.path) { setPath(r.path); setTab(r.path); setChoosing(false); }
+      const r = await call<{ ok: boolean; path?: Tab; code?: string; switched?: boolean; switchUsed?: boolean; switchAt?: number }>('/api/v6/access/path', { fp: getFingerprint(), path: p });
+      if (r.ok && r.path) {
+        setPath(r.path); setTab(r.path); setChoosing(false); setLastGain('');
+        setPathNote(r.switched ? 'غيّرت طريقك ✅ — نقاطك محفوظة. التغيير الجاي متاح بكرة.' : '');
+        return;
+      }
+      if (r.code === 'path_locked' && r.path) {
+        setPath(r.path); setTab(r.path); setChoosing(false);
+        if (r.switchUsed) setPathNote('استخدمت تغيير الطريق النهارده — تقدر تغيّره تاني بعد نص الليل (بتوقيت القاهرة). ولو معاك كود دعوة، تبويب الكود مفتوح دايمًا.');
+      }
     } catch { /* network blip — the choose screen stays */ }
   };
   const expireSession = () => {
@@ -266,8 +274,8 @@ export function Gate({ children }: { children: ReactNode }) {
       if (r.expiresAt) { writeTempSession({ exp: r.expiresAt, via: 'code' }); setTempExp(r.expiresAt); }
       openWith({ via: 'code', ttlMin: r.ttlMin ?? null, expiresAt: r.expiresAt ?? null });
     } catch (e) {
-      // A locked path is not a bad code: show the choose screen instead.
-      if ((e as Error).message.includes('مقفول')) { setChoosing(true); setCodeErr(''); return; }
+      // Locked to another path: a VALID code always works, so this one is wrong.
+      if ((e as Error).message.includes('مقفول')) { setCodeErr('الكود ده مش صحيح أو انتهى — اتأكد منه وجرّب تاني.'); return; }
       // Legacy fallback: codes minted by the old gate (D1/KV) are not in Turso.
       try { await redeem(c); } catch { setCodeErr((e as Error).message); }
     } finally { setCodeBusy(false); }
@@ -371,22 +379,28 @@ export function Gate({ children }: { children: ReactNode }) {
         {privateMode && <p className="gt-note">👀 تصفح مخفي؟ الحارس شايفك برضه — نقاطك محفوظة ومش هتتصفّر.</p>}
         {choosing ? (
           <div className="gt-choose" role="group" aria-label="اختر طريقك">
-            <p className="gt-hint">اختار طريق واحد بس للدخول — الاختيار بيتحفظ، والطريقين التانيين بيتقفلوا.</p>
+            <p className="gt-hint">اختار طريقك للدخول — تقدر تغيّره مرة في اليوم، ونقاطك بتفضل محفوظة.</p>
             {(['code', 'guard', 'games'] as Tab[]).map((p) => (
               <button key={p} type="button" className="gt-choose-card" onClick={() => void choosePath(p)}>
                 <b>{p === 'code' ? '🔑 معايا كود' : p === 'guard' ? '🛡️ أقنع الحارس' : '🎮 ألعاب الحارس'}</b>
                 <span>{p === 'code' ? 'كود دعوة من عمر — دخول فوري' : p === 'guard' ? 'اقنع الحارس بكلامك — كل رسالة مقنعة بتكسب نقاط' : 'العجلة واللغز وتحدي السعر — كل فوز بنقاط'}</span>
               </button>
             ))}
-            <p className="gm-note">ممكن تغيّر رأيك خلال 5 دقايق قبل ما يتصلّب الاختيار — وبعدها القفل بيخلص لوحده بعد 24 ساعة بلا دخول.</p>
+            <p className="gm-note">ممكن تغيّر رأيك بحرية خلال أول 5 دقايق، وبعدها مرة واحدة في اليوم. ولو معاك كود دعوة من عمر، الكود بيشتغل في أي وقت.</p>
           </div>
         ) : (<>
         <div className="gt-tabs" role="tablist" aria-label="طريقة الدخول">
-          <button type="button" role="tab" aria-selected={tab === 'code'} aria-controls="gt-panel-code" id="gt-tab-code" className={tab === 'code' ? 'on' : ''} disabled={path !== null && path !== 'code'} onClick={() => { playClick(); setTab('code'); }}>🔑 معايا كود{path !== null && path !== 'code' ? ' 🔒' : ''}</button>
+          <button type="button" role="tab" aria-selected={tab === 'code'} aria-controls="gt-panel-code" id="gt-tab-code" className={tab === 'code' ? 'on' : ''} onClick={() => { playClick(); setTab('code'); }}>🔑 معايا كود</button>
           <button type="button" role="tab" aria-selected={tab === 'guard'} aria-controls="gt-panel-guard" id="gt-tab-guard" className={tab === 'guard' ? 'on' : ''} disabled={path !== null && path !== 'guard'} onClick={() => { playClick(); setTab('guard'); }}>🛡️ أقنع الحارس{path !== null && path !== 'guard' ? ' 🔒' : ''}</button>
           <button type="button" role="tab" aria-selected={tab === 'games'} aria-controls="gt-panel-games" id="gt-tab-games" className={tab === 'games' ? 'on' : ''} disabled={path !== null && path !== 'games'} onClick={() => { playClick(); setTab('games'); }}>🎮 ألعاب الحارس{path !== null && path !== 'games' ? ' 🔒' : ''}</button>
         </div>
-        {path && <p className="gt-note">اخترت طريق {PATH_AR[path]} — الطريقين التانيين مقفولين.</p>}
+        {path && (
+          <p className="gt-note">
+            اخترت طريق {PATH_AR[path]}.{' '}
+            <button type="button" className="gt-link" onClick={() => { playClick(); setPathNote(''); setChoosing(true); }}>غيّر طريقك</button>
+          </p>
+        )}
+        {pathNote && <p className="gt-note" role="status">{pathNote}</p>}
         {tab === 'code' && (
           <div className="gt-panel" role="tabpanel" id="gt-panel-code" aria-labelledby="gt-tab-code">
             <p className="gt-hint">اكتب الكود اللي معاك — بيشتغل لحد ما ينتهي أو يتلغي.</p>

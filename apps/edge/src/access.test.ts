@@ -200,3 +200,41 @@ describe('guard v2: gatekeeper points + path lock (handler level, fake Workers A
     await expect(run(_testHandlers.verifyCode, fakeCtx(env, 'POST', '/api/v6/access/verify', { code: 'SAFQA-WRONG-CODE-0000', fp: FP }))).rejects.toMatchObject({ code: 'path_locked' });
   });
 });
+
+describe('softened path lock (one switch per Cairo day)', () => {
+  const FP = 'fnv0123456789abcdef';
+  const run = (fn: (c: any) => Promise<unknown>, ctx: any): Promise<any> => fn(ctx) as Promise<any>;
+  const choose = (env: any, path: string) => run(_testHandlers.choosePathHandler, fakeCtx(env, 'POST', '/api/v6/access/path', { fp: FP, path }));
+  const harden = async (env: any) => {
+    const { markPathUsed } = await import('./identity');
+    const ik = await (await import('./gate')).ipKey(env as never, new Request('https://edge.test/', { headers: { 'cf-connecting-ip': '203.0.113.7' } }));
+    await markPathUsed(env, FP, ik);
+  };
+  it('a hardened path can be switched once today; the second switch is refused with the reset time', async () => {
+    const db = new FakeDb();
+    const env = fakeEnv(db);
+    expect((await choose(env, 'games')).ok).toBe(true);
+    await harden(env);
+    const s1 = await choose(env, 'guard');
+    expect(s1.ok).toBe(true);
+    expect(s1.path).toBe('guard');
+    expect(s1.switched).toBe(true);
+    await harden(env);
+    const s2 = await choose(env, 'code');
+    expect(s2.ok).toBe(false);
+    expect(s2.code).toBe('path_locked');
+    expect(s2.path).toBe('guard');
+    expect(s2.switchUsed).toBe(true);
+    expect(s2.switchAt).toBeGreaterThan(Date.now());
+  });
+  it('re-choosing the same hardened path does not burn the daily switch', async () => {
+    const db = new FakeDb();
+    const env = fakeEnv(db);
+    await choose(env, 'games');
+    await harden(env);
+    const same = await choose(env, 'games');
+    expect(same.code).toBe('path_locked');
+    expect(same.switchUsed).toBeUndefined();
+    expect((await choose(env, 'guard')).ok).toBe(true);
+  });
+});

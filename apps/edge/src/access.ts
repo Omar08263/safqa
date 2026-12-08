@@ -7,12 +7,12 @@
 // are exhausted (or 2027-03-01, whichever first).
 // JWTs from access codes carry `cid` so /api/gate/status + /api/v6/access/session
 // can enforce revocation on the next boot. A revoked code never grants a new JWT.
-import { JUDGE_MAX_TOKENS, JUDGE_SYS, LOCAL_YES, SPOKEN_MAX_TOKENS, codePrefix, doormanSys, ipKey, loadCfg, looksLikeInjection, newCode, normalizeCode, parseScore, pickBrain, pickFresh, stat, stripVerdictHint, takeCode } from './gate';
-import { expelFields, expelMode, getFlag, logDemon, looksLikeHack, recordViolation } from './abuse';
-import { POINTS_TARGET, addPoints, choosePath, countGuardMessage, isGuardPath, listIdentities, markPathUsed, pointsForScore, refundGuardMessage, resolveIdentity, spendPointsForGrant, touchIdentity } from './identity';
+import { JUDGE_MAX_TOKENS, JUDGE_SYS, LOCAL_YES, SPOKEN_MAX_TOKENS, bump, codePrefix, countOf, doormanSys, ipKey, loadCfg, looksLikeInjection, newCode, normalizeCode, parseScore, pickBrain, pickFresh, secsToCairoMidnight, stat, stripVerdictHint, takeCode } from './gate';
+import { expelFields, expelMode, fpValid, getFlag, logDemon, looksLikeHack, recordViolation } from './abuse';
+import { POINTS_TARGET, addPoints, choosePath, clearPathLock, countGuardMessage, isGuardPath, listIdentities, markPathUsed, pointsForScore, refundGuardMessage, resolveIdentity, spendPointsForGrant, touchIdentity } from './identity';
 import { summonDemon } from './demon';
 import { villainLine } from './guard-lines';
-import { fail, hmacHex, readJson, signJwt, uid, verifyJwt, type Env } from './util';
+import { cairoDay, fail, hmacHex, readJson, signJwt, uid, verifyJwt, type Env } from './util';
 
 type Ctx = { env: Env; req: Request; url: URL; p: string[] };
 type On = (method: string, path: string, h: (c: any) => unknown) => void;
@@ -155,9 +155,29 @@ async function choosePathHandler(c: Ctx) {
   const b = await readJson<{ path?: string; fp?: string }>(c.req, 2000).catch(() => ({ path: '', fp: '' }));
   const fp = typeof b.fp === 'string' ? b.fp : '';
   if (!isGuardPath(b.path)) fail(400, 'bad_path', 'اختار طريق صحيح — كود، إقناع، أو ألعاب');
-  const r = await choosePath(c.env, fp, ik, b.path);
+  let r = await choosePath(c.env, fp, ik, b.path);
+  // Softened lock (2026-12-09): a hardened path may be switched ONCE per Cairo
+  // day (per fingerprint AND per IP), so a new visitor who picked the wrong
+  // path is never stuck for 24h. Points and daily caps follow the identity,
+  // so a switch never resets anything.
+  let switched = false;
+  if (!r.ok && r.path !== b.path) {
+    const day = cairoDay();
+    const kFp = `path:switch:${day}:${fpValid(fp) ? fp : 'anon'}`;
+    const kIp = `path:switch:ip:${day}:${ik}`;
+    const used = Math.max(await countOf(c.env, kFp).catch(() => 1), await countOf(c.env, kIp).catch(() => 1));
+    if (used < 1) {
+      await bump(c.env, kFp, secsToCairoMidnight()).catch(() => undefined);
+      await bump(c.env, kIp, secsToCairoMidnight()).catch(() => undefined);
+      await clearPathLock(c.env, fp, ik);
+      r = await choosePath(c.env, fp, ik, b.path);
+      switched = r.ok;
+    } else {
+      return { ok: false, code: 'path_locked', path: r.path, switchUsed: true, switchAt: Date.now() + secsToCairoMidnight() * 1000 };
+    }
+  }
   if (!r.ok) return { ok: false, code: 'path_locked', path: r.path };
-  return { ok: true, path: r.path, expiresAt: r.expiresAt * 1000, graceUntil: r.graceUntil * 1000 };
+  return { ok: true, path: r.path, expiresAt: r.expiresAt * 1000, graceUntil: r.graceUntil * 1000, ...(switched ? { switched: true } : {}) };
 }
 
 async function identityHandler(c: Ctx) {
