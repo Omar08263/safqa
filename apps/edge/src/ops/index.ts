@@ -24,7 +24,7 @@ export interface OpsState {
   v: 1;
   settings: { enabled: boolean; auto: boolean; github: boolean; budget: number; rounds: number; agents: Record<AgentId, { on: boolean; every: number }> };
   day: string; calls: { deepseek: number; workersAi: number; rules: number };
-  cooldownUntil?: number; lastAiErr?: string;
+  cooldownUntil?: number; lastAiErr?: string; lastRaw?: string;
   runs: Run[]; findings: Partial<Record<AgentId, Finding[]>>; summaries: Partial<Record<AgentId, { at: string; text: string; via: string }>>;
   actions: Done[]; approvals: Approval[]; issues: Issue[];
   last: Partial<Record<AgentId, number>>; used: Record<string, number>; rejected: Record<string, number>;
@@ -55,7 +55,7 @@ export async function think(env: Env, st: OpsState, text: string): Promise<{ tex
       st.calls.deepseek++;
       // Ops reasoning over ~40 facts takes the free model longer than a chat reply: own 50 s timeout (the run is
       // background/owner-triggered, never on a visitor's request path). Same connection, same cap and redaction.
-      const r = await chatViaConn(env, { ...conn, timeoutMs: Math.max(conn.timeoutMs, 50_000) }, msgs, 900, 0.2).catch(() => null);
+      const r = await chatViaConn(env, { ...conn, timeoutMs: Math.max(conn.timeoutMs, 50_000) }, msgs, 1500, 0.2).catch(() => null);
       if (r?.text) { st.lastAiErr = undefined; return { text: r.text, via: 'deepseek', model: r.model }; }
       const u = await usageFor(env, conn.id).catch(() => null);
       st.lastAiErr = `DeepSeek: ${u?.lastErr ?? 'رد فاضي'}`;
@@ -118,7 +118,7 @@ async function senseSre(env: Env): Promise<Sensed> {
 
 async function hotItems(env: Env): Promise<HotItem[]> {
   return isTursoPrimary(env)
-    ? q<HotItem>(env, `SELECT p.id, p.title, p.med30, p.low, p.drop_pct, p.heat, p.checked_at,
+    ? q<HotItem>(env, `SELECT p.id, p.title, p.med30, p.low, p.drop_pct, p.heat, COALESCE(p.checked_at, (SELECT MAX(o.updated_at) FROM offers o WHERE o.product_id=p.id)) AS checked_at,
         (SELECT MIN(o.price) FROM offers o WHERE o.product_id=p.id AND o.in_stock=1) AS price,
         (SELECT MAX(o.in_stock) FROM offers o WHERE o.product_id=p.id) AS in_stock,
         (SELECT COUNT(*) FROM offers o WHERE o.product_id=p.id) AS n_offers,
@@ -224,7 +224,7 @@ export async function runOps(env: Env, id: AgentId, by = 'cron', st0?: OpsState)
   const { facts, targets } = sensed;
   const data = { ...sensed.data };
   const at = nowIso();
-  let via = 'rules', model = 'rules', calls = 0, summary = '', dropped = 0;
+  let via = 'rules', model = 'rules', calls = 0, summary = '', dropped = 0, parsed = false;
   let findings: Finding[] = [];
   let proposed: ProposedAction[] = [];
   const calm = !facts.some((f) => f.sev !== 'info') && id !== 'sre';
@@ -233,18 +233,20 @@ export async function runOps(env: Env, id: AgentId, by = 'cron', st0?: OpsState)
     if (!out) break;
     calls++; via = out.via; model = out.model;
     const rep = parseReply(out.text);
-    if (!rep) { dropped++; continue; }
+    if (!rep) { dropped++; st.lastRaw = `${out.via}: ${out.text.slice(0, 400)}`; continue; }
     if (rep.need.length && round < st.settings.rounds) {
       for (const n of rep.need) if (agent.extra.includes(n.tool) && n.tool === 'product.detail') { const pid = String(n.args.id ?? ''); if (targets.has(pid)) data[`product.detail:${pid}`] = await productDetail(env, pid); }
       continue;
     }
     const v = validate(agent, rep, facts, targets, via, at);
-    findings = v.findings; proposed = v.actions; dropped += v.dropped; summary = rep.summary;
+    findings = v.findings; proposed = v.actions; dropped += v.dropped; summary = rep.summary; parsed = true;
     break;
   }
   const covered = new Set(findings.flatMap((f) => f.refs));
   findings = [...findings, ...ruleFindings(id, facts, at, covered)];
-  if (via === 'rules') { st.calls.rules++; proposed = facts.map((f) => f.act).filter((x): x is ProposedAction => Boolean(x)); }
+  if (via === 'rules') st.calls.rules++;
+  // No usable model answer (no AI, or unparseable twice) → the rule sensors' own reversible suggestions still apply.
+  if (!parsed) proposed = facts.map((f) => f.act).filter((x): x is ProposedAction => Boolean(x));
   if (!summary) summary = findings.length ? `${findings.filter((f) => f.sev === 'crit').length} حرج و${findings.filter((f) => f.sev === 'warn').length} تنبيه.` : 'كله تمام في الحتة دي.';
   // act
   let acted = 0, queued = 0;
@@ -269,7 +271,7 @@ export async function runOps(env: Env, id: AgentId, by = 'cron', st0?: OpsState)
   st.findings[id] = findings.slice(0, 14);
   st.summaries[id] = { at, text: summary, via };
   st.last[id] = Date.now();
-  const run: Run = { id: uid('or_'), agent: id, at, ms: Date.now() - t0, via, model, calls, findings: findings.length, actions: acted, approvals: queued, dropped, summary, by, note: via === 'rules' && !calm ? st.lastAiErr : undefined };
+  const run: Run = { id: uid('or_'), agent: id, at, ms: Date.now() - t0, via, model, calls, findings: findings.length, actions: acted, approvals: queued, dropped, summary, by, note: !calm && !parsed ? (via === 'rules' ? st.lastAiErr : 'رد الموديل ماكانش JSON سليم — اتطبقت القواعد') : undefined };
   st.runs.unshift(run);
   await saveOps(env, st);
   if (findings.some((f) => f.sev === 'crit') || acted) await AP.opsLog(env, `ops:${id}`, 'ops_run', `${agent.emoji} ${agent.ar}: ${summary.slice(0, 180)}`, { via, findings: findings.length, acted, queued }, findings.some((f) => f.sev === 'crit') ? 'warn' : 'info').catch(() => undefined);
