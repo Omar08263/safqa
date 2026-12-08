@@ -3,6 +3,7 @@ import { installHub } from './hub.js';
 import { installTaps } from './asmr.js';
 import { installOwner } from './owner.js';
 import { installBrain } from './brain.js';
+import { installOpsTeam } from './opsteam.js?v=1';
 import { installSystems } from './systems.js';
 import { installConnections } from './connections.js?v=1';
 import { installGate } from './gate.js?v=2';
@@ -95,7 +96,7 @@ const page = () => (location.hash.replace(/^#\/?/, '').split('?')[0] || 'hub');
 window.addEventListener('hashchange', () => render());
 
 // Same section hues as the site and the app (packages/brand/tokens.json).
-const SECTION = { dashboard: 'account', hub: 'account', payments: 'plans', codes: 'coupons', ops: 'ai', agents: 'ai', members: 'community', moderation: 'community', content: 'community', catalog: 'deals', broadcast: 'radar', settings: 'tools', connections: 'tools', gate: 'tools', 'access-codes': 'tools', events: 'deals', chats: 'community', aiorg: 'ai', agentroom: 'ai', agentcenter: 'ai', agentlab: 'ai', offai: 'ai', nexus: 'ai' };
+const SECTION = { dashboard: 'account', hub: 'account', payments: 'plans', codes: 'coupons', ops: 'ai', agents: 'ai', members: 'community', moderation: 'community', content: 'community', catalog: 'deals', broadcast: 'radar', settings: 'tools', connections: 'tools', gate: 'tools', 'access-codes': 'tools', events: 'deals', chats: 'community', aiorg: 'ai', agentroom: 'ai', agentcenter: 'ai', agentlab: 'ai', offai: 'ai', nexus: 'ai', opsteam: 'ai' };
 function lookHtml() {
   const th = window.SafqaTheme?.getDesign?.() || window.SafqaTheme?.get?.() || { label: 'أوبسيديان وذهب', icon: '🌙' };
   return `<div class="look-wrap"><button class="btn s look-btn" id="lookBtn" type="button" title="الخط والتصميم" aria-haspopup="dialog" aria-expanded="false">${th.icon} ${th.label} · خط</button><div class="look-panel" id="lookPanel" role="dialog" aria-label="الخط والتصميم"></div></div>`;
@@ -139,7 +140,7 @@ const NAV_CATS = [
   ['sys', '🛡️ النظام والأمان'],
 ];
 const TAB_CAT = {
-  hub: 'ai', decisions: 'ai', autopilot: 'ai', brain: 'ai', genius: 'ai', nexus: 'ai', agentcenter: 'ai', aiorg: 'ai', agentroom: 'ai', agentlab: 'ai', offai: 'ai',
+  hub: 'ai', decisions: 'ai', autopilot: 'ai', brain: 'ai', opsteam: 'ai', genius: 'ai', nexus: 'ai', agentcenter: 'ai', aiorg: 'ai', agentroom: 'ai', agentlab: 'ai', offai: 'ai',
   catalog: 'ops', payments: 'ops', codes: 'ops', events: 'ops', reports: 'ops', deploys: 'ops',
   members: 'community', moderation: 'community', trust: 'community', chats: 'community', content: 'community', news: 'community', notify: 'community',
   flags: 'sys', systems: 'sys', connections: 'sys', gate: 'sys', security: 'sys', audit: 'sys', settings: 'sys', pair: 'sys',
@@ -389,6 +390,7 @@ VIEWS.ops = async (v) => {
 installHub({ PAGES, VIEWS, api, post, esc, fmt, ago, toast });
 installOwner({ PAGES, VIEWS, api, post, esc, fmt, ago, toast });
 installBrain({ PAGES, VIEWS, api, post, esc, ago, toast });
+installOpsTeam({ PAGES, VIEWS, api, post, esc, ago, toast });
 installOrg({ PAGES, VIEWS, api, post, esc, ago, toast });
 installNexus({ PAGES, VIEWS, api, post, esc, ago, toast });
 installAgentRoom({ PAGES, VIEWS, api, post, esc, ago, toast });

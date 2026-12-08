@@ -15,6 +15,7 @@ import { registerAccess } from './access';
 import { registerGames } from './games';
 import { isSandboxRequest, sandboxBody } from './abuse';
 import { brainTick, registerBrain } from './brain';
+import { opsTick, registerOps } from './ops';
 import { autopilotTick, notifyOwner } from './autopilot';
 import { tierById } from './tiers';
 import * as V5 from './catalog/api';
@@ -91,6 +92,7 @@ registerGate(on, { needAdmin });
 registerAccess(on, { needAdmin });
 registerGames(on, { needAdmin });
 registerBrain(on, { needAdmin, body });
+registerOps(on, { needAdmin, body });
 registerConnections(on, { needAdmin, body });
 registerE2E(on, { need, needAdmin, body });
 registerChatAdmin(on, { need, needAdmin, body });
@@ -953,7 +955,7 @@ export default {
     const cairoH = (d.getUTCHours() + 2) % 24;
     if (ev.cron === '2,17,32,47 * * * *') {
       // العقل الرئيسي: sense → diagnose → safe fixes → verify → proposals/issue drafts (own invocation budget).
-      exec.waitUntil((async () => { if (!(await D1G.backgroundAllowed(env))) { console.log('d1guard: brain skipped'); return; } Budget.setJob('brain'); await brainTick(env).catch((e) => console.log('brain', String(e))); await Budget.flush(env, true); })());
+      exec.waitUntil((async () => { if (!(await D1G.backgroundAllowed(env))) { console.log('d1guard: brain skipped'); return; } Budget.setJob('brain'); await brainTick(env).catch((e) => console.log('brain', String(e))); Budget.setJob('ops'); await opsTick(env).catch((e) => console.log('ops', String(e))); await Budget.flush(env, true); })());
       return;
     }
     if (ev.cron === '1,21,41 * * * *') {
