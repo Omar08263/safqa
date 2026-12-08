@@ -28,7 +28,7 @@ export interface HomeDealsRes { at: string | null; best: V5Card[]; drops: HomeDr
 
 export interface NotifyPrefs { opted_in: number; mode: 'instant' | 'digest' | 'off'; quiet_start: number; quiet_end: number; digest_hour: number; min_drop: number; max_per_day: number; auto_track: number }
 export const isV5Id = (id: string) => /^p[0-9a-f]{20}$/.test(id);
-async function get<T>(path: string): Promise<T> {
+async function get<T>(path: string, timeoutMs = 8000): Promise<T> {
   // 🔀 API (which itself fails over D1 → replica → KV → static) → static snapshot → this device's last-good copy.
   // EXCEPTION: /api/v5/meta never takes the static tier (fallback.ts, 2026-12-07, case 26) — a slow meta
   // must surface as «no number», never as the bundled snapshot's 229.
@@ -38,7 +38,7 @@ async function get<T>(path: string): Promise<T> {
     // fingerprint from the data APIs too (defensive hook — the gate's 60 s
     // revalidation is the live enforcement; no per-request flag lookup is
     // done on the hot data path, to protect the Turso read budget).
-    const r = await fetch(`${EDGE_URL}${path}`, { headers: { accept: 'application/json', 'x-safqa-fp': getFingerprint() }, signal: AbortSignal.timeout?.(8000) });
+    const r = await fetch(`${EDGE_URL}${path}`, { headers: { accept: 'application/json', 'x-safqa-fp': getFingerprint() }, signal: AbortSignal.timeout?.(timeoutMs) });
     if (r.ok) { const j = (await r.json()) as T; rememberGood(path, j); return j; }
     if (r.status === 403) {
       const j = (await r.clone().json().catch(() => ({}))) as { error?: { code?: string }; expel?: string };
@@ -79,7 +79,11 @@ function writeMetaMirror(data: V5Meta) {
 }
 
 export const v5 = {
-  meta: async () => { const m = await get<V5Meta>('/api/v5/meta'); writeMetaMirror(m); return m; },
+  // Meta is tiny (~6 KB) and edge-cached, but on a slow first load it queues
+  // behind the homepage's parallel API calls: live 2026-12-08 both attempts
+  // aborted at the generic 8 s timeout while sibling calls landed at ~21-25 s,
+  // leaving the counters on «لسه بنحسب» forever. Give meta 30 s to land.
+  meta: async () => { const m = await get<V5Meta>('/api/v5/meta', 30_000); writeMetaMirror(m); return m; },
   search: (o: { q?: string; cat?: string; store?: string; sort?: string; min?: number; max?: number; cond?: string; instock?: boolean; page?: number; limit?: number; cursor?: string }) => get<SearchRes>(`/api/v5/search?${qs(o)}`),
   suggest: (q: string) => get<{ items: { id: string; title: string; image: string | null; price: number; store: string }[]; fuzzy: boolean }>(`/api/v5/suggest?${qs({ q })}`),
   deals: (o: { cat?: string; sort?: string; page?: number; limit?: number; cursor?: string }) => get<SearchRes>(`/api/v5/deals?${qs(o)}`),
@@ -114,7 +118,9 @@ export const v5 = {
 export const useV5Meta = () => {
   const mirror = readMetaMirror();
   return useQuery({
-    queryKey: ['v5', 'meta'], queryFn: v5.meta, staleTime: 5 * 60_000, retry: 1,
+    // retry 3 (like useHomeDeals): one slow-network abort must not kill the
+    // homepage counters for the whole visit (live 2026-12-08).
+    queryKey: ['v5', 'meta'], queryFn: v5.meta, staleTime: 5 * 60_000, retry: 3,
     // Seed with the last good meta from this device so counters render a real number on
     // first paint instead of a placeholder; initialDataUpdatedAt keeps it honestly stale,
     // so React Query still refetches in the background once it is older than staleTime.
