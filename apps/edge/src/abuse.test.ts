@@ -1,6 +1,6 @@
 // Abuse engine — pure rules (levels, cooldowns, hack detection, expulsion modes).
 import { describe, expect, it } from 'vitest';
-import { COOLDOWN_24H, COOLDOWN_30D, COOLDOWN_FOREVER, COOLDOWN_WEEK, cooldownFor, expelMode, fpValid, ipBanThresholdMet, isBlocked, levelFor, looksLikeHack, recordViolation, wheelRigged, type Flag } from './abuse';
+import { COOLDOWN_24H, COOLDOWN_30D, COOLDOWN_FOREVER, COOLDOWN_WEEK, cooldownFor, expelMode, fpValid, ipBanThresholdMet, isBlocked, levelFor, looksLikeHack, recordViolation, restrictionOf, wheelRigged, type Flag } from './abuse';
 import { resolveIdentity } from './identity';
 import { FakeDb, fakeEnv } from './test-fake-db';
 
@@ -35,15 +35,23 @@ describe('escalation', () => {
   });
 });
 
-describe('expulsion modes (full expulsion)', () => {
-  it('maps level → mode only while the penalty is active', () => {
+describe('honest restriction modes', () => {
+  it('level 1 → limited, level 2+ → restricted, only while the penalty is active', () => {
     const now = Math.floor(Date.now() / 1000);
-    expect(expelMode(flag({ level: 1, banned_until: now + 100 }), now)).toBe('tarpit');
-    expect(expelMode(flag({ level: 2, banned_until: now + 100 }), now)).toBe('crash');
-    expect(expelMode(flag({ level: 3, banned_until: now + 100 }), now)).toBe('redirect');
-    expect(expelMode(flag({ level: 4, banned_until: now + 100 }), now)).toBe('nxdomain');
+    expect(expelMode(flag({ level: 1, banned_until: now + 100 }), now)).toBe('limited');
+    expect(expelMode(flag({ level: 2, banned_until: now + 100 }), now)).toBe('restricted');
+    expect(expelMode(flag({ level: 3, banned_until: now + 100 }), now)).toBe('restricted');
+    expect(expelMode(flag({ level: 4, banned_until: now + 100 }), now)).toBe('restricted');
     expect(expelMode(flag({ level: 3, banned_until: now - 1 }), now)).toBeNull();
     expect(expelMode(null, now)).toBeNull();
+  });
+  it('public restriction carries a general Arabic reason and the end time (null = until review)', () => {
+    const now = Math.floor(Date.now() / 1000);
+    const r = restrictionOf(flag({ level: 2, reason: 'tamper', banned_until: now + 100 }), now)!;
+    expect(r.until).toBe((now + 100) * 1000);
+    expect(r.reason).toMatch(/التلاعب/);
+    expect(restrictionOf(flag({ level: 4, reason: 'injection', banned_until: now + 100 }), now)!.until).toBeNull();
+    expect(restrictionOf(null, now)).toBeNull();
   });
 });
 

@@ -1,7 +1,7 @@
 // Games panel inside the gate card: the guard hosts all three games, and the
 // public «caught exploiters this week» counter deters without naming anyone.
 import { useEffect, useState } from 'react';
-import type { ExpelMode } from '../expel';
+import type { ExpelMode, Restriction } from '../expel';
 import type { DemonLine } from './Demon';
 import { getFingerprint } from './fingerprint';
 import { PriceChallenge } from './PriceChallenge';
@@ -15,7 +15,7 @@ type Tab = 'wheel' | 'riddle' | 'price';
 export function GamesPanel({ onWin, onDemon, onExpel, points, onPoints }: {
   onWin: (token: string, ttlMin: number, expiresAt: number) => void;
   onDemon: (d: DemonLine) => void;
-  onExpel: (mode: ExpelMode) => void;
+  onExpel: (mode: ExpelMode, r?: Restriction) => void;
   // Guard v2: the 0–20 balance lives on the server; each win reports back here.
   points: number;
   onPoints: (points: number, balance: number) => void;

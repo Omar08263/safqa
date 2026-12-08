@@ -1,9 +1,9 @@
 // «عجلة الحارس» — golden wheel of fortune. The SERVER decides the prize
 // (weighted random, 1 spin/day); the client only renders the angle the server
-// returns and never decides a win. A tampered request gets `reverse: true` —
-// the wheel spins backwards and the «win» melts before his eyes.
+// returns and never decides a win. A tampered request is simply refused
+// (an honest «lose» + the guard's line — no fake prize).
 import { useState } from 'react';
-import type { ExpelMode } from '../expel';
+import type { ExpelMode, Restriction } from '../expel';
 import type { DemonLine } from './Demon';
 import { getFingerprint } from './fingerprint';
 import { Confetti, postGame } from './shared';
@@ -23,7 +23,7 @@ export function angleForSegment(i: number): number {
 type WheelRes = {
   segment: number; prize: '30min' | '1day' | 'gift' | 'lose';
   line: string; token?: string; ttlMin?: number; code?: string;
-  demon?: DemonLine; expel?: ExpelMode; reverse?: boolean; claimed?: string; granted?: boolean;
+  demon?: DemonLine; expel?: ExpelMode; restriction?: Restriction; reverse?: boolean; claimed?: string; granted?: boolean;
   // Guard v2: a win earns points; only 20 spends for a session (token).
   points?: number; balance?: number; target?: number;
 };
@@ -31,7 +31,7 @@ type WheelRes = {
 export function Wheel({ onWin, onDemon, onExpel, onPoints }: {
   onWin: (token: string, ttlMin: number, expiresAt: number) => void;
   onDemon: (d: DemonLine) => void;
-  onExpel: (mode: ExpelMode) => void;
+  onExpel: (mode: ExpelMode, r?: Restriction) => void;
   onPoints: (points: number, balance: number) => void;
 }) {
   const [rotation, setRotation] = useState(0);
@@ -45,13 +45,11 @@ export function Wheel({ onWin, onDemon, onExpel, onPoints }: {
     setSpinning(true); setErr('');
     try {
       const r = await postGame<WheelRes>('/api/v6/access/wheel', { fp: getFingerprint() });
-      if (r.expel === 'redirect' || r.expel === 'crash' || r.expel === 'nxdomain') { onExpel(r.expel); return; }
+      if (r.expel === 'restricted') { onExpel(r.expel, r.restriction); return; }
       playWheelSpin();
-      // The server's segment lands the pointer; a tampered request spins
-      // backwards (`reverse`) so the fake win melts in front of him — and the
-      // demon is held until the result appears (celebration, then the reveal).
-      const angle = angleForSegment(r.segment);
-      setRotation(r.reverse ? -angle : angle);
+      // The server's segment lands the pointer; the demon (if any) is held
+      // until the result appears.
+      setRotation(angleForSegment(r.segment));
       setTimeout(() => {
         setRes(r);
         if (typeof r.points === 'number' && typeof r.balance === 'number') onPoints(r.points, r.balance);

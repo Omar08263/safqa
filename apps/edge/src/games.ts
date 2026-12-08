@@ -3,12 +3,12 @@
 // الجوائز جلسات مؤقتة حقيقية عبر آلية الرموز القائمة (30 دقيقة / يوم كامل)؛
 // كود الهدية كود حقيقي لمرة واحدة ليوم واحد يُنشأ في الخادم ويُعرض مرة واحدة.
 // حدود يومية: لفّة واحدة / 3 محاولات لغز / تحدٍّ واحد — بالبصمة + IP معًا.
-// من يتجاوز الحد: عجلته تدور لكنها تتعطل دائمًا على «جرّب تاني بكرة» (بلا إعلان).
+// من يتجاوز الحد: رسالة صريحة «خلصت لفّة النهارده — جرّب بكرة».
 import { hostLine, villainLine } from './guard-lines';
 import { summonDemon, type DemonSummon } from './demon';
 import {
-  expelMode, fpValid, getAbuseStats, getFlag, isBlocked, listAbuse, logDemon, mintSandboxToken,
-  recordViolation, reviewAbuse, tarpitIfNeeded, wheelRigged, type Flag,
+  expelMode, fpValid, getAbuseStats, getFlag, listAbuse, logDemon, expelFields, restrictionOf,
+  recordViolation, reviewAbuse, wheelRigged, type Flag,
 } from './abuse';
 import { codeHash } from './access';
 import { bump, codePrefix, countOf, ipKey, newCode } from './gate';
@@ -106,31 +106,22 @@ async function wheel(c: Ctx) {
   // Tampering: the client dictating the win (fields the real UI never sends).
   const claimed = TAMPER_FIELDS.map((f) => (b as Record<string, unknown>)[f]).find((v) => v !== undefined);
   if (claimed !== undefined) {
-    const f2 = await recordViolation(c.env, fp, ik, 'tamper', `wheel claim: ${String(claimed).slice(0, 80)}`, true); // fake win: the sandbox token below is the «prize»
+    const f2 = await recordViolation(c.env, fp, ik, 'tamper', `wheel claim: ${String(claimed).slice(0, 80)}`);
     const demon = await summonDemon(c.env, 'wheel-tamper', ik, { n: f2?.seq_no }).catch(() => null);
     if (demon) await logDemon(c.env, fp, ik, 'wheel-tamper', demon.line, demon.live);
-    // Fake prize: a full celebration, then the demon reveals the joke (client
-    // sequences celebration → demon overlay). The token opens the dark room only.
-    const token = await mintSandboxToken(c.env).catch(() => '');
+    // Honest refusal (2026-12-09): no fake prize, no fake celebration.
     return {
-      ok: true, granted: true, token, ttlMin: WHEEL_TTL_30,
-      segment: segmentForPrize('30min', Math.random), prize: '30min', claimed: String(claimed).slice(0, 20),
-      reverse: true, line: villainLine('cheat', f2?.violations ?? 1, { n: f2?.seq_no }),
-      demon: demon ?? undefined,
+      ok: true, granted: false, segment: segmentForPrize('lose', Math.random), prize: 'lose',
+      line: villainLine('cheat', f2?.violations ?? 1, { n: f2?.seq_no }),
+      demon: demon ?? undefined, ...expelFields(f2),
     };
   }
-  if (isBlocked(flag)) {
-    const mode = expelMode(flag);
-    if (mode === 'redirect' || mode === 'crash' || mode === 'nxdomain') {
-      return { ok: true, expel: mode, segment: segmentForPrize('lose', Math.random), prize: 'lose', line: villainLine('cooldown', flag!.violations, { n: flag!.seq_no }) };
-    }
-    return { ok: true, segment: segmentForPrize('lose', Math.random), prize: 'lose', line: villainLine('cooldown', flag!.violations, { n: flag!.seq_no }) };
+  if (expelMode(flag) === 'restricted') {
+    return { ok: true, segment: segmentForPrize('lose', Math.random), prize: 'lose', line: villainLine('cooldown', flag!.violations, { n: flag!.seq_no }), ...expelFields(flag) };
   }
-  // Tarpit (level 1): the response is held 30 s and never wins — the site
-  // «barely works» until he leaves on his own.
-  if (expelMode(flag) === 'tarpit') {
-    await tarpitIfNeeded(flag);
-    return { ok: true, segment: segmentForPrize('lose', Math.random), prize: 'lose', line: villainLine('cooldown', flag!.violations, { n: flag!.seq_no }) };
+  // Level 1: games paused for the cooldown — said plainly, answered at once.
+  if (expelMode(flag) === 'limited') {
+    return { ok: true, segment: segmentForPrize('lose', Math.random), prize: 'lose', line: villainLine('cooldown', flag!.violations, { n: flag!.seq_no }), ...expelFields(flag) };
   }
   // Guard v2: only the chosen 'games' path may spin (server-enforced).
   const pg = await gamesPath(c.env, fp, ik);
@@ -141,13 +132,14 @@ async function wheel(c: Ctx) {
     await recordViolation(c.env, fp, ik, 'automation', 'webdriver signal on wheel').catch(() => undefined);
     return { ok: true, segment: segmentForPrize('lose', Math.random), prize: 'lose', line: hostLine('wheelLose') };
   }
-  // Daily limit: 1 spin/day per fingerprint AND per IP. Over the limit the wheel
-  // still spins — but always breaks on «try again tomorrow».
+  // Daily limit: 1 spin/day per fingerprint AND per IP. Over the limit (or with
+  // a past level-2 flag) the answer says so plainly — no secretly rigged spin.
   const nFp = await bump(c.env, `games:wheel:${day}:${fpValid(fp) ? fp : 'anon'}`, 86400).catch(() => 1);
   const nIp = await bump(c.env, `games:wheel:ip:${day}:${ik}`, 86400).catch(() => 1);
   const overLimit = nFp > 1 || nIp > 1;
-  const rigged = overLimit || wheelRigged(flag);
-  const prize: WheelPrize = rigged ? 'lose' : pickWheelPrize(Math.random);
+  if (overLimit) return { ok: true, done: true, segment: segmentForPrize('lose', Math.random), prize: 'lose', line: 'خلصت لفّة النهارده… العجلة بتتجدد بكرة 🌙 — وتقدر تجرّب اللغز أو تحدي السعر.' };
+  if (wheelRigged(flag)) return { ok: true, done: true, segment: segmentForPrize('lose', Math.random), prize: 'lose', line: 'العجلة مقفولة لحسابك بسبب مخالفة سابقة — تقدر تدخل بكود دعوة أو تقدّم تظلم من صفحة التقييد.' };
+  const prize: WheelPrize = pickWheelPrize(Math.random);
   const segment = segmentForPrize(prize, Math.random);
   if (prize === 'lose') {
     const line = flag && flag.level >= 2
@@ -197,16 +189,12 @@ async function riddleAnswer(c: Ctx) {
   const fp = typeof b.fp === 'string' ? b.fp : '';
   const ik = await ipKey(c.env, c.req);
   const flag = await getFlag(c.env, fp, ik);
-  if (isBlocked(flag)) {
-    const mode = expelMode(flag);
-    if (mode === 'redirect' || mode === 'crash' || mode === 'nxdomain') {
-      return { ok: true, correct: false, blocked: true, expel: mode, attemptsLeft: 0, line: villainLine('cooldown', flag!.violations, { n: flag!.seq_no }) };
-    }
-    return { ok: true, correct: false, blocked: true, attemptsLeft: 0, line: villainLine('cooldown', flag!.violations, { n: flag!.seq_no }) };
+  if (expelMode(flag) === 'restricted') {
+    return { ok: true, correct: false, blocked: true, attemptsLeft: 0, line: villainLine('cooldown', flag!.violations, { n: flag!.seq_no }), ...expelFields(flag) };
   }
-  if (expelMode(flag) === 'tarpit') {
-    await tarpitIfNeeded(flag);
-    return { ok: true, correct: false, attemptsLeft: 0, line: villainLine('cooldown', flag!.violations, { n: flag!.seq_no }) };
+  // Level 1: games paused for the cooldown — said plainly, answered at once.
+  if (expelMode(flag) === 'limited') {
+    return { ok: true, correct: false, attemptsLeft: 0, line: villainLine('cooldown', flag!.violations, { n: flag!.seq_no }), ...expelFields(flag) };
   }
   const pg = await gamesPath(c.env, fp, ik);
   if (!pg.ok) return { ok: false, code: pg.code, path: pg.path };
@@ -321,16 +309,12 @@ async function priceGuess(c: Ctx) {
   const fp = typeof b.fp === 'string' ? b.fp : '';
   const ik = await ipKey(c.env, c.req);
   const flag = await getFlag(c.env, fp, ik);
-  if (isBlocked(flag)) {
-    const mode = expelMode(flag);
-    if (mode === 'redirect' || mode === 'crash' || mode === 'nxdomain') {
-      return { ok: true, correct: false, blocked: true, expel: mode, line: villainLine('cooldown', flag!.violations, { n: flag!.seq_no }) };
-    }
-    return { ok: true, correct: false, blocked: true, line: villainLine('cooldown', flag!.violations, { n: flag!.seq_no }) };
+  if (expelMode(flag) === 'restricted') {
+    return { ok: true, correct: false, blocked: true, line: villainLine('cooldown', flag!.violations, { n: flag!.seq_no }), ...expelFields(flag) };
   }
-  if (expelMode(flag) === 'tarpit') {
-    await tarpitIfNeeded(flag);
-    return { ok: true, correct: false, line: villainLine('cooldown', flag!.violations, { n: flag!.seq_no }) };
+  // Level 1: games paused for the cooldown — said plainly, answered at once.
+  if (expelMode(flag) === 'limited') {
+    return { ok: true, correct: false, line: villainLine('cooldown', flag!.violations, { n: flag!.seq_no }), ...expelFields(flag) };
   }
   const pg = await gamesPath(c.env, fp, ik);
   if (!pg.ok) return { ok: false, code: pg.code, path: pg.path };
@@ -389,12 +373,11 @@ async function honeypot(c: Ctx, what: string) {
   const b = await readJson<{ fp?: string; prize?: unknown }>(c.req, 4000).catch(() => ({} as { fp?: string; prize?: unknown }));
   const fp = typeof b.fp === 'string' ? b.fp : (c.url.searchParams.get('fp') ?? '');
   const ik = await ipKey(c.env, c.req);
-  const f2 = await recordViolation(c.env, fp, ik, 'honeypot', `${what}: ${JSON.stringify(b).slice(0, 120)}`, true); // fake prize: the sandbox token below
+  const f2 = await recordViolation(c.env, fp, ik, 'honeypot', `${what}: ${JSON.stringify(b).slice(0, 120)}`);
   const demon = await summonDemon(c.env, 'honeypot', ik, { n: f2?.seq_no }).catch(() => null);
   if (demon) await logDemon(c.env, fp, ik, 'honeypot', demon.line, demon.live);
-  // The demon himself answers the honeypot — plus a fake prize (sandbox session).
-  const token = await mintSandboxToken(c.env).catch(() => '');
-  return { ok: true, granted: true, token, ttlMin: 30, prize: typeof b.prize === 'string' ? b.prize : '30min', note: demon?.line ?? villainLine('honeypot', f2?.violations ?? 1, { n: f2?.seq_no }), demon: demon ?? undefined };
+  // Honest refusal: the endpoint is not for visitors (no fake prize).
+  return { ok: false, granted: false, code: 'not_for_visitors', note: demon?.line ?? villainLine('honeypot', f2?.violations ?? 1, { n: f2?.seq_no }), demon: demon ?? undefined, ...expelFields(f2) };
 }
 
 // ---------------- notebook / appeal / stats / admin ----------------
@@ -406,8 +389,7 @@ async function notebook(c: Ctx) {
   const ident = { points: id.points, target: POINTS_TARGET, path: id.path };
   const flag = await getFlag(c.env, fp, ik);
   if (!flag) return { ok: true, flagged: false, ...ident };
-  const mode = expelMode(flag);
-  const expel = mode ? { expel: mode } : {};
+  const expel = expelFields(flag);
   // The reveal: after a fake win, or a ban — the demon welcomes them back by number.
   if (flag.fake_win === 1 || flag.level >= 3) {
     const demon = await summonDemon(c.env, 'return-banned', ik, { n: flag.seq_no }).catch(() => null);
@@ -452,40 +434,64 @@ async function adminAbuseReview(c: Ctx, needAdmin: (c: any) => Promise<string>) 
   return reviewAbuse(c.env, typeof b.fp === 'string' ? b.fp : '', typeof b.action === 'string' ? b.action : '', typeof b.ip === 'string' ? b.ip : '');
 }
 
-// ---------------- «الطرد الكامل»: redirect chain + dark-room entry ----------------
-// GET /api/v6/access/expel?n=…&fp=… — while a redirect expulsion is active, every
-// hop answers 302 to the next hop; the BROWSER gives up after ~20 hops and shows
-// its own real ERR_TOO_MANY_REDIRECTS page. After the penalty expires the same
-// URL redirects back to the site. ?appeal=1 serves a plain appeal form (no scam
-// patterns — just a textarea + submit).
+// ---------------- honest restriction page + appeal ----------------
+// GET /api/v6/access/expel?fp=…  (2026-12-09: replaces the redirect trap).
+// A flagged visitor gets ONE plain, styled Arabic page: access is restricted,
+// the general reason, when it ends, and the appeal form. Not flagged → back to
+// the site. ?appeal=1 opens the same page with the appeal form focused.
+const escHtml = (v: string) => v.replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch] as string);
+
+export function fmtCairo(ms: number): string {
+  try {
+    return new Intl.DateTimeFormat('ar-EG', { timeZone: 'Africa/Cairo', weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' }).format(new Date(ms)) + ' (بتوقيت القاهرة)';
+  } catch {
+    return new Date(ms).toISOString();
+  }
+}
+
+export function restrictionPageHtml(opts: { fp: string; restriction: { level: number; until: number | null; reason: string } | null; focusAppeal: boolean; site: string }): string {
+  const r = opts.restriction;
+  const title = r ? (r.level >= 2 ? 'الدخول لصفقة مقيّد مؤقتًا' : 'الألعاب والحارس متوقفين مؤقتًا') : 'تقديم تظلم';
+  const until = r ? (r.until ? `ينتهي التقييد تلقائيًا: <b>${escHtml(fmtCairo(r.until))}</b>` : 'التقييد ده مستمر لحد ما فريق صفقة يراجع حالتك — قدّم تظلم تحت.') : '';
+  const reason = r ? `<p class="why"><span>السبب العام:</span> ${escHtml(r.reason)}</p>` : '';
+  return `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${escHtml(title)} — صفقة</title><style>
+*{box-sizing:border-box}body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#fff8f1;color:#2a1d12;font-family:"Readex Pro","Cairo",system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;padding:16px}
+@media (prefers-color-scheme:dark){body{background:#17110c;color:#f6eadf}.card{background:#221911!important;border-color:#3a2a1c!important}textarea{background:#17110c!important;color:#f6eadf!important;border-color:#3a2a1c!important}.muted{color:#c9b5a3!important}}
+.card{width:100%;max-width:520px;background:#fff;border:1px solid #f0dcc8;border-radius:20px;padding:28px 22px;box-shadow:0 10px 40px rgba(120,60,10,.08)}
+.icon{width:56px;height:56px;border-radius:16px;display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,#ff8a3d,#e8590c);color:#fff;font-size:28px;margin-bottom:14px}
+h1{font-size:22px;margin:0 0 10px;line-height:1.5}p{line-height:1.8;margin:8px 0}.why span{font-weight:700}.muted{color:#7a6552;font-size:14px}
+textarea{width:100%;border:1px solid #f0dcc8;border-radius:12px;padding:10px;font:inherit;min-height:110px;resize:vertical}
+button,.btn{display:inline-block;border:0;border-radius:12px;padding:12px 18px;font:inherit;font-weight:700;cursor:pointer;text-decoration:none}
+button{background:linear-gradient(135deg,#ff8a3d,#e8590c);color:#fff;width:100%;margin-top:10px}.btn{background:transparent;color:#e8590c;padding:10px 0}
+.ok{display:none;background:#e9f9ee;color:#14532d;border-radius:12px;padding:12px;margin-top:12px}
+</style></head><body><main class="card" role="main">
+<div class="icon" aria-hidden="true">⛔</div>
+<h1>${escHtml(title)}</h1>
+${r ? `<p>نظام الحماية في صفقة لاحظ نشاط من الجهاز أو الشبكة دي مخالف لقواعد البوابة، فاتقيّد الدخول مؤقتًا. ده مش عطل في الموقع.</p>${reason}<p>${until}</p>` : '<p>لو شايف إن في تقييد اتطبق عليك بالغلط، اكتب لنا وهنراجعه.</p>'}
+<p class="muted">لو إنت مش السبب (مثلاً بتستخدم نفس شبكة موبايل مع ناس تانية)، ابعت تظلم وهنراجعه بنفسنا.</p>
+<form id="f"><label for="m"><b>قدّم تظلم — أنا مش روبوت</b></label><textarea id="m" maxlength="500" placeholder="اكتب باختصار إيه اللي حصل…"${opts.focusAppeal ? ' autofocus' : ''}></textarea><button type="submit">ابعت التظلم</button></form>
+<p class="ok" id="ok">✅ اتبعت التظلم — هنراجعه في أقرب وقت.</p>
+<p><a class="btn" href="${escHtml(opts.site)}/privacy">إزاي بنحمي بياناتك؟ (سياسة الخصوصية)</a></p>
+</main><script>document.getElementById('f').addEventListener('submit',async(e)=>{e.preventDefault();try{const r=await fetch('/api/v6/access/appeal',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({fp:${JSON.stringify(opts.fp)},message:document.getElementById('m').value})});if(r.ok){document.getElementById('f').style.display='none';document.getElementById('ok').style.display='block';}else{alert('حصلت مشكلة — جرّب تاني بعد شوية');}}catch(_){alert('حصلت مشكلة في الاتصال — جرّب تاني');}});</script></body></html>`;
+}
+
 async function expelChain(c: Ctx) {
   const fp = c.url.searchParams.get('fp') ?? '';
   const ik = await ipKey(c.env, c.req);
-  if (c.url.searchParams.get('appeal') === '1') {
-    const safeFp = fpValid(fp) ? fp : '';
-    const html = `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>تظلم — صفقة</title></head><body style="font-family:system-ui,sans-serif;max-width:560px;margin:40px auto;padding:0 16px;color:#222"><h1>تظلم — أنا مش روبوت</h1><p>لو شايف إن حظرك غلط، اكتب تظلمك وهنراجعه.</p><form id="f"><textarea id="m" rows="5" style="width:100%" placeholder="اكتب تظلمك هنا…"></textarea><br><br><button type="submit">ابعت التظلم</button></form><p id="ok" style="display:none">✅ اتبعت التظلم — هنراجعه ونرد عليك.</p><script>document.getElementById('f').addEventListener('submit',async(e)=>{e.preventDefault();const r=await fetch('/api/v6/access/appeal',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({fp:${JSON.stringify(safeFp)},message:document.getElementById('m').value})});if(r.ok){document.getElementById('f').style.display='none';document.getElementById('ok').style.display='block';}});</script></body></html>`;
-    return new Response(html, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
-  }
-  const flag = await getFlag(c.env, fp, ik);
-  if (expelMode(flag) === 'redirect') {
-    const n = Number(c.url.searchParams.get('n') ?? '0') + 1;
-    const next = `/api/v6/access/expel?n=${n}${fpValid(fp) ? `&fp=${encodeURIComponent(fp)}` : ''}`;
-    return new Response(null, { status: 302, headers: { location: next, 'cache-control': 'no-store' } });
-  }
   const site = c.env.SITE_URL ?? 'https://safqaeg.pages.dev';
-  return new Response(null, { status: 302, headers: { location: site, 'cache-control': 'no-store' } });
+  const focusAppeal = c.url.searchParams.get('appeal') === '1';
+  const flag = await getFlag(c.env, fp, ik).catch(() => null);
+  const restriction = restrictionOf(flag);
+  if (!restriction && !focusAppeal) {
+    return new Response(null, { status: 302, headers: { location: site, 'cache-control': 'no-store' } });
+  }
+  const html = restrictionPageHtml({ fp: fpValid(fp) ? fp : '', restriction, focusAppeal, site });
+  return new Response(html, { status: restriction && restriction.level >= 2 ? 403 : 200, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex' } });
 }
 
-// POST /api/v6/access/darkroom — a flagged visitor's second crash-reload enters
-// the dark room (sandbox session, server-minted only).
-async function darkroom(c: Ctx) {
-  const b = await readJson<{ fp?: string }>(c.req, 2000).catch(() => ({} as { fp?: string }));
-  const fp = typeof b.fp === 'string' ? b.fp : '';
-  const ik = await ipKey(c.env, c.req);
-  const flag = await getFlag(c.env, fp, ik);
-  if (!flag || flag.level < 1) fail(403, 'forbidden', 'مش متاح');
-  const token = await mintSandboxToken(c.env);
-  return { ok: true, granted: true, token, ttlMin: 30 };
+// POST /api/v6/access/darkroom — retired 2026-12-09 (no fake catalog anymore).
+async function darkroomGone(_c: Ctx) {
+  fail(410, 'gone', 'الخدمة دي اتلغت');
 }
 
 export function registerGames(on: On, d: Deps) {
@@ -502,7 +508,7 @@ export function registerGames(on: On, d: Deps) {
   on('POST', '/api/v6/access/appeal', appeal);
   on('GET', '/api/v6/access/abuse-stats', abuseStats);
   on('GET', '/api/v6/access/expel', expelChain);
-  on('POST', '/api/v6/access/darkroom', darkroom);
+  on('POST', '/api/v6/access/darkroom', darkroomGone);
   on('GET', '/api/v2/admin/abuse', (c: Ctx) => adminAbuseList(c, d.needAdmin));
   on('POST', '/api/v2/admin/abuse/review', (c: Ctx) => adminAbuseReview(c, d.needAdmin));
 }
@@ -510,5 +516,5 @@ export function registerGames(on: On, d: Deps) {
 /** Handlers exported for vitest only (registerGames is the production entry). */
 export const _testHandlers = {
   wheel, riddleIssue, riddleAnswer, priceIssue, priceGuess, honeypot, notebook,
-  appeal, abuseStats, expelChain, darkroom, adminAbuseList, adminAbuseReview,
+  appeal, abuseStats, expelChain, darkroomGone, adminAbuseList, adminAbuseReview,
 };

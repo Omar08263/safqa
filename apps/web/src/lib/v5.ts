@@ -4,7 +4,7 @@ import type { ProductCard } from '@safqa/shared';
 import { useQuery, useInfiniteQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { EDGE_URL, edge } from './edge';
-import { triggerExpelRedirect } from '../gate/expel';
+import { announceRestriction, type Restriction } from '../gate/expel';
 import { getFingerprint } from '../gate/games/fingerprint';
 import { takeEarly } from './early';
 import { play } from './sound';
@@ -34,15 +34,15 @@ async function get<T>(path: string, timeoutMs = 8000): Promise<T> {
   // must surface as «no number», never as the bundled snapshot's 229.
   let err: unknown;
   try {
-    // x-safqa-fp: anonymous browser hash so the server can expel a flagged
+    // x-safqa-fp: anonymous browser hash so the server can restrict a flagged
     // fingerprint from the data APIs too (defensive hook — the gate's 60 s
     // revalidation is the live enforcement; no per-request flag lookup is
     // done on the hot data path, to protect the Turso read budget).
     const r = await fetch(`${EDGE_URL}${path}`, { headers: { accept: 'application/json', 'x-safqa-fp': getFingerprint() }, signal: AbortSignal.timeout?.(timeoutMs) });
     if (r.ok) { const j = (await r.json()) as T; rememberGood(path, j); return j; }
     if (r.status === 403) {
-      const j = (await r.clone().json().catch(() => ({}))) as { error?: { code?: string }; expel?: string };
-      if (j?.error?.code === 'expelled' || j?.expel === 'redirect') triggerExpelRedirect();
+      const j = (await r.clone().json().catch(() => ({}))) as { error?: { code?: string }; expel?: string; restriction?: Restriction };
+      if (j?.error?.code === 'expelled' || j?.expel === 'restricted') announceRestriction(j.restriction ?? null);
     }
     err = new Error(`v5 ${r.status}`);
     if (r.status < 500) throw err; // 404 etc. are real answers

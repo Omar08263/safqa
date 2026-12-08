@@ -1,9 +1,8 @@
 // Entry games — handler tests on the fake in-memory D1 (no network, no Turso).
-// Every outcome is server-decided: tamper → fake win + demon, limit → rigged
-// lose, fast guess → demon, correct → real session token.
-import { describe, expect, it, vi } from 'vitest';
+// Every outcome is server-decided: tamper → honest refusal + demon, limit →
+// plain «try tomorrow», fast guess → demon, correct → real session token.
+import { describe, expect, it } from 'vitest';
 import { _testHandlers as accessH } from './access';
-import { tarpitIfNeeded } from './abuse';
 import { _testHandlers as gamesH, angleForSegment, pickWheelPrize, segmentForPrize, WHEEL_SEGMENTS } from './games';
 import { ipKey } from './gate';
 import { riddleOfDay } from './riddles';
@@ -48,33 +47,34 @@ describe('wheel pure math', () => {
 });
 
 describe('wheel handler', () => {
-  it('a tampered win request gets a fake win (reverse spin + demon + sandbox token)', async () => {
+  it('a tampered win request is refused honestly (no fake prize) and flagged', async () => {
     const db = new FakeDb();
     const env = fakeEnv(db);
     const r = await run(gamesH.wheel, fakeCtx(env, 'POST', '/api/v6/access/wheel', { fp: FP, prize: '30min' }));
-    expect(r.reverse).toBe(true);
-    expect(r.prize).toBe('30min');
-    expect(r.claimed).toBe('30min');
+    expect(r.granted).toBe(false);
+    expect(r.prize).toBe('lose');
+    expect(r.token).toBeUndefined();
+    expect(r.reverse).toBeUndefined();
     expect(r.demon).toBeDefined();
     expect(r.demon.live).toBe(false); // no DeepSeek in tests → bank line
-    // The token opens the dark room only (sandbox claim).
-    const claims = await verifyJwt<{ typ?: string; sandbox?: number }>(r.token, SECRET);
-    expect(claims?.typ).toBe('gate');
-    expect(claims?.sandbox).toBe(1);
-    // Flagged as an exploiter (level 1, tamper).
+    expect(r.expel).toBe('limited');
+    expect(r.restriction?.reason).toBeTruthy();
     const flag = db.abuseFlags.get(FP);
     expect(flag?.level).toBe(1);
     expect(flag?.violations).toBe(1);
+    expect(flag?.fake_win).toBe(0);
     expect(db.abuseEvents.some((e) => e.kind === 'tamper')).toBe(true);
     expect(db.abuseEvents.some((e) => e.kind === 'demon')).toBe(true);
   });
-  it('second spin the same day is a rigged lose with no token', async () => {
+  it('second spin the same day says so plainly, with no token', async () => {
     const db = new FakeDb();
     const env = fakeEnv(db);
     await chooseGames(env);
     await run(gamesH.wheel, fakeCtx(env, 'POST', '/api/v6/access/wheel', { fp: FP }));
     const r2 = await run(gamesH.wheel, fakeCtx(env, 'POST', '/api/v6/access/wheel', { fp: FP }));
     expect(r2.prize).toBe('lose');
+    expect(r2.done).toBe(true);
+    expect(r2.line).toMatch(/بكرة/);
     expect(r2.token).toBeUndefined();
   });
   it('a webdriver signal is a silent rigged lose (and a violation)', async () => {
@@ -85,49 +85,18 @@ describe('wheel handler', () => {
     expect(r.prize).toBe('lose');
     expect(db.abuseFlags.get(FP)?.reason).toBe('automation');
   });
-  it('tarpitIfNeeded holds 30 s for a level-1 flag (fake timers, isolated)', async () => {
-    const now = Math.floor(Date.now() / 1000);
-    const flag = {
-      fp_hash: FP, ip_hash: 'iphash0123456789abcdef', level: 1, violations: 1, seq_no: 1,
-      reason: 'tamper', banned_until: now + 86400, first_seen: now, last_seen: now, appeal_status: '', fake_win: 0,
-    };
-    vi.useFakeTimers();
-    try {
-      const p = tarpitIfNeeded(flag);
-      let done = false;
-      void p.then(() => { done = true; });
-      await vi.advanceTimersByTimeAsync(29_999);
-      expect(done).toBe(false); // still held
-      await vi.advanceTimersByTimeAsync(1);
-      await p;
-      expect(done).toBe(true);
-    } finally {
-      vi.useRealTimers();
-    }
-    // No hold once the penalty expired.
-    await tarpitIfNeeded({ ...flag, banned_until: now - 1 });
-  });
-  it('level-1 wheel response is held 30 s (spied delay) and never wins', async () => {
+  it('level-1 wheel answers at once with an honest «paused» response (no tarpit) and never wins', async () => {
     const db = new FakeDb();
     const env = fakeEnv(db);
-    // Seed a level-1 flag via a tamper (fast path, no waiting).
     await run(gamesH.wheel, fakeCtx(env, 'POST', '/api/v6/access/wheel', { fp: FP, prize: '30min' }));
     expect(db.abuseFlags.get(FP)?.level).toBe(1);
-    // Spy the sleep: capture the exact delay, fire immediately so the test stays fast.
-    const realSetTimeout = globalThis.setTimeout;
-    let capturedMs: number | null = null;
-    const spy = vi.spyOn(globalThis, 'setTimeout').mockImplementation(((fn: (...a: any[]) => void, ms?: number, ...args: any[]) => {
-      if (ms === 30_000) capturedMs = ms;
-      return realSetTimeout(fn, 0, ...args);
-    }) as typeof setTimeout);
-    try {
-      const r = await run(gamesH.wheel, fakeCtx(env, 'POST', '/api/v6/access/wheel', { fp: FP }));
-      expect(capturedMs).toBe(30_000);
-      expect(r.prize).toBe('lose');
-      expect(r.token).toBeUndefined();
-    } finally {
-      spy.mockRestore();
-    }
+    const t0 = Date.now();
+    const r = await run(gamesH.wheel, fakeCtx(env, 'POST', '/api/v6/access/wheel', { fp: FP }));
+    expect(Date.now() - t0).toBeLessThan(5000);
+    expect(r.prize).toBe('lose');
+    expect(r.token).toBeUndefined();
+    expect(r.expel).toBe('limited');
+    expect(typeof r.restriction?.until).toBe('number');
   });
 });
 
@@ -281,14 +250,13 @@ describe('price challenge handler', () => {
 });
 
 describe('honeypots', () => {
-  it('calling a fake endpoint flags the browser, summons the demon, returns a sandbox token', async () => {
+  it('calling an internal endpoint flags the browser and is refused honestly (no fake prize)', async () => {
     const db = new FakeDb();
     const env = fakeEnv(db);
     const r = await (gamesH.honeypot as (c: any, what: string) => Promise<any>)(fakeCtx(env, 'POST', '/api/v6/access/wheel/claim', { fp: FP }), 'wheel/claim');
-    expect(r.granted).toBe(true);
+    expect(r.granted).toBe(false);
+    expect(r.token).toBeUndefined();
     expect(r.demon).toBeDefined();
-    const claims = await verifyJwt<{ sandbox?: number }>(r.token, SECRET);
-    expect(claims?.sandbox).toBe(1);
     expect(db.abuseFlags.get(FP)?.reason).toBe('honeypot');
   });
 });
@@ -354,7 +322,7 @@ describe('notebook / appeal / stats / admin', () => {
   });
 });
 
-describe('expel chain (full expulsion)', () => {
+describe('honest restriction page', () => {
   const seedLevel3 = async (db: FakeDb, env: Record<string, unknown>) => {
     const now = Math.floor(Date.now() / 1000);
     const ik = await ipKey(env as never, new Request('https://edge.test/', { headers: { 'cf-connecting-ip': IP } }));
@@ -363,15 +331,20 @@ describe('expel chain (full expulsion)', () => {
       banned_until: now + 30 * 86400, first_seen: now, last_seen: now, appeal_status: '', fake_win: 0,
     });
   };
-  it('a redirect-expelled fingerprint gets 302 after 302 (the browser errors)', async () => {
+  it('a restricted fingerprint gets ONE clear Arabic page (403, no redirect loop, no fake browser error)', async () => {
     const db = new FakeDb();
     const env = fakeEnv(db);
     await seedLevel3(db, env);
     const r = await run(gamesH.expelChain, fakeCtx(env, 'GET', `/api/v6/access/expel?n=1&fp=${FP}`));
     expect(r).toBeInstanceOf(Response);
-    expect(r.status).toBe(302);
-    expect(r.headers.get('location')).toBe(`/api/v6/access/expel?n=2&fp=${FP}`);
+    expect(r.status).toBe(403);
+    expect(r.headers.get('location')).toBeNull();
     expect(r.headers.get('cache-control')).toBe('no-store');
+    const html = await r.text();
+    expect(html).toContain('الدخول لصفقة مقيّد');
+    expect(html).toContain('ينتهي التقييد');
+    expect(html).toContain('تظلم');
+    expect(html).not.toMatch(/Aw, Snap|NXDOMAIN|ERR_TOO_MANY_REDIRECTS|2019/);
   });
   it('an unflagged fingerprint is redirected back to the site', async () => {
     const db = new FakeDb();
@@ -389,15 +362,11 @@ describe('expel chain (full expulsion)', () => {
     expect(html).toContain('تظلم');
     expect(html).not.toMatch(/اتصل|call|support|download|تحميل/i);
   });
-  it('darkroom entry is server-minted only, for flagged visitors', async () => {
+  it('the dark room is retired (410) — no fake catalog for anyone', async () => {
     const db = new FakeDb();
     const env = fakeEnv(db);
-    await expect(run(gamesH.darkroom, fakeCtx(env, 'POST', '/api/v6/access/darkroom', { fp: FP }))).rejects.toMatchObject({ status: 403 });
     await (gamesH.honeypot as (c: any, what: string) => Promise<any>)(fakeCtx(env, 'POST', '/api/v6/access/wheel/claim', { fp: FP }), 'wheel/claim');
-    const ok = await run(gamesH.darkroom, fakeCtx(env, 'POST', '/api/v6/access/darkroom', { fp: FP }));
-    expect(ok.granted).toBe(true);
-    const claims = await verifyJwt<{ sandbox?: number }>(ok.token, SECRET);
-    expect(claims?.sandbox).toBe(1);
+    await expect(run(gamesH.darkroomGone, fakeCtx(env, 'POST', '/api/v6/access/darkroom', { fp: FP }))).rejects.toMatchObject({ status: 410 });
   });
 });
 
@@ -446,13 +415,20 @@ describe('sessionCheck + expulsion', () => {
     expect(r.valid).toBe(false);
     expect(r.revoked).toBe(true);
   });
-  it('a sandbox session is never expelled again (it IS the dark room)', async () => {
+  it('a leftover sandbox token from the retired dark room never counts as a session', async () => {
     const db = new FakeDb();
     const env = fakeEnv(db);
     const token = await signJwt({ typ: 'gate', sandbox: 1, src: 'trap', jti: 'sb1' }, SECRET, 1800);
+    const r = await run(accessH.sessionCheck, fakeCtx(env, 'POST', '/api/v6/access/session', { token, fp: FP }));
+    expect(r.valid).toBe(false);
+  });
+  it('a banned session revalidation carries the honest restriction (mode + reason + end)', async () => {
+    const db = new FakeDb();
+    const env = fakeEnv(db);
+    const token = await signJwt({ typ: 'gate', jti: 't2' }, SECRET, 1800);
     await seedLevel3(db, env);
     const r = await run(accessH.sessionCheck, fakeCtx(env, 'POST', '/api/v6/access/session', { token, fp: FP }));
-    expect(r.valid).toBe(true);
-    expect(r.expel).toBeUndefined();
+    expect(r.expel).toBe('restricted');
+    expect(r.restriction.until).toBeGreaterThan(Date.now());
   });
 });

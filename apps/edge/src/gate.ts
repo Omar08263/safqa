@@ -1,7 +1,7 @@
 // «بوابة صفقة»: invite gate with a strict AI doorman. Hub config lives in one KV JSON (`gate:cfg`, 15 s cache).
 // DeepSeek (Omar's «الربط والمفاتيح» connection, or the official provider) never has its key logged or returned.
 import { textOf } from './ai';
-import { expelMode, getFlag } from './abuse';
+import { expelFields, getFlag } from './abuse';
 import { authenticate } from './auth';
 import { chatViaConn, connHost, findDeepseekConn, providerById, usageFor, workersAiAllowed } from './connections';
 import { clientIp } from './security/guard';
@@ -316,7 +316,8 @@ export function registerGate(on: On, d: Deps) {
     if ((c.req.headers.get('authorization') ?? '') && (await authenticate(c.env, c.req).catch(() => null))) return { enabled: true, unlocked: true, via: 'account' };
     const { token, fp } = await readJson<{ token?: string; fp?: string }>(c.req, 4000).catch(() => ({ token: '' }));
     const claims = token ? await verifyJwt<{ typ?: string; cid?: string; sandbox?: number }>(String(token), c.env.JWT_SECRET) : null;
-    let unlocked = claims?.typ === 'gate';
+    // Sandbox tokens (the retired 2019 «dark room») never unlock anything.
+    let unlocked = claims?.typ === 'gate' && claims?.sandbox !== 1;
     if (unlocked && claims?.cid) {
       // Access-code sessions: re-check revocation/expiry in Turso so «إلغاء» really locks the next boot.
       // Fail open on DB trouble (same philosophy as the gate's API-down rule) and only for cid tokens.
@@ -325,32 +326,29 @@ export function registerGate(on: On, d: Deps) {
         if (!row || row.revoked === 1 || row.expires_at * 1000 <= Date.now()) unlocked = false;
       } catch (e) { console.log('gate status cid check failed (fail open)', String(e).slice(0, 120)); }
     }
-    // Full expulsion (abuse engine): a banned fingerprint/IP is locked out at
-    // boot and at every 60 s revalidation; the active expel mode rides along
-    // so the client can show the fake crash page / redirect trap / NXDOMAIN.
-    // Fail open on DB trouble — the games/gatekeeper paths enforce it too.
-    // A sandbox token is already IN the dark room — never expel it again.
-    let expel: string | undefined;
-    if (claims?.sandbox !== 1) {
-      try {
-        const ik = await ipKey(c.env, c.req);
-        const flag = await getFlag(c.env, typeof fp === 'string' ? fp : '', ik);
-        if (flag && flag.level >= 3 && flag.banned_until > Math.floor(Date.now() / 1000)) unlocked = false;
-        expel = expelMode(flag) ?? undefined;
-      } catch (e) { console.log('gate status expel check failed (fail open)', String(e).slice(0, 120)); }
-    }
+    // Honest restriction (abuse engine): a level-2+ flag locks the gate at boot
+    // and at every 60 s revalidation; the mode + public reason + end time ride
+    // along so the client shows the clear «الدخول مقيّد» page. Fail open on DB
+    // trouble — the games/gatekeeper paths enforce it too.
+    let restricted: ReturnType<typeof expelFields> = {};
+    try {
+      const ik = await ipKey(c.env, c.req);
+      const flag = await getFlag(c.env, typeof fp === 'string' ? fp : '', ik);
+      restricted = expelFields(flag);
+      if (restricted.expel === 'restricted') unlocked = false;
+    } catch (e) { console.log('gate status restriction check failed (fail open)', String(e).slice(0, 120)); }
     // Guard v2: the boot response carries the union identity (points + chosen
     // path + messages left) so the gate renders the real balance before the
     // visitor sends anything. Fail open on DB trouble.
     let identity: { points: number; path: string | null; msgsLeft: number } | undefined;
-    if (claims?.sandbox !== 1) {
+    {
       try {
         const ik = await ipKey(c.env, c.req);
         const id = await touchIdentity(c.env, typeof fp === 'string' ? fp : '', ik);
         identity = { points: id.points, path: id.path, msgsLeft: id.msgsLeft };
       } catch (e) { console.log('gate status identity failed (fail open)', String(e).slice(0, 100)); }
     }
-    return { enabled: true, unlocked, ...(expel ? { expel } : {}), ...(identity ? { identity } : {}) };
+    return { enabled: true, unlocked, ...restricted, ...(identity ? { identity } : {}) };
   });
 
   on('POST', '/api/gate/chat', async (c: Ctx) => {

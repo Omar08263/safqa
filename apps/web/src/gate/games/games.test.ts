@@ -4,7 +4,7 @@
 // via auth-tokens) is mocked to a test URL.
 import { describe, expect, it, vi } from 'vitest';
 vi.mock('../../lib/edge', () => ({ EDGE_URL: 'https://edge.test' }));
-import { appealUrl, expelUrl } from '../expel';
+import { appealUrl, fmtUntil } from '../expel';
 import { fnvHex, getFingerprint } from './fingerprint';
 import { isSoundMuted, playBrowserError, playClick, playCountdownTick, playDemon, playGrant, playWheelSpin, playWinFanfare, setSoundMuted, soundLog } from './sounds';
 import { WHEEL_LABELS } from './Wheel';
@@ -32,10 +32,10 @@ describe('fingerprint', () => {
   });
 });
 
-describe('expel urls', () => {
-  it('expelUrl points at the Worker expel chain', () => {
-    expect(expelUrl('fnv0123456789abcdef')).toContain('/api/v6/access/expel?fp=fnv0123456789abcdef');
-    expect(expelUrl()).toContain('/api/v6/access/expel');
+describe('restriction helpers', () => {
+  it('fmtUntil renders the end time (empty when permanent / until review)', () => {
+    expect(fmtUntil(null)).toBe('');
+    expect(fmtUntil(Date.UTC(2026, 11, 10, 12, 0))).not.toBe('');
   });
   it('appealUrl carries appeal=1', () => {
     expect(appealUrl('fnv0123456789abcdef')).toContain('appeal=1');

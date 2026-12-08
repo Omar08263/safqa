@@ -4,13 +4,14 @@
 // + حدود يومية صارمة. الفخاخ: نقاط نهاية وهمية ظاهرة في الكود — من يناديها يُوسم
 // مستغلًا فورًا. العقوبات تصاعدية: 24 ساعة → أسبوع + عجلة معطلة دائمًا →
 // حظر 30 يومًا + إلغاء الجلسات. محاولات الاختراق الصريحة (SQLi/XSS) → حظر دائم فوري.
-// المستغل المثبت لا يُحظر ظاهريًا — يُنقل لـ«الغرفة المظلمة»: نسخة وهمية بأسعار
-// قديمة (2019) وهو لا يعرف. زر تظلم («أنا مش روبوت») يرفع الحالة لمراجعة عمر.
+// العقوبة صريحة دائمًا (2026-12-09): صفحة «الدخول مقيّد» واضحة بالعربي فيها السبب
+// العام وموعد الانتهاء وزر تظلم يرفع الحالة لمراجعة عمر — لا صفحات أعطال مزيفة،
+// لا حلقات تحويل، ولا بيانات وهمية تُعرض كأنها حقيقية.
 // لا جمع بيانات شخصية — البصمة hash مجهول الهوية فقط.
 import { villainLine, type VillainCtx } from './guard-lines';
 import { applyTamperPenalty, clearPathLock, setBanState } from './identity';
-import { bump, countOf } from './gate';
-import { cairoDay, fail, signJwt, uid, verifyJwt, type Env } from './util';
+import { bump } from './gate';
+import { fail, uid, type Env } from './util';
 
 export type AbuseKind = 'honeypot' | 'tamper' | 'limit' | 'automation' | 'injection' | 'speed' | 'demon';
 
@@ -94,32 +95,47 @@ export function wheelRigged(flag: Flag | null): boolean {
   return !!flag && flag.level >= 2;
 }
 
-// ---------------- «الطرد الكامل» (full expulsion) ----------------
-// Level 1 (active 24h) → tarpit: every interactive response is delayed 30 s and
-// never wins — the site «barely works» until he leaves on his own.
-// Level 2 (active 7d) → fake Chrome «Aw, Snap!» crash page (Reload → same crash,
-// second Reload → dark room).
-// Level 3 (active 30d) → infinite-redirect trap: the browser itself gives up with
-// its real ERR_TOO_MANY_REDIRECTS page.
-// Level 4 (permanent) → fake Chrome «This site can't be reached» (NXDOMAIN) page.
-// All reversible (tab close / cooldown expiry). Never a security warning asking
-// to call a number or download anything — only crash/unreachable/redirect pages.
-export type ExpelMode = 'tarpit' | 'crash' | 'redirect' | 'nxdomain';
-export const TARPIT_MS = 30_000;
+// ---------------- honest restriction (replaces the old «full expulsion») ----------------
+// 2026-12-09: the tarpit / fake crash / redirect trap / fake NXDOMAIN / 2019
+// dark room are gone. A flagged visitor now gets an honest answer:
+//   level 1 (24h)       → 'limited': games + guard chat paused, codes still work.
+//   level 2+ (7d/30d/∞) → 'restricted': a clear Arabic «الدخول مقيّد» page with
+//                         the general reason, the end time and the appeal button.
+export type ExpelMode = 'limited' | 'restricted';
 
 export function expelMode(flag: Flag | null, nowSec = Math.floor(Date.now() / 1000)): ExpelMode | null {
-  if (!flag || flag.banned_until <= nowSec) return null;
-  if (flag.level >= 4) return 'nxdomain';
-  if (flag.level === 3) return 'redirect';
-  if (flag.level === 2) return 'crash';
-  return 'tarpit';
+  if (!flag || flag.level < 1 || flag.banned_until <= nowSec) return null;
+  return flag.level >= 2 ? 'restricted' : 'limited';
 }
 
-const sleep = (ms: number) => new Promise<void>((res) => setTimeout(res, ms));
+export interface Restriction { level: number; until: number | null; reason: string }
 
-/** Tarpit: hold a level-1 response for 30 s (server-side wall time, no CPU burn). */
-export async function tarpitIfNeeded(flag: Flag | null, nowSec = Math.floor(Date.now() / 1000)): Promise<void> {
-  if (expelMode(flag, nowSec) === 'tarpit') await sleep(TARPIT_MS);
+const REASON_AR: Record<string, string> = {
+  tamper: 'محاولة التلاعب بنتيجة الألعاب أو الطلبات',
+  honeypot: 'استخدام روابط داخلية مش مخصصة للزوار',
+  automation: 'استخدام أدوات آلية بدل التصفح العادي',
+  speed: 'إجابات أسرع من أي إنسان (غالبًا أداة آلية)',
+  injection: 'محاولة إدخال أكواد ضارة',
+  limit: 'تجاوز الحدود اليومية بشكل متكرر',
+  demon: 'مخالفة قواعد البوابة',
+};
+
+/** Public, honest description of an active flag (general reason, end time in ms or null = until review). */
+export function restrictionOf(flag: Flag | null, nowSec = Math.floor(Date.now() / 1000)): Restriction | null {
+  if (!expelMode(flag, nowSec)) return null;
+  const f = flag as Flag;
+  return {
+    level: f.level,
+    until: f.level >= 4 ? null : f.banned_until * 1000,
+    reason: REASON_AR[f.reason] ?? 'مخالفة قواعد استخدام البوابة',
+  };
+}
+
+/** Response fields every gate/games endpoint attaches when a flag is active. */
+export function expelFields(flag: Flag | null): { expel?: ExpelMode; restriction?: Restriction } {
+  const mode = expelMode(flag);
+  if (!mode) return {};
+  return { expel: mode, restriction: restrictionOf(flag) ?? undefined };
 }
 
 /** Guard v2 — does this IP deserve an IP-level ban in the identity mirror?
@@ -176,44 +192,6 @@ export async function recordViolation(env: Env, fp: unknown, ip: string, kind: A
   } catch {
     return null;
   }
-}
-
-/** Fake prize: a JWT that opens the dark room (sandbox copy), not the real site. */
-export async function mintSandboxToken(env: Env): Promise<string> {
-  return signJwt({ typ: 'gate', sandbox: 1, src: 'trap', jti: uid('sb') }, env.JWT_SECRET, 30 * 60);
-}
-
-/** Is this data request from a sandbox session? (x-safqa-gate header carries the token.) */
-export async function isSandboxRequest(env: Env, req: Request): Promise<boolean> {
-  const t = req.headers.get('x-safqa-gate') ?? '';
-  if (!t) return false;
-  const claims = await verifyJwt<{ typ?: string; sandbox?: number }>(t, env.JWT_SECRET).catch(() => null);
-  return !!claims && claims.typ === 'gate' && claims.sandbox === 1;
-}
-
-// ---------------- «الغرفة المظلمة»: canned 2019 data, same shapes as the real v5 ----------------
-const FAKE_CARDS = [
-  { id: 'p00000000000000000001', titleAr: 'سماعة بلوتوث قديمة', titleEn: 'Old Bluetooth Speaker', brand: 'قديم', model: null, ean: null, image: null, imageStore: null, category: { slug: 'audio', nameAr: 'سماعات', nameEn: 'Audio' }, offerCount: 1, lowestPriceEgp: 199, condition: 'used', bestOffer: { id: 'p00000000000000000001:amazon-eg', url: 'https://amazon.eg/', title: 'Old Bluetooth Speaker', priceEgp: 199, listPriceEgp: 299, inStock: true, condition: 'used', rating: null, dealScore: 55, dealLabel: 'fair', fakeDiscount: false, fakeDiscountReason: null, discountPct: 33, lastSeenAt: '2019-06-01T00:00:00.000Z', store: { slug: 'amazon-eg', nameAr: 'أمازون مصر', nameEn: 'Amazon.eg', domain: 'amazon.eg', adapterStatus: 'ok' } }, v5: { heat: 0, hot: 0, cold: 0, low: 199, med30: 249, dropPct: null, dropAt: null, firstSeen: '2019-05-01T00:00:00.000Z', checkedAt: '2019-06-01T00:00:00.000Z' } },
-  { id: 'p00000000000000000002', titleAr: 'موبايل ذكي 2019', titleEn: 'Smartphone 2019', brand: 'قديم', model: null, ean: null, image: null, imageStore: null, category: { slug: 'phones', nameAr: 'موبايلات', nameEn: 'Phones' }, offerCount: 1, lowestPriceEgp: 2499, condition: 'used', bestOffer: { id: 'p00000000000000000002:noon', url: 'https://noon.com/', title: 'Smartphone 2019', priceEgp: 2499, listPriceEgp: 2999, inStock: true, condition: 'used', rating: null, dealScore: 52, dealLabel: 'fair', fakeDiscount: false, fakeDiscountReason: null, discountPct: 17, lastSeenAt: '2019-06-01T00:00:00.000Z', store: { slug: 'noon', nameAr: 'نون', nameEn: 'noon', domain: 'noon.com', adapterStatus: 'ok' } }, v5: { heat: 0, hot: 0, cold: 0, low: 2499, med30: 2799, dropPct: null, dropAt: null, firstSeen: '2019-04-01T00:00:00.000Z', checkedAt: '2019-06-01T00:00:00.000Z' } },
-  { id: 'p00000000000000000003', titleAr: 'لابتوب مستعمل 2019', titleEn: 'Used Laptop 2019', brand: 'قديم', model: null, ean: null, image: null, imageStore: null, category: { slug: 'laptops', nameAr: 'لابتوبات', nameEn: 'Laptops' }, offerCount: 1, lowestPriceEgp: 6999, condition: 'used', bestOffer: { id: 'p00000000000000000003:amazon-eg', url: 'https://amazon.eg/', title: 'Used Laptop 2019', priceEgp: 6999, listPriceEgp: 8999, inStock: true, condition: 'used', rating: null, dealScore: 50, dealLabel: 'fair', fakeDiscount: false, fakeDiscountReason: null, discountPct: 22, lastSeenAt: '2019-06-01T00:00:00.000Z', store: { slug: 'amazon-eg', nameAr: 'أمازون مصر', nameEn: 'Amazon.eg', domain: 'amazon.eg', adapterStatus: 'ok' } }, v5: { heat: 0, hot: 0, cold: 0, low: 6999, med30: 7499, dropPct: null, dropAt: null, firstSeen: '2019-03-01T00:00:00.000Z', checkedAt: '2019-06-01T00:00:00.000Z' } },
-];
-
-/** Canned dark-room body for a v5 path, or null for a normal request. */
-export function sandboxBody(pathname: string): unknown | null {
-  if (pathname === '/api/v5/meta') {
-    return { products: 229, offers: 412, stores: [{ store: 'amazon-eg', n: 118 }, { store: 'noon', n: 111 }], cats: [], at: '2019-06-01T00:00:00.000Z' };
-  }
-  if (pathname === '/api/v5/home-deals') {
-    return { at: '2019-06-01T00:00:00.000Z', best: FAKE_CARDS, drops: [], newest: FAKE_CARDS.slice(0, 2), stats: { maxDiscountPct: 8, eligible: 3 } };
-  }
-  if (pathname === '/api/v5/search') {
-    return { items: FAKE_CARDS, page: 0, more: false, total: null, fuzzy: false, nextCursor: null };
-  }
-  if (pathname.startsWith('/api/v5/product/')) {
-    const card = FAKE_CARDS[0]!;
-    return { ...card, offers: [card.bestOffer], history: [], similar: [], votes: { up: 0, down: 0 } };
-  }
-  return null;
 }
 
 // ---------------- admin + public stats ----------------

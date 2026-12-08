@@ -13,7 +13,6 @@ import { registerOwnerTools } from './owner-tools';
 import { registerGate } from './gate';
 import { registerAccess } from './access';
 import { registerGames } from './games';
-import { isSandboxRequest, sandboxBody } from './abuse';
 import { brainTick, registerBrain } from './brain';
 import { opsTick, registerOps } from './ops';
 import { autopilotTick, notifyOwner } from './autopilot';
@@ -858,13 +857,6 @@ export default {
     try {
       const blocked = await guard(env, req, url, ch);
       if (blocked) { flush(); return blocked; }
-      // 🌑 «الغرفة المظلمة»: a sandbox (fake-prize) session sees a 2019 fake copy of
-      // the catalog — served here, before routing, so edge caches never mix it with
-      // real data and the visitor never knows.
-      if (req.method === 'GET' && (url.pathname === '/api/v5/meta' || url.pathname === '/api/v5/home-deals' || url.pathname === '/api/v5/search' || url.pathname.startsWith('/api/v5/product/'))) {
-        const sb = (await isSandboxRequest(env, req).catch(() => false)) ? sandboxBody(url.pathname) : null;
-        if (sb) { flush(); return json(sb, 200, { ...ch, ...sh, 'cache-control': 'no-store' }); }
-      }
       for (const [m, re, h] of routes) {
         if (m !== req.method) continue;
         const match = url.pathname.match(re);

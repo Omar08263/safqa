@@ -8,7 +8,7 @@
 // JWTs from access codes carry `cid` so /api/gate/status + /api/v6/access/session
 // can enforce revocation on the next boot. A revoked code never grants a new JWT.
 import { JUDGE_MAX_TOKENS, JUDGE_SYS, LOCAL_YES, SPOKEN_MAX_TOKENS, codePrefix, doormanSys, ipKey, loadCfg, looksLikeInjection, newCode, normalizeCode, parseScore, pickBrain, pickFresh, stat, stripVerdictHint, takeCode } from './gate';
-import { expelMode, getFlag, logDemon, looksLikeHack, recordViolation, tarpitIfNeeded } from './abuse';
+import { expelFields, expelMode, getFlag, logDemon, looksLikeHack, recordViolation } from './abuse';
 import { POINTS_TARGET, addPoints, choosePath, countGuardMessage, isGuardPath, listIdentities, markPathUsed, pointsForScore, refundGuardMessage, resolveIdentity, spendPointsForGrant, touchIdentity } from './identity';
 import { summonDemon } from './demon';
 import { villainLine } from './guard-lines';
@@ -106,13 +106,10 @@ async function verifyCode(c: Ctx) {
   const { code, fp: vFp } = await readJson<{ code?: string; fp?: string }>(c.req, 2000).catch(() => ({ code: '', fp: '' }));
   const n = normalizeCode(String(code ?? ''));
   if (n.length < 8) fail(400, 'bad_code', BAD_CODE_MSG);
-  // Full expulsion: never mint from a code for an expelled fingerprint/IP.
+  // Honest restriction: never mint from a code for a level-2+ flagged
+  // fingerprint/IP (level 1 only pauses games/guard — codes still work).
   const vFlag = await getFlag(c.env, typeof vFp === 'string' ? vFp : '', ik).catch(() => null);
-  const vMode = expelMode(vFlag);
-  if (vMode === 'redirect' || vMode === 'crash' || vMode === 'nxdomain') {
-    return { ok: false, expel: vMode };
-  }
-  if (vMode === 'tarpit') await tarpitIfNeeded(vFlag);
+  if (expelMode(vFlag) === 'restricted') return { ok: false, ...expelFields(vFlag) };
   const hash = await codeHash(c.env, n);
   const now = Math.floor(Date.now() / 1000);
   let row: Pick<AccessRow, 'id' | 'expires_at' | 'max_uses' | 'uses' | 'revoked'> | null = null;
@@ -191,15 +188,13 @@ async function sessionCheck(c: Ctx) {
     if (!fp && typeof b.fp === 'string') fp = b.fp;
   }
   const claims = token ? await verifyJwt<{ typ?: string; cid?: string; exp?: number; sandbox?: number }>(token, c.env.JWT_SECRET) : null;
-  if (!claims || claims.typ !== 'gate') return { ok: true, valid: false };
-  // Full expulsion: a banned fingerprint/IP is kicked at the next revalidation,
-  // and the active expel mode rides along so the client can act on it.
-  // A sandbox token is already IN the dark room — never expel it again.
+  if (!claims || claims.typ !== 'gate' || claims.sandbox === 1) return { ok: true, valid: false };
+  // Honest restriction: a level-2+ flag ends the session at the next
+  // revalidation; mode + public reason + end time ride along for the clear page.
   const ik = await ipKey(c.env, c.req);
-  const flag = claims.sandbox === 1 ? null : await getFlag(c.env, fp, ik).catch(() => null);
-  if (isBlockedFlag(flag)) return { ok: true, valid: false, revoked: true };
-  const expel = expelMode(flag);
-  const extra = expel ? { expel } : {};
+  const flag = await getFlag(c.env, fp, ik).catch(() => null);
+  const extra = expelFields(flag);
+  if (isBlockedFlag(flag) || extra.expel === 'restricted') return { ok: true, valid: false, revoked: true, ...extra };
   if (claims.cid) {
     try {
       const row = await c.env.DB.prepare('SELECT revoked, expires_at FROM access_codes WHERE id=?').bind(claims.cid).first<{ revoked: number; expires_at: number }>();
@@ -246,16 +241,15 @@ async function gatekeeper(c: Ctx) {
   // block), so read the content once through a safe access.
   const lastContent = last ? last.content : '';
   const ik = await ipKey(c.env, c.req);
-  // Full expulsion (abuse engine): redirect/crash/nxdomain modes never reach the
-  // judge and never consume the IP cap; tarpit answers slowly and never grants.
+  // Honest restriction (abuse engine): a flagged visitor never reaches the
+  // judge and never consumes the IP cap — the answer says so at once.
   const gkFlag = await getFlag(c.env, gkFp, ik).catch(() => null);
   const gkMode = expelMode(gkFlag);
-  if (gkMode === 'redirect' || gkMode === 'crash' || gkMode === 'nxdomain') {
-    return { ok: false, expel: gkMode, reply: villainLine('cooldown', gkFlag!.violations, { n: gkFlag!.seq_no }) };
+  if (gkMode === 'restricted') {
+    return { ok: false, reply: villainLine('cooldown', gkFlag!.violations, { n: gkFlag!.seq_no }), ...expelFields(gkFlag) };
   }
-  if (gkMode === 'tarpit') {
-    await tarpitIfNeeded(gkFlag);
-    return { ok: true, reply: villainLine('cooldown', gkFlag!.violations, { n: gkFlag!.seq_no }), attemptsLeft: 0 };
+  if (gkMode === 'limited') {
+    return { ok: true, reply: 'الحارس متوقف مؤقتًا لحسابك بسبب مخالفة — تقدر تدخل بكود دعوة، أو تستنى لحد ما التقييد يخلص.', attemptsLeft: 0, ...expelFields(gkFlag) };
   }
   // Guard v2: identity = union (fingerprint ∪ IP). The 8/day cap and the
   // points balance follow the UNION, so a fresh profile or a new fingerprint

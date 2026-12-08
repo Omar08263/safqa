@@ -8,9 +8,9 @@ import { EDGE_URL } from '../lib/auth-tokens';
 import './gate.css';
 import './games/games.css';
 import { clearTempSession, formatHMS, isExpiringSoon, readTempSession, writeTempSession } from './session';
-import { appealUrl, triggerExpelRedirect, type ExpelMode } from './expel';
+import { appealUrl, onRestriction, type ExpelMode, type Restriction } from './expel';
 import { DemonOverlay, type DemonLine } from './games/Demon';
-import { CrashPage, NxDomainPage } from './games/Expel';
+import { RestrictedPage } from './games/Expel';
 import { GamesPanel } from './games/GamesPanel';
 import { getFingerprint, detectPrivateMode } from './games/fingerprint';
 import { playClick, playCountdownTick, playGrant } from './games/sounds';
@@ -129,15 +129,15 @@ export function Gate({ children }: { children: ReactNode }) {
   // Entry games + demon + full expulsion (branch feat/entry-games).
   const [demon, setDemon] = useState<DemonLine | null>(null);
   const [possessed, setPossessed] = useState(false);
-  const [expel, setExpel] = useState<ExpelMode | null>(null);
-  const [crashReloads, setCrashReloads] = useState(0);
+  // Honest restriction (level 2+): one clear page with reason + end + appeal.
+  const [restricted, setRestricted] = useState<Restriction | null | false>(false);
   const [flagged, setFlagged] = useState(false);
   const demonOverlay = demon ? <DemonOverlay demon={demon} onClose={() => setDemon(null)} /> : undefined;
-  const handleExpelMode = (mode: ExpelMode) => {
-    if (mode === 'redirect') { triggerExpelRedirect(); return; }
-    if (mode === 'crash' || mode === 'nxdomain') setExpel(mode);
-    // tarpit: nothing visible — the server just answers slowly.
+  const handleExpelMode = (mode: ExpelMode, r?: Restriction | null) => {
+    if (mode === 'restricted') setRestricted(r ?? null);
+    // 'limited' (level 1): games + guard reply with a plain «paused» line.
   };
+  useEffect(() => onRestriction((r) => setRestricted(r)), []);
   const gameWin = (token: string, ttlMin: number, expiresAt: number) => {
     playGrant();
     localStorage.setItem(TOKEN, token);
@@ -155,21 +155,6 @@ export function Gate({ children }: { children: ReactNode }) {
       if (r.code === 'path_locked' && r.path) { setPath(r.path); setTab(r.path); setChoosing(false); }
     } catch { /* network blip — the choose screen stays */ }
   };
-  const crashReload = () => {
-    if (crashReloads === 0) { setCrashReloads(1); return; } // same crash again
-    // Second reload → the dark room (sandbox session, server-minted only).
-    void call<{ token: string }>('/api/v6/access/darkroom', { fp: getFingerprint() })
-      .then((r) => {
-        localStorage.setItem(TOKEN, r.token);
-        const exp = Date.now() + 30 * 60_000;
-        writeTempSession({ exp, via: 'guard' });
-        setTempExp(exp);
-        setExpel(null);
-        setStep('open');
-      })
-      .catch(() => { setCrashReloads(0); });
-  };
-
   const expireSession = () => {
     try { localStorage.removeItem(TOKEN); } catch { /* ignore */ }
     clearTempSession();
@@ -187,10 +172,10 @@ export function Gate({ children }: { children: ReactNode }) {
     if (skip) return;
     let live = true;
     const token = localStorage.getItem(TOKEN) ?? '';
-    call<{ enabled: boolean; unlocked: boolean; expel?: ExpelMode; identity?: { points: number; path: Tab | null; msgsLeft: number } }>('/api/gate/status', { token, fp: getFingerprint() }, true)
+    call<{ enabled: boolean; unlocked: boolean; expel?: ExpelMode; restriction?: Restriction; identity?: { points: number; path: Tab | null; msgsLeft: number } }>('/api/gate/status', { token, fp: getFingerprint() }, true)
       .then((r) => {
         if (!live) return;
-        if (r.expel) handleExpelMode(r.expel);
+        if (r.expel) handleExpelMode(r.expel, r.restriction);
         if (r.unlocked) {
           const meta = readTempSession();
           if (meta && meta.exp <= Date.now()) { expireSession(); return; }
@@ -211,10 +196,10 @@ export function Gate({ children }: { children: ReactNode }) {
           }
           // «دفتر الحارس»: a returning exploiter is greeted by number (demon for
           // the heavily punished, guard line otherwise) — never for innocents.
-          void call<{ flagged: boolean; line?: string; demon?: DemonLine; expel?: ExpelMode; points?: number; path?: Tab }>('/api/v6/access/notebook', { fp: getFingerprint() })
+          void call<{ flagged: boolean; line?: string; demon?: DemonLine; expel?: ExpelMode; restriction?: Restriction; points?: number; path?: Tab }>('/api/v6/access/notebook', { fp: getFingerprint() })
             .then((n) => {
               if (!live) return;
-              if (n.expel) handleExpelMode(n.expel);
+              if (n.expel) handleExpelMode(n.expel, n.restriction);
               if (typeof n.points === 'number') setProg(n.points);
               if (n.path) { setPath(n.path); setTab(n.path); }
               if (n.flagged) {
@@ -242,8 +227,8 @@ export function Gate({ children }: { children: ReactNode }) {
       if (Date.now() >= tempExp) { expireSession(); return; }
       try {
         const token = localStorage.getItem(TOKEN) ?? '';
-        const r = await call<{ unlocked: boolean; expel?: ExpelMode }>('/api/gate/status', { token, fp: getFingerprint() }, true);
-        if (r.expel) handleExpelMode(r.expel);
+        const r = await call<{ unlocked: boolean; expel?: ExpelMode; restriction?: Restriction }>('/api/gate/status', { token, fp: getFingerprint() }, true);
+        if (r.expel) handleExpelMode(r.expel, r.restriction);
         if (!r.unlocked) expireSession();
       } catch { /* network blip: the local countdown still governs */ }
     };
@@ -274,8 +259,8 @@ export function Gate({ children }: { children: ReactNode }) {
   const verify = async (c: string) => {
     setCodeBusy(true); setCodeErr('');
     try {
-      const r = await call<{ token: string; expiresAt?: number; ttlMin?: number; expel?: ExpelMode }>('/api/v6/access/verify', { code: c, fp: getFingerprint() });
-      if (r.expel) { handleExpelMode(r.expel); return; }
+      const r = await call<{ token: string; expiresAt?: number; ttlMin?: number; expel?: ExpelMode; restriction?: Restriction }>('/api/v6/access/verify', { code: c, fp: getFingerprint() });
+      if (r.expel === 'restricted') { handleExpelMode(r.expel, r.restriction); return; }
       playGrant();
       localStorage.setItem(TOKEN, r.token);
       if (r.expiresAt) { writeTempSession({ exp: r.expiresAt, via: 'code' }); setTempExp(r.expiresAt); }
@@ -297,8 +282,8 @@ export function Gate({ children }: { children: ReactNode }) {
       // Guard round trip = judge + spoken reply, two sequential LLM calls;
       // production latency measures 30–65s+, so the 25s default would abort
       // most non-grant replies before the server answers (2026-12-08).
-      const r = await call<{ reply: string; left?: number; progress?: number; need?: number; capped?: boolean; busy?: boolean; granted?: boolean; token?: string; ttlMin?: number; disabled?: boolean; expel?: ExpelMode; possessed?: boolean; demon?: DemonLine; code?: string; points?: number }>('/api/v6/access/gatekeeper', { messages: next.slice(-8), sid: sidRef.current, fp: getFingerprint() }, false, 120_000);
-      if (r.expel) { handleExpelMode(r.expel); return; }
+      const r = await call<{ reply: string; left?: number; progress?: number; need?: number; capped?: boolean; busy?: boolean; granted?: boolean; token?: string; ttlMin?: number; disabled?: boolean; expel?: ExpelMode; restriction?: Restriction; possessed?: boolean; demon?: DemonLine; code?: string; points?: number }>('/api/v6/access/gatekeeper', { messages: next.slice(-8), sid: sidRef.current, fp: getFingerprint() }, false, 120_000);
+      if (r.expel === 'restricted') { handleExpelMode(r.expel, r.restriction); return; }
       if (r.disabled) { setStep('open'); return; }
       // Guard v2: the server refused the path (never chosen / locked to another
       // one) — back to the choose screen, never a dead chat.
@@ -335,13 +320,10 @@ export function Gate({ children }: { children: ReactNode }) {
     } finally { setGuardBusy(false); }
   };
 
-  // Full expulsion: the fake browser pages replace the whole site for a flagged
-  // visitor (never for an innocent one). The redirect trap navigates away.
-  if (expel === 'crash') {
-    return <CrashPage key={crashReloads} fp={getFingerprint()} onReload={crashReload} />;
-  }
-  if (expel === 'nxdomain') {
-    return <NxDomainPage fp={getFingerprint()} />;
+  // Honest restriction: a clear Arabic page replaces the site for a level-2+
+  // flagged visitor — general reason, end time, appeal. Nothing fake.
+  if (restricted !== false) {
+    return <RestrictedPage fp={getFingerprint()} restriction={restricted} />;
   }
   if (step === 'open') {
     return (

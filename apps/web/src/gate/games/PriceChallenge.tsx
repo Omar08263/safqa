@@ -3,7 +3,7 @@
 // the server checks against the live price at guess time. 1 challenge/day;
 // a win is 30 minutes.
 import { useEffect, useState } from 'react';
-import type { ExpelMode } from '../expel';
+import type { ExpelMode, Restriction } from '../expel';
 import type { DemonLine } from './Demon';
 import { getFingerprint } from './fingerprint';
 import { Confetti, getGame, postGame } from './shared';
@@ -18,7 +18,7 @@ type Challenge = {
 type GuessRes = {
   correct: boolean; exact?: boolean; lowest?: number; cheapest?: string;
   line: string; token?: string; ttlMin?: number;
-  demon?: DemonLine; expel?: ExpelMode; done?: boolean; blocked?: boolean;
+  demon?: DemonLine; expel?: ExpelMode; restriction?: Restriction; done?: boolean; blocked?: boolean;
   points?: number; balance?: number; target?: number;
 };
 
@@ -28,7 +28,7 @@ const STORE_AR: Record<string, string> = { 'amazon-eg': 'أمازون', noon: '�
 export function PriceChallenge({ onWin, onDemon, onExpel, onPoints }: {
   onWin: (token: string, ttlMin: number, expiresAt: number) => void;
   onDemon: (d: DemonLine) => void;
-  onExpel: (mode: ExpelMode) => void;
+  onExpel: (mode: ExpelMode, r?: Restriction) => void;
   onPoints: (points: number, balance: number) => void;
 }) {
   const [ch, setCh] = useState<Challenge | null>(null);
@@ -56,7 +56,7 @@ export function PriceChallenge({ onWin, onDemon, onExpel, onPoints }: {
         ? { fp: getFingerprint(), challengeId: ch.challengeId, guessStore: String(value) }
         : { fp: getFingerprint(), challengeId: ch.challengeId, guessPrice: Number(value) };
       const r = await postGame<GuessRes>('/api/v6/access/price-challenge', body);
-      if (r.expel === 'redirect' || r.expel === 'crash' || r.expel === 'nxdomain') { onExpel(r.expel); return; }
+      if (r.expel === 'restricted') { onExpel(r.expel, r.restriction); return; }
       if (r.demon) onDemon(r.demon);
       if (typeof r.points === 'number' && typeof r.balance === 'number') onPoints(r.points, r.balance);
       setRes(r);

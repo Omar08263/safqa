@@ -1,17 +1,14 @@
-// «الطرد الكامل» — client choke point. The redirect trap is a top-level
-// navigation to the Worker's expel chain: the server answers 302 after 302
-// until the BROWSER itself gives up and shows its real ERR_TOO_MANY_REDIRECTS
-// page. One navigation, no client loop, reversible (tab close / cooldown end).
+// Honest restriction (2026-12-09) — replaces the old «full expulsion»
+// (fake crash / redirect trap / fake NXDOMAIN / 2019 dark room).
+// A flagged visitor sees ONE clear Arabic page: access is restricted, the
+// general reason, when it ends, and the appeal button. Level 1 ('limited')
+// only pauses games + guard chat; level 2+ ('restricted') locks the gate.
 import { EDGE_URL } from '../lib/edge';
-import { getFingerprint } from './games/fingerprint';
 
-export type ExpelMode = 'tarpit' | 'crash' | 'redirect' | 'nxdomain';
+export type ExpelMode = 'limited' | 'restricted';
+export interface Restriction { level: number; until: number | null; reason: string }
 
-/** URL of the expel chain (the Worker 302s in a loop while the penalty lasts). */
-export function expelUrl(fp?: string): string {
-  const f = fp ?? '';
-  return `${EDGE_URL}/api/v6/access/expel${f ? `?fp=${encodeURIComponent(f)}` : ''}`;
-}
+const EVT = 'safqa:restricted';
 
 /** Appeal form for a wrongly-flagged visitor (plain page, no scam patterns). */
 export function appealUrl(fp?: string): string {
@@ -19,17 +16,26 @@ export function appealUrl(fp?: string): string {
   return `${EDGE_URL}/api/v6/access/expel?appeal=1${f ? `&fp=${encodeURIComponent(f)}` : ''}`;
 }
 
-/** Fire the redirect trap: leave the site for the expel chain. */
-export function triggerExpelRedirect(fp?: string): void {
-  try {
-    const f = fp ?? getFingerprint();
-    // location.replace: no history entry back into the site for the trap.
-    location.replace(expelUrl(f));
-  } catch { /* navigation unavailable — the gate stays locked */ }
+/** Ask the gate to show the restriction page (works from anywhere, e.g. the data layer). */
+export function announceRestriction(r: Restriction | null | undefined): void {
+  try { window.dispatchEvent(new CustomEvent<Restriction | null>(EVT, { detail: r ?? null })); } catch { /* no window */ }
 }
 
-/** Act on an expel mode returned by any gate/games response. Returns true if it acted. */
-export function handleExpel(mode: string | null | undefined, fp?: string): boolean {
-  if (mode === 'redirect') { triggerExpelRedirect(fp); return true; }
+export function onRestriction(fn: (r: Restriction | null) => void): () => void {
+  const h = (e: Event) => fn((e as CustomEvent<Restriction | null>).detail ?? null);
+  window.addEventListener(EVT, h);
+  return () => window.removeEventListener(EVT, h);
+}
+
+/** Act on any gate/games response: true when the visitor is now restricted. */
+export function handleExpel(mode: string | null | undefined, r?: Restriction | null): boolean {
+  if (mode === 'restricted') { announceRestriction(r ?? null); return true; }
   return false;
+}
+
+export function fmtUntil(ms: number | null): string {
+  if (ms == null) return '';
+  try {
+    return new Intl.DateTimeFormat('ar-EG', { timeZone: 'Africa/Cairo', weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' }).format(new Date(ms));
+  } catch { return new Date(ms).toLocaleString(); }
 }
