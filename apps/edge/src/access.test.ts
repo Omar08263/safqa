@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
-import { cairoTime, clampDurationMin, codeHash, codeJwtTtlSec, codeUsable, gkDailyLeft, gkProgress, looksLikeMetaReply, parseDurationMin } from './access';
+import { cairoTime, clampDurationMin, codeHash, codeJwtTtlSec, codeUsable, gkDailyLeft, gkProgress, looksLikeMetaReply, parseDurationMin, _testHandlers } from './access';
 import { parseCfg } from './gate';
+import { FakeDb, fakeCtx, fakeEnv } from './test-fake-db';
+import { verifyJwt } from './util';
 
 describe('access codes: durations', () => {
   it('parses every preset', () => {
@@ -106,5 +108,95 @@ describe('gatekeeper: persuasion points (old gate, restored 2026-12-08)', () => 
     expect(looksLikeMetaReply('مش مقتنع لسه. قولي بالتفصيل: بتدوّر على إيه بالظبط، وميزانيتك كام؟')).toBe(false);
     expect(looksLikeMetaReply('عايز أقارن سعر آيفون 15 بين أمازون ونون قبل ما أشتري الأسبوع ده')).toBe(false);
     expect(looksLikeMetaReply('اللابتوب اللي بدور عليه Lenovo IdeaPad بمعالج Ryzen 5 وسعره حوالي 30 ألف')).toBe(false);
+  });
+});
+
+describe('guard v2: gatekeeper points + path lock (handler level, fake Workers AI judge)', () => {
+  const FP = 'fnv0123456789abcdef';
+  const IP = '203.0.113.7';
+  const SECRET = 'test-secret-for-games-only';
+  const run = (fn: (c: any) => Promise<unknown>, ctx: any): Promise<any> => fn(ctx) as Promise<any>;
+  const choose = (env: any, path: string) => run(_testHandlers.choosePathHandler, fakeCtx(env, 'POST', '/api/v6/access/path', { fp: FP, path }));
+  const MSG = 'بدوّر على لابتوب Lenovo IdeaPad بمعالج Ryzen 5 وذاكرة 16 جيجا وميزانية 30 ألف جنيه لابنتي في الجامعة.';
+  // Fake Workers AI: odd calls are the judge verdict, even calls the spoken line.
+  const fakeAI = (judgeScore: number) => {
+    let calls = 0;
+    return {
+      run: async () => {
+        calls += 1;
+        return calls % 2 === 1
+          ? { response: JSON.stringify({ score: judgeScore }) }
+          : { response: 'مش مقتنع لسه، قولي تفاصيل أكتر عن اللي بتدوّر عليه وميزانيتك.' };
+      },
+    };
+  };
+  const gk = (env: any, content: string) => run(_testHandlers.gatekeeper, fakeCtx(env, 'POST', '/api/v6/access/gatekeeper', { fp: FP, messages: [{ role: 'user', content }] }));
+
+  it('no path chosen → path_required; wrong path → path_locked (server-enforced)', async () => {
+    const db = new FakeDb();
+    const env = fakeEnv(db, { AI: fakeAI(10) });
+    const r1 = await gk(env, MSG);
+    expect(r1.ok).toBe(false);
+    expect(r1.code).toBe('path_required');
+    await choose(env, 'games');
+    const r2 = await gk(env, MSG);
+    expect(r2.ok).toBe(false);
+    expect(r2.code).toBe('path_locked');
+  });
+
+  it('a 10/10 message earns 4 points; five excellent messages grant a real session', async () => {
+    const db = new FakeDb();
+    const env = fakeEnv(db, { AI: fakeAI(10) });
+    await choose(env, 'guard');
+    let r: any;
+    for (let i = 0; i < 5; i++) {
+      r = await gk(env, MSG);
+      expect(r.ok).toBe(true);
+    }
+    expect(r.progress).toBe(20);
+    expect(r.granted).toBe(true);
+    const claims = await verifyJwt<{ typ?: string; sandbox?: number }>(r.token, SECRET);
+    expect(claims?.typ).toBe('gate');
+    expect(claims?.sandbox).toBeUndefined();
+    // The grant spent the balance: the stored balance is 0 again.
+    const { resolveIdentity } = await import('./identity');
+    const ik = await (await import('./gate')).ipKey(env as never, new Request('https://edge.test/', { headers: { 'cf-connecting-ip': IP } }));
+    expect((await resolveIdentity(env, FP, ik)).points).toBe(0);
+  });
+
+  it('a 7/10 message earns 1 point; below 7 earns 0', async () => {
+    const db = new FakeDb();
+    const env = fakeEnv(db, { AI: fakeAI(7) });
+    await choose(env, 'guard');
+    const r = await gk(env, MSG);
+    expect(r.score).toBe(7);
+    expect(r.points).toBe(1);
+    expect(r.progress).toBe(1);
+    expect(r.granted).toBeUndefined();
+  });
+
+  it('the 8/day cap still applies (9th message capped)', async () => {
+    const db = new FakeDb();
+    const env = fakeEnv(db, { AI: fakeAI(2) });
+    await choose(env, 'guard');
+    let r: any;
+    for (let i = 0; i < 9; i++) r = await gk(env, MSG);
+    expect(r.capped).toBe(true);
+    expect(r.left).toBe(0);
+  });
+
+  it('a valid code from Omar bypasses the lock; a wrong code respects it', async () => {
+    const db = new FakeDb();
+    const env = fakeEnv(db);
+    const now = Math.floor(Date.now() / 1000);
+    const hash = await codeHash({ JWT_SECRET: SECRET }, 'SAFQA-TEST-CODE-1234');
+    db.accessCodes.push({ id: 'ac-test-1', code_hash: hash, prefix: 'SAFQA-TEST', label: '', src: 'admin', expires_at: now + 3600, max_uses: null, uses: 0, revoked: 0, created_at: now, created_by: 'admin' });
+    await choose(env, 'games');
+    const ok = await run(_testHandlers.verifyCode, fakeCtx(env, 'POST', '/api/v6/access/verify', { code: 'SAFQA-TEST-CODE-1234', fp: FP }));
+    expect(ok.ok).toBe(true);
+    expect(ok.token).toBeTruthy();
+    const claims = await verifyJwt<{ typ?: string }>(ok.token, SECRET);
+    expect(claims?.typ).toBe('gate');
+    await expect(run(_testHandlers.verifyCode, fakeCtx(env, 'POST', '/api/v6/access/verify', { code: 'SAFQA-WRONG-CODE-0000', fp: FP }))).rejects.toMatchObject({ code: 'path_locked' });
   });
 });

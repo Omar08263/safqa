@@ -8,6 +8,7 @@
 // قديمة (2019) وهو لا يعرف. زر تظلم («أنا مش روبوت») يرفع الحالة لمراجعة عمر.
 // لا جمع بيانات شخصية — البصمة hash مجهول الهوية فقط.
 import { villainLine, type VillainCtx } from './guard-lines';
+import { applyTamperPenalty, clearPathLock, setBanState } from './identity';
 import { bump, countOf } from './gate';
 import { cairoDay, fail, signJwt, uid, verifyJwt, type Env } from './util';
 
@@ -143,6 +144,13 @@ export async function recordViolation(env: Env, fp: unknown, ip: string, kind: A
     await env.DB.prepare(
       'INSERT INTO abuse_flags (fp_hash, ip_hash, level, violations, seq_no, reason, banned_until, first_seen, last_seen, appeal_status, fake_win) VALUES (?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(fp_hash) DO UPDATE SET ip_hash=excluded.ip_hash, level=excluded.level, violations=excluded.violations, seq_no=excluded.seq_no, reason=excluded.reason, banned_until=excluded.banned_until, last_seen=excluded.last_seen, fake_win=excluded.fake_win',
     ).bind(flag.fp_hash, flag.ip_hash, flag.level, flag.violations, flag.seq_no, flag.reason, flag.banned_until, flag.first_seen, flag.last_seen, flag.appeal_status, flag.fake_win).run();
+    // Guard v2: tamper deducts 5 points on top of the escalation, and the ban
+    // state mirrors onto the union identity rows (admin «دفتر الحارس» view).
+    const anonFp = f === 'anon' ? '' : f;
+    if (kind === 'tamper' || kind === 'injection' || kind === 'honeypot' || kind === 'speed' || kind === 'automation') {
+      await applyTamperPenalty(env, anonFp, ip).catch(() => undefined);
+    }
+    await setBanState(env, anonFp, ip, { level: flag.level, bannedUntil: flag.banned_until, violations: flag.violations }).catch(() => undefined);
     return flag;
   } catch {
     return null;
@@ -212,19 +220,42 @@ export async function listAbuse(env: Env): Promise<{ flags: Flag[]; events: { id
   return { flags: flags.results ?? [], events: events.results ?? [], appeals: appeals.results ?? [], demons: demons.results ?? [] };
 }
 
-export async function reviewAbuse(env: Env, fp: string, action: string): Promise<{ ok: true; action: string }> {
-  if (!fpValid(fp)) fail(400, 'bad_fp', 'بصمة غير صالحة');
+export async function reviewAbuse(env: Env, fp: string, action: string, ip = ''): Promise<{ ok: true; action: string }> {
+  // Guard v2: an identity row may be fp-only or ip-only (the admin «دفتر
+  // الحارس» lists both). fp actions keep the old abuse_flags enforcement;
+  // ip-only actions touch the union identity only (path lock / ban mirror).
+  if (!fpValid(fp) && !ip) fail(400, 'bad_fp', 'بصمة غير صالحة');
   const now = Math.floor(Date.now() / 1000);
+  if (!fpValid(fp)) {
+    if (action === 'path-clear') {
+      await clearPathLock(env, '', ip);
+    } else if (action === 'ban') {
+      await setBanState(env, '', ip, { level: 3, bannedUntil: now + COOLDOWN_30D, violations: 0 }).catch(() => undefined);
+    } else if (action === 'unban') {
+      await setBanState(env, '', ip, { level: 0, bannedUntil: 0, violations: 0 }).catch(() => undefined);
+    } else {
+      fail(400, 'bad_action', 'إجراء غير معروف');
+    }
+    return { ok: true, action };
+  }
+  const cur = await getFlag(env, fp, '').catch(() => null);
   if (action === 'clear') {
     await env.DB.prepare('DELETE FROM abuse_flags WHERE fp_hash=?').bind(fp).run();
     await env.DB.prepare("UPDATE appeals SET status='approved', reviewed_at=? WHERE fp_hash=? AND status='pending'").bind(now, fp).run().catch(() => undefined);
+    await setBanState(env, fp, '', { level: 0, bannedUntil: 0, violations: 0 }).catch(() => undefined);
   } else if (action === 'ban') {
     await env.DB.prepare('UPDATE abuse_flags SET level=3, banned_until=? WHERE fp_hash=?').bind(now + COOLDOWN_30D, fp).run();
+    await setBanState(env, fp, '', { level: 3, bannedUntil: now + COOLDOWN_30D, violations: cur?.violations ?? 0 }).catch(() => undefined);
   } else if (action === 'unban') {
     await env.DB.prepare('UPDATE abuse_flags SET level=0, banned_until=0 WHERE fp_hash=?').bind(fp).run();
+    await setBanState(env, fp, '', { level: 0, bannedUntil: 0, violations: cur?.violations ?? 0 }).catch(() => undefined);
+  } else if (action === 'path-clear') {
+    // Guard v2: Omar clears the visitor's path lock so they can choose again.
+    await clearPathLock(env, fp, '');
   } else if (action === 'appeal-ok') {
     await env.DB.prepare('DELETE FROM abuse_flags WHERE fp_hash=?').bind(fp).run();
     await env.DB.prepare("UPDATE appeals SET status='approved', reviewed_at=? WHERE fp_hash=? AND status='pending'").bind(now, fp).run().catch(() => undefined);
+    await setBanState(env, fp, '', { level: 0, bannedUntil: 0, violations: 0 }).catch(() => undefined);
   } else if (action === 'appeal-no') {
     await env.DB.prepare("UPDATE appeals SET status='rejected', reviewed_at=? WHERE fp_hash=? AND status='pending'").bind(now, fp).run().catch(() => undefined);
   } else {

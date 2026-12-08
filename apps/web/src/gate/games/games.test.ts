@@ -20,6 +20,16 @@ describe('fingerprint', () => {
     expect(f).toMatch(/^fnv[0-9a-f]{16}$/);
     expect(getFingerprint()).toBe(f);
   });
+  it('ignores any planted localStorage seed (Guard v2: no resettable id)', () => {
+    const store = new Map<string, string>([['safqa.gfp', 'fnvdeadbeefdeadbeef']]);
+    (globalThis as unknown as { localStorage: Storage }).localStorage = {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => { store.set(k, v); },
+      removeItem: (k: string) => { store.delete(k); },
+    } as Storage;
+    expect(getFingerprint()).not.toBe('fnvdeadbeefdeadbeef');
+    expect(getFingerprint()).toMatch(/^fnv[0-9a-f]{16}$/);
+  });
 });
 
 describe('expel urls', () => {

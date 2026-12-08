@@ -19,15 +19,17 @@ type GuessRes = {
   correct: boolean; exact?: boolean; lowest?: number; cheapest?: string;
   line: string; token?: string; ttlMin?: number;
   demon?: DemonLine; expel?: ExpelMode; done?: boolean; blocked?: boolean;
+  points?: number; balance?: number; target?: number;
 };
 
 const egp = (n: number) => `${Math.round(n).toLocaleString('en-US')} جنيه`;
 const STORE_AR: Record<string, string> = { 'amazon-eg': 'أمازون', noon: 'نون' };
 
-export function PriceChallenge({ onWin, onDemon, onExpel }: {
+export function PriceChallenge({ onWin, onDemon, onExpel, onPoints }: {
   onWin: (token: string, ttlMin: number, expiresAt: number) => void;
   onDemon: (d: DemonLine) => void;
   onExpel: (mode: ExpelMode) => void;
+  onPoints: (points: number, balance: number) => void;
 }) {
   const [ch, setCh] = useState<Challenge | null>(null);
   const [guess, setGuess] = useState('');
@@ -56,6 +58,7 @@ export function PriceChallenge({ onWin, onDemon, onExpel }: {
       const r = await postGame<GuessRes>('/api/v6/access/price-challenge', body);
       if (r.expel === 'redirect' || r.expel === 'crash' || r.expel === 'nxdomain') { onExpel(r.expel); return; }
       if (r.demon) onDemon(r.demon);
+      if (typeof r.points === 'number' && typeof r.balance === 'number') onPoints(r.points, r.balance);
       setRes(r);
       if (r.correct) playWinFanfare();
     } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
@@ -67,7 +70,7 @@ export function PriceChallenge({ onWin, onDemon, onExpel }: {
   return (
     <div className="gm-game">
       <div className="gm-game-title-row"><p className="gm-game-title">💰 تحدّي الحارس</p><SoundToggle /></div>
-      <p className="gm-game-sub">منتج حقيقي من الكتالوج — خمّن صح تكسب 30 دقيقة. تحدٍّ واحد في اليوم.</p>
+      <p className="gm-game-sub">منتج حقيقي من الكتالوج — خمّن صح تكسب 6 نقاط. تحدٍّ واحد في اليوم.</p>
       <div className="gm-price-card">
         {ch.product.image && <img className="gm-price-img" src={ch.product.image} alt={ch.product.title} loading="lazy" onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }} />}
         <p className="gm-price-title">{ch.product.title}</p>
@@ -80,6 +83,14 @@ export function PriceChallenge({ onWin, onDemon, onExpel }: {
           <p className="gm-result-line">{res.line}</p>
           <p className="gm-result-prize">🎉 صح! كسبت دخول 30 دقيقة!</p>
           <button type="button" className="gt-btn gold" onClick={() => onWin(res.token!, res.ttlMin ?? 30, Date.now() + (res.ttlMin ?? 30) * 60_000)}>✨ افتح البوابة</button>
+        </div>
+      ) : res?.correct && typeof res.points === 'number' ? (
+        <div className="gm-result">
+          <Confetti />
+          <p className="gm-result-line">{res.line}</p>
+          <p className="gm-result-prize">🎉 صح! +{res.points} نقاط — رصيدك {res.balance ?? 0}/20</p>
+          {typeof res.lowest === 'number' && <p className="gm-note">أرخص سعر: {egp(res.lowest)}</p>}
+          {res.cheapest && <p className="gm-note">الأرخص: {STORE_AR[res.cheapest] ?? res.cheapest}</p>}
         </div>
       ) : (
         <>

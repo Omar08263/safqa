@@ -9,13 +9,14 @@ import { Confetti, getGame, postGame } from './shared';
 import { playClick, playWinFanfare } from './sounds';
 import { SoundToggle } from './SoundToggle';
 
-type RiddleIssue = { id: string; q: string; day: string; attemptsLeft: number; done?: boolean };
-type RiddleRes = { correct: boolean; attemptsLeft: number; line: string; token?: string; ttlMin?: number; demon?: DemonLine; expel?: ExpelMode; done?: boolean; blocked?: boolean };
+type RiddleIssue = { id: string; q: string; day: string; attemptsLeft: number; done?: boolean; points?: number; target?: number };
+type RiddleRes = { correct: boolean; attemptsLeft: number; line: string; token?: string; ttlMin?: number; demon?: DemonLine; expel?: ExpelMode; done?: boolean; blocked?: boolean; points?: number; balance?: number; target?: number; alreadyWon?: boolean };
 
-export function Riddle({ onWin, onDemon, onExpel }: {
+export function Riddle({ onWin, onDemon, onExpel, onPoints }: {
   onWin: (token: string, ttlMin: number, expiresAt: number) => void;
   onDemon: (d: DemonLine) => void;
   onExpel: (mode: ExpelMode) => void;
+  onPoints: (points: number, balance: number) => void;
 }) {
   const [issue, setIssue] = useState<RiddleIssue | null>(null);
   const [shown, setShown] = useState('');
@@ -56,6 +57,7 @@ export function Riddle({ onWin, onDemon, onExpel }: {
       const r = await postGame<RiddleRes>('/api/v6/access/riddle', { fp: getFingerprint(), id: issue.id, answer: a });
       if (r.expel === 'redirect' || r.expel === 'crash' || r.expel === 'nxdomain') { onExpel(r.expel); return; }
       if (r.demon) onDemon(r.demon);
+      if (typeof r.points === 'number' && typeof r.balance === 'number') onPoints(r.points, r.balance);
       setRes(r);
       if (r.correct) playWinFanfare();
       if (!r.correct) setAnswer('');
@@ -68,7 +70,7 @@ export function Riddle({ onWin, onDemon, onExpel }: {
   return (
     <div className="gm-game">
       <div className="gm-game-title-row"><p className="gm-game-title">🧩 لغز الحارس</p><SoundToggle /></div>
-      <p className="gm-game-sub">لغز جديد كل يوم — 3 محاولات، والحل الصح يكسبك 30 دقيقة.</p>
+      <p className="gm-game-sub">لغز جديد كل يوم — 3 محاولات، والحل الصح يكسبك 7 نقاط.</p>
       <p className="gm-riddle" aria-live="polite">{shown}<span className="gm-caret" aria-hidden="true">▌</span></p>
       {res?.correct && res.token ? (
         <div className="gm-result">
@@ -76,6 +78,12 @@ export function Riddle({ onWin, onDemon, onExpel }: {
           <p className="gm-result-line">{res.line}</p>
           <p className="gm-result-prize">🎉 صح! كسبت دخول 30 دقيقة!</p>
           <button type="button" className="gt-btn gold" onClick={() => onWin(res.token!, res.ttlMin ?? 30, Date.now() + (res.ttlMin ?? 30) * 60_000)}>✨ افتح البوابة</button>
+        </div>
+      ) : res?.correct && typeof res.points === 'number' ? (
+        <div className="gm-result">
+          <Confetti />
+          <p className="gm-result-line">{res.line}</p>
+          <p className="gm-result-prize">🎉 صح! +{res.points} نقاط — رصيدك {res.balance ?? 0}/20</p>
         </div>
       ) : (
         <>
