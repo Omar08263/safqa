@@ -1,6 +1,8 @@
 // Abuse engine — pure rules (levels, cooldowns, hack detection, expulsion modes).
 import { describe, expect, it } from 'vitest';
-import { COOLDOWN_24H, COOLDOWN_30D, COOLDOWN_FOREVER, COOLDOWN_WEEK, cooldownFor, expelMode, fpValid, isBlocked, levelFor, looksLikeHack, wheelRigged, type Flag } from './abuse';
+import { COOLDOWN_24H, COOLDOWN_30D, COOLDOWN_FOREVER, COOLDOWN_WEEK, cooldownFor, expelMode, fpValid, ipBanThresholdMet, isBlocked, levelFor, looksLikeHack, recordViolation, wheelRigged, type Flag } from './abuse';
+import { resolveIdentity } from './identity';
+import { FakeDb, fakeEnv } from './test-fake-db';
 
 const flag = (over: Partial<Flag>): Flag => ({
   fp_hash: 'fnv0123456789abcdef', ip_hash: 'iphash0123456789abcdef', level: 1, violations: 1,
@@ -68,5 +70,60 @@ describe('fingerprint validity', () => {
     expect(fpValid('has space in it 123456')).toBe(false);
     expect(fpValid('')).toBe(false);
     expect(fpValid(undefined)).toBe(false);
+  });
+});
+
+describe('recordViolation — IP mirror threshold (DESIGN.md §3)', () => {
+  // One fp's tamper must not poison the shared IP; the IP row mirrors only
+  // at level 3+ or after ≥3 distinct fps violate from that IP in 24h.
+  // (Regression: 2026-12-08 one test tamper fused a 7-day ban onto two
+  // shared egress IPs via the old linkedIds mirror.)
+  const IP = 'iphash-shared-00000001';
+  const FP_A = 'fnvAAAAAAAAAAAAAAAA';
+  const FP_B = 'fnvBBBBBBBBBBBBBBBB';
+  const FP_C = 'fnvCCCCCCCCCCCCCCCC';
+
+  it('one tamper: fp flagged, IP identity row stays clean', async () => {
+    const db = new FakeDb();
+    const env = fakeEnv(db) as any;
+    const flag = await recordViolation(env, FP_A, IP, 'tamper', 'test');
+    expect(flag?.level).toBe(1);
+    expect(db.identities.get(`ip:${IP}`)?.ban_level ?? 0).toBe(0);
+    expect(db.identities.get(`fp:${FP_A}`)?.ban_level).toBe(1);
+    // …and the union still shows the fp's own ban.
+    expect((await resolveIdentity(env, FP_A, IP)).banLevel).toBe(1);
+    expect((await resolveIdentity(env, FP_B, IP)).banLevel).toBe(0);
+  });
+  it('three distinct fps tampering from one IP in 24h mirrors the ban to the IP row', async () => {
+    const db = new FakeDb();
+    const env = fakeEnv(db) as any;
+    await recordViolation(env, FP_A, IP, 'tamper', 'test');
+    await recordViolation(env, FP_B, IP, 'tamper', 'test');
+    expect(db.identities.get(`ip:${IP}`)?.ban_level ?? 0).toBe(0);
+    await recordViolation(env, FP_C, IP, 'tamper', 'test');
+    // The abuse engine counts violations per IP (getFlag's byIp lookup), so
+    // the 3rd distinct fp's flag is already level 3 — and that mirrors.
+    expect(db.identities.get(`ip:${IP}`)?.ban_level).toBe(3);
+  });
+  it('one fp tampering three times reaches level 3 and mirrors to the IP row', async () => {
+    const db = new FakeDb();
+    const env = fakeEnv(db) as any;
+    await recordViolation(env, FP_A, IP, 'tamper', 'test');
+    await recordViolation(env, FP_A, IP, 'tamper', 'test');
+    expect(db.identities.get(`ip:${IP}`)?.ban_level ?? 0).toBe(0);
+    const flag = await recordViolation(env, FP_A, IP, 'tamper', 'test');
+    expect(flag?.level).toBe(3);
+    expect(db.identities.get(`ip:${IP}`)?.ban_level).toBe(3);
+  });
+  it('ipBanThresholdMet: level 3+ always, <3 only with 3 distinct fps in 24h', async () => {
+    const db = new FakeDb();
+    const env = fakeEnv(db) as any;
+    expect(await ipBanThresholdMet(env, IP, 3)).toBe(true);
+    expect(await ipBanThresholdMet(env, IP, 1)).toBe(false);
+    await recordViolation(env, FP_A, IP, 'tamper', 'test');
+    await recordViolation(env, FP_B, IP, 'tamper', 'test');
+    expect(await ipBanThresholdMet(env, IP, 1)).toBe(false);
+    await recordViolation(env, FP_C, IP, 'tamper', 'test');
+    expect(await ipBanThresholdMet(env, IP, 1)).toBe(true);
   });
 });

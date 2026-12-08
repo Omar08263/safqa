@@ -167,11 +167,29 @@ export async function resolveIdentity(env: Env, fp: string, ipHash: string): Pro
     }
     if (r.path_used === 1) pathUsed = true;
     if (r.msgs_day === day) msgsUsed = Math.max(msgsUsed, r.msgs_count);
-    bannedUntil = Math.max(bannedUntil, r.banned_until);
-    banLevel = Math.max(banLevel, r.ban_level);
-    violations = Math.max(violations, r.violations);
   }
   const pathHardened = path != null && (pathUsed || (pathGraceUntil != null && now >= pathGraceUntil));
+  // Ban is NOT union state (DESIGN.md §3 — CGNAT protection): points, path
+  // and the message cap inherit across the union, but a ban belongs to the
+  // fingerprint that earned it — or to an IP only when the IP-level
+  // threshold was met. A clean fingerprint that merely shares the IP must
+  // not be reported banned, and a banned fingerprint must not export its
+  // ban to every IP it was ever seen from. (Enforcement lives in the
+  // abuse engine's abuse_flags; this is the identity response + admin view.)
+  {
+    let directUntil = 0;
+    let directLevel = 0;
+    let directViolations = 0;
+    for (const r of rows) {
+      if (r.id !== fpId(fp) && r.id !== ipId(ipHash)) continue;
+      directUntil = Math.max(directUntil, r.banned_until);
+      directLevel = Math.max(directLevel, r.ban_level);
+      directViolations = Math.max(directViolations, r.violations);
+    }
+    bannedUntil = directUntil;
+    banLevel = directLevel;
+    violations = directViolations;
+  }
   return {
     fp, ipHash, points, path, pathExpiresAt, pathGraceUntil, pathUsed, pathHardened,
     msgsLeft: Math.max(0, GK_MSG_CAP - msgsUsed), msgsUsed,
@@ -340,16 +358,44 @@ export async function clearPathLock(env: Env, fp: string, ipHash: string): Promi
   }
 }
 
-/** Mirror the abuse-engine ban state onto the identity rows (admin view). */
-export async function setBanState(env: Env, fp: string, ipHash: string, ban: { level: number; bannedUntil: number; violations: number }): Promise<void> {
-  const id = await touchIdentity(env, fp, ipHash);
+/** Mirror the abuse-engine ban state onto the identity rows (admin view).
+ *
+ * Writes ONLY to the named rows: the fp row, and the ip row only when
+ * `mirrorIp` is set. An IP-level ban needs the DESIGN.md §3 threshold
+ * (level 3+, or ≥3 distinct violating fingerprints from that IP in 24h),
+ * so one fingerprint's tamper never poisons a shared CGNAT / proxy IP —
+ * and never every row that fingerprint was ever linked to (the old code
+ * wrote the ban to all `linkedIds`, which fused one test tamper into a
+ * 7-day ban on two shared egress IPs, 2026-12-08).
+ *
+ * A ban (level > 0) never lowers a higher ban already on the row; a
+ * clear (level 0, bannedUntil 0) writes zeros explicitly. */
+export async function setBanState(
+  env: Env,
+  fp: string,
+  ipHash: string,
+  ban: { level: number; bannedUntil: number; violations: number },
+  opts?: { mirrorIp?: boolean },
+): Promise<void> {
   const now = nowSec();
-  const ids = new Set<string>([...id.linkedIds, fp ? fpId(fp) : '', ipHash ? ipId(ipHash) : ''].filter(Boolean));
+  const ids: string[] = [];
+  if (fp) ids.push(fpId(fp));
+  if (ipHash && opts?.mirrorIp) ids.push(ipId(ipHash));
+  if (!ids.length) return;
+  // Ensure the target rows exist (also creates the fp↔ip link).
+  await touchIdentity(env, fp, ipHash).catch(() => undefined);
+  const clearing = ban.level === 0 && ban.bannedUntil === 0;
   for (const rowId of ids) {
     const row = (await getRow(env, rowId)) ?? blankRow(rowId, rowId.startsWith('ip:') ? 'ip' : 'fp', now);
-    row.ban_level = ban.level;
-    row.banned_until = ban.bannedUntil;
-    row.violations = ban.violations;
+    if (clearing) {
+      row.banned_until = 0;
+      row.ban_level = 0;
+      row.violations = ban.violations;
+    } else {
+      row.banned_until = Math.max(row.banned_until ?? 0, ban.bannedUntil);
+      row.ban_level = Math.max(row.ban_level ?? 0, ban.level);
+      row.violations = Math.max(row.violations ?? 0, ban.violations);
+    }
     row.updated_at = now;
     await upsertRow(env, row).catch(() => undefined);
   }

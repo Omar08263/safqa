@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import {
   GK_MSG_CAP, POINTS_TARGET, addPoints, applyTamperPenalty, choosePath, clearPathLock,
   countGuardMessage, enforcePath, markPathUsed, pointsForGame, pointsForScore,
-  refundGuardMessage, resolveIdentity, spendPointsForGrant, touchIdentity,
+  refundGuardMessage, resolveIdentity, setBanState, spendPointsForGrant, touchIdentity,
 } from './identity';
 import { FakeDb, fakeEnv } from './test-fake-db';
 
@@ -193,5 +193,56 @@ describe('path lock', () => {
     expect((await resolveIdentity(env, FP1, IP1)).path).toBeNull();
     const c = await choosePath(env, FP1, IP1, 'guard');
     expect(c.ok).toBe(true);
+  });
+});
+
+describe('ban mirror (Guard v2 IP threshold — DESIGN.md §3)', () => {
+  const BAN = { level: 2, bannedUntil: 1797311783, violations: 2 };
+  it('one fingerprint\'s ban lands on the fp row only — the shared IP row stays clean', async () => {
+    const db = new FakeDb();
+    const env = fakeEnv(db) as any;
+    await setBanState(env, FP1, IP1, BAN);
+    const fpRow = db.identities.get(`fp:${FP1}`);
+    expect(fpRow?.ban_level).toBe(2);
+    expect(fpRow?.banned_until).toBe(1797311783);
+    const ipRow = db.identities.get(`ip:${IP1}`);
+    expect(ipRow?.ban_level ?? 0).toBe(0);
+    expect(ipRow?.banned_until ?? 0).toBe(0);
+    // The union still reports the fp's own ban (max over linked rows).
+    expect((await resolveIdentity(env, FP1, IP1)).banLevel).toBe(2);
+    // …but a different fingerprint from the same IP is NOT banned.
+    expect((await resolveIdentity(env, FP2, IP1)).banLevel).toBe(0);
+  });
+  it('mirrorIp writes the IP row too (explicit IP ban)', async () => {
+    const db = new FakeDb();
+    const env = fakeEnv(db) as any;
+    await setBanState(env, FP1, IP1, BAN, { mirrorIp: true });
+    expect(db.identities.get(`ip:${IP1}`)?.ban_level).toBe(2);
+    expect((await resolveIdentity(env, FP2, IP1)).banLevel).toBe(2);
+  });
+  it('a ban never lowers a higher ban already on the row', async () => {
+    const db = new FakeDb();
+    const env = fakeEnv(db) as any;
+    await setBanState(env, FP1, IP1, { level: 3, bannedUntil: 1799292379, violations: 4 });
+    await setBanState(env, FP1, IP1, BAN);
+    expect(db.identities.get(`fp:${FP1}`)?.ban_level).toBe(3);
+    expect(db.identities.get(`fp:${FP1}`)?.banned_until).toBe(1799292379);
+  });
+  it('a clear actually zeroes the mirror (unban works)', async () => {
+    const db = new FakeDb();
+    const env = fakeEnv(db) as any;
+    await setBanState(env, FP1, IP1, BAN);
+    expect((await resolveIdentity(env, FP1, IP1)).banLevel).toBe(2);
+    await setBanState(env, FP1, IP1, { level: 0, bannedUntil: 0, violations: 0 });
+    expect((await resolveIdentity(env, FP1, IP1)).banLevel).toBe(0);
+    expect((await resolveIdentity(env, FP1, IP1)).bannedUntil).toBe(0);
+  });
+  it('an ip-only clear zeroes the IP row without touching the fp row', async () => {
+    const db = new FakeDb();
+    const env = fakeEnv(db) as any;
+    await setBanState(env, FP1, IP1, BAN, { mirrorIp: true });
+    await setBanState(env, '', IP1, { level: 0, bannedUntil: 0, violations: 0 }, { mirrorIp: true });
+    expect(db.identities.get(`ip:${IP1}`)?.ban_level).toBe(0);
+    expect(db.identities.get(`fp:${FP1}`)?.ban_level).toBe(2);
   });
 });

@@ -68,6 +68,13 @@ export class FakeDb {
       rows.sort((x, y) => Number(y.level) - Number(x.level));
       return (rows[0] ?? null) as T | null;
     }
+    if (s.startsWith('SELECT COUNT(*) AS n FROM abuse_flags WHERE ip_hash=?')) {
+      const [ip, since] = a as [string, number];
+      const n = [...this.abuseFlags.values()].filter(
+        (r) => r.ip_hash === ip && Number(r.last_seen) >= since && Number(r.violations) > 0,
+      ).length;
+      return { n } as T;
+    }
     if (s.startsWith('SELECT * FROM guard_identities WHERE id=?')) {
       return (this.identities.get(String(a[0])) ?? null) as T | null;
     }

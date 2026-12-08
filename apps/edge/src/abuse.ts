@@ -122,6 +122,24 @@ export async function tarpitIfNeeded(flag: Flag | null, nowSec = Math.floor(Date
   if (expelMode(flag, nowSec) === 'tarpit') await sleep(TARPIT_MS);
 }
 
+/** Guard v2 — does this IP deserve an IP-level ban in the identity mirror?
+ * DESIGN.md §3: level 3+ on the flag, or ≥3 distinct violating fingerprints
+ * from that IP in the last 24h. One fingerprint's tamper must never poison
+ * a shared CGNAT / proxy IP. (Enforcement stays in `getFlag`, whose byIp
+ * lookup already applies the highest fp-level on the IP; this gate is only
+ * about what the identity mirror — the admin «دفتر الحارس» view — records.) */
+export async function ipBanThresholdMet(env: Env, ip: string, level: number): Promise<boolean> {
+  if (level >= 3) return true;
+  try {
+    const row = await env.DB.prepare(
+      'SELECT COUNT(*) AS n FROM abuse_flags WHERE ip_hash=? AND last_seen>=? AND violations>0',
+    ).bind(ip, Math.floor(Date.now() / 1000) - 86400).first<{ n: number }>();
+    return (row?.n ?? 0) >= 3;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Record one violation and escalate. Returns the updated flag. Never throws —
  * a logging failure must not break the game flow.
@@ -145,12 +163,15 @@ export async function recordViolation(env: Env, fp: unknown, ip: string, kind: A
       'INSERT INTO abuse_flags (fp_hash, ip_hash, level, violations, seq_no, reason, banned_until, first_seen, last_seen, appeal_status, fake_win) VALUES (?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(fp_hash) DO UPDATE SET ip_hash=excluded.ip_hash, level=excluded.level, violations=excluded.violations, seq_no=excluded.seq_no, reason=excluded.reason, banned_until=excluded.banned_until, last_seen=excluded.last_seen, fake_win=excluded.fake_win',
     ).bind(flag.fp_hash, flag.ip_hash, flag.level, flag.violations, flag.seq_no, flag.reason, flag.banned_until, flag.first_seen, flag.last_seen, flag.appeal_status, flag.fake_win).run();
     // Guard v2: tamper deducts 5 points on top of the escalation, and the ban
-    // state mirrors onto the union identity rows (admin «دفتر الحارس» view).
+    // state mirrors onto the union identity rows (admin «دفتر الحارس» view) —
+    // but the IP row only when the IP-level threshold is met (DESIGN.md §3),
+    // so one fingerprint's tamper never bans a whole shared IP.
     const anonFp = f === 'anon' ? '' : f;
     if (kind === 'tamper' || kind === 'injection' || kind === 'honeypot' || kind === 'speed' || kind === 'automation') {
       await applyTamperPenalty(env, anonFp, ip).catch(() => undefined);
     }
-    await setBanState(env, anonFp, ip, { level: flag.level, bannedUntil: flag.banned_until, violations: flag.violations }).catch(() => undefined);
+    const mirrorIp = await ipBanThresholdMet(env, ip, flag.level).catch(() => false);
+    await setBanState(env, anonFp, ip, { level: flag.level, bannedUntil: flag.banned_until, violations: flag.violations }, { mirrorIp }).catch(() => undefined);
     return flag;
   } catch {
     return null;
@@ -230,9 +251,10 @@ export async function reviewAbuse(env: Env, fp: string, action: string, ip = '')
     if (action === 'path-clear') {
       await clearPathLock(env, '', ip);
     } else if (action === 'ban') {
-      await setBanState(env, '', ip, { level: 3, bannedUntil: now + COOLDOWN_30D, violations: 0 }).catch(() => undefined);
+      // Explicit IP ban by Omar — writes to that IP row only.
+      await setBanState(env, '', ip, { level: 3, bannedUntil: now + COOLDOWN_30D, violations: 0 }, { mirrorIp: true }).catch(() => undefined);
     } else if (action === 'unban') {
-      await setBanState(env, '', ip, { level: 0, bannedUntil: 0, violations: 0 }).catch(() => undefined);
+      await setBanState(env, '', ip, { level: 0, bannedUntil: 0, violations: 0 }, { mirrorIp: true }).catch(() => undefined);
     } else {
       fail(400, 'bad_action', 'إجراء غير معروف');
     }
