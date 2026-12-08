@@ -101,6 +101,57 @@ async function pipeline(env: Env, stmts: StmtLike[], timeoutMs = 10_000): Promis
   return out;
 }
 
+// ---------------------------------------------------------------- request coalescing
+// 2026-12-09: every Turso statement used to be its own HTTPS fetch, i.e. one
+// Workers subrequest. On the free plan (50 subrequests / invocation) the Hub
+// overview fan-out, the */10 cron and hunter batches hit «Too many subrequests»
+// and 500'd. Single statements issued in the same tick (Promise.all fan-outs)
+// are now sent together in ONE /v2/pipeline call. Each statement still gets its
+// own result or error (Hrana keeps processing after a failed request), and
+// order is preserved. Transactions (batch) keep their own direct pipeline.
+type Pending = { stmt: StmtLike; resolve: (r: PipeResult | undefined) => void; reject: (e: unknown) => void };
+const COALESCE_MAX = 24;
+
+async function flushQueue(env: Env, items: Pending[]): Promise<void> {
+  try {
+    const r = await fetch(`${env.TURSO_DB_URL}/v2/pipeline`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${env.TURSO_DB_TOKEN}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ requests: [...items.map((p) => ({ type: 'execute', stmt: { sql: p.stmt.sql, args: p.stmt.args.map(encodeArg) } })), { type: 'close' }] }),
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!r.ok) throw new Error(`turso http ${r.status}: ${(await r.text().catch(() => '')).slice(0, 140)}`);
+    const j = (await r.json()) as { results?: { type?: string; response?: { result?: PipeResult }; error?: { message?: string } }[] };
+    const res = j.results ?? [];
+    items.forEach((p, i) => {
+      const x = res[i];
+      if (!x) p.reject(new Error('turso: missing result'));
+      else if (x.type === 'error') p.reject(new Error(`turso: ${(x.error?.message ?? 'error').slice(0, 200)}`));
+      else p.resolve(x.response?.result);
+    });
+  } catch (e) {
+    for (const p of items) p.reject(e);
+  }
+}
+
+/** Per-adapter coalescer. An adapter lives inside ONE request/invocation (routedDb
+ * is built per request), so a shared fetch never crosses request contexts. */
+export type Coalescer = (stmt: StmtLike) => Promise<PipeResult | undefined>;
+export function makeCoalescer(env: Env): Coalescer {
+  let q: Pending[] | null = null;
+  return (stmt) => new Promise((resolve, reject) => {
+    if (!q) {
+      const mine: Pending[] = [];
+      q = mine;
+      setTimeout(() => {
+        if (q === mine) q = null;
+        for (let i = 0; i < mine.length; i += COALESCE_MAX) void flushQueue(env, mine.slice(i, i + COALESCE_MAX));
+      }, 0);
+    }
+    q.push({ stmt, resolve, reject });
+  });
+}
+
 const toRows = (res: PipeResult): Row[] => res.rows.map((row) => Object.fromEntries(res.cols.map((c, i) => [c.name, decodeVal(row[i])])));
 const metaOf = (res: PipeResult) => ({
   duration: res.query_duration_ms ?? 0,
@@ -114,31 +165,32 @@ const metaOf = (res: PipeResult) => ({
 
 // ---------------------------------------------------------------- Turso adapter (D1-shaped)
 class TursoStmt {
-  constructor(private env: Env, public sql: string, public args: unknown[] = []) {}
-  bind(...a: unknown[]) { return new TursoStmt(this.env, this.sql, a); }
+  constructor(private env: Env, public sql: string, public args: unknown[] = [], private co: Coalescer = makeCoalescer(env)) {}
+  bind(...a: unknown[]) { return new TursoStmt(this.env, this.sql, a, this.co); }
   async first<T = Row>(col?: string): Promise<T | null> {
-    const [res] = await pipeline(this.env, [{ sql: this.sql, args: this.args }]);
+    const res = await this.co({ sql: this.sql, args: this.args });
     const rows = res ? toRows(res) : [];
     const row = rows[0] ?? null;
     return (col ? (row ? (row[col] ?? null) : null) : row) as T | null;
   }
   async all<T = Row>() {
-    const [res] = await pipeline(this.env, [{ sql: this.sql, args: this.args }]);
+    const res = await this.co({ sql: this.sql, args: this.args });
     return { success: true, results: (res ? toRows(res) : []) as T[], meta: res ? metaOf(res) : metaOf({ cols: [], rows: [] }) };
   }
   async run() {
-    const [res] = await pipeline(this.env, [{ sql: this.sql, args: this.args }]);
+    const res = await this.co({ sql: this.sql, args: this.args });
     return { success: true, results: [] as Row[], meta: res ? metaOf(res) : metaOf({ cols: [], rows: [] }) };
   }
   async raw<T = unknown[]>() {
-    const [res] = await pipeline(this.env, [{ sql: this.sql, args: this.args }]);
+    const res = await this.co({ sql: this.sql, args: this.args });
     return (res ? res.rows.map((row) => row.map(decodeVal)) : []) as T[];
   }
 }
 
 export function tursoAdapter(env: Env): D1Database {
+  const co = makeCoalescer(env);
   const db = {
-    prepare: (sql: string) => new TursoStmt(env, sql),
+    prepare: (sql: string) => new TursoStmt(env, sql, [], co),
     batch: async (stmts: TursoStmt[]) => {
       if (!stmts.length) return [];
       // One pipeline = one connection: BEGIN IMMEDIATE … COMMIT is transactional;

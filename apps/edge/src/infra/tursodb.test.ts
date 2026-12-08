@@ -53,3 +53,39 @@ describe('mirrorable', () => {
     expect(mirrorable('SELECT id,title_en,deal_score FROM products')).toBe(false);
   });
 });
+
+describe('request coalescing (one subrequest per tick)', () => {
+  it('statements issued together share ONE pipeline fetch; each gets its own result or error, in order', async () => {
+    const { tursoAdapter } = await import('./tursodb');
+    const calls: { requests: { type: string; stmt?: { sql: string } }[] }[] = [];
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = (async (_u: string, init: { body: string }) => {
+      const body = JSON.parse(init.body);
+      calls.push(body);
+      const results = body.requests.map((r: { type: string; stmt?: { sql: string } }) => {
+        if (r.type === 'close') return { type: 'ok', response: { type: 'close' } };
+        if (r.stmt!.sql.includes('BAD')) return { type: 'error', error: { message: 'no such table: BAD' } };
+        return { type: 'ok', response: { type: 'execute', result: { cols: [{ name: 'v' }], rows: [[{ type: 'text', value: r.stmt!.sql }]] } } };
+      });
+      return new Response(JSON.stringify({ results }), { status: 200 });
+    }) as unknown as typeof fetch;
+    try {
+      const db = tursoAdapter({ TURSO_DB_URL: 'https://t.test', TURSO_DB_TOKEN: 'x' } as never);
+      const [a, b, c] = await Promise.allSettled([
+        db.prepare('SELECT 1').first<{ v: string }>(),
+        db.prepare('SELECT BAD').all(),
+        db.prepare('SELECT 3').bind(1).first<{ v: string }>(),
+      ]);
+      expect(calls.length).toBe(1);
+      expect(calls[0]!.requests.length).toBe(4); // 3 executes + close
+      expect(a.status === 'fulfilled' && a.value?.v).toBe('SELECT 1');
+      expect(b.status).toBe('rejected');
+      expect(c.status === 'fulfilled' && c.value?.v).toBe('SELECT 3');
+      // A later tick is a new pipeline.
+      await db.prepare('SELECT 4').first();
+      expect(calls.length).toBe(2);
+    } finally {
+      globalThis.fetch = realFetch;
+    }
+  });
+});
