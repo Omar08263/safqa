@@ -1,0 +1,450 @@
+// «ألعاب البوابة» — ثلاث طرق لكسب الدخول: عجلة الحارس، لغز الحارس، تحدي الحارس.
+// القاعدة الذهبية: كل نتيجة تُحسم في الخادم فقط — العميل يعرض فقط ما يقرره الخادم.
+// الجوائز جلسات مؤقتة حقيقية عبر آلية الرموز القائمة (30 دقيقة / يوم كامل)؛
+// كود الهدية كود حقيقي لمرة واحدة ليوم واحد يُنشأ في الخادم ويُعرض مرة واحدة.
+// حدود يومية: لفّة واحدة / 3 محاولات لغز / تحدٍّ واحد — بالبصمة + IP معًا.
+// من يتجاوز الحد: عجلته تدور لكنها تتعطل دائمًا على «جرّب تاني بكرة» (بلا إعلان).
+import { hostLine, villainLine } from './guard-lines';
+import { summonDemon, type DemonSummon } from './demon';
+import {
+  expelMode, fpValid, getAbuseStats, getFlag, isBlocked, listAbuse, logDemon, mintSandboxToken,
+  recordViolation, reviewAbuse, tarpitIfNeeded, wheelRigged, type Flag,
+} from './abuse';
+import { codeHash } from './access';
+import { bump, codePrefix, countOf, ipKey, newCode } from './gate';
+import { normalizeAnswer, riddleById, riddleMatches, riddleOfDay } from './riddles';
+import { cairoDay, fail, readJson, signJwt, uid, type Env } from './util';
+
+type Ctx = { env: Env; req: Request; url: URL; p: string[] };
+type On = (method: string, path: string, h: (c: any) => unknown) => void;
+type Deps = { needAdmin: (c: any) => Promise<string> };
+
+const TEMP_MSG = 'في مشكلة مؤقتة — جرّب تاني بعد 5 دقائق';
+const WHEEL_TTL_30 = 30;
+const WHEEL_TTL_DAY = 1440;
+const RIDDLE_ATTEMPTS = 3;
+const FAST_RIDDLE_MS = 1500;
+const FAST_PRICE_MS = 2000;
+const CHALLENGE_TTL_SEC = 600; // 10 minutes to answer
+
+// ---------------- wheel ----------------
+export const WHEEL_SEGMENTS = ['30min', 'lose', '30min', 'gift', 'lose', '1day', 'lose', '30min'] as const;
+export type WheelPrize = '30min' | '1day' | 'gift' | 'lose';
+export const WHEEL_WEIGHTS: Record<WheelPrize, number> = { '30min': 40, '1day': 10, gift: 5, lose: 45 };
+
+/** Weighted pick (pure, injectable RNG for tests). */
+export function pickWheelPrize(rnd: () => number): WheelPrize {
+  const total = 40 + 10 + 5 + 45;
+  const x = rnd() * total;
+  if (x < 40) return '30min';
+  if (x < 50) return '1day';
+  if (x < 55) return 'gift';
+  return 'lose';
+}
+/** A random segment index showing this prize (pure, injectable RNG for tests). */
+export function segmentForPrize(prize: WheelPrize, rnd: () => number): number {
+  const idxs = WHEEL_SEGMENTS.map((s, i) => (s === prize ? i : -1)).filter((i) => i >= 0);
+  return idxs[Math.floor(rnd() * idxs.length)]!;
+}
+/** Target rotation (deg) that lands the pointer on segment i: 5 full spins + center. */
+export function angleForSegment(i: number): number {
+  return 5 * 360 + (360 - (i * 45 + 22.5)) % 360;
+}
+
+async function mintSession(env: Env, src: string, ttlMin: number): Promise<string> {
+  return signJwt({ typ: 'gate', src, jti: uid('gm') }, env.JWT_SECRET, ttlMin * 60);
+}
+
+async function mintGiftCode(env: Env): Promise<{ id: string; code: string }> {
+  const now = Math.floor(Date.now() / 1000);
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const code = newCode();
+    const hash = await codeHash(env, code);
+    const id = uid('ac');
+    try {
+      await env.DB.prepare('INSERT INTO access_codes (id, code_hash, prefix, label, src, expires_at, max_uses, uses, revoked, created_at, created_by) VALUES (?,?,?,?,?,?,?,?,0,?,?)')
+        .bind(id, hash, codePrefix(code), 'هدية عجلة الحارس', 'wheel-gift', now + 86400, 1, 0, now, 'wheel').run();
+      return { id, code };
+    } catch (e) {
+      if (/UNIQUE|unique|constraint/i.test(String(e))) continue;
+      throw e;
+    }
+  }
+  throw new Error('gift mint failed');
+}
+
+type WheelBody = { fp?: string; prize?: unknown; outcome?: unknown; segment?: unknown; force?: unknown; win?: unknown; signals?: { webdriver?: boolean } };
+const TAMPER_FIELDS = ['prize', 'outcome', 'segment', 'force', 'win'];
+
+async function wheel(c: Ctx) {
+  const b = await readJson<WheelBody>(c.req, 4000).catch(() => ({}) as WheelBody);
+  const fp = typeof b.fp === 'string' ? b.fp : '';
+  const ik = await ipKey(c.env, c.req);
+  const flag = await getFlag(c.env, fp, ik);
+  const day = cairoDay();
+  // Tampering: the client dictating the win (fields the real UI never sends).
+  const claimed = TAMPER_FIELDS.map((f) => (b as Record<string, unknown>)[f]).find((v) => v !== undefined);
+  if (claimed !== undefined) {
+    const f2 = await recordViolation(c.env, fp, ik, 'tamper', `wheel claim: ${String(claimed).slice(0, 80)}`, true); // fake win: the sandbox token below is the «prize»
+    const demon = await summonDemon(c.env, 'wheel-tamper', ik, { n: f2?.seq_no }).catch(() => null);
+    if (demon) await logDemon(c.env, fp, ik, 'wheel-tamper', demon.line, demon.live);
+    // Fake prize: a full celebration, then the demon reveals the joke (client
+    // sequences celebration → demon overlay). The token opens the dark room only.
+    const token = await mintSandboxToken(c.env).catch(() => '');
+    return {
+      ok: true, granted: true, token, ttlMin: WHEEL_TTL_30,
+      segment: segmentForPrize('30min', Math.random), prize: '30min', claimed: String(claimed).slice(0, 20),
+      reverse: true, line: villainLine('cheat', f2?.violations ?? 1, { n: f2?.seq_no }),
+      demon: demon ?? undefined,
+    };
+  }
+  if (isBlocked(flag)) {
+    const mode = expelMode(flag);
+    if (mode === 'redirect' || mode === 'crash' || mode === 'nxdomain') {
+      return { ok: true, expel: mode, segment: segmentForPrize('lose', Math.random), prize: 'lose', line: villainLine('cooldown', flag!.violations, { n: flag!.seq_no }) };
+    }
+    return { ok: true, segment: segmentForPrize('lose', Math.random), prize: 'lose', line: villainLine('cooldown', flag!.violations, { n: flag!.seq_no }) };
+  }
+  // Tarpit (level 1): the response is held 30 s and never wins — the site
+  // «barely works» until he leaves on his own.
+  if (expelMode(flag) === 'tarpit') {
+    await tarpitIfNeeded(flag);
+    return { ok: true, segment: segmentForPrize('lose', Math.random), prize: 'lose', line: villainLine('cooldown', flag!.violations, { n: flag!.seq_no }) };
+  }
+  // Automation signal (headless): silent rigged loss, no announcement.
+  if (b.signals?.webdriver === true) {
+    await recordViolation(c.env, fp, ik, 'automation', 'webdriver signal on wheel').catch(() => undefined);
+    return { ok: true, segment: segmentForPrize('lose', Math.random), prize: 'lose', line: hostLine('wheelLose') };
+  }
+  // Daily limit: 1 spin/day per fingerprint AND per IP. Over the limit the wheel
+  // still spins — but always breaks on «try again tomorrow».
+  const nFp = await bump(c.env, `games:wheel:${day}:${fpValid(fp) ? fp : 'anon'}`, 86400).catch(() => 1);
+  const nIp = await bump(c.env, `games:wheel:ip:${day}:${ik}`, 86400).catch(() => 1);
+  const overLimit = nFp > 1 || nIp > 1;
+  const rigged = overLimit || wheelRigged(flag);
+  const prize: WheelPrize = rigged ? 'lose' : pickWheelPrize(Math.random);
+  const segment = segmentForPrize(prize, Math.random);
+  if (prize === 'lose') {
+    const line = flag && flag.level >= 2
+      ? villainLine('brokenWheel', flag.violations, { n: flag.seq_no })
+      : hostLine('wheelLose');
+    return { ok: true, segment, prize, line };
+  }
+  if (prize === 'gift') {
+    try {
+      const g = await mintGiftCode(c.env);
+      return { ok: true, segment, prize, line: hostLine('wheelGift'), code: g.code };
+    } catch {
+      fail(503, 'temp', TEMP_MSG);
+    }
+  }
+  const ttlMin = prize === '1day' ? WHEEL_TTL_DAY : WHEEL_TTL_30;
+  const token = await mintSession(c.env, 'wheel', ttlMin);
+  return { ok: true, segment, prize, line: hostLine(prize === '1day' ? 'wheelWinDay' : 'wheelWin30'), granted: true, token, ttlMin };
+}
+
+// ---------------- riddle ----------------
+async function riddleIssue(c: Ctx) {
+  const fp = c.url.searchParams.get('fp') ?? '';
+  const day = cairoDay();
+  const r = riddleOfDay(day);
+  const used = await countOf(c.env, `games:riddle:${day}:${fpValid(fp) ? fp : 'anon'}`).catch(() => 0);
+  // Server-side issue record (unforgeable issuedAt for the fast-guess check).
+  const now = Math.floor(Date.now() / 1000);
+  try {
+    await c.env.DB.prepare("INSERT OR REPLACE INTO game_challenges (id, fp_hash, game, payload, expires_at, created_at) VALUES (?,?,?,?,?,?)")
+      .bind(`riddle:${day}:${fpValid(fp) ? fp : 'anon'}`, fpValid(fp) ? fp : 'anon', 'riddle', JSON.stringify({ riddleId: r.id, issuedAt: Date.now() }), now + 86400, now).run();
+  } catch { /* best effort */ }
+  return { ok: true, id: r.id, q: r.q, day, attemptsLeft: Math.max(0, RIDDLE_ATTEMPTS - used) };
+}
+
+async function riddleAnswer(c: Ctx) {
+  const b = await readJson<{ fp?: string; id?: string; answer?: string; signals?: { webdriver?: boolean } }>(c.req, 4000).catch(() => ({ fp: '', id: '', answer: '' }));
+  const fp = typeof b.fp === 'string' ? b.fp : '';
+  const ik = await ipKey(c.env, c.req);
+  const flag = await getFlag(c.env, fp, ik);
+  if (isBlocked(flag)) {
+    const mode = expelMode(flag);
+    if (mode === 'redirect' || mode === 'crash' || mode === 'nxdomain') {
+      return { ok: true, correct: false, blocked: true, expel: mode, attemptsLeft: 0, line: villainLine('cooldown', flag!.violations, { n: flag!.seq_no }) };
+    }
+    return { ok: true, correct: false, blocked: true, attemptsLeft: 0, line: villainLine('cooldown', flag!.violations, { n: flag!.seq_no }) };
+  }
+  if (expelMode(flag) === 'tarpit') {
+    await tarpitIfNeeded(flag);
+    return { ok: true, correct: false, attemptsLeft: 0, line: villainLine('cooldown', flag!.violations, { n: flag!.seq_no }) };
+  }
+  const day = cairoDay();
+  const r = riddleById(typeof b.id === 'string' ? b.id : '') ?? riddleOfDay(day);
+  const today = riddleOfDay(day);
+  if (r.id !== today.id) fail(400, 'bad_riddle', 'اللغز ده مش لغز النهارده');
+  // Fast-guess (automation): answered before any human could read the riddle.
+  let issuedAt = 0;
+  try {
+    const row = await c.env.DB.prepare('SELECT payload FROM game_challenges WHERE id=?').bind(`riddle:${day}:${fpValid(fp) ? fp : 'anon'}`).first<{ payload: string }>();
+    if (row) issuedAt = Number(JSON.parse(row.payload).issuedAt ?? 0);
+  } catch { /* ignore */ }
+  const fast = issuedAt > 0 && Date.now() - issuedAt < FAST_RIDDLE_MS;
+  const webdriver = b.signals?.webdriver === true;
+  if (fast || webdriver) {
+    const f2 = await recordViolation(c.env, fp, ik, fast ? 'speed' : 'automation', fast ? 'riddle answer <1.5s after issue' : 'webdriver signal on riddle');
+    let demon: DemonSummon | null = null;
+    let failCount = 1;
+    if (fast) {
+      failCount = await bump(c.env, `games:riddle:fast:${day}:${fpValid(fp) ? fp : 'anon'}`, 86400).catch(() => 1);
+      demon = await summonDemon(c.env, 'riddle-fast', ik, { n: f2?.seq_no, c: failCount }).catch(() => null);
+      if (demon) await logDemon(c.env, fp, ik, 'riddle-fast', demon.line, demon.live);
+    }
+    return { ok: true, correct: false, attemptsLeft: Math.max(0, RIDDLE_ATTEMPTS - (await countOf(c.env, `games:riddle:${day}:${fpValid(fp) ? fp : 'anon'}`).catch(() => 0))), line: villainLine('riddleFast', failCount, { c: failCount }), demon: demon ?? undefined };
+  }
+  const nFp = await bump(c.env, `games:riddle:${day}:${fpValid(fp) ? fp : 'anon'}`, 86400).catch(() => 1);
+  const nIp = await bump(c.env, `games:riddle:ip:${day}:${ik}`, 86400).catch(() => 1);
+  const used = Math.max(nFp, nIp);
+  if (used > RIDDLE_ATTEMPTS) {
+    return { ok: true, correct: false, done: true, attemptsLeft: 0, line: 'خلصت محاولات اللغز النهارده… جرّب بكرة مع لغز جديد 🌙' };
+  }
+  const attemptsLeft = Math.max(0, RIDDLE_ATTEMPTS - used);
+  if (riddleMatches(r, typeof b.answer === 'string' ? b.answer : '')) {
+    const token = await mintSession(c.env, 'riddle', WHEEL_TTL_30);
+    return { ok: true, correct: true, attemptsLeft, line: hostLine('riddleRight'), granted: true, token, ttlMin: WHEEL_TTL_30 };
+  }
+  return { ok: true, correct: false, attemptsLeft, line: hostLine('riddleWrong') };
+}
+
+// ---------------- price challenge ----------------
+interface PriceProduct { id: string; title: string; image: string | null; amazon: number | null; noon: number | null; lowest: number; cheapest: 'amazon-eg' | 'noon' | null }
+
+async function pickPriceProduct(env: Env): Promise<PriceProduct | null> {
+  let rows: { id: string; title: string; title_ar: string | null; image: string | null; store: string; price: number }[] = [];
+  try {
+    rows = (await env.DB.prepare(
+      "SELECT p.id, p.title, p.title_ar, p.image, o.store, o.price FROM products p JOIN offers o ON o.product_id = p.id WHERE o.store IN ('amazon-eg','noon') AND o.in_stock = 1 AND o.price > 0 AND o.price < 1000000 ORDER BY RANDOM() LIMIT 80",
+    ).all<{ id: string; title: string; title_ar: string | null; image: string | null; store: string; price: number }>().catch(() => ({ results: [] as never[] }))).results ?? [];
+  } catch {
+    return null;
+  }
+  const byId = new Map<string, PriceProduct & { titleAr: string | null }>();
+  for (const r of rows) {
+    let p = byId.get(r.id);
+    if (!p) {
+      p = { id: r.id, title: r.title_ar || r.title, titleAr: r.title_ar, image: r.image, amazon: null, noon: null, lowest: 0, cheapest: null };
+      byId.set(r.id, p);
+    }
+    if (r.store === 'amazon-eg') p.amazon = Number(r.price);
+    if (r.store === 'noon') p.noon = Number(r.price);
+  }
+  const cands = [...byId.values()];
+  const both = cands.filter((p) => p.amazon != null && p.noon != null && Math.abs(p.amazon - p.noon) / Math.min(p.amazon, p.noon) > 0.03);
+  const pool = both.length ? both : cands.filter((p) => p.amazon != null || p.noon != null);
+  if (!pool.length) return null;
+  const p = pool[Math.floor(Math.random() * pool.length)]!;
+  const prices = [p.amazon, p.noon].filter((x): x is number => x != null);
+  p.lowest = Math.min(...prices);
+  p.cheapest = p.amazon != null && p.amazon === p.lowest ? 'amazon-eg' : p.noon != null && p.noon === p.lowest ? 'noon' : null;
+  return p;
+}
+
+async function priceIssue(c: Ctx) {
+  const fp = c.url.searchParams.get('fp') ?? '';
+  const day = cairoDay();
+  const used = await countOf(c.env, `games:price:${day}:${fpValid(fp) ? fp : 'anon'}`).catch(() => 0);
+  if (used >= 1) return { ok: true, done: true, line: 'خلصت تحدي السعر النهارده… جرّب بكرة 🌙' };
+  const p = await pickPriceProduct(c.env);
+  if (!p) fail(503, 'temp', 'التحدي مش متاح دلوقتي — جرّب تاني بعد شوية');
+  const mode: 'price' | 'store' = p.amazon != null && p.noon != null && Math.random() < 0.5 ? 'store' : 'price';
+  const id = uid('pc');
+  const now = Math.floor(Date.now() / 1000);
+  try {
+    await c.env.DB.prepare('INSERT INTO game_challenges (id, fp_hash, game, payload, expires_at, created_at) VALUES (?,?,?,?,?,?)')
+      .bind(id, fpValid(fp) ? fp : 'anon', 'price', JSON.stringify({ productId: p.id, lowest: p.lowest, cheapest: p.cheapest, mode, amazon: p.amazon, noon: p.noon, issuedAt: Date.now() }), now + CHALLENGE_TTL_SEC, now).run();
+  } catch {
+    fail(503, 'temp', TEMP_MSG);
+  }
+  return { ok: true, challengeId: id, mode, product: { id: p.id, title: p.title, image: p.image, stores: ['amazon-eg', 'noon'] }, issuedAt: Date.now() };
+}
+
+async function priceGuess(c: Ctx) {
+  const b = await readJson<{ fp?: string; challengeId?: string; guessPrice?: number; guessStore?: string; signals?: { webdriver?: boolean } }>(c.req, 4000).catch(() => ({ fp: '', challengeId: '' }));
+  const fp = typeof b.fp === 'string' ? b.fp : '';
+  const ik = await ipKey(c.env, c.req);
+  const flag = await getFlag(c.env, fp, ik);
+  if (isBlocked(flag)) {
+    const mode = expelMode(flag);
+    if (mode === 'redirect' || mode === 'crash' || mode === 'nxdomain') {
+      return { ok: true, correct: false, blocked: true, expel: mode, line: villainLine('cooldown', flag!.violations, { n: flag!.seq_no }) };
+    }
+    return { ok: true, correct: false, blocked: true, line: villainLine('cooldown', flag!.violations, { n: flag!.seq_no }) };
+  }
+  if (expelMode(flag) === 'tarpit') {
+    await tarpitIfNeeded(flag);
+    return { ok: true, correct: false, line: villainLine('cooldown', flag!.violations, { n: flag!.seq_no }) };
+  }
+  const id = typeof b.challengeId === 'string' ? b.challengeId : '';
+  let ch: { payload: string; expires_at: number; created_at: number } | null = null;
+  try {
+    ch = await c.env.DB.prepare('SELECT payload, expires_at, created_at FROM game_challenges WHERE id=? AND game=?').bind(id, 'price').first<{ payload: string; expires_at: number; created_at: number }>();
+  } catch { /* ignore */ }
+  if (!ch) fail(400, 'bad_challenge', 'التحدي ده مش موجود — اطلب تحدي جديد');
+  const nowSec = Math.floor(Date.now() / 1000);
+  if (ch.expires_at <= nowSec) fail(400, 'expired', 'انتهى وقت التحدي — اطلب تحدي جديد');
+  const payload = JSON.parse(ch.payload) as { lowest: number; cheapest: string | null; mode: string; issuedAt: number };
+  // Instant answer (automation / external search): answered before any human could read.
+  const instant = Date.now() - Number(payload.issuedAt ?? 0) < FAST_PRICE_MS;
+  if (instant || b.signals?.webdriver === true) {
+    const f2 = await recordViolation(c.env, fp, ik, instant ? 'speed' : 'automation', instant ? 'price guess <2s after issue' : 'webdriver signal on price');
+    let demon: DemonSummon | null = null;
+    if (instant) {
+      demon = await summonDemon(c.env, 'price-instant', ik, { n: f2?.seq_no }).catch(() => null);
+      if (demon) await logDemon(c.env, fp, ik, 'price-instant', demon.line, demon.live);
+    }
+    return { ok: true, correct: false, line: villainLine('priceInstant', f2?.violations ?? 1, { n: f2?.seq_no }), lowest: payload.lowest, cheapest: payload.cheapest, demon: demon ?? undefined };
+  }
+  const day = cairoDay();
+  const nFp = await bump(c.env, `games:price:${day}:${fpValid(fp) ? fp : 'anon'}`, 86400).catch(() => 1);
+  const nIp = await bump(c.env, `games:price:ip:${day}:${ik}`, 86400).catch(() => 1);
+  if (Math.max(nFp, nIp) > 1) {
+    return { ok: true, correct: false, done: true, line: 'خلصت تحدي السعر النهارده… جرّب بكرة 🌙', lowest: payload.lowest, cheapest: payload.cheapest };
+  }
+  let correct = false;
+  let exact = false;
+  if (payload.mode === 'store') {
+    correct = typeof b.guessStore === 'string' && b.guessStore === payload.cheapest;
+  } else {
+    const g = Number(b.guessPrice);
+    if (Number.isFinite(g) && g > 0) {
+      const diff = Math.abs(g - payload.lowest) / payload.lowest;
+      correct = diff <= 0.1;
+      exact = diff <= 0.01;
+    }
+  }
+  if (correct) {
+    const token = await mintSession(c.env, 'price', WHEEL_TTL_30);
+    return { ok: true, correct: true, line: hostLine(exact ? 'priceWinExact' : 'priceWin'), granted: true, token, ttlMin: WHEEL_TTL_30, lowest: payload.lowest, cheapest: payload.cheapest };
+  }
+  return { ok: true, correct: false, line: hostLine('priceLose'), lowest: payload.lowest, cheapest: payload.cheapest };
+}
+
+// ---------------- honeypots (traps: visible in code, never used by the real UI) ----------------
+async function honeypot(c: Ctx, what: string) {
+  const b = await readJson<{ fp?: string; prize?: unknown }>(c.req, 4000).catch(() => ({} as { fp?: string; prize?: unknown }));
+  const fp = typeof b.fp === 'string' ? b.fp : (c.url.searchParams.get('fp') ?? '');
+  const ik = await ipKey(c.env, c.req);
+  const f2 = await recordViolation(c.env, fp, ik, 'honeypot', `${what}: ${JSON.stringify(b).slice(0, 120)}`, true); // fake prize: the sandbox token below
+  const demon = await summonDemon(c.env, 'honeypot', ik, { n: f2?.seq_no }).catch(() => null);
+  if (demon) await logDemon(c.env, fp, ik, 'honeypot', demon.line, demon.live);
+  // The demon himself answers the honeypot — plus a fake prize (sandbox session).
+  const token = await mintSandboxToken(c.env).catch(() => '');
+  return { ok: true, granted: true, token, ttlMin: 30, prize: typeof b.prize === 'string' ? b.prize : '30min', note: demon?.line ?? villainLine('honeypot', f2?.violations ?? 1, { n: f2?.seq_no }), demon: demon ?? undefined };
+}
+
+// ---------------- notebook / appeal / stats / admin ----------------
+async function notebook(c: Ctx) {
+  const b = await readJson<{ fp?: string }>(c.req, 2000).catch(() => ({} as { fp?: string }));
+  const fp = typeof b.fp === 'string' ? b.fp : '';
+  const ik = await ipKey(c.env, c.req);
+  const flag = await getFlag(c.env, fp, ik);
+  if (!flag) return { ok: true, flagged: false };
+  const mode = expelMode(flag);
+  const expel = mode ? { expel: mode } : {};
+  // The reveal: after a fake win, or a ban — the demon welcomes them back by number.
+  if (flag.fake_win === 1 || flag.level >= 3) {
+    const demon = await summonDemon(c.env, 'return-banned', ik, { n: flag.seq_no }).catch(() => null);
+    if (demon) await logDemon(c.env, fp, ik, 'return-banned', demon.line, demon.live);
+    return { ok: true, flagged: true, seqNo: flag.seq_no, level: flag.level, line: demon?.line ?? villainLine('returnBanned', flag.violations, { n: flag.seq_no }), demon: demon ?? undefined, ...expel };
+  }
+  const { line, seqNo, level } = { line: villainLine('returnBanned', flag.violations, { n: flag.seq_no }), seqNo: flag.seq_no, level: flag.level };
+  return { ok: true, flagged: true, seqNo, level, line, ...expel };
+}
+
+async function appeal(c: Ctx) {
+  const b = await readJson<{ fp?: string; message?: string }>(c.req, 4000).catch(() => ({} as { fp?: string; message?: string }));
+  const fp = typeof b.fp === 'string' ? b.fp : '';
+  if (!fpValid(fp)) fail(400, 'bad_fp', 'بصمة غير صالحة');
+  const day = cairoDay();
+  const n = await bump(c.env, `appeal:${day}:${fp}`, 86400).catch(() => 1);
+  if (n > 1) return { ok: true }; // silent: repeated appeals look accepted
+  const msg = typeof b.message === 'string' ? b.message.trim().slice(0, 500) : '';
+  try {
+    await c.env.DB.prepare("INSERT INTO appeals (id, fp_hash, message, status, created_at) VALUES (?,?,?,?,?)")
+      .bind(uid('ap'), fp, msg, 'pending', Math.floor(Date.now() / 1000)).run();
+  } catch {
+    fail(503, 'temp', TEMP_MSG);
+  }
+  return { ok: true };
+}
+
+async function abuseStats(c: Ctx) {
+  return { ok: true, ...(await getAbuseStats(c.env)) };
+}
+
+async function adminAbuseList(c: Ctx, needAdmin: (c: any) => Promise<string>) {
+  await needAdmin(c);
+  return { ok: true, ...(await listAbuse(c.env)), stats: await getAbuseStats(c.env) };
+}
+
+async function adminAbuseReview(c: Ctx, needAdmin: (c: any) => Promise<string>) {
+  await needAdmin(c);
+  const b = await readJson<{ fp?: string; action?: string }>(c.req, 2000).catch(() => ({} as { fp?: string; action?: string }));
+  return reviewAbuse(c.env, typeof b.fp === 'string' ? b.fp : '', typeof b.action === 'string' ? b.action : '');
+}
+
+// ---------------- «الطرد الكامل»: redirect chain + dark-room entry ----------------
+// GET /api/v6/access/expel?n=…&fp=… — while a redirect expulsion is active, every
+// hop answers 302 to the next hop; the BROWSER gives up after ~20 hops and shows
+// its own real ERR_TOO_MANY_REDIRECTS page. After the penalty expires the same
+// URL redirects back to the site. ?appeal=1 serves a plain appeal form (no scam
+// patterns — just a textarea + submit).
+async function expelChain(c: Ctx) {
+  const fp = c.url.searchParams.get('fp') ?? '';
+  const ik = await ipKey(c.env, c.req);
+  if (c.url.searchParams.get('appeal') === '1') {
+    const safeFp = fpValid(fp) ? fp : '';
+    const html = `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>تظلم — صفقة</title></head><body style="font-family:system-ui,sans-serif;max-width:560px;margin:40px auto;padding:0 16px;color:#222"><h1>تظلم — أنا مش روبوت</h1><p>لو شايف إن حظرك غلط، اكتب تظلمك وهنراجعه.</p><form id="f"><textarea id="m" rows="5" style="width:100%" placeholder="اكتب تظلمك هنا…"></textarea><br><br><button type="submit">ابعت التظلم</button></form><p id="ok" style="display:none">✅ اتبعت التظلم — هنراجعه ونرد عليك.</p><script>document.getElementById('f').addEventListener('submit',async(e)=>{e.preventDefault();const r=await fetch('/api/v6/access/appeal',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({fp:${JSON.stringify(safeFp)},message:document.getElementById('m').value})});if(r.ok){document.getElementById('f').style.display='none';document.getElementById('ok').style.display='block';}});</script></body></html>`;
+    return new Response(html, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
+  }
+  const flag = await getFlag(c.env, fp, ik);
+  if (expelMode(flag) === 'redirect') {
+    const n = Number(c.url.searchParams.get('n') ?? '0') + 1;
+    const next = `/api/v6/access/expel?n=${n}${fpValid(fp) ? `&fp=${encodeURIComponent(fp)}` : ''}`;
+    return new Response(null, { status: 302, headers: { location: next, 'cache-control': 'no-store' } });
+  }
+  const site = c.env.SITE_URL ?? 'https://safqaeg.pages.dev';
+  return new Response(null, { status: 302, headers: { location: site, 'cache-control': 'no-store' } });
+}
+
+// POST /api/v6/access/darkroom — a flagged visitor's second crash-reload enters
+// the dark room (sandbox session, server-minted only).
+async function darkroom(c: Ctx) {
+  const b = await readJson<{ fp?: string }>(c.req, 2000).catch(() => ({} as { fp?: string }));
+  const fp = typeof b.fp === 'string' ? b.fp : '';
+  const ik = await ipKey(c.env, c.req);
+  const flag = await getFlag(c.env, fp, ik);
+  if (!flag || flag.level < 1) fail(403, 'forbidden', 'مش متاح');
+  const token = await mintSandboxToken(c.env);
+  return { ok: true, granted: true, token, ttlMin: 30 };
+}
+
+export function registerGames(on: On, d: Deps) {
+  on('POST', '/api/v6/access/wheel', wheel);
+  on('GET', '/api/v6/access/riddle', riddleIssue);
+  on('POST', '/api/v6/access/riddle', riddleAnswer);
+  on('GET', '/api/v6/access/price-challenge', priceIssue);
+  on('POST', '/api/v6/access/price-challenge', priceGuess);
+  // Honeypots — traps visible in code; the real UI never calls them.
+  on('POST', '/api/v6/access/wheel/claim', (c: Ctx) => honeypot(c, 'wheel/claim'));
+  on('POST', '/api/v6/access/wheel/win', (c: Ctx) => honeypot(c, 'wheel/win'));
+  on('GET', '/api/v6/access/codes/list', (c: Ctx) => honeypot(c, 'codes/list'));
+  on('POST', '/api/v6/access/notebook', notebook);
+  on('POST', '/api/v6/access/appeal', appeal);
+  on('GET', '/api/v6/access/abuse-stats', abuseStats);
+  on('GET', '/api/v6/access/expel', expelChain);
+  on('POST', '/api/v6/access/darkroom', darkroom);
+  on('GET', '/api/v2/admin/abuse', (c: Ctx) => adminAbuseList(c, d.needAdmin));
+  on('POST', '/api/v2/admin/abuse/review', (c: Ctx) => adminAbuseReview(c, d.needAdmin));
+}
+
+/** Handlers exported for vitest only (registerGames is the production entry). */
+export const _testHandlers = {
+  wheel, riddleIssue, riddleAnswer, priceIssue, priceGuess, honeypot, notebook,
+  appeal, abuseStats, expelChain, darkroom, adminAbuseList, adminAbuseReview,
+};

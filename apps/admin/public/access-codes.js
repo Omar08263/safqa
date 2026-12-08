@@ -50,6 +50,8 @@ export function installAccessCodes({ PAGES, VIEWS, api, post, esc, toast }) {
     // or the presets render as plain text with no visible selection.
     if (!document.querySelector('link[data-conn-css]')) { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = '/connections.css?v=1'; l.dataset.connCss = '1'; document.head.append(l); }
     let S = await api('/api/v2/admin/access-codes');
+    let A = null;
+    try { A = await api('/api/v2/admin/abuse'); } catch { A = null; }
     let fresh = null;
     let preset = '1h';
     let tick = null;
@@ -119,7 +121,31 @@ export function installAccessCodes({ PAGES, VIEWS, api, post, esc, toast }) {
               ${st === 'active' ? `<button class="btn" data-revoke="${esc(x.id)}" data-label="${esc(x.label || x.prefix)}">إلغاء</button>` : ''}
             </div>`;
           }).join('') : '<p class="small muted">مفيش أكواد لسه — اعمل أول كود من فوق.</p>'}
-        </div>`;
+        </div>
+
+        ${A ? `<div class="card">
+          <h3 class="cn-h2">🛡️ دفتر الحارس — المستغلين</h3>
+          <p class="small muted">أمسكنا بـ <b>${num(A.stats?.caughtThisWeek ?? 0)}</b> مستغل هذا الأسبوع · الشيطان ظهر <b>${num(A.stats?.demonsThisWeek ?? 0)}</b> مرة. الرقم ده اللي بيظهر للزوار في العداد العام — بلا أسماء.</p>
+          ${(A.flags || []).length ? (A.flags || []).map((f) => `
+            <div class="row" style="gap:8px;align-items:center;padding:10px 0;border-bottom:1px solid rgba(255,255,255,.06);flex-wrap:wrap">
+              <div class="col" style="gap:2px;min-width:200px;flex:1">
+                <b>المستغل رقم ${num(f.seq_no)}</b>
+                <span class="small muted">مستوى ${num(f.level)} — ${['تبريد 24 ساعة', 'عجلة معطلة أسبوع', 'حظر 30 يوم', 'حظر دائم'][f.level - 1] || ''} · ${num(f.violations)} مخالفة · آخر سبب: ${esc(f.reason || '—')}</span>
+                <span class="small muted">أول مرة ${when(f.first_seen)} · آخر مرة ${when(f.last_seen)}${f.appeal_status && f.appeal_status !== 'none' ? ` · التظلم: ${f.appeal_status === 'pending' ? 'بانتظار المراجعة' : f.appeal_status === 'accepted' ? 'مقبول' : 'مرفوض'}` : ''}${f.fake_win ? ' · 🎭 جائزة وهمية' : ''}</span>
+              </div>
+              <span class="pill ${f.level >= 3 ? 'bad' : f.level === 2 ? 'warn' : 'mut'}">${['تبريد', 'معطلة', 'محظور', 'محظور دائمًا'][f.level - 1] || ''}</span>
+              <button class="btn" data-abuse-review="clear" data-fp="${esc(f.fp_hash)}">مسح المخالفات</button>
+              ${f.level < 3 ? `<button class="btn" data-abuse-review="ban" data-fp="${esc(f.fp_hash)}">حظر 30 يوم</button>` : `<button class="btn" data-abuse-review="unban" data-fp="${esc(f.fp_hash)}">إلغاء الحظر</button>`}
+              ${f.appeal_status === 'pending' ? `<button class="btn p" data-abuse-review="appeal-ok" data-fp="${esc(f.fp_hash)}">قبول التظلم</button><button class="btn" data-abuse-review="appeal-no" data-fp="${esc(f.fp_hash)}">رفض التظلم</button>` : ''}
+            </div>`).join('') : '<p class="small muted">مفيش مستغلين مسجلين — الحارس مرتاح 😌</p>'}
+          ${(A.appeals || []).length ? `<h4 class="cn-h2" style="margin-top:14px">📨 التظلمات</h4>${(A.appeals || []).map((a) => `
+            <div class="row" style="gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid rgba(255,255,255,.06);flex-wrap:wrap">
+              <div class="col" style="gap:2px;flex:1;min-width:200px"><span class="small">«${esc(a.message || '—')}»</span><span class="small muted">${when(a.created_at)} · ${a.status === 'pending' ? 'بانتظار المراجعة' : a.status}</span></div>
+              ${a.status === 'pending' ? `<button class="btn p" data-abuse-review="appeal-ok" data-fp="${esc(a.fp_hash)}">قبول</button><button class="btn" data-abuse-review="appeal-no" data-fp="${esc(a.fp_hash)}">رفض</button>` : ''}
+            </div>`).join('')}` : ''}
+          ${(A.events || []).length ? `<h4 class="cn-h2" style="margin-top:14px">📜 آخر الأحداث</h4>${(A.events || []).slice(0, 20).map((e) => `
+            <div class="small" style="padding:4px 0;border-bottom:1px solid rgba(255,255,255,.04)">${e.kind === 'demon' ? '😈' : '⚠️'} <b>${esc(e.kind)}</b> — ${esc(e.detail || '')} <span class="muted">${when(e.created_at)}</span></div>`).join('')}` : ''}
+        </div>` : '<div class="card"><p class="small muted">تعذر تحميل دفتر الحارس.</p></div>'}`;
       v.querySelectorAll('input[name="dur"]').forEach((r) => {
         r.onchange = () => { preset = r.value; v.querySelector('#customDur').style.display = preset === 'custom' ? 'flex' : 'none'; updateDurSum(); };
       });
@@ -174,6 +200,19 @@ export function installAccessCodes({ PAGES, VIEWS, api, post, esc, toast }) {
             await post('/api/v2/admin/access-codes/revoke', { id: btn.getAttribute('data-revoke') });
             play('ok'); toast('اتلغى');
             S = await api('/api/v2/admin/access-codes'); draw();
+          } catch (e) { toast(`⚠️ ${e.message}`); }
+        };
+      });
+      v.querySelectorAll('[data-abuse-review]').forEach((btn) => {
+        btn.onclick = async () => {
+          const action = btn.getAttribute('data-abuse-review');
+          const fp = btn.getAttribute('data-fp');
+          if (!confirm(`تنفذ «${action}» على البصمة دي؟`)) return;
+          try {
+            await post('/api/v2/admin/abuse/review', { fp, action });
+            play('ok'); toast('تم');
+            try { A = await api('/api/v2/admin/abuse'); } catch { /* keep the old list */ }
+            draw();
           } catch (e) { toast(`⚠️ ${e.message}`); }
         };
       });

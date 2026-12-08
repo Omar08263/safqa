@@ -6,7 +6,15 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { EDGE_URL } from '../lib/auth-tokens';
 import './gate.css';
+import './games/games.css';
 import { clearTempSession, formatHMS, isExpiringSoon, readTempSession, writeTempSession } from './session';
+import { appealUrl, triggerExpelRedirect, type ExpelMode } from './expel';
+import { DemonOverlay, type DemonLine } from './games/Demon';
+import { CrashPage, NxDomainPage } from './games/Expel';
+import { GamesPanel } from './games/GamesPanel';
+import { getFingerprint } from './games/fingerprint';
+import { playClick, playCountdownTick, playGrant } from './games/sounds';
+import { SoundToggle } from './games/SoundToggle';
 
 // Captured before installEdgeBridge() wraps window.fetch, so gate calls always go straight to the Worker.
 const rawFetch: typeof fetch = window.fetch.bind(window);
@@ -15,9 +23,9 @@ const SID_KEY = 'safqa.gk.sid';
 const EXEMPT_PATH = /^\/(auth\/|admin|privacy|terms)/;
 const BOT = /bot|crawl|spider|slurp|facebookexternalhit|whatsapp|telegram|preview|lighthouse/i;
 type Step = 'check' | 'locked' | 'welcome' | 'open' | 'expired';
-type Tab = 'code' | 'guard';
+type Tab = 'code' | 'guard' | 'games';
 type Msg = { role: 'user' | 'assistant'; content: string };
-type Welcome = { via: 'code' | 'guard'; ttlMin: number | null; expiresAt: number | null };
+type Welcome = { via: 'code' | 'guard' | 'game'; ttlMin: number | null; expiresAt: number | null };
 
 async function call<T>(path: string, body: unknown, auth = false, timeoutMs = 25_000): Promise<T> {
   const headers: Record<string, string> = { 'content-type': 'application/json' };
@@ -50,13 +58,14 @@ const cairoClock = (ms: number) => {
   } catch { return ''; }
 };
 
-function Shell({ children, cls = '' }: { children: ReactNode; cls?: string }) {
+function Shell({ children, cls = '', overlay }: { children: ReactNode; cls?: string; overlay?: ReactNode }) {
   return (
     <div className={`gt ${cls}`} role="dialog" aria-modal="true" aria-label="بوابة صفقة">
       <div className="gt-glow" />
       <div className="gt-aurora" aria-hidden="true" />
       {PARTS.map((p, i) => <span key={i} className="gt-p" style={{ '--x': p.x, '--s': p.s, '--d': p.d, '--w': p.w, '--dx': p.dx } as React.CSSProperties} />)}
       {children}
+      {overlay}
     </div>
   );
 }
@@ -68,6 +77,15 @@ function SessionTimer({ exp, now }: { exp: number; now: number }) {
     try { return sessionStorage.getItem(TIMER_HIDDEN_KEY) === '1'; } catch { return false; }
   });
   const left = exp - now;
+  const leftSec = Math.ceil(left / 1000);
+  const lastTickRef = useRef(0);
+  // Countdown ticking in the last 10 seconds (one tick per second).
+  useEffect(() => {
+    if (leftSec <= 10 && leftSec > 0 && lastTickRef.current !== leftSec) {
+      lastTickRef.current = leftSec;
+      playCountdownTick();
+    }
+  }, [leftSec]);
   if (left <= 0) return null;
   if (hidden) {
     // Hidden for this tab session only: a small clock stays to bring it back.
@@ -102,6 +120,39 @@ export function Gate({ children }: { children: ReactNode }) {
   // Temporary session countdown (invite code / guard only — never owner or
   // legacy tokens, which carry no expiresAt). Restored from storage on boot.
   const [tempExp, setTempExp] = useState<number | null>(() => readTempSession()?.exp ?? null);
+  // Entry games + demon + full expulsion (branch feat/entry-games).
+  const [demon, setDemon] = useState<DemonLine | null>(null);
+  const [possessed, setPossessed] = useState(false);
+  const [expel, setExpel] = useState<ExpelMode | null>(null);
+  const [crashReloads, setCrashReloads] = useState(0);
+  const [flagged, setFlagged] = useState(false);
+  const demonOverlay = demon ? <DemonOverlay demon={demon} onClose={() => setDemon(null)} /> : undefined;
+  const handleExpelMode = (mode: ExpelMode) => {
+    if (mode === 'redirect') { triggerExpelRedirect(); return; }
+    if (mode === 'crash' || mode === 'nxdomain') setExpel(mode);
+    // tarpit: nothing visible — the server just answers slowly.
+  };
+  const gameWin = (token: string, ttlMin: number, expiresAt: number) => {
+    playGrant();
+    localStorage.setItem(TOKEN, token);
+    writeTempSession({ exp: expiresAt, via: 'guard' });
+    setTempExp(expiresAt);
+    openWith({ via: 'game', ttlMin, expiresAt });
+  };
+  const crashReload = () => {
+    if (crashReloads === 0) { setCrashReloads(1); return; } // same crash again
+    // Second reload → the dark room (sandbox session, server-minted only).
+    void call<{ token: string }>('/api/v6/access/darkroom', { fp: getFingerprint() })
+      .then((r) => {
+        localStorage.setItem(TOKEN, r.token);
+        const exp = Date.now() + 30 * 60_000;
+        writeTempSession({ exp, via: 'guard' });
+        setTempExp(exp);
+        setExpel(null);
+        setStep('open');
+      })
+      .catch(() => { setCrashReloads(0); });
+  };
 
   const expireSession = () => {
     try { localStorage.removeItem(TOKEN); } catch { /* ignore */ }
@@ -120,9 +171,10 @@ export function Gate({ children }: { children: ReactNode }) {
     if (skip) return;
     let live = true;
     const token = localStorage.getItem(TOKEN) ?? '';
-    call<{ enabled: boolean; unlocked: boolean }>('/api/gate/status', { token }, true)
+    call<{ enabled: boolean; unlocked: boolean; expel?: ExpelMode }>('/api/gate/status', { token, fp: getFingerprint() }, true)
       .then((r) => {
         if (!live) return;
+        if (r.expel) handleExpelMode(r.expel);
         if (r.unlocked) {
           const meta = readTempSession();
           if (meta && meta.exp <= Date.now()) { expireSession(); return; }
@@ -133,6 +185,19 @@ export function Gate({ children }: { children: ReactNode }) {
           clearTempSession();
           setTempExp(null);
           setStep('locked');
+          // «دفتر الحارس»: a returning exploiter is greeted by number (demon for
+          // the heavily punished, guard line otherwise) — never for innocents.
+          void call<{ flagged: boolean; line?: string; demon?: DemonLine; expel?: ExpelMode }>('/api/v6/access/notebook', { fp: getFingerprint() })
+            .then((n) => {
+              if (!live) return;
+              if (n.expel) handleExpelMode(n.expel);
+              if (n.flagged) {
+                setFlagged(true);
+                if (n.line) setMsgs([{ role: 'assistant', content: n.line }]);
+                if (n.demon) setDemon(n.demon);
+              }
+            })
+            .catch(() => { /* notebook down — the gate still works */ });
         }
       })
       .catch(() => { if (live && step === 'check') setStep('open'); }); // API down → fail open
@@ -149,7 +214,8 @@ export function Gate({ children }: { children: ReactNode }) {
       if (Date.now() >= tempExp) { expireSession(); return; }
       try {
         const token = localStorage.getItem(TOKEN) ?? '';
-        const r = await call<{ unlocked: boolean }>('/api/gate/status', { token }, true);
+        const r = await call<{ unlocked: boolean; expel?: ExpelMode }>('/api/gate/status', { token, fp: getFingerprint() }, true);
+        if (r.expel) handleExpelMode(r.expel);
         if (!r.unlocked) expireSession();
       } catch { /* network blip: the local countdown still governs */ }
     };
@@ -180,7 +246,9 @@ export function Gate({ children }: { children: ReactNode }) {
   const verify = async (c: string) => {
     setCodeBusy(true); setCodeErr('');
     try {
-      const r = await call<{ token: string; expiresAt?: number; ttlMin?: number }>('/api/v6/access/verify', { code: c });
+      const r = await call<{ token: string; expiresAt?: number; ttlMin?: number; expel?: ExpelMode }>('/api/v6/access/verify', { code: c, fp: getFingerprint() });
+      if (r.expel) { handleExpelMode(r.expel); return; }
+      playGrant();
       localStorage.setItem(TOKEN, r.token);
       if (r.expiresAt) { writeTempSession({ exp: r.expiresAt, via: 'code' }); setTempExp(r.expiresAt); }
       openWith({ via: 'code', ttlMin: r.ttlMin ?? null, expiresAt: r.expiresAt ?? null });
@@ -199,12 +267,16 @@ export function Gate({ children }: { children: ReactNode }) {
       // Guard round trip = judge + spoken reply, two sequential LLM calls;
       // production latency measures 30–65s+, so the 25s default would abort
       // most non-grant replies before the server answers (2026-12-08).
-      const r = await call<{ reply: string; left?: number; progress?: number; need?: number; capped?: boolean; busy?: boolean; granted?: boolean; token?: string; ttlMin?: number; disabled?: boolean }>('/api/v6/access/gatekeeper', { messages: next.slice(-8), sid: sidRef.current }, false, 120_000);
+      const r = await call<{ reply: string; left?: number; progress?: number; need?: number; capped?: boolean; busy?: boolean; granted?: boolean; token?: string; ttlMin?: number; disabled?: boolean; expel?: ExpelMode; possessed?: boolean; demon?: DemonLine }>('/api/v6/access/gatekeeper', { messages: next.slice(-8), sid: sidRef.current, fp: getFingerprint() }, false, 120_000);
+      if (r.expel) { handleExpelMode(r.expel); return; }
       if (r.disabled) { setStep('open'); return; }
       setMsgs([...next, { role: 'assistant', content: r.reply }]);
+      if (r.possessed) setPossessed(true);
+      if (r.demon) setDemon(r.demon);
       if (typeof r.left === 'number') setLeft(r.left);
       if (typeof r.progress === 'number') setProg(r.progress);
       if (r.granted && r.token) {
+        playGrant();
         localStorage.setItem(TOKEN, r.token);
         const exp = Date.now() + (r.ttlMin ?? 30) * 60_000;
         writeTempSession({ exp, via: 'guard' });
@@ -228,11 +300,20 @@ export function Gate({ children }: { children: ReactNode }) {
     } finally { setGuardBusy(false); }
   };
 
+  // Full expulsion: the fake browser pages replace the whole site for a flagged
+  // visitor (never for an innocent one). The redirect trap navigates away.
+  if (expel === 'crash') {
+    return <CrashPage key={crashReloads} fp={getFingerprint()} onReload={crashReload} />;
+  }
+  if (expel === 'nxdomain') {
+    return <NxDomainPage fp={getFingerprint()} />;
+  }
   if (step === 'open') {
     return (
       <>
         {tempExp != null && <SessionTimer exp={tempExp} now={nowTick} />}
         {children}
+        {demonOverlay}
       </>
     );
   }
@@ -240,7 +321,7 @@ export function Gate({ children }: { children: ReactNode }) {
   const logo = <img className="gt-logo" src="/brand/safqa-mark-512.webp" alt="صفقة" width={104} height={104} />;
   if (step === 'expired') {
     return (
-      <Shell cls="gt-wel"><div className="gt-card">
+      <Shell cls="gt-wel" overlay={demonOverlay}><div className="gt-card">
         <img className="gt-logo big" src="/brand/safqa-mark-512.webp" alt="" />
         <span className="gt-badge">انتهت الدعوة ✦</span>
         <h1>انتهت مدة الدعوة</h1>
@@ -252,26 +333,29 @@ export function Gate({ children }: { children: ReactNode }) {
   }
   if (step === 'welcome') {
     return (
-      <Shell cls="gt-wel"><div className="gt-card">
+      <Shell cls="gt-wel" overlay={demonOverlay}><div className="gt-card">
         <img className="gt-logo big" src="/brand/safqa-mark-512.webp" alt="" />
         <span className="gt-badge">أهلاً بيك ✦</span>
         <h1>اتفتحت لك البوابة</h1>
         <p>دخلت نادي صفقة. أحسن عروض الإلكترونيات في مصر مستنياك.</p>
         {welcome?.via === 'guard' && <p className="gt-note">🛡️ دخولك شغال {welcome.ttlMin ?? 30} دقيقة — استمتع بصفقة.</p>}
+        {welcome?.via === 'game' && <p className="gt-note">🎮 دخولك شغال {welcome.ttlMin ?? 30} دقيقة — كسبتها من لعبة الحارس.</p>}
         {welcome?.via === 'code' && welcome.expiresAt && <p className="gt-note">🔑 دخولك شغال لحد الساعة {cairoClock(welcome.expiresAt)}.</p>}
       </div></Shell>
     );
   }
   return (
-    <Shell>
+    <Shell cls={possessed ? 'gt-possessed' : ''} overlay={demonOverlay}>
       <div className="gt-card">
         {logo}
         <span className="gt-badge">دعوة مؤقتة · INVITE ONLY</span>
         <h1>صفقة بالدعوة بس</h1>
+        <div className="gm-sound-row"><SoundToggle /></div>
         <p>الموقع مقفول مؤقتًا. ادخل بكود دعوة، أو أقنع حارس البوابة إنك تستاهل.</p>
         <div className="gt-tabs" role="tablist" aria-label="طريقة الدخول">
-          <button type="button" role="tab" aria-selected={tab === 'code'} aria-controls="gt-panel-code" id="gt-tab-code" className={tab === 'code' ? 'on' : ''} onClick={() => setTab('code')}>🔑 معايا كود</button>
-          <button type="button" role="tab" aria-selected={tab === 'guard'} aria-controls="gt-panel-guard" id="gt-tab-guard" className={tab === 'guard' ? 'on' : ''} onClick={() => setTab('guard')}>🛡️ أقنع الحارس</button>
+          <button type="button" role="tab" aria-selected={tab === 'code'} aria-controls="gt-panel-code" id="gt-tab-code" className={tab === 'code' ? 'on' : ''} onClick={() => { playClick(); setTab('code'); }}>🔑 معايا كود</button>
+          <button type="button" role="tab" aria-selected={tab === 'guard'} aria-controls="gt-panel-guard" id="gt-tab-guard" className={tab === 'guard' ? 'on' : ''} onClick={() => { playClick(); setTab('guard'); }}>🛡️ أقنع الحارس</button>
+          <button type="button" role="tab" aria-selected={tab === 'games'} aria-controls="gt-panel-games" id="gt-tab-games" className={tab === 'games' ? 'on' : ''} onClick={() => { playClick(); setTab('games'); }}>🎮 ألعاب الحارس</button>
         </div>
         {tab === 'code' && (
           <div className="gt-panel" role="tabpanel" id="gt-panel-code" aria-labelledby="gt-tab-code">
@@ -301,6 +385,16 @@ export function Gate({ children }: { children: ReactNode }) {
             )}
             <div className="gt-err" role="alert">{guardErr}</div>
           </div>
+        )}
+        {tab === 'games' && (
+          <div className="gt-panel" role="tabpanel" id="gt-panel-games" aria-labelledby="gt-tab-games">
+            <GamesPanel onWin={gameWin} onDemon={setDemon} onExpel={handleExpelMode} />
+          </div>
+        )}
+        {flagged && (
+          <p className="gm-note" style={{ textAlign: 'center' }}>
+            شايف إن ده غلط؟ <a href={appealUrl(getFingerprint())} target="_blank" rel="noreferrer">أنا مش روبوت — قدّم تظلم</a>
+          </p>
         )}
       </div>
     </Shell>
