@@ -75,7 +75,20 @@ for (const hex of '0123456789abcdef') {
   rows.push(...chunk);
 }
 if (rows.length < 1000) { console.error(`fb-turso: suspicious index (${rows.length}) — keeping previous`); process.exit(1); }
-writeFileSync(join(tmp, 'search.json'), JSON.stringify({ at: new Date().toISOString(), cols: COLS, rows }));
+// Pages rejects files over 25 MiB and the raw index crossed it at 66,934 rows
+// (25.1 MiB, deploy failure 2026-12-08): trim fields the fallback card only
+// displays approximately (checkedAt to the day, heat/dropPct rounded, long
+// titles capped) so the index stays shippable as the catalog grows.
+for (const r of rows) {
+  if (typeof r[1] === 'string') r[1] = r[1].slice(0, 160);
+  if (typeof r[2] === 'string') r[2] = r[2].slice(0, 160);
+  if (typeof r[8] === 'number') r[8] = Math.round(r[8]);
+  if (typeof r[12] === 'number') r[12] = Math.round(r[12] * 10) / 10;
+  if (typeof r[15] === 'string') r[15] = r[15].slice(0, 10);
+}
+const indexJson = JSON.stringify({ at: new Date().toISOString(), cols: COLS, rows });
+if (indexJson.length > 24.5 * 1024 * 1024) { console.error(`fb-turso: search index ${(indexJson.length / 1048576).toFixed(1)} MiB over Pages-safe size — keeping previous`); process.exit(1); }
+writeFileSync(join(tmp, 'search.json'), indexJson);
 
 // Product shards for deals-listed products (the ones fallback cards link to).
 let n = 0;
