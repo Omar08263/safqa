@@ -37,6 +37,9 @@ export function securityHeaders(path: string): Record<string, string> {
     'cross-origin-resource-policy': path.startsWith('/api/v2/media/') || path === '/api/v2/csp-report' ? 'cross-origin' : 'same-site',
     'content-security-policy': "default-src 'none'; frame-ancestors 'none'; base-uri 'none'",
   };
+  // The one HTML page the API serves (restriction/appeal page): its own inline
+  // style + submit script must run, or the appeal form silently does nothing.
+  if (path === '/api/v6/access/expel') h['content-security-policy'] = "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
   if (/^\/api\/(auth|v2\/admin|v2\/hub|v2\/owner|v2\/payments)/.test(path)) h['cache-control'] = 'no-store';
   return h;
 }

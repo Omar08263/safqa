@@ -216,3 +216,14 @@ describe('mobile signer ↔ server verifier', () => {
     expect(signHeaders('GET', '/api/x', '', 'k-app')).toEqual({});
   });
 });
+
+describe('restriction page CSP', () => {
+  it('lets the appeal page run its own inline style and script, nothing external', async () => {
+    const { securityHeaders } = await import('./guard');
+    const csp = securityHeaders('/api/v6/access/expel')['content-security-policy'];
+    expect(csp).toContain("style-src 'unsafe-inline'");
+    expect(csp).toContain("connect-src 'self'");
+    expect(csp).toContain("frame-ancestors 'none'");
+    expect(securityHeaders('/api/v5/search')['content-security-policy']).toBe("default-src 'none'; frame-ancestors 'none'; base-uri 'none'");
+  });
+});
