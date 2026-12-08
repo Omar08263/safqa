@@ -19,12 +19,12 @@ type Tab = 'code' | 'guard';
 type Msg = { role: 'user' | 'assistant'; content: string };
 type Welcome = { via: 'code' | 'guard'; ttlMin: number | null; expiresAt: number | null };
 
-async function call<T>(path: string, body: unknown, auth = false): Promise<T> {
+async function call<T>(path: string, body: unknown, auth = false, timeoutMs = 25_000): Promise<T> {
   const headers: Record<string, string> = { 'content-type': 'application/json' };
   const at = auth ? localStorage.getItem('safqa.access') : null;
   if (at) headers.authorization = `Bearer ${at}`;
   const ctl = new AbortController();
-  const t = setTimeout(() => ctl.abort(), 25_000);
+  const t = setTimeout(() => ctl.abort(), timeoutMs);
   try {
     const r = await rawFetch(`${EDGE_URL}${path}`, { method: 'POST', headers, body: JSON.stringify(body), signal: ctl.signal });
     const j = (await r.json().catch(() => ({}))) as T & { error?: { message?: string }; message?: string };
@@ -192,7 +192,10 @@ export function Gate({ children }: { children: ReactNode }) {
     const next: Msg[] = [...msgs, { role: 'user', content: t }];
     setMsgs(next); setText(''); setGuardBusy(true); setGuardErr('');
     try {
-      const r = await call<{ reply: string; attemptsLeft?: number; cooldown?: boolean; retryAt?: number; capped?: boolean; busy?: boolean; granted?: boolean; token?: string; ttlMin?: number; disabled?: boolean }>('/api/v6/access/gatekeeper', { messages: next.slice(-8), sid: sidRef.current });
+      // Guard round trip = judge + spoken reply, two sequential LLM calls;
+      // production latency measures 30–65s+, so the 25s default would abort
+      // most non-grant replies before the server answers (2026-12-08).
+      const r = await call<{ reply: string; attemptsLeft?: number; cooldown?: boolean; retryAt?: number; capped?: boolean; busy?: boolean; granted?: boolean; token?: string; ttlMin?: number; disabled?: boolean }>('/api/v6/access/gatekeeper', { messages: next.slice(-8), sid: sidRef.current }, false, 120_000);
       if (r.disabled) { setStep('open'); return; }
       setMsgs([...next, { role: 'assistant', content: r.reply }]);
       if (typeof r.attemptsLeft === 'number') setAttemptsLeft(r.attemptsLeft);
@@ -207,14 +210,18 @@ export function Gate({ children }: { children: ReactNode }) {
     } catch (e) {
       // Fallback: old gate chat (same messages, old daily cap + 2-win code mint).
       try {
-        const r2 = await call<{ reply: string; left?: number; progress?: number; code?: string; capped?: boolean; disabled?: boolean }>('/api/gate/chat', { messages: next.slice(-8) });
+        const r2 = await call<{ reply: string; left?: number; progress?: number; code?: string; capped?: boolean; disabled?: boolean }>('/api/gate/chat', { messages: next.slice(-8) }, false, 120_000);
         if (r2.disabled) { setStep('open'); return; }
         setGkLegacy(true);
         setMsgs([...next, { role: 'assistant', content: r2.reply }]);
         if (typeof r2.left === 'number') setLeft(r2.left);
         if (typeof r2.progress === 'number') setProg(r2.progress);
         if (r2.code) setGot(r2.code);
-      } catch { setGuardErr((e as Error).message); }
+      } catch (e2) {
+        // An abort must never surface as a raw English DOMException.
+        const aborted = (e as Error)?.name === 'AbortError' || (e2 as Error)?.name === 'AbortError';
+        setGuardErr(aborted ? 'الحارس اتأخر — جرّب تاني' : (e as Error).message);
+      }
     } finally { setGuardBusy(false); }
   };
 
