@@ -7,7 +7,10 @@
 // are exhausted (or 2027-03-01, whichever first).
 // JWTs from access codes carry `cid` so /api/gate/status + /api/v6/access/session
 // can enforce revocation on the next boot. A revoked code never grants a new JWT.
-import { JUDGE_MAX_TOKENS, JUDGE_SYS, LOCAL_YES, SPOKEN_MAX_TOKENS, bump, codePrefix, countOf, doormanSys, ipKey, loadCfg, looksLikeInjection, newCode, normalizeCode, parseScore, pickBrain, pickFresh, secsToCairoMidnight, stat, takeCode } from './gate';
+import { JUDGE_MAX_TOKENS, JUDGE_SYS, LOCAL_YES, SPOKEN_MAX_TOKENS, bump, codePrefix, countOf, doormanSys, ipKey, loadCfg, looksLikeInjection, newCode, normalizeCode, parseScore, pickBrain, pickFresh, secsToCairoMidnight, stat, stripVerdictHint, takeCode } from './gate';
+import { expelMode, getFlag, logDemon, looksLikeHack, recordViolation, tarpitIfNeeded } from './abuse';
+import { summonDemon } from './demon';
+import { villainLine } from './guard-lines';
 import { cairoDay, fail, hmacHex, readJson, signJwt, uid, verifyJwt, type Env } from './util';
 
 type Ctx = { env: Env; req: Request; url: URL; p: string[] };
@@ -99,9 +102,16 @@ async function verifyCode(c: Ctx) {
   const rl = await strictRateLimit(c.env, `access:verify:${ik}`, VERIFY_LIMIT, 3600);
   if (rl === 'down') fail(503, 'temp', TEMP_MSG);
   if (rl === 'limited') fail(429, 'rate_limited', 'محاولات كتير — جرّب بعد شوية');
-  const { code } = await readJson<{ code?: string }>(c.req, 2000).catch(() => ({ code: '' }));
+  const { code, fp: vFp } = await readJson<{ code?: string; fp?: string }>(c.req, 2000).catch(() => ({ code: '' }));
   const n = normalizeCode(String(code ?? ''));
   if (n.length < 8) fail(400, 'bad_code', BAD_CODE_MSG);
+  // Full expulsion: never mint from a code for an expelled fingerprint/IP.
+  const vFlag = await getFlag(c.env, typeof vFp === 'string' ? vFp : '', ik).catch(() => null);
+  const vMode = expelMode(vFlag);
+  if (vMode === 'redirect' || vMode === 'crash' || vMode === 'nxdomain') {
+    return { ok: false, expel: vMode };
+  }
+  if (vMode === 'tarpit') await tarpitIfNeeded(vFlag);
   const hash = await codeHash(c.env, n);
   const now = Math.floor(Date.now() / 1000);
   let row: Pick<AccessRow, 'id' | 'expires_at' | 'max_uses' | 'uses' | 'revoked'> | null = null;
@@ -133,24 +143,38 @@ async function verifyCode(c: Ctx) {
 
 async function sessionCheck(c: Ctx) {
   let token = '';
+  let fp = '';
   const auth = c.req.headers.get('authorization') ?? '';
   if (auth.toLowerCase().startsWith('bearer ')) token = auth.slice(7).trim();
   if (!token) token = c.url.searchParams.get('token') ?? '';
-  if (!token && c.req.method === 'POST') {
-    const b = await readJson<{ token?: string }>(c.req, 4000).catch(() => ({ token: '' }));
-    token = String(b.token ?? '');
+  if (!fp) fp = c.url.searchParams.get('fp') ?? '';
+  if (c.req.method === 'POST') {
+    const b = await readJson<{ token?: string; fp?: string }>(c.req, 4000).catch(() => ({ token: '', fp: '' }));
+    if (!token) token = String(b.token ?? '');
+    if (!fp && typeof b.fp === 'string') fp = b.fp;
   }
-  const claims = token ? await verifyJwt<{ typ?: string; cid?: string; exp?: number }>(token, c.env.JWT_SECRET) : null;
+  const claims = token ? await verifyJwt<{ typ?: string; cid?: string; exp?: number; sandbox?: number }>(token, c.env.JWT_SECRET) : null;
   if (!claims || claims.typ !== 'gate') return { ok: true, valid: false };
+  // Full expulsion: a banned fingerprint/IP is kicked at the next revalidation,
+  // and the active expel mode rides along so the client can act on it.
+  // A sandbox token is already IN the dark room — never expel it again.
+  const ik = await ipKey(c.env, c.req);
+  const flag = claims.sandbox === 1 ? null : await getFlag(c.env, fp, ik).catch(() => null);
+  if (isBlockedFlag(flag)) return { ok: true, valid: false, revoked: true };
+  const expel = expelMode(flag);
+  const extra = expel ? { expel } : {};
   if (claims.cid) {
     try {
       const row = await c.env.DB.prepare('SELECT revoked, expires_at FROM access_codes WHERE id=?').bind(claims.cid).first<{ revoked: number; expires_at: number }>();
       if (!row || row.revoked === 1 || row.expires_at * 1000 <= Date.now()) return { ok: true, valid: false, revoked: true };
-      return { ok: true, valid: true, expiresAt: row.expires_at * 1000, cid: claims.cid };
+      return { ok: true, valid: true, expiresAt: row.expires_at * 1000, cid: claims.cid, ...extra };
     } catch (e) { console.log('access session cid check failed (fail open)', String(e).slice(0, 120)); }
   }
-  return { ok: true, valid: true, expiresAt: (claims.exp ?? 0) * 1000 };
+  return { ok: true, valid: true, expiresAt: (claims.exp ?? 0) * 1000, ...extra };
 }
+
+const isBlockedFlag = (flag: { level: number; banned_until: number } | null): boolean =>
+  !!flag && flag.level >= 3 && flag.banned_until > Math.floor(Date.now() / 1000);
 
 const GK_NO = [
   'مش مقتنع لسه. قولي بالتفصيل: بتدوّر على إيه بالظبط، وميزانيتك كام، وليه صفقة؟',
@@ -179,13 +203,25 @@ async function refundAttempt(env: Env, key: string) {
 async function gatekeeper(c: Ctx) {
   const cfg = await loadCfg(c.env);
   if (!cfg.enabled) return { ok: true, disabled: true };
-  const b = await readJson<{ messages?: Msg[]; sid?: string }>(c.req, 8000).catch(() => ({ messages: [] as Msg[], sid: '' }));
+  const b = await readJson<{ messages?: Msg[]; sid?: string; fp?: string }>(c.req, 8000).catch(() => ({ messages: [] as Msg[], sid: '' }));
+  const gkFp = typeof b.fp === 'string' ? b.fp : '';
   const history: Msg[] = (Array.isArray(b.messages) ? b.messages : []).filter((m) => (m?.role === 'user' || m?.role === 'assistant') && typeof m.content === 'string').slice(-GK_MSG_MAX).map((m) => ({ role: m.role, content: m.content.slice(0, GK_MSG_CHARS) }));
   const last = [...history].reverse().find((m) => m.role === 'user');
   if (!last || last.content.trim().length < 2) fail(400, 'invalid_body', 'اكتب رسالة الأول');
   const ik = await ipKey(c.env, c.req);
   const day = cairoDay();
   const ttl = secsToCairoMidnight() + 3600;
+  // Full expulsion (abuse engine): redirect/crash/nxdomain modes never reach the
+  // judge and never consume the IP cap; tarpit answers slowly and never grants.
+  const gkFlag = await getFlag(c.env, gkFp, ik).catch(() => null);
+  const gkMode = expelMode(gkFlag);
+  if (gkMode === 'redirect' || gkMode === 'crash' || gkMode === 'nxdomain') {
+    return { ok: false, expel: gkMode, reply: villainLine('cooldown', gkFlag!.violations, { n: gkFlag!.seq_no }) };
+  }
+  if (gkMode === 'tarpit') {
+    await tarpitIfNeeded(gkFlag);
+    return { ok: true, reply: villainLine('cooldown', gkFlag!.violations, { n: gkFlag!.seq_no }), attemptsLeft: 0 };
+  }
   // The only attempt limit, like the old gate: 8 messages per IP per day.
   // No per-session attempt cap, no cooldown window (removed 2026-12-08).
   const ipCapKey = `gate:gk:ipcap:${day}:${ik}`;
@@ -203,6 +239,18 @@ async function gatekeeper(c: Ctx) {
   let via: 'deepseek' | 'workers' | 'local' = 'local';
   let granted = false;
   let token: string | undefined;
+  // Explicit hack attempts (SQLi/XSS in the guard conversation) → immediate
+  // permanent ban + the demon «possesses» the conversation (demonic replies,
+  // darkened screen) — checked before the prompt-injection reply, which stays
+  // a plain GK_INJ for mere prompt injection.
+  if (looksLikeHack(last.content)) {
+    const f2 = await recordViolation(c.env, gkFp, ik, 'injection', last.content.slice(0, 120));
+    const demon = await summonDemon(c.env, 'injection', ik, { n: f2?.seq_no }).catch(() => null);
+    if (demon) await logDemon(c.env, gkFp, ik, 'injection', demon.line, demon.live);
+    reply = demon?.line ?? villainLine('injection', f2?.violations ?? 1, { n: f2?.seq_no });
+    await stat(c.env, 'ai:local');
+    return { ok: true, reply, left: gkDailyLeft(nIp, GK_IP_DAY_CAP), progress: gkProgress(wins, cfg.needWins), need: cfg.needWins, via: 'local', ai: false, possessed: true, demon: demon ?? undefined };
+  }
   if (looksLikeInjection(last.content)) {
     reply = GK_INJ;
     await stat(c.env, 'ai:local');
@@ -235,7 +283,7 @@ async function gatekeeper(c: Ctx) {
         // First convincing message: the doorman says he's starting to be convinced
         // and still needs one more — never a grant or a code here.
         const spoken = await brain.call([{ role: 'system', content: doormanSys(cfg.persona) }, ...history.slice(-6), { role: 'system', content: '[[حكم الحكم على آخر رسالة: مقتنع مبدئيًا — وضّح إنك بدأت تقتنع ولسه محتاج ردّ مقنع تاني، من غير ما تقول إن في كود]]' }], SPOKEN_MAX_TOKENS, 0.7);
-        const t = (spoken.text ?? '').trim();
+        const t = stripVerdictHint((spoken.text ?? '').trim());
         if (t) via = spoken.via;
         const grantLeak = /اتفتحت|افتح البوابة|دخولك شغال|الكود|SAFQA/i.test(t);
         reply = t && !scrubReply(t) && !looksLikeMetaReply(t) && !grantLeak ? t.slice(0, 500) : pickFresh(LOCAL_YES, history);
@@ -244,7 +292,7 @@ async function gatekeeper(c: Ctx) {
       }
     } else {
       const spoken = await brain.call([{ role: 'system', content: doormanSys(cfg.persona) }, ...history.slice(-6), { role: 'system', content: `[[حكم الحكم على آخر رسالة: ${llmWin ? 'مقتنع' : 'مش مقتنع'}]]` }], SPOKEN_MAX_TOKENS, 0.7);
-      const t = (spoken.text ?? '').trim();
+      const t = stripVerdictHint((spoken.text ?? '').trim());
       if (t) via = spoken.via;
       reply = t && !scrubReply(t) && !looksLikeMetaReply(t) ? t.slice(0, 500) : pickFresh(GK_NO, history);
       if (!t) await stat(c.env, 'ai:local');

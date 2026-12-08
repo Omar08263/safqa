@@ -29,7 +29,7 @@ describe('gate', () => {
   });
 });
 
-import { codePrefix, DEFAULT_CFG, doormanSys, parseCfg, parseScore, pickFresh, SAFETY_RULES } from './gate';
+import { codePrefix, DEFAULT_CFG, doormanSys, parseCfg, parseScore, pickFresh, SAFETY_RULES, stripVerdictHint } from './gate';
 
 describe('gate config', () => {
   it('clamps and defaults comfortably', () => {
@@ -87,5 +87,15 @@ describe('pickFresh', () => {
   it('falls back to the full list only when every line was used', () => {
     const history = NO.map((content) => ({ role: 'assistant' as const, content }));
     expect(NO).toContain(pickFresh(NO, history));
+  });
+});
+
+describe('stripVerdictHint', () => {
+  it('removes an echoed [[verdict]] marker, keeps the reply', () => {
+    // Seen live 2026-12-08: a spoken reply ended with «[[مش مقتنع]]».
+    expect(stripVerdictHint('«لو سمحت» حلوة بس مفيش معلومة واحدة فيها. [[مش مقتنع]]')).toBe('«لو سمحت» حلوة بس مفيش معلومة واحدة فيها.');
+    expect(stripVerdictHint('[[حكم الحكم على آخر رسالة: مقتنع]] بدأت أقتنع.')).toBe('بدأت أقتنع.');
+    expect(stripVerdictHint('كلام عادي بلا علامات.')).toBe('كلام عادي بلا علامات.');
+    expect(stripVerdictHint('')).toBe('');
   });
 });

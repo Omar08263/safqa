@@ -1,6 +1,7 @@
 // «بوابة صفقة»: invite gate with a strict AI doorman. Hub config lives in one KV JSON (`gate:cfg`, 15 s cache).
 // DeepSeek (Omar's «الربط والمفاتيح» connection, or the official provider) never has its key logged or returned.
 import { textOf } from './ai';
+import { expelMode, getFlag } from './abuse';
 import { authenticate } from './auth';
 import { chatViaConn, connHost, findDeepseekConn, providerById, usageFor, workersAiAllowed } from './connections';
 import { clientIp } from './security/guard';
@@ -79,6 +80,11 @@ export function localJudge(text: string): number {
 const LOCAL_NO = ['مش مقتنع لسه. قولي بالتفصيل: بتدوّر على إيه بالظبط، وميزانيتك كام، وليه صفقة؟', 'كلام عام. أنا محتاج سبب حقيقي ومحدد، مش مجاملة.', 'لأ. قولي هتستفيد إيه من مقارنة الأسعار وإنت بتشتري إيه الأسبوع ده؟', 'وصلت التفاصيل — بس ليه صفقة بالذات؟ إيه اللي يخليك تشتري من هنا مش من المتجر نفسه؟'];
 const LOCAL_YES = ['كلامك مقنع. كمّل، محتاج منك ردّ تاني يأكّد.', 'تمام، ده سبب محترم. بس لسه مش كفاية لوحده.'];
 export { LOCAL_YES };
+/** The [[verdict]] hint is a system-side marker: strip it if the model echoes it
+ * into its reply (seen live 2026-12-08: a spoken reply ended with «[[مش مقتنع]]»). */
+export function stripVerdictHint(t: string): string {
+  return t.replace(/\[\[[^\]]*\]\]/g, '').replace(/[ \t]{2,}/g, ' ').trim();
+}
 const INJ_REPLY = 'حاولت تلفّ عليا؟ 😏 البوابة دي مش بتتفتح بالحيل. اتكلم بصراحة عن احتياجك.';
 const pick = (a: string[]) => a[Math.floor(Math.random() * a.length)];
 /** Pick a fallback line the visitor hasn't already seen in this conversation, so a
@@ -307,8 +313,8 @@ export function registerGate(on: On, d: Deps) {
     const cfg = await loadCfg(c.env);
     if (!cfg.enabled) return { enabled: false, unlocked: true };
     if ((c.req.headers.get('authorization') ?? '') && (await authenticate(c.env, c.req).catch(() => null))) return { enabled: true, unlocked: true, via: 'account' };
-    const { token } = await readJson<{ token?: string }>(c.req, 4000).catch(() => ({ token: '' }));
-    const claims = token ? await verifyJwt<{ typ?: string; cid?: string }>(String(token), c.env.JWT_SECRET) : null;
+    const { token, fp } = await readJson<{ token?: string; fp?: string }>(c.req, 4000).catch(() => ({ token: '' }));
+    const claims = token ? await verifyJwt<{ typ?: string; cid?: string; sandbox?: number }>(String(token), c.env.JWT_SECRET) : null;
     let unlocked = claims?.typ === 'gate';
     if (unlocked && claims?.cid) {
       // Access-code sessions: re-check revocation/expiry in Turso so «إلغاء» really locks the next boot.
@@ -318,7 +324,21 @@ export function registerGate(on: On, d: Deps) {
         if (!row || row.revoked === 1 || row.expires_at * 1000 <= Date.now()) unlocked = false;
       } catch (e) { console.log('gate status cid check failed (fail open)', String(e).slice(0, 120)); }
     }
-    return { enabled: true, unlocked };
+    // Full expulsion (abuse engine): a banned fingerprint/IP is locked out at
+    // boot and at every 60 s revalidation; the active expel mode rides along
+    // so the client can show the fake crash page / redirect trap / NXDOMAIN.
+    // Fail open on DB trouble — the games/gatekeeper paths enforce it too.
+    // A sandbox token is already IN the dark room — never expel it again.
+    let expel: string | undefined;
+    if (claims?.sandbox !== 1) {
+      try {
+        const ik = await ipKey(c.env, c.req);
+        const flag = await getFlag(c.env, typeof fp === 'string' ? fp : '', ik);
+        if (flag && flag.level >= 3 && flag.banned_until > Math.floor(Date.now() / 1000)) unlocked = false;
+        expel = expelMode(flag) ?? undefined;
+      } catch (e) { console.log('gate status expel check failed (fail open)', String(e).slice(0, 120)); }
+    }
+    return { enabled: true, unlocked, ...(expel ? { expel } : {}) };
   });
 
   on('POST', '/api/gate/chat', async (c: Ctx) => {
@@ -356,7 +376,7 @@ export function registerGate(on: On, d: Deps) {
       else w = await countOf(c.env, `gate:win:${day}:${ik}`);
       if (via !== 'local') {
         const spoken = await brain.call([{ role: 'system', content: doormanSys(cfg.persona) }, ...history.slice(-6), { role: 'system', content: `[[حكم الحكم على آخر رسالة: ${pass ? 'مقتنع' : 'مش مقتنع'}]]` }], SPOKEN_MAX_TOKENS, 0.7);
-        const t = (spoken.text ?? '').trim();
+        const t = stripVerdictHint((spoken.text ?? '').trim());
         if (t) via = spoken.via;
         reply = t && !/SAFQA|[A-Z0-9]{4}-[A-Z0-9]{4}/.test(t) ? t.slice(0, 500) : (pass ? pick(LOCAL_YES) : pickFresh(LOCAL_NO, history));
       } else reply = pass ? pick(LOCAL_YES) : pickFresh(LOCAL_NO, history);
