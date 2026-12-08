@@ -140,6 +140,7 @@ export function Gate({ children }: { children: ReactNode }) {
   // revoke kicks the session at the next status check, before local expiry.
   useEffect(() => {
     if (step !== 'open' || tempExp == null) return;
+    setNowTick(Date.now()); // first paint must use a fresh clock, not mount time
     const check = async () => {
       if (Date.now() >= tempExp) { expireSession(); return; }
       try {
