@@ -948,7 +948,13 @@ export default {
     const cairoH = (d.getUTCHours() + 2) % 24;
     if (ev.cron === '2,17,32,47 * * * *') {
       // العقل الرئيسي: sense → diagnose → safe fixes → verify → proposals/issue drafts (own invocation budget).
-      exec.waitUntil((async () => { if (!(await D1G.backgroundAllowed(env))) { console.log('d1guard: brain skipped'); return; } Budget.setJob('brain'); await brainTick(env).catch((e) => console.log('brain', String(e))); Budget.setJob('ops'); await opsTick(env).catch((e) => console.log('ops', String(e))); await Budget.flush(env, true); })());
+      // AWAITED, not exec.waitUntil (2026-12-09): waitUntil work is cancelled ~30 s after the handler returns, and since
+      // the Turso move the brain's sensing takes longer than that — it was silently cut before saving (last tick
+      // 2026-12-08 08:02 Cairo while every invocation still reported "success"). A cron handler may run for minutes.
+      if (!(await D1G.backgroundAllowed(env))) { console.log('d1guard: brain skipped'); return; }
+      Budget.setJob('brain'); await brainTick(env).catch((e) => console.log('brain', String(e)));
+      Budget.setJob('ops'); await opsTick(env).catch((e) => console.log('ops', String(e)));
+      await Budget.flush(env, true);
       return;
     }
     if (ev.cron === '1,21,41 * * * *') {
