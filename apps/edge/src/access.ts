@@ -7,8 +7,8 @@
 // are exhausted (or 2027-03-01, whichever first).
 // JWTs from access codes carry `cid` so /api/gate/status + /api/v6/access/session
 // can enforce revocation on the next boot. A revoked code never grants a new JWT.
-import { JUDGE_MAX_TOKENS, JUDGE_SYS, SPOKEN_MAX_TOKENS, bump, codePrefix, doormanSys, ipKey, loadCfg, looksLikeInjection, newCode, normalizeCode, parseScore, pickBrain, pickFresh, secsToCairoMidnight, stat, takeCode } from './gate';
-import { cairoDay, fail, hmacHex, readJson, sha256, signJwt, uid, verifyJwt, type Env } from './util';
+import { JUDGE_MAX_TOKENS, JUDGE_SYS, LOCAL_YES, SPOKEN_MAX_TOKENS, bump, codePrefix, countOf, doormanSys, ipKey, loadCfg, looksLikeInjection, newCode, normalizeCode, parseScore, pickBrain, pickFresh, secsToCairoMidnight, stat, takeCode } from './gate';
+import { cairoDay, fail, hmacHex, readJson, signJwt, uid, verifyJwt, type Env } from './util';
 
 type Ctx = { env: Env; req: Request; url: URL; p: string[] };
 type On = (method: string, path: string, h: (c: any) => unknown) => void;
@@ -18,7 +18,7 @@ type AccessRow = { id: string; code_hash: string; prefix: string; label: string;
 
 const TOKEN_TTL_MAX = 30 * 24 * 3600; // JWT cap: 30 days, like the legacy redeem
 const VERIFY_LIMIT = 10; // verify attempts per IP per hour
-const GK_IP_DAY_CAP = 8; // gatekeeper chats per IP per day (primary limit; sid is a second layer)
+const GK_IP_DAY_CAP = 8; // gatekeeper chats per IP per day — the old gate's «8 رسايل في اليوم», the only attempt limit
 const GK_MSG_MAX = 8;
 const GK_MSG_CHARS = 400;
 
@@ -53,12 +53,13 @@ export function codeUsable(row: { revoked: number; expires_at: number; max_uses:
 export function codeJwtTtlSec(expiresAt: number, nowSec: number): number {
   return Math.max(1, Math.min(expiresAt - nowSec, TOKEN_TTL_MAX));
 }
-/** Gatekeeper attempt policy (pure, for tests): cooling down only inside a live window. */
-export function gkCoolingDown(attCount: number, maxAttempts: number, reset: number, nowSec: number): boolean {
-  return attCount >= maxAttempts && reset > nowSec;
+/** Persuasion points (pure, for tests): wins so far, capped at the wins needed. */
+export function gkProgress(wins: number, needWins: number): number {
+  return Math.min(Math.max(0, wins), Math.max(1, needWins));
 }
-export function gkAttemptsLeft(attCount: number, maxAttempts: number): number {
-  return Math.max(0, maxAttempts - attCount);
+/** Daily messages left (pure, for tests): the old gate's «باقي X رسايل النهارده». */
+export function gkDailyLeft(used: number, cap: number): number {
+  return Math.max(0, cap - used);
 }
 
 const changesOf = (r: unknown): number => Number((r as { meta?: { changes?: number } } | null)?.meta?.changes ?? 0);
@@ -185,26 +186,19 @@ async function gatekeeper(c: Ctx) {
   const ik = await ipKey(c.env, c.req);
   const day = cairoDay();
   const ttl = secsToCairoMidnight() + 3600;
-  // Primary limit: IP, 8/day (a rotating sid must not reset the budget).
+  // The only attempt limit, like the old gate: 8 messages per IP per day.
+  // No per-session attempt cap, no cooldown window (removed 2026-12-08).
+  const ipCapKey = `gate:gk:ipcap:${day}:${ik}`;
   let nIp = 1;
-  try { nIp = await bump(c.env, `gate:gk:ipcap:${day}:${ik}`, ttl); } catch (e) { console.log('gk ip cap store down', String(e).slice(0, 100)); }
-  if (nIp > GK_IP_DAY_CAP) return { ok: false, capped: true, left: 0, reply: 'خلّصت محاولاتك النهارده 🌙 جرّب تاني بكرة وأنا هنا مستنيك.' };
+  try { nIp = await bump(c.env, ipCapKey, ttl); } catch (e) { console.log('gk ip cap store down', String(e).slice(0, 100)); }
+  const left = gkDailyLeft(nIp, GK_IP_DAY_CAP);
+  if (nIp > GK_IP_DAY_CAP) return { ok: false, capped: true, left: 0, progress: 0, need: cfg.needWins, reply: 'خلّصت محاولاتك النهارده 🌙 جرّب تاني بكرة وأنا هنا مستنيك.' };
   await stat(c.env, 'chats');
-  // Second layer: N attempts per sid+IP per cooldown window.
-  const sid = typeof b.sid === 'string' && b.sid.length > 0 ? b.sid.slice(0, 64) : 'anon';
-  const sidKey = await sha256(`gk:${sid}:${ik}`);
-  const attKey = `gate:gk:att:${sidKey}`;
-  const attRow = await c.env.DB.prepare('SELECT count, reset FROM rate WHERE key=?').bind(attKey).first<{ count: number; reset: number }>().catch(() => null);
-  const nowSec = Math.floor(Date.now() / 1000);
-  const attCount = attRow && attRow.reset > nowSec ? attRow.count : 0;
-  if (gkCoolingDown(attCount, cfg.gkAttempts, attRow?.reset ?? 0, nowSec)) {
-    const retryAt = (attRow?.reset ?? nowSec + cfg.gkCooldownMin * 60) * 1000;
-    return { ok: false, cooldown: true, retryAt, attemptsLeft: 0, reply: `خلّصت محاولاتك — تقدر تحاول تاني الساعة ${cairoTime(retryAt)}، أو ادخل بالكود 🔑` };
-  }
-  // Count on receipt; refunded below if the LLM path fails entirely.
-  let attBumped = false;
-  try { await bump(c.env, attKey, cfg.gkCooldownMin * 60); attBumped = true; } catch { /* counter down: attempt proceeds, LLM budget counters still guard cost */ }
-  const attemptsLeft = gkAttemptsLeft(attCount + 1, cfg.gkAttempts);
+  // Persuasion points, like the old gate's NEED_WINS=2: two convincing messages
+  // (judge score >= passScore each), tracked per IP+day, reset when a grant is issued.
+  const winKey = `gate:gk:win:${day}:${ik}`;
+  let wins = 0;
+  try { wins = await countOf(c.env, winKey); } catch { wins = 0; }
   let reply = '';
   let via: 'deepseek' | 'workers' | 'local' = 'local';
   let granted = false;
@@ -220,19 +214,34 @@ async function gatekeeper(c: Ctx) {
       ? await brain.call([{ role: 'system', content: JUDGE_SYS }, { role: 'user', content: `<chat>\n${chatBlock}\n</chat>\nآخر رسالة من الزائر: «${last.content.replace(/[«»]/g, '')}»` }], JUDGE_MAX_TOKENS, 0)
       : { text: null, via: 'local' as const };
     if (!judged.text) {
-      // LLM totally down: do NOT consume the attempt; friendly message, never «سيرفر غير متاح».
-      if (attBumped) await refundAttempt(c.env, attKey);
-      return { ok: true, busy: true, attemptsLeft: gkAttemptsLeft(attCount, cfg.gkAttempts), reply: 'الحارس مشغول دلوقتي — جرّب الكود 🔑 (محاولتك محفوظة)', via: 'local', ai: false };
+      // LLM totally down: do NOT consume the message; friendly message, never «سيرفر غير متاح».
+      await refundAttempt(c.env, ipCapKey);
+      return { ok: true, busy: true, left: gkDailyLeft(nIp - 1, GK_IP_DAY_CAP), progress: gkProgress(wins, cfg.needWins), need: cfg.needWins, reply: 'الحارس مشغول دلوقتي — جرّب الكود 🔑 (محاولتك محفوظة)', via: 'local', ai: false };
     }
     via = judged.via;
     const parsed = parseScore(judged.text);
     // A win needs an LLM-confirmed score; the local judge never grants on its own.
     const llmWin = parsed != null && parsed >= cfg.passScore;
     if (llmWin) {
-      token = await signJwt({ typ: 'gate', src: 'gk', jti: uid('gk') }, c.env.JWT_SECRET, cfg.gkTtlMin * 60);
-      granted = true;
-      await stat(c.env, 'wins');
-      reply = `🎉 اقتنعت! دخولك شغال ${cfg.gkTtlMin} دقيقة — استمتع بصفقة.`;
+      try { wins = await bump(c.env, winKey, ttl); } catch { wins = wins + 1; }
+      if (wins >= cfg.needWins) {
+        token = await signJwt({ typ: 'gate', src: 'gk', jti: uid('gk') }, c.env.JWT_SECRET, cfg.gkTtlMin * 60);
+        granted = true;
+        await stat(c.env, 'wins');
+        reply = `🎉 اقتنعت! دخولك شغال ${cfg.gkTtlMin} دقيقة — استمتع بصفقة.`;
+        // Fresh start next session: two new convincing messages are needed again.
+        await c.env.DB.prepare('DELETE FROM rate WHERE key=?').bind(winKey).run().catch(() => undefined);
+      } else {
+        // First convincing message: the doorman says he's starting to be convinced
+        // and still needs one more — never a grant or a code here.
+        const spoken = await brain.call([{ role: 'system', content: doormanSys(cfg.persona) }, ...history.slice(-6), { role: 'system', content: '[[حكم الحكم على آخر رسالة: مقتنع مبدئيًا — وضّح إنك بدأت تقتنع ولسه محتاج ردّ مقنع تاني، من غير ما تقول إن في كود]]' }], SPOKEN_MAX_TOKENS, 0.7);
+        const t = (spoken.text ?? '').trim();
+        if (t) via = spoken.via;
+        const grantLeak = /اتفتحت|افتح البوابة|دخولك شغال|الكود|SAFQA/i.test(t);
+        reply = t && !scrubReply(t) && !looksLikeMetaReply(t) && !grantLeak ? t.slice(0, 500) : pickFresh(LOCAL_YES, history);
+        if (!t) await stat(c.env, 'ai:local');
+        await stat(c.env, 'wins');
+      }
     } else {
       const spoken = await brain.call([{ role: 'system', content: doormanSys(cfg.persona) }, ...history.slice(-6), { role: 'system', content: `[[حكم الحكم على آخر رسالة: ${llmWin ? 'مقتنع' : 'مش مقتنع'}]]` }], SPOKEN_MAX_TOKENS, 0.7);
       const t = (spoken.text ?? '').trim();
@@ -241,7 +250,7 @@ async function gatekeeper(c: Ctx) {
       if (!t) await stat(c.env, 'ai:local');
     }
   }
-  return { ok: true, reply, attemptsLeft, ai: via !== 'local', via, ...(granted ? { granted: true, token, ttlMin: cfg.gkTtlMin } : {}) };
+  return { ok: true, reply, left, progress: gkProgress(wins, cfg.needWins), need: cfg.needWins, ai: via !== 'local', via, ...(granted ? { granted: true, token, ttlMin: cfg.gkTtlMin } : {}) };
 }
 
 async function listCodes(c: Ctx, needAdmin: (c: any) => Promise<string>) {

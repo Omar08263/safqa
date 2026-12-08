@@ -61,12 +61,24 @@ function Shell({ children, cls = '' }: { children: ReactNode; cls?: string }) {
   );
 }
 
+const TIMER_HIDDEN_KEY = 'safqa.timer.hidden';
+
 function SessionTimer({ exp, now }: { exp: number; now: number }) {
+  const [hidden, setHidden] = useState(() => {
+    try { return sessionStorage.getItem(TIMER_HIDDEN_KEY) === '1'; } catch { return false; }
+  });
   const left = exp - now;
   if (left <= 0) return null;
+  if (hidden) {
+    // Hidden for this tab session only: a small clock stays to bring it back.
+    return (
+      <button type="button" className="gt-timer-mini" aria-label="إظهار الوقت المتبقي من الدعوة" title="إظهار الوقت المتبقي" onClick={() => { try { sessionStorage.removeItem(TIMER_HIDDEN_KEY); } catch { /* ignore */ } setHidden(false); }}>⏳</button>
+    );
+  }
   return (
     <div className={`gt-timer${isExpiringSoon(left) ? ' soon' : ''}`} role="timer" aria-label="الوقت المتبقي من الدعوة">
       <span className="gt-timer-dot" aria-hidden="true" />⏳ باقي من دعوتك <bdi className="gt-timer-num" dir="ltr">{formatHMS(left)}</bdi>
+      <button type="button" className="gt-timer-x" aria-label="إخفاء العدّاد" title="إخفاء العدّاد" onClick={() => { try { sessionStorage.setItem(TIMER_HIDDEN_KEY, '1'); } catch { /* ignore */ } setHidden(true); }}>✕</button>
     </div>
   );
 }
@@ -86,8 +98,6 @@ export function Gate({ children }: { children: ReactNode }) {
   const [text, setText] = useState('');
   const [guardBusy, setGuardBusy] = useState(false);
   const [guardErr, setGuardErr] = useState('');
-  const [attemptsLeft, setAttemptsLeft] = useState(3);
-  const [cooldownUntil, setCooldownUntil] = useState<number | null>(null);
   const [nowTick, setNowTick] = useState(Date.now());
   // Temporary session countdown (invite code / guard only — never owner or
   // legacy tokens, which carry no expiresAt). Restored from storage on boot.
@@ -100,7 +110,6 @@ export function Gate({ children }: { children: ReactNode }) {
     setStep('expired');
   };
   // Legacy guard fallback (only if the new gatekeeper endpoint is unreachable)
-  const [gkLegacy, setGkLegacy] = useState(false);
   const [left, setLeft] = useState<number | null>(null);
   const [prog, setProg] = useState(0);
   const [got, setGot] = useState('');
@@ -130,11 +139,6 @@ export function Gate({ children }: { children: ReactNode }) {
     return () => { live = false; };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { end.current?.scrollIntoView({ block: 'end' }); }, [msgs]);
-  useEffect(() => {
-    if (!cooldownUntil) return;
-    const t = setInterval(() => setNowTick(Date.now()), 20_000);
-    return () => clearInterval(t);
-  }, [cooldownUntil]);
   // Temporary session: 1s countdown ticker + 60s server re-validation.
   // At zero the session clears and the expiry panel shows on its own; an admin
   // revoke kicks the session at the next status check, before local expiry.
@@ -195,11 +199,11 @@ export function Gate({ children }: { children: ReactNode }) {
       // Guard round trip = judge + spoken reply, two sequential LLM calls;
       // production latency measures 30–65s+, so the 25s default would abort
       // most non-grant replies before the server answers (2026-12-08).
-      const r = await call<{ reply: string; attemptsLeft?: number; cooldown?: boolean; retryAt?: number; capped?: boolean; busy?: boolean; granted?: boolean; token?: string; ttlMin?: number; disabled?: boolean }>('/api/v6/access/gatekeeper', { messages: next.slice(-8), sid: sidRef.current }, false, 120_000);
+      const r = await call<{ reply: string; left?: number; progress?: number; need?: number; capped?: boolean; busy?: boolean; granted?: boolean; token?: string; ttlMin?: number; disabled?: boolean }>('/api/v6/access/gatekeeper', { messages: next.slice(-8), sid: sidRef.current }, false, 120_000);
       if (r.disabled) { setStep('open'); return; }
       setMsgs([...next, { role: 'assistant', content: r.reply }]);
-      if (typeof r.attemptsLeft === 'number') setAttemptsLeft(r.attemptsLeft);
-      if (r.cooldown && r.retryAt) setCooldownUntil(r.retryAt);
+      if (typeof r.left === 'number') setLeft(r.left);
+      if (typeof r.progress === 'number') setProg(r.progress);
       if (r.granted && r.token) {
         localStorage.setItem(TOKEN, r.token);
         const exp = Date.now() + (r.ttlMin ?? 30) * 60_000;
@@ -212,7 +216,6 @@ export function Gate({ children }: { children: ReactNode }) {
       try {
         const r2 = await call<{ reply: string; left?: number; progress?: number; code?: string; capped?: boolean; disabled?: boolean }>('/api/gate/chat', { messages: next.slice(-8) }, false, 120_000);
         if (r2.disabled) { setStep('open'); return; }
-        setGkLegacy(true);
         setMsgs([...next, { role: 'assistant', content: r2.reply }]);
         if (typeof r2.left === 'number') setLeft(r2.left);
         if (typeof r2.progress === 'number') setProg(r2.progress);
@@ -259,7 +262,6 @@ export function Gate({ children }: { children: ReactNode }) {
       </div></Shell>
     );
   }
-  const coolingDown = cooldownUntil != null && nowTick < cooldownUntil;
   return (
     <Shell>
       <div className="gt-card">
@@ -283,19 +285,13 @@ export function Gate({ children }: { children: ReactNode }) {
           <div className="gt-panel" role="tabpanel" id="gt-panel-guard" aria-labelledby="gt-tab-guard">
             <p className="gt-hint">احكِ للحارس ليه عايز تدخل — لو اقتنع، يفتح لك البوابة.</p>
             <div className="gt-bar">
-              {gkLegacy ? (
-                <><span className="gt-dots" aria-label="اقتناع الحارس">{[0, 1].map((i) => <i key={i} className={i < prog ? 'on' : ''} />)}</span><span>{left == null ? '8 رسايل في اليوم' : `باقي ${left} رسايل النهارده`}</span></>
-              ) : (
-                <><span className="gt-dots" aria-label="المحاولات">{[0, 1, 2].map((i) => <i key={i} className={i < 3 - attemptsLeft ? 'on' : ''} />)}</span><span aria-live="polite">{coolingDown ? `تقدر تحاول تاني الساعة ${cairoClock(cooldownUntil!)}` : `عندك ${attemptsLeft} من 3 محاولات في النوبة دي`}</span></>
-              )}
+              <span className="gt-dots" aria-label="اقتناع الحارس">{[0, 1].map((i) => <i key={i} className={i < prog ? 'on' : ''} />)}</span><span>{left == null ? '8 رسايل في اليوم' : `باقي ${left} رسايل النهارده`}</span>
             </div>
             <div className="gt-chat">{msgs.map((m, i) => <div key={i} className={`gt-m ${m.role === 'user' ? 'me' : 'bot'}`}>{m.content}</div>)}<div ref={end} /></div>
             {got ? (<>
               <div className="gt-code" dir="ltr">{got}</div>
               <button className="gt-btn gold" disabled={guardBusy} onClick={() => void redeem(got)}>✨ افتح البوابة</button>
-            </>) : coolingDown ? (
-              <div className="gt-err" role="alert">خلّصت محاولاتك — تقدر تحاول تاني الساعة {cairoClock(cooldownUntil!)}، أو ادخل بالكود 🔑</div>
-            ) : left === 0 ? (
+            </>) : left === 0 ? (
               <div className="gt-err">خلّصت محاولات النهارده. جرّب بكرة 🌙</div>
             ) : (
               <div className="gt-row">
@@ -304,7 +300,6 @@ export function Gate({ children }: { children: ReactNode }) {
               </div>
             )}
             <div className="gt-err" role="alert">{guardErr}</div>
-            {coolingDown && <button className="gt-link" onClick={() => setTab('code')}>🔑 ادخل بالكود بدل ما تستنى</button>}
           </div>
         )}
       </div>

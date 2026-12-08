@@ -1,12 +1,12 @@
 /* «بوابة صفقة» — Obsidian & Gold premium entry. Animated gradient + glass + shine, CSS/SVG only, no assets. */
 .gt{position:fixed;inset:0;z-index:2147483000;display:grid;place-items:center;padding:16px;background:radial-gradient(120% 90% at 50% 18%,#1b1508 0%,#0a0907 45%,#050504 100%);color:#f4ead2;font-family:'IBM Plex Sans Arabic',system-ui,sans-serif;overflow:hidden;direction:rtl}
 .gt *{box-sizing:border-box}
-.gt-glow{position:absolute;left:50%;top:34%;width:min(120vw,720px);aspect-ratio:1;translate:-50% -50%;background:radial-gradient(circle,rgba(230,186,86,.28),rgba(230,186,86,.06) 45%,transparent 68%);filter:blur(8px);animation:gt-breathe 5s ease-in-out infinite}
-.gt-aurora{position:absolute;inset:-20%;background:conic-gradient(from 0deg at 50% 30%,rgba(230,186,86,.14),transparent 22%,rgba(180,120,40,.12) 45%,transparent 62%,rgba(245,217,138,.1) 82%,transparent);filter:blur(30px);animation:gt-spin 36s linear infinite;pointer-events:none}
+.gt-glow{position:absolute;left:50%;top:34%;width:min(120vw,720px);aspect-ratio:1;translate:-50% -50%;background:radial-gradient(circle,rgba(230,186,86,.28),rgba(230,186,86,.06) 45%,transparent 68%);filter:blur(8px);animation:gt-breathe 5s ease-in-out infinite;will-change:opacity,transform}
+.gt-aurora{position:absolute;inset:-20%;background:conic-gradient(from 0deg at 50% 30%,rgba(230,186,86,.14),transparent 22%,rgba(180,120,40,.12) 45%,transparent 62%,rgba(245,217,138,.1) 82%,transparent);filter:blur(30px);animation:gt-spin 36s linear infinite;pointer-events:none;will-change:transform}
 .gt-p{position:absolute;bottom:-12px;width:var(--s,3px);height:var(--s,3px);border-radius:50%;background:#f5d98a;box-shadow:0 0 8px 2px rgba(245,217,138,.7);opacity:0;left:var(--x);animation:gt-rise var(--d,9s) linear var(--w,0s) infinite}
 .gt-card{position:relative;width:min(100%,430px);max-height:calc(100dvh - 32px);overflow:auto;display:flex;flex-direction:column;align-items:center;text-align:center;gap:14px;padding:26px 20px 22px;border-radius:28px;background:linear-gradient(180deg,rgba(32,25,11,.82),rgba(10,9,7,.9));border:1px solid rgba(230,186,86,.42);box-shadow:0 0 0 1px rgba(0,0,0,.6) inset,0 30px 80px rgba(0,0,0,.65),0 0 60px rgba(230,186,86,.14);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);animation:gt-in .7s cubic-bezier(.2,.8,.2,1) both}
 .gt-card::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:linear-gradient(115deg,transparent 30%,rgba(255,240,190,.14) 48%,rgba(255,240,190,.05) 52%,transparent 70%);background-size:250% 100%;animation:gt-shine 7s ease-in-out infinite}
-.gt-logo{width:104px;height:104px;object-fit:contain;filter:drop-shadow(0 6px 22px rgba(230,186,86,.5));animation:gt-float 4.5s ease-in-out infinite;border-radius:50%;box-shadow:0 0 0 2px rgba(230,186,86,.35),0 0 42px rgba(230,186,86,.25)}
+.gt-logo{width:104px;height:104px;object-fit:contain;filter:drop-shadow(0 6px 22px rgba(230,186,86,.5));animation:gt-float 4.5s ease-in-out infinite;border-radius:50%;box-shadow:0 0 0 2px rgba(230,186,86,.35),0 0 42px rgba(230,186,86,.25);will-change:transform}
 .gt-logo.big{width:132px;height:132px}
 .gt h1{margin:0;font-size:1.55rem;font-weight:700;line-height:1.25;color:#f5d98a;background:linear-gradient(180deg,#fff3c9,#e6ba56 55%,#a97c20);-webkit-background-clip:text;background-clip:text}
 @supports ((background-clip:text) or (-webkit-background-clip:text)){.gt h1{color:transparent;-webkit-text-fill-color:transparent}}
@@ -34,14 +34,20 @@
 .gt-m.me{align-self:flex-end;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.1)}
 .gt-row{display:flex;gap:8px;width:100%}.gt-row .gt-in{text-align:right}.gt-row .gt-btn{width:auto;min-width:84px}
 .gt-bar{width:100%;display:flex;justify-content:space-between;align-items:center;font-size:.8rem;color:#a89a78;font-variant-numeric:tabular-nums}
-.gt-dots i{display:inline-block;width:9px;height:9px;margin-inline-start:5px;border-radius:50%;border:1px solid #e6ba56}.gt-dots i.on{background:#f5d98a;box-shadow:0 0 8px #f5d98a}
+.gt-dots i{display:inline-block;width:9px;height:9px;margin-inline-start:5px;border-radius:50%;border:1px solid #e6ba56;transition:background .3s ease,box-shadow .3s ease}.gt-dots i.on{background:#f5d98a;box-shadow:0 0 8px #f5d98a}
 .gt-code{direction:ltr;font-weight:700;font-size:1.15rem;letter-spacing:.1em;color:#2a1c04;padding:12px 14px;border-radius:14px;background:linear-gradient(180deg,#ffe8a3,#e6ba56);box-shadow:0 0 36px rgba(245,217,138,.45);animation:gt-breathe 2.4s ease-in-out infinite;user-select:all}
 .gt-wel h1{font-size:1.9rem}
 .gt-wel .gt-card{animation:gt-in .9s cubic-bezier(.2,.8,.2,1) both}
-/* Temporary-session countdown: fixed pill above every page, red HH:MM:SS. */
-.gt-timer{position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:2147482000;display:flex;align-items:center;gap:8px;padding:7px 16px;border-radius:999px;background:rgba(10,9,7,.88);border:1px solid rgba(230,186,86,.5);box-shadow:0 8px 30px rgba(0,0,0,.55),0 0 24px rgba(230,186,86,.18);color:#f4ead2;font-family:'IBM Plex Sans Arabic',system-ui,sans-serif;font-size:.88rem;font-weight:600;direction:rtl;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
-.gt-timer-num{color:#ff6b5e;font-variant-numeric:tabular-nums;font-weight:800;letter-spacing:.06em;font-size:1rem}
+/* Temporary-session countdown: small fixed pill above every page, red HH:MM:SS.
+   Fixed positioning only — it never pushes content or changes the site layout. */
+.gt-timer{position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:2147482000;display:flex;align-items:center;gap:6px;padding:5px 10px;border-radius:999px;background:rgba(10,9,7,.88);border:1px solid rgba(230,186,86,.5);box-shadow:0 8px 30px rgba(0,0,0,.55);color:#f4ead2;font-family:'IBM Plex Sans Arabic',system-ui,sans-serif;font-size:.82rem;font-weight:600;direction:rtl;white-space:nowrap;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+.gt-timer-num{color:#ff6b5e;font-variant-numeric:tabular-nums;font-weight:800;letter-spacing:.06em;font-size:.95rem}
 .gt-timer-dot{width:8px;height:8px;border-radius:50%;background:#ff6b5e;box-shadow:0 0 10px #ff6b5e}
+.gt-timer-x{appearance:none;background:none;border:0;color:#cdbf9c;font:inherit;font-size:.8rem;line-height:1;cursor:pointer;padding:2px 5px;border-radius:6px;opacity:.75;transition:opacity .2s,background .2s}
+.gt-timer-x:hover{opacity:1;background:rgba(255,255,255,.08)}
+.gt-timer-x:focus-visible{outline:2px solid rgba(245,217,138,.7);outline-offset:1px}
+.gt-timer-mini{position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:2147482000;appearance:none;padding:5px 10px;border-radius:999px;background:rgba(10,9,7,.88);border:1px solid rgba(230,186,86,.5);box-shadow:0 8px 30px rgba(0,0,0,.55);color:#f4ead2;font-size:.85rem;line-height:1;cursor:pointer;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+.gt-timer-mini:focus-visible{outline:2px solid rgba(245,217,138,.7);outline-offset:1px}
 .gt-timer.soon{border-color:#ff6b5e;animation:gt-blink 1s ease-in-out infinite}
 .gt-timer.soon .gt-timer-dot{animation:gt-blink 1s ease-in-out infinite}
 @keyframes gt-blink{50%{opacity:.55}}

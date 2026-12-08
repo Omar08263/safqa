@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { cairoTime, clampDurationMin, codeHash, codeJwtTtlSec, codeUsable, gkAttemptsLeft, gkCoolingDown, looksLikeMetaReply, parseDurationMin } from './access';
+import { cairoTime, clampDurationMin, codeHash, codeJwtTtlSec, codeUsable, gkDailyLeft, gkProgress, looksLikeMetaReply, parseDurationMin } from './access';
 import { parseCfg } from './gate';
 
 describe('access codes: durations', () => {
@@ -70,26 +70,31 @@ describe('access codes: peppered hash', () => {
   });
 });
 
-describe('gatekeeper: attempt policy', () => {
-  it('cools down only at the cap inside a live window', () => {
-    const now = 1_700_000_000;
-    expect(gkCoolingDown(3, 3, now + 600, now)).toBe(true);
-    expect(gkCoolingDown(2, 3, now + 600, now)).toBe(false);
-    expect(gkCoolingDown(3, 3, now - 1, now)).toBe(false); // window over: fresh start
-    expect(gkAttemptsLeft(0, 3)).toBe(3);
-    expect(gkAttemptsLeft(2, 3)).toBe(1);
-    expect(gkAttemptsLeft(3, 3)).toBe(0);
-    expect(gkAttemptsLeft(9, 3)).toBe(0);
+describe('gatekeeper: persuasion points (old gate, restored 2026-12-08)', () => {
+  it('two points light up, capped at the wins needed', () => {
+    expect(gkProgress(0, 2)).toBe(0);
+    expect(gkProgress(1, 2)).toBe(1);
+    expect(gkProgress(2, 2)).toBe(2);
+    expect(gkProgress(5, 2)).toBe(2); // never more than the need
+    expect(gkProgress(-1, 2)).toBe(0);
+  });
+  it('daily messages left: 8 a day, never negative', () => {
+    expect(gkDailyLeft(0, 8)).toBe(8);
+    expect(gkDailyLeft(1, 8)).toBe(7);
+    expect(gkDailyLeft(7, 8)).toBe(1);
+    expect(gkDailyLeft(8, 8)).toBe(0);
+    expect(gkDailyLeft(12, 8)).toBe(0);
   });
   it('formats Cairo cooldown times', () => {
     // 2026-12-08 01:25 Cairo == 2026-12-07 23:25 UTC
     expect(cairoTime(Date.UTC(2026, 11, 7, 23, 25))).toBe('1:25 ص');
     expect(cairoTime(Date.UTC(2026, 11, 7, 12, 30))).toBe('2:30 م');
   });
-  it('gatekeeper config has independent defaults and clamps', () => {
-    expect(parseCfg({})).toMatchObject({ gkAttempts: 3, gkCooldownMin: 60, gkTtlMin: 30 });
-    expect(parseCfg({ gkAttempts: 99 }).gkAttempts).toBe(10);
-    expect(parseCfg({ gkCooldownMin: 1 }).gkCooldownMin).toBe(5);
+  it('gatekeeper config: two wins to grant, 30-min session, no session cap', () => {
+    expect(parseCfg({})).toMatchObject({ needWins: 2, dailyCap: 8, gkTtlMin: 30 });
+    expect(parseCfg({})).not.toHaveProperty('gkAttempts');
+    expect(parseCfg({})).not.toHaveProperty('gkCooldownMin');
+    expect(parseCfg({ needWins: 9 }).needWins).toBe(5);
     expect(parseCfg({ gkTtlMin: 999 }).gkTtlMin).toBe(120);
   });
   it('rejects meta-reasoning leaks but keeps real Arabic replies', () => {
