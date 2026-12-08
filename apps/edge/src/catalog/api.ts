@@ -657,9 +657,11 @@ export async function saveOffers(env: Env, r: Row, offers: Offer[]): Promise<{ c
     // Audit B-17: two concurrent writers can both observe the same drop against a
     // stale r.price and double-insert drops/alerts. Re-read the live best price:
     // if it is already at/below best.p, another writer recorded this drop — skip.
-    const cur = (isTursoPrimary(env)
-      ? await env.DB.prepare('SELECT MIN(price) AS p FROM offers WHERE product_id=? AND in_stock=1').bind(r.id).first<{ p: number | null }>()
-      : await env.DB.prepare('SELECT price AS p FROM catalog WHERE id=?').bind(r.id).first<{ p: number | null }>()
+    // 2026-12-09: was `(await …first()).catch(…)` — .catch on the RESULT threw "catch is not a function" for
+    // every real drop, so hunter/batch saves with a price drop failed and no drop was ever recorded.
+    const cur = await (isTursoPrimary(env)
+      ? env.DB.prepare('SELECT MIN(price) AS p FROM offers WHERE product_id=? AND in_stock=1').bind(r.id).first<{ p: number | null }>()
+      : env.DB.prepare('SELECT price AS p FROM catalog WHERE id=?').bind(r.id).first<{ p: number | null }>()
     ).catch(() => null);
     const alreadyRecorded = cur?.p != null && Number(cur.p) <= best.p;
     if (!alreadyRecorded) {
