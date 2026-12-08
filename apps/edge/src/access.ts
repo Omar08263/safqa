@@ -7,11 +7,12 @@
 // are exhausted (or 2027-03-01, whichever first).
 // JWTs from access codes carry `cid` so /api/gate/status + /api/v6/access/session
 // can enforce revocation on the next boot. A revoked code never grants a new JWT.
-import { JUDGE_MAX_TOKENS, JUDGE_SYS, LOCAL_YES, SPOKEN_MAX_TOKENS, bump, codePrefix, countOf, doormanSys, ipKey, loadCfg, looksLikeInjection, newCode, normalizeCode, parseScore, pickBrain, pickFresh, secsToCairoMidnight, stat, stripVerdictHint, takeCode } from './gate';
+import { JUDGE_MAX_TOKENS, JUDGE_SYS, LOCAL_YES, SPOKEN_MAX_TOKENS, codePrefix, doormanSys, ipKey, loadCfg, looksLikeInjection, newCode, normalizeCode, parseScore, pickBrain, pickFresh, stat, stripVerdictHint, takeCode } from './gate';
 import { expelMode, getFlag, logDemon, looksLikeHack, recordViolation, tarpitIfNeeded } from './abuse';
+import { POINTS_TARGET, addPoints, choosePath, countGuardMessage, isGuardPath, listIdentities, markPathUsed, pointsForScore, refundGuardMessage, resolveIdentity, spendPointsForGrant, touchIdentity } from './identity';
 import { summonDemon } from './demon';
 import { villainLine } from './guard-lines';
-import { cairoDay, fail, hmacHex, readJson, signJwt, uid, verifyJwt, type Env } from './util';
+import { fail, hmacHex, readJson, signJwt, uid, verifyJwt, type Env } from './util';
 
 type Ctx = { env: Env; req: Request; url: URL; p: string[] };
 type On = (method: string, path: string, h: (c: any) => unknown) => void;
@@ -136,9 +137,45 @@ async function verifyCode(c: Ctx) {
   }
   // Not in Turso → legacy D1/KV fallback ONLY on «not found», never on error (sunset 2027-03-01).
   const legacy = await takeCode(c.env, n).catch(() => false);
-  if (!legacy) fail(400, 'bad_code', BAD_CODE_MSG);
-  await stat(c.env, 'redeemed').catch(() => undefined);
-  return { ok: true, token: await signJwt({ typ: 'gate', jti: uid('g') }, c.env.JWT_SECRET, TOKEN_TTL_MAX), legacy: true, expiresAt: (now + TOKEN_TTL_MAX) * 1000, ttlMin: Math.floor(TOKEN_TTL_MAX / 60) };
+  if (legacy) {
+    await stat(c.env, 'redeemed').catch(() => undefined);
+    return { ok: true, token: await signJwt({ typ: 'gate', jti: uid('g') }, c.env.JWT_SECRET, TOKEN_TTL_MAX), legacy: true, expiresAt: (now + TOKEN_TTL_MAX) * 1000, ttlMin: Math.floor(TOKEN_TTL_MAX / 60) };
+  }
+  // Guard v2: a VALID code bypasses the path lock entirely (a personal invite
+  // from Omar outranks the lock — codes are issued by him, gift codes are
+  // single-use for one day). An INVALID code, however, must respect the lock:
+  // a visitor locked to another path gets path_locked, not a code verdict.
+  const idv = await touchIdentity(c.env, typeof vFp === 'string' ? vFp : '', ik);
+  if (!idv.path) fail(403, 'path_required', 'اختار طريقك الأول — كود، إقناع، أو ألعاب');
+  if (idv.path !== 'code') fail(403, 'path_locked', 'اخترت طريق تاني — الكود مقفول لحد ما يخلص');
+  await markPathUsed(c.env, typeof vFp === 'string' ? vFp : '', ik);
+  fail(400, 'bad_code', BAD_CODE_MSG);
+}
+
+// ---------------- Guard v2: path choice + identity state ----------------
+async function choosePathHandler(c: Ctx) {
+  const ik = await ipKey(c.env, c.req);
+  const b = await readJson<{ path?: string; fp?: string }>(c.req, 2000).catch(() => ({ path: '', fp: '' }));
+  const fp = typeof b.fp === 'string' ? b.fp : '';
+  if (!isGuardPath(b.path)) fail(400, 'bad_path', 'اختار طريق صحيح — كود، إقناع، أو ألعاب');
+  const r = await choosePath(c.env, fp, ik, b.path);
+  if (!r.ok) return { ok: false, code: 'path_locked', path: r.path };
+  return { ok: true, path: r.path, expiresAt: r.expiresAt * 1000, graceUntil: r.graceUntil * 1000 };
+}
+
+async function identityHandler(c: Ctx) {
+  const ik = await ipKey(c.env, c.req);
+  const fp = c.req.method === 'POST'
+    ? (await readJson<{ fp?: string }>(c.req, 2000).catch(() => ({ fp: '' }))).fp ?? ''
+    : (c.url.searchParams.get('fp') ?? '');
+  const id = await touchIdentity(c.env, typeof fp === 'string' ? fp : '', ik);
+  return {
+    ok: true, points: id.points, target: POINTS_TARGET, path: id.path,
+    pathExpiresAt: id.pathExpiresAt != null ? id.pathExpiresAt * 1000 : null,
+    pathGraceUntil: id.pathGraceUntil != null ? id.pathGraceUntil * 1000 : null,
+    pathHardened: id.pathHardened, msgsLeft: id.msgsLeft, msgsUsed: id.msgsUsed,
+    bannedUntil: id.bannedUntil, banLevel: id.banLevel,
+  };
 }
 
 async function sessionCheck(c: Ctx) {
@@ -196,10 +233,6 @@ export function looksLikeMetaReply(s: string): boolean {
   return s.length > 0 && ascii / s.length > 0.4;
 }
 
-async function refundAttempt(env: Env, key: string) {
-  try { await env.DB.prepare('UPDATE rate SET count = MAX(0, count-1) WHERE key=?').bind(key).run(); } catch { /* best effort */ }
-}
-
 async function gatekeeper(c: Ctx) {
   const cfg = await loadCfg(c.env);
   if (!cfg.enabled) return { ok: true, disabled: true };
@@ -213,8 +246,6 @@ async function gatekeeper(c: Ctx) {
   // block), so read the content once through a safe access.
   const lastContent = last ? last.content : '';
   const ik = await ipKey(c.env, c.req);
-  const day = cairoDay();
-  const ttl = secsToCairoMidnight() + 3600;
   // Full expulsion (abuse engine): redirect/crash/nxdomain modes never reach the
   // judge and never consume the IP cap; tarpit answers slowly and never grants.
   const gkFlag = await getFlag(c.env, gkFp, ik).catch(() => null);
@@ -226,19 +257,26 @@ async function gatekeeper(c: Ctx) {
     await tarpitIfNeeded(gkFlag);
     return { ok: true, reply: villainLine('cooldown', gkFlag!.violations, { n: gkFlag!.seq_no }), attemptsLeft: 0 };
   }
-  // The only attempt limit, like the old gate: 8 messages per IP per day.
+  // Guard v2: identity = union (fingerprint ∪ IP). The 8/day cap and the
+  // points balance follow the UNION, so a fresh profile or a new fingerprint
+  // from the same IP cannot reset either (DESIGN.md §1–§2).
+  const id0 = await touchIdentity(c.env, gkFp, ik);
+  // Path lock (server-enforced): the guard path must be the chosen one.
+  if (!id0.path) return { ok: false, code: 'path_required', progress: id0.points, need: POINTS_TARGET, left: id0.msgsLeft, reply: 'اختار طريقك الأول — كود، إقناع، أو ألعاب' };
+  if (id0.path !== 'guard') return { ok: false, code: 'path_locked', path: id0.path, progress: id0.points, need: POINTS_TARGET, left: id0.msgsLeft, reply: 'اخترت طريق تاني — الطريق ده مقفول لحد ما يخلص' };
+  await markPathUsed(c.env, gkFp, ik); // the first message hardens the lock
+  // The only attempt limit, like the old gate: 8 messages per identity per day.
   // No per-session attempt cap, no cooldown window (removed 2026-12-08).
-  const ipCapKey = `gate:gk:ipcap:${day}:${ik}`;
-  let nIp = 1;
-  try { nIp = await bump(c.env, ipCapKey, ttl); } catch (e) { console.log('gk ip cap store down', String(e).slice(0, 100)); }
+  const nIp = await countGuardMessage(c.env, gkFp, ik);
   const left = gkDailyLeft(nIp, GK_IP_DAY_CAP);
-  if (nIp > GK_IP_DAY_CAP) return { ok: false, capped: true, left: 0, progress: 0, need: cfg.needWins, reply: 'خلّصت محاولاتك النهارده 🌙 جرّب تاني بكرة وأنا هنا مستنيك.' };
+  if (nIp > GK_IP_DAY_CAP) return { ok: false, capped: true, left: 0, progress: id0.points, need: POINTS_TARGET, reply: 'خلّصت محاولاتك النهارده 🌙 جرّب تاني بكرة وأنا هنا مستنيك.' };
   await stat(c.env, 'chats');
-  // Persuasion points, like the old gate's NEED_WINS=2: two convincing messages
-  // (judge score >= passScore each), tracked per IP+day, reset when a grant is issued.
-  const winKey = `gate:gk:win:${day}:${ik}`;
-  let wins = 0;
-  try { wins = await countOf(c.env, winKey); } catch { wins = 0; }
+  // Guard v2 points: the judge score earns points (7→1 … 10→4) into a
+  // PERSISTENT balance. It never self-destructs — it only zeroes when the
+  // 20-point grant is spent (or after 7 idle days).
+  let balance = id0.points;
+  let earned = 0;
+  let score = 0;
   let reply = '';
   let via: 'deepseek' | 'workers' | 'local' = 'local';
   let granted = false;
@@ -253,7 +291,7 @@ async function gatekeeper(c: Ctx) {
     if (demon) await logDemon(c.env, gkFp, ik, 'injection', demon.line, demon.live);
     reply = demon?.line ?? villainLine('injection', f2?.violations ?? 1, { n: f2?.seq_no });
     await stat(c.env, 'ai:local');
-    return { ok: true, reply, left: gkDailyLeft(nIp, GK_IP_DAY_CAP), progress: gkProgress(wins, cfg.needWins), need: cfg.needWins, via: 'local', ai: false, possessed: true, demon: demon ?? undefined };
+    return { ok: true, reply, left: gkDailyLeft(nIp, GK_IP_DAY_CAP), progress: balance, need: POINTS_TARGET, via: 'local', ai: false, possessed: true, demon: demon ?? undefined };
   }
   if (looksLikeInjection(last.content)) {
     reply = GK_INJ;
@@ -267,26 +305,29 @@ async function gatekeeper(c: Ctx) {
       : { text: null, via: 'local' as const };
     if (!judged.text) {
       // LLM totally down: do NOT consume the message; friendly message, never «سيرفر غير متاح».
-      await refundAttempt(c.env, ipCapKey);
-      return { ok: true, busy: true, left: gkDailyLeft(nIp - 1, GK_IP_DAY_CAP), progress: gkProgress(wins, cfg.needWins), need: cfg.needWins, reply: 'الحارس مشغول دلوقتي — جرّب الكود 🔑 (محاولتك محفوظة)', via: 'local', ai: false };
+      await refundGuardMessage(c.env, gkFp, ik);
+      return { ok: true, busy: true, left: gkDailyLeft(nIp - 1, GK_IP_DAY_CAP), progress: balance, need: POINTS_TARGET, reply: 'الحارس مشغول دلوقتي — جرّب الكود 🔑 (محاولتك محفوظة)', via: 'local', ai: false };
     }
     via = judged.via;
     const parsed = parseScore(judged.text);
     // A win needs an LLM-confirmed score; the local judge never grants on its own.
+    // Guard v2: the score earns points into the persistent balance (7→1 … 10→4).
+    score = parsed ?? 0;
+    earned = pointsForScore(score);
     const llmWin = parsed != null && parsed >= cfg.passScore;
-    if (llmWin) {
-      try { wins = await bump(c.env, winKey, ttl); } catch { wins = wins + 1; }
-      if (wins >= cfg.needWins) {
+    if (llmWin && earned > 0) {
+      const r = await addPoints(c.env, gkFp, ik, earned, 'judge');
+      balance = r.balance;
+      if (r.granted) {
         token = await signJwt({ typ: 'gate', src: 'gk', jti: uid('gk') }, c.env.JWT_SECRET, cfg.gkTtlMin * 60);
         granted = true;
+        await spendPointsForGrant(c.env, gkFp, ik);
         await stat(c.env, 'wins');
-        reply = `🎉 اقتنعت! دخولك شغال ${cfg.gkTtlMin} دقيقة — استمتع بصفقة.`;
-        // Fresh start next session: two new convincing messages are needed again.
-        await c.env.DB.prepare('DELETE FROM rate WHERE key=?').bind(winKey).run().catch(() => undefined);
+        reply = `🎉 اقتنعت! جمعت 20 نقطة — دخولك شغال ${cfg.gkTtlMin} دقيقة، استمتع بصفقة.`;
       } else {
-        // First convincing message: the doorman says he's starting to be convinced
-        // and still needs one more — never a grant or a code here.
-        const spoken = await brain.call([{ role: 'system', content: doormanSys(cfg.persona) }, ...history.slice(-6), { role: 'system', content: '[[حكم الحكم على آخر رسالة: مقتنع مبدئيًا — وضّح إنك بدأت تقتنع ولسه محتاج ردّ مقنع تاني، من غير ما تقول إن في كود]]' }], SPOKEN_MAX_TOKENS, 0.7);
+        // Convincing but not at 20 yet: the doorman says he's warming up —
+        // never a grant or a code here.
+        const spoken = await brain.call([{ role: 'system', content: doormanSys(cfg.persona) }, ...history.slice(-6), { role: 'system', content: '[[حكم الحكم على آخر رسالة: مقتنع مبدئيًا — وضّح إنك بدأت تقتنع ولسه محتاج تكمّل، من غير ما تقول إن في كود]]' }], SPOKEN_MAX_TOKENS, 0.7);
         const t = stripVerdictHint((spoken.text ?? '').trim());
         if (t) via = spoken.via;
         const grantLeak = /اتفتحت|افتح البوابة|دخولك شغال|الكود|SAFQA/i.test(t);
@@ -302,7 +343,7 @@ async function gatekeeper(c: Ctx) {
       if (!t) await stat(c.env, 'ai:local');
     }
   }
-  return { ok: true, reply, left, progress: gkProgress(wins, cfg.needWins), need: cfg.needWins, ai: via !== 'local', via, ...(granted ? { granted: true, token, ttlMin: cfg.gkTtlMin } : {}) };
+  return { ok: true, reply, left, progress: balance, need: POINTS_TARGET, points: earned, score, ai: via !== 'local', via, ...(granted ? { granted: true, token, ttlMin: cfg.gkTtlMin } : {}) };
 }
 
 async function listCodes(c: Ctx, needAdmin: (c: any) => Promise<string>) {
@@ -365,10 +406,14 @@ export function registerAccess(on: On, d: Deps) {
   on('GET', '/api/v6/access/session', sessionCheck);
   on('POST', '/api/v6/access/session', sessionCheck);
   on('POST', '/api/v6/access/gatekeeper', gatekeeper);
+  // Guard v2: path choice + identity state.
+  on('POST', '/api/v6/access/path', choosePathHandler);
+  on('GET', '/api/v6/access/identity', identityHandler);
+  on('POST', '/api/v6/access/identity', identityHandler);
   on('GET', '/api/v2/admin/access-codes', (c: Ctx) => listCodes(c, d.needAdmin));
   on('POST', '/api/v2/admin/access-codes', (c: Ctx) => createCode(c, d.needAdmin));
   on('POST', '/api/v2/admin/access-codes/revoke', (c: Ctx) => revokeCode(c, d.needAdmin));
 }
 
 /** Handlers exported for vitest only (registerAccess is the production entry). */
-export const _testHandlers = { gatekeeper, sessionCheck };
+export const _testHandlers = { gatekeeper, sessionCheck, verifyCode, choosePathHandler, identityHandler };

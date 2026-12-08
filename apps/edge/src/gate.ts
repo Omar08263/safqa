@@ -5,6 +5,7 @@ import { expelMode, getFlag } from './abuse';
 import { authenticate } from './auth';
 import { chatViaConn, connHost, findDeepseekConn, providerById, usageFor, workersAiAllowed } from './connections';
 import { clientIp } from './security/guard';
+import { touchIdentity } from './identity';
 import { cairoDay, type Env, fail, rateLimit, readJson, sha256, signJwt, uid, verifyJwt } from './util';
 
 type Ctx = { env: Env; req: Request; url: URL; p: string[] };
@@ -338,7 +339,18 @@ export function registerGate(on: On, d: Deps) {
         expel = expelMode(flag) ?? undefined;
       } catch (e) { console.log('gate status expel check failed (fail open)', String(e).slice(0, 120)); }
     }
-    return { enabled: true, unlocked, ...(expel ? { expel } : {}) };
+    // Guard v2: the boot response carries the union identity (points + chosen
+    // path + messages left) so the gate renders the real balance before the
+    // visitor sends anything. Fail open on DB trouble.
+    let identity: { points: number; path: string | null; msgsLeft: number } | undefined;
+    if (claims?.sandbox !== 1) {
+      try {
+        const ik = await ipKey(c.env, c.req);
+        const id = await touchIdentity(c.env, typeof fp === 'string' ? fp : '', ik);
+        identity = { points: id.points, path: id.path, msgsLeft: id.msgsLeft };
+      } catch (e) { console.log('gate status identity failed (fail open)', String(e).slice(0, 100)); }
+    }
+    return { enabled: true, unlocked, ...(expel ? { expel } : {}), ...(identity ? { identity } : {}) };
   });
 
   on('POST', '/api/gate/chat', async (c: Ctx) => {

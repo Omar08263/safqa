@@ -59,3 +59,15 @@
 @keyframes gt-shine{0%,100%{background-position:120% 0}50%{background-position:-120% 0}}
 @media (prefers-reduced-motion:reduce){.gt *{animation:none!important}.gt-p,.gt-aurora{display:none}.gt-timer,.gt-timer .gt-timer-dot{animation:none!important}}
 @media (max-height:520px){.gt-logo{width:64px;height:64px}.gt-card{padding:16px}}
+
+/* Guard v2: 0–20 points bar + one-of-three path chooser (gate scope only). */
+.gt-bar{gap:10px}
+.gt-progress{flex:1;min-width:80px;height:10px;border-radius:99px;background:rgba(230,186,86,.18);border:1px solid rgba(230,186,86,.35);overflow:hidden}
+.gt-progress-fill{height:100%;background:linear-gradient(90deg,#b45309,#e6ba56,#f5d98a);transition:width .4s ease}
+.gt-gain{color:#7dd87d;font-size:.85rem;text-align:center;margin:6px 0 0}
+.gt-choose{display:flex;flex-direction:column;gap:10px;width:100%}
+.gt-choose-card{display:flex;flex-direction:column;gap:4px;text-align:start;background:rgba(230,186,86,.07);border:1px solid rgba(230,186,86,.35);border-radius:14px;padding:12px 14px;color:#f5e9c8;cursor:pointer;font:inherit}
+.gt-choose-card:hover{background:rgba(230,186,86,.14)}
+.gt-choose-card b{font-size:1rem}
+.gt-choose-card span{font-size:.85rem;color:#a89a78}
+.gt-tabs button:disabled{opacity:.45;cursor:not-allowed}

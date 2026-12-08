@@ -12,7 +12,7 @@ import { appealUrl, triggerExpelRedirect, type ExpelMode } from './expel';
 import { DemonOverlay, type DemonLine } from './games/Demon';
 import { CrashPage, NxDomainPage } from './games/Expel';
 import { GamesPanel } from './games/GamesPanel';
-import { getFingerprint } from './games/fingerprint';
+import { getFingerprint, detectPrivateMode } from './games/fingerprint';
 import { playClick, playCountdownTick, playGrant } from './games/sounds';
 import { SoundToggle } from './games/SoundToggle';
 
@@ -24,6 +24,7 @@ const EXEMPT_PATH = /^\/(auth\/|admin|privacy|terms)/;
 const BOT = /bot|crawl|spider|slurp|facebookexternalhit|whatsapp|telegram|preview|lighthouse/i;
 type Step = 'check' | 'locked' | 'welcome' | 'open' | 'expired';
 type Tab = 'code' | 'guard' | 'games';
+const PATH_AR: Record<Tab, string> = { code: 'الكود', guard: 'إقناع الحارس', games: 'ألعاب الحارس' };
 type Msg = { role: 'user' | 'assistant'; content: string };
 type Welcome = { via: 'code' | 'guard' | 'game'; ttlMin: number | null; expiresAt: number | null };
 
@@ -106,6 +107,11 @@ export function Gate({ children }: { children: ReactNode }) {
   const cached = !!localStorage.getItem(TOKEN) || !!localStorage.getItem('safqa.access');
   const [step, setStep] = useState<Step>(skip || cached ? 'open' : 'check');
   const [tab, setTab] = useState<Tab>('code');
+  // Guard v2: one chosen path per identity (server-enforced), 0–20 points.
+  const [path, setPath] = useState<Tab | null>(null);
+  const [choosing, setChoosing] = useState(false);
+  const [lastGain, setLastGain] = useState('');
+  const [privateMode, setPrivateMode] = useState(false);
   const [welcome, setWelcome] = useState<Welcome | null>(null);
   // Code tab
   const [code, setCode] = useState('');
@@ -137,7 +143,17 @@ export function Gate({ children }: { children: ReactNode }) {
     localStorage.setItem(TOKEN, token);
     writeTempSession({ exp: expiresAt, via: 'guard' });
     setTempExp(expiresAt);
+    setProg(0); // the grant spent the 20-point balance
     openWith({ via: 'game', ttlMin, expiresAt });
+  };
+  // Guard v2: pick exactly one of the 3 paths. The server enforces the lock;
+  // a refused choice means an earlier path is still locked — honor its answer.
+  const choosePath = async (p: Tab) => {
+    try {
+      const r = await call<{ ok: boolean; path?: Tab; code?: string }>('/api/v6/access/path', { fp: getFingerprint(), path: p });
+      if (r.ok && r.path) { setPath(r.path); setTab(r.path); setChoosing(false); setLastGain(''); return; }
+      if (r.code === 'path_locked' && r.path) { setPath(r.path); setTab(r.path); setChoosing(false); }
+    } catch { /* network blip — the choose screen stays */ }
   };
   const crashReload = () => {
     if (crashReloads === 0) { setCrashReloads(1); return; } // same crash again
@@ -171,7 +187,7 @@ export function Gate({ children }: { children: ReactNode }) {
     if (skip) return;
     let live = true;
     const token = localStorage.getItem(TOKEN) ?? '';
-    call<{ enabled: boolean; unlocked: boolean; expel?: ExpelMode }>('/api/gate/status', { token, fp: getFingerprint() }, true)
+    call<{ enabled: boolean; unlocked: boolean; expel?: ExpelMode; identity?: { points: number; path: Tab | null; msgsLeft: number } }>('/api/gate/status', { token, fp: getFingerprint() }, true)
       .then((r) => {
         if (!live) return;
         if (r.expel) handleExpelMode(r.expel);
@@ -185,12 +201,22 @@ export function Gate({ children }: { children: ReactNode }) {
           clearTempSession();
           setTempExp(null);
           setStep('locked');
+          // Guard v2: seed the 0–20 bar + the chosen path from the server-side
+          // union identity (the same device/IP keeps its points everywhere).
+          if (r.identity) {
+            setProg(r.identity.points);
+            setLeft(r.identity.msgsLeft);
+            if (r.identity.path) { setPath(r.identity.path); setTab(r.identity.path); }
+            else setChoosing(true);
+          }
           // «دفتر الحارس»: a returning exploiter is greeted by number (demon for
           // the heavily punished, guard line otherwise) — never for innocents.
-          void call<{ flagged: boolean; line?: string; demon?: DemonLine; expel?: ExpelMode }>('/api/v6/access/notebook', { fp: getFingerprint() })
+          void call<{ flagged: boolean; line?: string; demon?: DemonLine; expel?: ExpelMode; points?: number; path?: Tab }>('/api/v6/access/notebook', { fp: getFingerprint() })
             .then((n) => {
               if (!live) return;
               if (n.expel) handleExpelMode(n.expel);
+              if (typeof n.points === 'number') setProg(n.points);
+              if (n.path) { setPath(n.path); setTab(n.path); }
               if (n.flagged) {
                 setFlagged(true);
                 if (n.line) setMsgs([{ role: 'assistant', content: n.line }]);
@@ -201,6 +227,8 @@ export function Gate({ children }: { children: ReactNode }) {
         }
       })
       .catch(() => { if (live && step === 'check') setStep('open'); }); // API down → fail open
+    // Private mode is a taunt only — the guard never enforces on it.
+    void detectPrivateMode().then((p) => { if (live) setPrivateMode(p); }).catch(() => undefined);
     return () => { live = false; };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { end.current?.scrollIntoView({ block: 'end' }); }, [msgs]);
@@ -253,6 +281,8 @@ export function Gate({ children }: { children: ReactNode }) {
       if (r.expiresAt) { writeTempSession({ exp: r.expiresAt, via: 'code' }); setTempExp(r.expiresAt); }
       openWith({ via: 'code', ttlMin: r.ttlMin ?? null, expiresAt: r.expiresAt ?? null });
     } catch (e) {
+      // A locked path is not a bad code: show the choose screen instead.
+      if ((e as Error).message.includes('مقفول')) { setChoosing(true); setCodeErr(''); return; }
       // Legacy fallback: codes minted by the old gate (D1/KV) are not in Turso.
       try { await redeem(c); } catch { setCodeErr((e as Error).message); }
     } finally { setCodeBusy(false); }
@@ -267,20 +297,25 @@ export function Gate({ children }: { children: ReactNode }) {
       // Guard round trip = judge + spoken reply, two sequential LLM calls;
       // production latency measures 30–65s+, so the 25s default would abort
       // most non-grant replies before the server answers (2026-12-08).
-      const r = await call<{ reply: string; left?: number; progress?: number; need?: number; capped?: boolean; busy?: boolean; granted?: boolean; token?: string; ttlMin?: number; disabled?: boolean; expel?: ExpelMode; possessed?: boolean; demon?: DemonLine }>('/api/v6/access/gatekeeper', { messages: next.slice(-8), sid: sidRef.current, fp: getFingerprint() }, false, 120_000);
+      const r = await call<{ reply: string; left?: number; progress?: number; need?: number; capped?: boolean; busy?: boolean; granted?: boolean; token?: string; ttlMin?: number; disabled?: boolean; expel?: ExpelMode; possessed?: boolean; demon?: DemonLine; code?: string; points?: number }>('/api/v6/access/gatekeeper', { messages: next.slice(-8), sid: sidRef.current, fp: getFingerprint() }, false, 120_000);
       if (r.expel) { handleExpelMode(r.expel); return; }
       if (r.disabled) { setStep('open'); return; }
+      // Guard v2: the server refused the path (never chosen / locked to another
+      // one) — back to the choose screen, never a dead chat.
+      if (r.code === 'path_required' || r.code === 'path_locked') { setPath(null); setChoosing(true); return; }
       setMsgs([...next, { role: 'assistant', content: r.reply }]);
       if (r.possessed) setPossessed(true);
       if (r.demon) setDemon(r.demon);
       if (typeof r.left === 'number') setLeft(r.left);
       if (typeof r.progress === 'number') setProg(r.progress);
+      if (typeof r.points === 'number' && r.points > 0) setLastGain(`+${r.points} نقاط — رصيدك ${r.progress ?? prog}/20`);
       if (r.granted && r.token) {
         playGrant();
         localStorage.setItem(TOKEN, r.token);
         const exp = Date.now() + (r.ttlMin ?? 30) * 60_000;
         writeTempSession({ exp, via: 'guard' });
         setTempExp(exp);
+        setProg(0); // the grant spent the 20-point balance
         setTimeout(() => openWith({ via: 'guard', ttlMin: r.ttlMin ?? 30, expiresAt: exp }), 900);
       }
     } catch (e) {
@@ -326,8 +361,7 @@ export function Gate({ children }: { children: ReactNode }) {
         <span className="gt-badge">انتهت الدعوة ✦</span>
         <h1>انتهت مدة الدعوة</h1>
         <p>خلص وقت دعوتك المؤقتة — الموقع اتقفل تاني لحد ما تدخل بدعوة جديدة.</p>
-        <button className="gt-btn gold" onClick={() => { setTab('code'); setStep('locked'); }}>🔑 ادخل بكود جديد</button>
-        <button className="gt-btn" onClick={() => { setTab('guard'); setStep('locked'); }}>🛡️ أقنع الحارس</button>
+        <button className="gt-btn gold" onClick={() => { setTab(path ?? 'code'); setStep('locked'); }}>🔑 ارجع للبوابة</button>
       </div></Shell>
     );
   }
@@ -352,11 +386,25 @@ export function Gate({ children }: { children: ReactNode }) {
         <h1>صفقة بالدعوة بس</h1>
         <div className="gm-sound-row"><SoundToggle /></div>
         <p>الموقع مقفول مؤقتًا. ادخل بكود دعوة، أو أقنع حارس البوابة إنك تستاهل.</p>
+        {privateMode && <p className="gt-note">👀 تصفح مخفي؟ الحارس شايفك برضه — نقاطك محفوظة ومش هتتصفّر.</p>}
+        {choosing ? (
+          <div className="gt-choose" role="group" aria-label="اختر طريقك">
+            <p className="gt-hint">اختار طريق واحد بس للدخول — الاختيار بيتحفظ، والطريقين التانيين بيتقفلوا.</p>
+            {(['code', 'guard', 'games'] as Tab[]).map((p) => (
+              <button key={p} type="button" className="gt-choose-card" onClick={() => void choosePath(p)}>
+                <b>{p === 'code' ? '🔑 معايا كود' : p === 'guard' ? '🛡️ أقنع الحارس' : '🎮 ألعاب الحارس'}</b>
+                <span>{p === 'code' ? 'كود دعوة من عمر — دخول فوري' : p === 'guard' ? 'اقنع الحارس بكلامك — كل رسالة مقنعة بتكسب نقاط' : 'العجلة واللغز وتحدي السعر — كل فوز بنقاط'}</span>
+              </button>
+            ))}
+            <p className="gm-note">ممكن تغيّر رأيك خلال 5 دقايق قبل ما يتصلّب الاختيار — وبعدها القفل بيخلص لوحده بعد 24 ساعة بلا دخول.</p>
+          </div>
+        ) : (<>
         <div className="gt-tabs" role="tablist" aria-label="طريقة الدخول">
-          <button type="button" role="tab" aria-selected={tab === 'code'} aria-controls="gt-panel-code" id="gt-tab-code" className={tab === 'code' ? 'on' : ''} onClick={() => { playClick(); setTab('code'); }}>🔑 معايا كود</button>
-          <button type="button" role="tab" aria-selected={tab === 'guard'} aria-controls="gt-panel-guard" id="gt-tab-guard" className={tab === 'guard' ? 'on' : ''} onClick={() => { playClick(); setTab('guard'); }}>🛡️ أقنع الحارس</button>
-          <button type="button" role="tab" aria-selected={tab === 'games'} aria-controls="gt-panel-games" id="gt-tab-games" className={tab === 'games' ? 'on' : ''} onClick={() => { playClick(); setTab('games'); }}>🎮 ألعاب الحارس</button>
+          <button type="button" role="tab" aria-selected={tab === 'code'} aria-controls="gt-panel-code" id="gt-tab-code" className={tab === 'code' ? 'on' : ''} disabled={path !== null && path !== 'code'} onClick={() => { playClick(); setTab('code'); }}>🔑 معايا كود{path !== null && path !== 'code' ? ' 🔒' : ''}</button>
+          <button type="button" role="tab" aria-selected={tab === 'guard'} aria-controls="gt-panel-guard" id="gt-tab-guard" className={tab === 'guard' ? 'on' : ''} disabled={path !== null && path !== 'guard'} onClick={() => { playClick(); setTab('guard'); }}>🛡️ أقنع الحارس{path !== null && path !== 'guard' ? ' 🔒' : ''}</button>
+          <button type="button" role="tab" aria-selected={tab === 'games'} aria-controls="gt-panel-games" id="gt-tab-games" className={tab === 'games' ? 'on' : ''} disabled={path !== null && path !== 'games'} onClick={() => { playClick(); setTab('games'); }}>🎮 ألعاب الحارس{path !== null && path !== 'games' ? ' 🔒' : ''}</button>
         </div>
+        {path && <p className="gt-note">اخترت طريق {PATH_AR[path]} — الطريقين التانيين مقفولين.</p>}
         {tab === 'code' && (
           <div className="gt-panel" role="tabpanel" id="gt-panel-code" aria-labelledby="gt-tab-code">
             <p className="gt-hint">اكتب الكود اللي معاك — بيشتغل لحد ما ينتهي أو يتلغي.</p>
@@ -367,10 +415,13 @@ export function Gate({ children }: { children: ReactNode }) {
         )}
         {tab === 'guard' && (
           <div className="gt-panel" role="tabpanel" id="gt-panel-guard" aria-labelledby="gt-tab-guard">
-            <p className="gt-hint">احكِ للحارس ليه عايز تدخل — لو اقتنع، يفتح لك البوابة.</p>
+            <p className="gt-hint">احكِ للحارس ليه عايز تدخل — كل رسالة مقنعة بتكسب نقاط (7→نقطة … 10→4)، و20 نقطة بتفتح البوابة.</p>
             <div className="gt-bar">
-              <span className="gt-dots" aria-label="اقتناع الحارس">{[0, 1].map((i) => <i key={i} className={i < prog ? 'on' : ''} />)}</span><span>{left == null ? '8 رسايل في اليوم' : `باقي ${left} رسايل النهارده`}</span>
+              <div className="gt-progress" role="progressbar" aria-valuenow={prog} aria-valuemin={0} aria-valuemax={20} aria-label="نقاط الحارس"><div className="gt-progress-fill" style={{ width: `${Math.min(100, (prog / 20) * 100)}%` }} /></div>
+              <span>{prog} / 20 نقطة</span>
+              <span>{left == null ? '8 رسايل في اليوم' : `باقي ${left} رسايل النهارده`}</span>
             </div>
+            {lastGain && <p className="gt-gain" role="status">{lastGain}</p>}
             <div className="gt-chat">{msgs.map((m, i) => <div key={i} className={`gt-m ${m.role === 'user' ? 'me' : 'bot'}`}>{m.content}</div>)}<div ref={end} /></div>
             {got ? (<>
               <div className="gt-code" dir="ltr">{got}</div>
@@ -388,9 +439,10 @@ export function Gate({ children }: { children: ReactNode }) {
         )}
         {tab === 'games' && (
           <div className="gt-panel" role="tabpanel" id="gt-panel-games" aria-labelledby="gt-tab-games">
-            <GamesPanel onWin={gameWin} onDemon={setDemon} onExpel={handleExpelMode} />
+            <GamesPanel onWin={gameWin} onDemon={setDemon} onExpel={handleExpelMode} points={prog} onPoints={(p, b) => setProg(b)} />
           </div>
         )}
+        </>)}
         {flagged && (
           <p className="gm-note" style={{ textAlign: 'center' }}>
             شايف إن ده غلط؟ <a href={appealUrl(getFingerprint())} target="_blank" rel="noreferrer">أنا مش روبوت — قدّم تظلم</a>

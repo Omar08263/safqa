@@ -24,12 +24,15 @@ type WheelRes = {
   segment: number; prize: '30min' | '1day' | 'gift' | 'lose';
   line: string; token?: string; ttlMin?: number; code?: string;
   demon?: DemonLine; expel?: ExpelMode; reverse?: boolean; claimed?: string; granted?: boolean;
+  // Guard v2: a win earns points; only 20 spends for a session (token).
+  points?: number; balance?: number; target?: number;
 };
 
-export function Wheel({ onWin, onDemon, onExpel }: {
+export function Wheel({ onWin, onDemon, onExpel, onPoints }: {
   onWin: (token: string, ttlMin: number, expiresAt: number) => void;
   onDemon: (d: DemonLine) => void;
   onExpel: (mode: ExpelMode) => void;
+  onPoints: (points: number, balance: number) => void;
 }) {
   const [rotation, setRotation] = useState(0);
   const [spinning, setSpinning] = useState(false);
@@ -51,6 +54,7 @@ export function Wheel({ onWin, onDemon, onExpel }: {
       setRotation(r.reverse ? -angle : angle);
       setTimeout(() => {
         setRes(r);
+        if (typeof r.points === 'number' && typeof r.balance === 'number') onPoints(r.points, r.balance);
         if (r.demon) onDemon(r.demon);
         if (r.prize !== 'lose') playWinFanfare();
       }, 4300);
@@ -63,7 +67,7 @@ export function Wheel({ onWin, onDemon, onExpel }: {
   return (
     <div className="gm-game">
       <div className="gm-game-title-row"><p className="gm-game-title">🎡 عجلة الحارس</p><SoundToggle /></div>
-      <p className="gm-game-sub">لفّة واحدة في اليوم — والحارس هو اللي بيقرر.</p>
+      <p className="gm-game-sub">لفّة واحدة في اليوم — الفوز بـ7 نقاط، والحارس هو اللي بيقرر.</p>
       <div className="gm-wheel-wrap">
         <div className="gm-wheel-pointer" aria-hidden="true">▼</div>
         <div className="gm-wheel" style={{ background: WHEEL_GRADIENT, transform: `rotate(${rotation}deg)` }} aria-hidden="true">
@@ -87,9 +91,15 @@ export function Wheel({ onWin, onDemon, onExpel }: {
             <><p className="gm-result-prize">🎉 كسبت دخول 30 دقيقة!</p>
             <button type="button" className="gt-btn gold" onClick={() => onWin(res.token!, res.ttlMin ?? 30, Date.now() + (res.ttlMin ?? 30) * 60_000)}>✨ افتح البوابة</button></>
           )}
+          {res.prize === '30min' && !res.token && typeof res.points === 'number' && (
+            <p className="gm-result-prize">🎉 +{res.points} نقاط — رصيدك {res.balance ?? 0}/20</p>
+          )}
           {res.prize === '1day' && res.token && (
             <><p className="gm-result-prize">🎉🎉 كسبت دخول يوم كامل!</p>
             <button type="button" className="gt-btn gold" onClick={() => onWin(res.token!, res.ttlMin ?? 1440, Date.now() + (res.ttlMin ?? 1440) * 60_000)}>✨ افتح البوابة</button></>
+          )}
+          {res.prize === '1day' && !res.token && typeof res.points === 'number' && (
+            <p className="gm-result-prize">🎉🎉 +{res.points} نقاط — رصيدك {res.balance ?? 0}/20</p>
           )}
           {res.prize === 'gift' && res.code && (
             <><p className="gm-result-prize">🎁 كسبت كود هدية لصاحبك!</p>

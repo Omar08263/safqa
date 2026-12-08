@@ -12,6 +12,11 @@ export class FakeDb {
   abuseEvents: Row[] = [];
   appeals: Row[] = [];
   accessCodes: Row[] = [];
+  // Guard v2: union identities + links + points ledger.
+  identities = new Map<string, Row>();
+  links: Row[] = [];
+  ledger: Row[] = [];
+  lastChanges = 1;
   // products p JOIN offers o rows (the price challenge reads them raw).
   products: { id: string; title: string; title_ar: string | null; image: string | null; store: string; price: number }[] = [];
 
@@ -21,7 +26,7 @@ export class FakeDb {
     const stmt = (args: unknown[]) => ({
       first: async <T>(): Promise<T | null> => self.first<T>(s, args),
       all: async <T>(): Promise<{ results: T[] }> => ({ results: self.all<T>(s, args) }),
-      run: async (): Promise<{ success: boolean }> => { self.run(s, args); return { success: true }; },
+      run: async (): Promise<{ success: boolean; meta?: { changes: number } }> => { self.run(s, args); return { success: true, meta: { changes: self.lastChanges } }; },
     });
     // D1 statements are usable with or without .bind() (some queries have no params).
     return { bind: (...args: unknown[]) => stmt(args), ...stmt([]) };
@@ -41,6 +46,11 @@ export class FakeDb {
       const r = this.rate.get(key);
       return (r && r.reset > now ? { count: r.count } : null) as T | null;
     }
+    if (s.startsWith('SELECT count, reset FROM rate')) {
+      const [key] = a as [string];
+      const r = this.rate.get(key);
+      return (r ? { count: r.count, reset: r.reset } : null) as T | null;
+    }
     if (s.startsWith('SELECT payload FROM game_challenges')) {
       const row = this.gameChallenges.get(String(a[0]));
       return (row ? { payload: row.payload } : null) as T | null;
@@ -57,6 +67,13 @@ export class FakeDb {
       const rows = [...this.abuseFlags.values()].filter((r) => r.ip_hash === a[0]);
       rows.sort((x, y) => Number(y.level) - Number(x.level));
       return (rows[0] ?? null) as T | null;
+    }
+    if (s.startsWith('SELECT * FROM guard_identities WHERE id=?')) {
+      return (this.identities.get(String(a[0])) ?? null) as T | null;
+    }
+    if (s.startsWith('SELECT id, expires_at, max_uses, uses, revoked FROM access_codes WHERE code_hash=?')) {
+      const row = this.accessCodes.find((r) => r.code_hash === a[0]);
+      return (row ? { id: row.id, expires_at: row.expires_at, max_uses: row.max_uses, uses: row.uses, revoked: row.revoked } : null) as T | null;
     }
     throw new Error(`FakeDb.first: unsupported SQL: ${s.slice(0, 80)}`);
   }
@@ -90,10 +107,46 @@ export class FakeDb {
       return this.abuseEvents.filter((e) => e.kind === 'demon').sort((x, y) => Number(y.created_at) - Number(x.created_at)) as T[];
     }
     if (s.startsWith('SELECT key, count FROM rate')) return [] as T[];
+    if (s.startsWith('SELECT ip_hash FROM identity_links WHERE fp_hash=?')) {
+      return this.links.filter((l) => l.fp_hash === a[0]).map((l) => ({ ip_hash: l.ip_hash })) as T[];
+    }
+    if (s.startsWith('SELECT fp_hash FROM identity_links WHERE ip_hash=?')) {
+      return this.links.filter((l) => l.ip_hash === a[0]).map((l) => ({ fp_hash: l.fp_hash })) as T[];
+    }
+    if (s.startsWith('SELECT * FROM guard_identities ORDER BY')) {
+      return [...this.identities.values()].sort((x, y) => Number(y.updated_at) - Number(x.updated_at)) as T[];
+    }
+    if (s.startsWith('SELECT id, fp_hash, ip_hash, delta, reason, balance_after, created_at FROM points_ledger')) {
+      return [...this.ledger].sort((x, y) => Number(y.created_at) - Number(x.created_at)) as T[];
+    }
     throw new Error(`FakeDb.all: unsupported SQL: ${s.slice(0, 80)}`);
   }
 
   private run(s: string, a: unknown[]): void {
+    this.lastChanges = 1;
+    if (s.startsWith('INSERT OR REPLACE INTO rate')) {
+      // strictRateLimit binds (key, reset) — count is the literal 1 in the SQL.
+      const [key, reset] = a as [string, number];
+      this.rate.set(key, { count: 1, reset });
+      return;
+    }
+    if (s.startsWith('UPDATE rate SET count=count+1')) {
+      const r = this.rate.get(String(a[0]));
+      if (r) r.count += 1;
+      return;
+    }
+    if (s.startsWith('UPDATE access_codes SET uses=uses+1')) {
+      const [last_used_at, id, now] = a as [number, string, number];
+      const row = this.accessCodes.find((r) => r.id === id);
+      if (row && row.revoked === 0 && Number(row.expires_at) > now && (row.max_uses == null || Number(row.uses) < Number(row.max_uses))) {
+        row.uses = Number(row.uses) + 1;
+        row.last_used_at = last_used_at;
+        this.lastChanges = 1;
+      } else {
+        this.lastChanges = 0;
+      }
+      return;
+    }
     if (s.startsWith('INSERT INTO access_codes')) {
       const [id, code_hash, prefix, label, src, expires_at, max_uses, uses, created_at, created_by] = a as [string, string, string, string, string, number, number | null, number, number, string];
       this.accessCodes.push({ id, code_hash, prefix, label, src, expires_at, max_uses, uses, revoked: 0, created_at, created_by });
@@ -145,6 +198,27 @@ export class FakeDb {
       return;
     }
     if (s.startsWith('UPDATE rate SET count')) return; // refundAttempt — best effort
+    if (s.startsWith('INSERT INTO guard_identities')) {
+      const [id, kind, points, points_updated_at, path, path_locked_at, path_expires_at, path_grace_until, path_used, msgs_day, msgs_count, banned_until, ban_level, violations, created_at, updated_at] = a as [string, string, number, number, string | null, number | null, number | null, number | null, number, string | null, number, number, number, number, number, number];
+      this.identities.set(id, { id, kind, points, points_updated_at, path, path_locked_at, path_expires_at, path_grace_until, path_used, msgs_day, msgs_count, banned_until, ban_level, violations, created_at, updated_at });
+      return;
+    }
+    if (s.startsWith('INSERT OR IGNORE INTO identity_links')) {
+      const [fp_hash, ip_hash, first_seen, last_seen] = a as [string, string, number, number];
+      if (!this.links.some((l) => l.fp_hash === fp_hash && l.ip_hash === ip_hash)) this.links.push({ fp_hash, ip_hash, first_seen, last_seen });
+      return;
+    }
+    if (s.startsWith('UPDATE identity_links SET last_seen=?')) {
+      const [last_seen, fp_hash, ip_hash] = a as [number, string, string];
+      const l = this.links.find((x) => x.fp_hash === fp_hash && x.ip_hash === ip_hash);
+      if (l) l.last_seen = last_seen;
+      return;
+    }
+    if (s.startsWith('INSERT INTO points_ledger')) {
+      const [id, fp_hash, ip_hash, delta, reason, balance_after, created_at] = a as [string, string, string, number, string, number, number];
+      this.ledger.push({ id, fp_hash, ip_hash, delta, reason, balance_after, created_at });
+      return;
+    }
     throw new Error(`FakeDb.run: unsupported SQL: ${s.slice(0, 80)}`);
   }
 }

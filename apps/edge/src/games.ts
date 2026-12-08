@@ -12,6 +12,7 @@ import {
 } from './abuse';
 import { codeHash } from './access';
 import { bump, codePrefix, countOf, ipKey, newCode } from './gate';
+import { POINTS_TARGET, addPoints, listIdentities, markPathUsed, pointsForGame, resolveIdentity, spendPointsForGrant, touchIdentity, type GuardPath, type Identity } from './identity';
 import { normalizeAnswer, riddleById, riddleMatches, riddleOfDay } from './riddles';
 import { cairoDay, fail, readJson, signJwt, uid, type Env } from './util';
 
@@ -29,6 +30,26 @@ const CHALLENGE_TTL_SEC = 600; // 10 minutes to answer
 
 // ---------------- wheel ----------------
 export const WHEEL_SEGMENTS = ['30min', 'lose', '30min', 'gift', 'lose', '1day', 'lose', '30min'] as const;
+
+/** Guard v2 path gate for the games: returns the union identity when the
+ * visitor chose 'games', otherwise a path error shape (HTTP 200 — the client
+ * renders it, never an exception page). */
+async function gamesPath(env: Env, fp: string, ik: string): Promise<{ ok: true; id: Identity } | { ok: false; code: 'path_required' | 'path_locked'; path: GuardPath | null }> {
+  const id = await touchIdentity(env, fp, ik);
+  if (!id.path) return { ok: false, code: 'path_required', path: null };
+  if (id.path !== 'games') return { ok: false, code: 'path_locked', path: id.path };
+  return { ok: true, id };
+}
+
+/** Guard v2: a game win earns points; reaching 20 spends them for a session. */
+async function awardGamePoints(env: Env, fp: string, ik: string, game: 'wheel' | 'riddle' | 'price', prize: string | undefined, ttlMin: number, src: string): Promise<{ granted: boolean; token?: string; ttlMin?: number; points: number; balance: number }> {
+  const pts = pointsForGame(game, prize);
+  const r = await addPoints(env, fp, ik, pts, game);
+  if (!r.granted) return { granted: false, points: pts, balance: r.balance };
+  const token = await mintSession(env, src, ttlMin);
+  await spendPointsForGrant(env, fp, ik);
+  return { granted: true, token, ttlMin, points: pts, balance: 0 };
+}
 export type WheelPrize = '30min' | '1day' | 'gift' | 'lose';
 export const WHEEL_WEIGHTS: Record<WheelPrize, number> = { '30min': 40, '1day': 10, gift: 5, lose: 45 };
 
@@ -111,6 +132,10 @@ async function wheel(c: Ctx) {
     await tarpitIfNeeded(flag);
     return { ok: true, segment: segmentForPrize('lose', Math.random), prize: 'lose', line: villainLine('cooldown', flag!.violations, { n: flag!.seq_no }) };
   }
+  // Guard v2: only the chosen 'games' path may spin (server-enforced).
+  const pg = await gamesPath(c.env, fp, ik);
+  if (!pg.ok) return { ok: false, code: pg.code, path: pg.path };
+  await markPathUsed(c.env, fp, ik); // the first spin hardens the lock
   // Automation signal (headless): silent rigged loss, no announcement.
   if (b.signals?.webdriver === true) {
     await recordViolation(c.env, fp, ik, 'automation', 'webdriver signal on wheel').catch(() => undefined);
@@ -139,13 +164,22 @@ async function wheel(c: Ctx) {
     }
   }
   const ttlMin = prize === '1day' ? WHEEL_TTL_DAY : WHEEL_TTL_30;
-  const token = await mintSession(c.env, 'wheel', ttlMin);
-  return { ok: true, segment, prize, line: hostLine(prize === '1day' ? 'wheelWinDay' : 'wheelWin30'), granted: true, token, ttlMin };
+  // Guard v2: a win earns points (wheel 7, 1day 20); only reaching 20 spends
+  // them for a session. A plain win shows «+7 نقاط» — no free entry per spin.
+  const award = await awardGamePoints(c.env, fp, ik, 'wheel', prize, ttlMin, 'wheel');
+  if (award.granted) {
+    return { ok: true, segment, prize, line: hostLine(prize === '1day' ? 'wheelWinDay' : 'wheelWin30'), granted: true, token: award.token, ttlMin, points: award.points, balance: 0, target: POINTS_TARGET };
+  }
+  return { ok: true, segment, prize, line: hostLine(prize === '1day' ? 'wheelWinDay' : 'wheelWin30'), points: award.points, balance: award.balance, target: POINTS_TARGET };
 }
 
 // ---------------- riddle ----------------
 async function riddleIssue(c: Ctx) {
   const fp = c.url.searchParams.get('fp') ?? '';
+  const ik = await ipKey(c.env, c.req);
+  const pg = await gamesPath(c.env, fp, ik);
+  if (!pg.ok) return { ok: false, code: pg.code, path: pg.path };
+  await markPathUsed(c.env, fp, ik);
   const day = cairoDay();
   const r = riddleOfDay(day);
   const used = await countOf(c.env, `games:riddle:${day}:${fpValid(fp) ? fp : 'anon'}`).catch(() => 0);
@@ -155,7 +189,7 @@ async function riddleIssue(c: Ctx) {
     await c.env.DB.prepare("INSERT OR REPLACE INTO game_challenges (id, fp_hash, game, payload, expires_at, created_at) VALUES (?,?,?,?,?,?)")
       .bind(`riddle:${day}:${fpValid(fp) ? fp : 'anon'}`, fpValid(fp) ? fp : 'anon', 'riddle', JSON.stringify({ riddleId: r.id, issuedAt: Date.now() }), now + 86400, now).run();
   } catch { /* best effort */ }
-  return { ok: true, id: r.id, q: r.q, day, attemptsLeft: Math.max(0, RIDDLE_ATTEMPTS - used) };
+  return { ok: true, id: r.id, q: r.q, day, attemptsLeft: Math.max(0, RIDDLE_ATTEMPTS - used), points: pg.id.points, target: POINTS_TARGET };
 }
 
 async function riddleAnswer(c: Ctx) {
@@ -174,6 +208,9 @@ async function riddleAnswer(c: Ctx) {
     await tarpitIfNeeded(flag);
     return { ok: true, correct: false, attemptsLeft: 0, line: villainLine('cooldown', flag!.violations, { n: flag!.seq_no }) };
   }
+  const pg = await gamesPath(c.env, fp, ik);
+  if (!pg.ok) return { ok: false, code: pg.code, path: pg.path };
+  await markPathUsed(c.env, fp, ik);
   const day = cairoDay();
   const r = riddleById(typeof b.id === 'string' ? b.id : '') ?? riddleOfDay(day);
   const today = riddleOfDay(day);
@@ -205,8 +242,20 @@ async function riddleAnswer(c: Ctx) {
   }
   const attemptsLeft = Math.max(0, RIDDLE_ATTEMPTS - used);
   if (riddleMatches(r, typeof b.answer === 'string' ? b.answer : '')) {
-    const token = await mintSession(c.env, 'riddle', WHEEL_TTL_30);
-    return { ok: true, correct: true, attemptsLeft, line: hostLine('riddleRight'), granted: true, token, ttlMin: WHEEL_TTL_30 };
+    // Guard v2: one riddle win per day — 3 attempts must not farm 7×3 points.
+    const winKey = `games:riddle:win:${day}:${fpValid(fp) ? fp : 'anon'}`;
+    const alreadyWon = await countOf(c.env, winKey).catch(() => 0);
+    if (alreadyWon > 0) {
+      const bal = (await resolveIdentity(c.env, fp, ik)).points;
+      return { ok: true, correct: true, attemptsLeft, line: 'إجابة صحيحة — بس كسبت نقاط اللغز النهارده خلاص 🌙', alreadyWon: true, points: 0, balance: bal, target: POINTS_TARGET };
+    }
+    await bump(c.env, winKey, 86400).catch(() => undefined);
+    // Guard v2: a correct riddle earns 7 points; only 20 spends for a session.
+    const award = await awardGamePoints(c.env, fp, ik, 'riddle', undefined, WHEEL_TTL_30, 'riddle');
+    if (award.granted) {
+      return { ok: true, correct: true, attemptsLeft, line: hostLine('riddleRight'), granted: true, token: award.token, ttlMin: WHEEL_TTL_30, points: award.points, balance: 0, target: POINTS_TARGET };
+    }
+    return { ok: true, correct: true, attemptsLeft, line: hostLine('riddleRight'), points: award.points, balance: award.balance, target: POINTS_TARGET };
   }
   return { ok: true, correct: false, attemptsLeft, line: hostLine('riddleWrong') };
 }
@@ -246,9 +295,13 @@ async function pickPriceProduct(env: Env): Promise<PriceProduct | null> {
 
 async function priceIssue(c: Ctx) {
   const fp = c.url.searchParams.get('fp') ?? '';
+  const ik = await ipKey(c.env, c.req);
+  const pg = await gamesPath(c.env, fp, ik);
+  if (!pg.ok) return { ok: false, code: pg.code, path: pg.path };
+  await markPathUsed(c.env, fp, ik);
   const day = cairoDay();
   const used = await countOf(c.env, `games:price:${day}:${fpValid(fp) ? fp : 'anon'}`).catch(() => 0);
-  if (used >= 1) return { ok: true, done: true, line: 'خلصت تحدي السعر النهارده… جرّب بكرة 🌙' };
+  if (used >= 1) return { ok: true, done: true, line: 'خلصت تحدي السعر النهارده… جرّب بكرة 🌙', points: pg.id.points, target: POINTS_TARGET };
   const p = await pickPriceProduct(c.env);
   if (!p) fail(503, 'temp', 'التحدي مش متاح دلوقتي — جرّب تاني بعد شوية');
   const mode: 'price' | 'store' = p.amazon != null && p.noon != null && Math.random() < 0.5 ? 'store' : 'price';
@@ -260,7 +313,7 @@ async function priceIssue(c: Ctx) {
   } catch {
     fail(503, 'temp', TEMP_MSG);
   }
-  return { ok: true, challengeId: id, mode, product: { id: p.id, title: p.title, image: p.image, stores: ['amazon-eg', 'noon'] }, issuedAt: Date.now() };
+  return { ok: true, challengeId: id, mode, product: { id: p.id, title: p.title, image: p.image, stores: ['amazon-eg', 'noon'] }, issuedAt: Date.now(), points: pg.id.points, target: POINTS_TARGET };
 }
 
 async function priceGuess(c: Ctx) {
@@ -279,6 +332,9 @@ async function priceGuess(c: Ctx) {
     await tarpitIfNeeded(flag);
     return { ok: true, correct: false, line: villainLine('cooldown', flag!.violations, { n: flag!.seq_no }) };
   }
+  const pg = await gamesPath(c.env, fp, ik);
+  if (!pg.ok) return { ok: false, code: pg.code, path: pg.path };
+  await markPathUsed(c.env, fp, ik);
   const id = typeof b.challengeId === 'string' ? b.challengeId : '';
   let ch: { payload: string; expires_at: number; created_at: number } | null = null;
   try {
@@ -318,8 +374,12 @@ async function priceGuess(c: Ctx) {
     }
   }
   if (correct) {
-    const token = await mintSession(c.env, 'price', WHEEL_TTL_30);
-    return { ok: true, correct: true, line: hostLine(exact ? 'priceWinExact' : 'priceWin'), granted: true, token, ttlMin: WHEEL_TTL_30, lowest: payload.lowest, cheapest: payload.cheapest };
+    // Guard v2: a correct price guess earns 6 points; only 20 spends for a session.
+    const award = await awardGamePoints(c.env, fp, ik, 'price', undefined, WHEEL_TTL_30, 'price');
+    if (award.granted) {
+      return { ok: true, correct: true, line: hostLine(exact ? 'priceWinExact' : 'priceWin'), granted: true, token: award.token, ttlMin: WHEEL_TTL_30, lowest: payload.lowest, cheapest: payload.cheapest, points: award.points, balance: 0, target: POINTS_TARGET };
+    }
+    return { ok: true, correct: true, line: hostLine(exact ? 'priceWinExact' : 'priceWin'), lowest: payload.lowest, cheapest: payload.cheapest, points: award.points, balance: award.balance, target: POINTS_TARGET };
   }
   return { ok: true, correct: false, line: hostLine('priceLose'), lowest: payload.lowest, cheapest: payload.cheapest };
 }
@@ -342,18 +402,20 @@ async function notebook(c: Ctx) {
   const b = await readJson<{ fp?: string }>(c.req, 2000).catch(() => ({} as { fp?: string }));
   const fp = typeof b.fp === 'string' ? b.fp : '';
   const ik = await ipKey(c.env, c.req);
+  const id = await touchIdentity(c.env, fp, ik);
+  const ident = { points: id.points, target: POINTS_TARGET, path: id.path };
   const flag = await getFlag(c.env, fp, ik);
-  if (!flag) return { ok: true, flagged: false };
+  if (!flag) return { ok: true, flagged: false, ...ident };
   const mode = expelMode(flag);
   const expel = mode ? { expel: mode } : {};
   // The reveal: after a fake win, or a ban — the demon welcomes them back by number.
   if (flag.fake_win === 1 || flag.level >= 3) {
     const demon = await summonDemon(c.env, 'return-banned', ik, { n: flag.seq_no }).catch(() => null);
     if (demon) await logDemon(c.env, fp, ik, 'return-banned', demon.line, demon.live);
-    return { ok: true, flagged: true, seqNo: flag.seq_no, level: flag.level, line: demon?.line ?? villainLine('returnBanned', flag.violations, { n: flag.seq_no }), demon: demon ?? undefined, ...expel };
+    return { ok: true, flagged: true, seqNo: flag.seq_no, level: flag.level, line: demon?.line ?? villainLine('returnBanned', flag.violations, { n: flag.seq_no }), demon: demon ?? undefined, ...expel, ...ident };
   }
   const { line, seqNo, level } = { line: villainLine('returnBanned', flag.violations, { n: flag.seq_no }), seqNo: flag.seq_no, level: flag.level };
-  return { ok: true, flagged: true, seqNo, level, line, ...expel };
+  return { ok: true, flagged: true, seqNo, level, line, ...expel, ...ident };
 }
 
 async function appeal(c: Ctx) {
@@ -379,13 +441,15 @@ async function abuseStats(c: Ctx) {
 
 async function adminAbuseList(c: Ctx, needAdmin: (c: any) => Promise<string>) {
   await needAdmin(c);
-  return { ok: true, ...(await listAbuse(c.env)), stats: await getAbuseStats(c.env) };
+  const base = await listAbuse(c.env);
+  const guard = await listIdentities(c.env);
+  return { ok: true, ...base, identities: guard.identities, ledger: guard.ledger, stats: await getAbuseStats(c.env) };
 }
 
 async function adminAbuseReview(c: Ctx, needAdmin: (c: any) => Promise<string>) {
   await needAdmin(c);
-  const b = await readJson<{ fp?: string; action?: string }>(c.req, 2000).catch(() => ({} as { fp?: string; action?: string }));
-  return reviewAbuse(c.env, typeof b.fp === 'string' ? b.fp : '', typeof b.action === 'string' ? b.action : '');
+  const b = await readJson<{ fp?: string; ip?: string; action?: string }>(c.req, 2000).catch(() => ({} as { fp?: string; ip?: string; action?: string }));
+  return reviewAbuse(c.env, typeof b.fp === 'string' ? b.fp : '', typeof b.action === 'string' ? b.action : '', typeof b.ip === 'string' ? b.ip : '');
 }
 
 // ---------------- «الطرد الكامل»: redirect chain + dark-room entry ----------------

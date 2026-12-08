@@ -9,6 +9,8 @@ dist
 !.env.production
 !**/.env.production
 .env.local
+# Wrangler local-dev secrets (never commit — .dev.vars holds JWT_SECRET locally)
+.dev.vars
 *.tsbuildinfo
 coverage
 apps/web/dist
