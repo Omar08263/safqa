@@ -4,7 +4,7 @@ Safqa ships a real Google sign-in button. It stays in a clear "not configured
 yet" state until a Google **OAuth Client ID** is provided. It never fakes a
 login.
 
-## Static demo (Hugging Face static Space)
+## Static demo (formerly a Hugging Face static Space — retired 2026-12-09)
 
 The live static Space is served with `Cross-Origin-Opener-Policy: same-origin`
 by Hugging Face. That header cannot be changed from the Space (it is not a
@@ -28,12 +28,12 @@ to `#/dashboard`.
    - Authorized JavaScript origins:
      - `https://safqaeg.pages.dev` (the site)
      - `https://preview.safqaeg.pages.dev` (preview deploys, optional)
-     - `https://safqa-eg-safqa.static.hf.space` (keep: the admin Hub signs in through it)
+     - `https://safqa-admin.pages.dev` (the admin Hub)
      - `http://localhost:47321` (local dev, optional)
    - Authorized redirect URIs (exact):
      - `https://safqaeg.pages.dev/auth/callback`
      - `https://preview.safqaeg.pages.dev/auth/callback` (optional)
-     - `https://safqa-eg-safqa.static.hf.space` (keep: the admin Hub + old links)
+     - `https://safqa-admin.pages.dev` (the admin Hub signs in straight back to itself)
      - `http://localhost:47321/auth/callback` (local dev, optional)
      - `http://localhost:8787/api/auth/google/callback` (real API mode only)
 4. Copy the Client ID (it ends with `.apps.googleusercontent.com`). It is a
@@ -44,7 +44,7 @@ to `#/dashboard`.
    VITE_GOOGLE_CLIENT_ID=1234-abc.apps.googleusercontent.com deploy/pages/deploy.sh   # or deploy/hf/deploy-static.sh (Pages + HF redirect)
    ```
 
-The live static Space already ships with the production Client ID
+The live site already ships with the production Client ID
 `700154178904-k0hi0kp5v19m775u8t1bt6m6mnfhrghc.apps.googleusercontent.com`.
 It is a public identifier, baked into `apps/web/.env.production` and used as
 the default in `deploy/hf/deploy-static.sh`.

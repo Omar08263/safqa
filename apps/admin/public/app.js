@@ -20,9 +20,9 @@ import { installNews, hubNewTag, hubMarkSeen } from './news.js?v=1';
 const API = 'https://safqa-api.safqaeg.workers.dev';
 const SITE = 'https://safqaeg.pages.dev';
 const GOOGLE_CLIENT_ID = '700154178904-k0hi0kp5v19m775u8t1bt6m6mnfhrghc.apps.googleusercontent.com';
-// Google only knows the Space as a redirect URI; the Space forwards admin logins here (state starts with "admin.").
-// Google returns to the old HF origin (registered redirect URI); it forwards admin.* states here.
-const GOOGLE_REDIRECT = 'https://safqa-eg-safqa.static.hf.space';
+// The Hub's own origin is a registered redirect URI of the OAuth client (checked against Google 2026-12-09): the
+// id_token comes straight back here. It used to bounce through the old Hugging Face Space, which is being deleted.
+const GOOGLE_REDIRECT = 'https://safqa-admin.pages.dev';
 
 const $ = (s, el = document) => el.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);

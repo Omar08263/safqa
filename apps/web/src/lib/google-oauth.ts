@@ -20,8 +20,6 @@ export const GOOGLE_AUTHORIZE_URL =
 /** Must match a registered Authorized redirect URI exactly. */
 export const SITE_ORIGIN = 'https://safqaeg.pages.dev';
 export const GOOGLE_REDIRECT_URI = `${SITE_ORIGIN}/auth/callback`;
-/** The old Hugging Face origin (now a redirect) is registered without a path; the admin app still uses it. */
-export const LEGACY_REDIRECT_ORIGIN = 'https://safqa-eg-safqa.static.hf.space';
 
 const STATE_KEY = 'safqa.google.oauth.state';
 const NONCE_KEY = 'safqa.google.oauth.nonce';
@@ -58,7 +56,7 @@ export function redirectUriForOrigin(origin: string): string {
   // so a mismatch is obvious instead of silently bouncing to production.
   const o = origin.replace(/\/$/, '');
   if (!o) return GOOGLE_REDIRECT_URI;
-  return o === LEGACY_REDIRECT_ORIGIN ? o : `${o}/auth/callback`;
+  return `${o}/auth/callback`;
 }
 
 export function buildGoogleAuthorizeUrl(opts: {

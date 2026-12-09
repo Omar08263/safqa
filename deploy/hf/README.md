@@ -1,6 +1,6 @@
 # Hugging Face deploy
 
-Live site: https://safqaeg.pages.dev (Cloudflare Pages). The old Space https://safqa-eg-safqa.static.hf.space is disconnected (2026-12-01): every path redirects to the new site, there is no data or media mirror, and `demo/snapshot.json` there is a stub telling pre-5.2 app builds to update. Its source is [`space/`](space/); push it with `push-moved-space.sh` only when it changes.
+Live site: https://safqaeg.pages.dev (Cloudflare Pages); admin Hub: https://safqa-admin.pages.dev. The old Hugging Face Space (safqa-eg/safqa) is RETIRED (2026-12-09) and is to be deleted from huggingface.co — nothing in this repo points at it any more (its redirect page and push script were removed; Google sign-in for the Hub now returns to safqa-admin.pages.dev). The scripts below that still mention a Space are historical and no longer used.
 
 ## Static Space (free, what runs now)
 

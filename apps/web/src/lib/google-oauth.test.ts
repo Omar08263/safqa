@@ -47,13 +47,9 @@ describe('redirectUriForOrigin', () => {
     expect(redirectUriForOrigin('https://safqaeg.pages.dev')).toBe('https://safqaeg.pages.dev/auth/callback');
     expect(redirectUriForOrigin('https://safqaeg.pages.dev/')).toBe('https://safqaeg.pages.dev/auth/callback');
   });
-  it('keeps the legacy HF origin exact (no path)', () => {
-    expect(redirectUriForOrigin('https://safqa-eg-safqa.static.hf.space')).toBe(
-      'https://safqa-eg-safqa.static.hf.space',
-    );
-    expect(
-      redirectUriForOrigin('https://safqa-eg-safqa.static.hf.space/'),
-    ).toBe('https://safqa-eg-safqa.static.hf.space');
+  it('never points at the retired Hugging Face Space', () => {
+    expect(redirectUriForOrigin('https://safqa-admin.pages.dev')).toBe('https://safqa-admin.pages.dev/auth/callback');
+    expect(redirectUriForOrigin('')).toBe('https://safqaeg.pages.dev/auth/callback');
   });
 });
 

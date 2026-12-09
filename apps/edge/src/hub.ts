@@ -31,7 +31,7 @@ async function deploys(env: Env) {
   const [commits, releases, space] = await Promise.all([
     gh('/commits?per_page=8') as Promise<any[] | null>,
     gh('/releases?per_page=6') as Promise<any[] | null>,
-    fetch('https://huggingface.co/api/spaces/safqa-eg/safqa').then((r) => (r.ok ? r.json() : null)).catch(() => null) as Promise<any>,
+    Promise.resolve(null) as Promise<any>, // the old Hugging Face Space is retired (2026-12-09)
   ]);
   const checks = await Promise.all(SURFACES.map(async (s) => {
     const t0 = Date.now();
