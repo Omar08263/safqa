@@ -953,7 +953,6 @@ export default {
       // 2026-12-08 08:02 Cairo while every invocation still reported "success"). A cron handler may run for minutes.
       if (!(await D1G.backgroundAllowed(env))) { console.log('d1guard: brain skipped'); return; }
       Budget.setJob('brain'); await brainTick(env).catch((e) => console.log('brain', String(e)));
-      Budget.setJob('ops'); await opsTick(env).catch((e) => console.log('ops', String(e)));
       await Budget.flush(env, true);
       return;
     }
@@ -963,6 +962,9 @@ export default {
       // smart/autopilot/home-deals had eaten the budget — every probe then threw instantly
       // ("Too many subrequests", ms=0) and /status showed the whole site DOWN while it was up.
       exec.waitUntil((async () => { Budget.setJob('cron-uptime'); await uptimeTick(env, d).catch((e) => console.log('uptime', String(e))); await Budget.flush(env, true); })());
+      // 🛠️ فريق التشغيل (src/ops): one due agent per tick, awaited (an AI call can outlive waitUntil's 30 s), in this
+      // light invocation — the brain's own tick uses most of its 50 subrequests on Turso queries.
+      Budget.setJob('ops'); await opsTick(env).catch((e) => console.log('ops', String(e)));
       return;
     }
     if (ev.cron === '5-55/10 * * * *') {

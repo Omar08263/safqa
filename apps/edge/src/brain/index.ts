@@ -214,7 +214,10 @@ export async function brainTick(env: Env, opts: { manual?: string } = {}) {
   const autopilot = st.settings.auto && globalAuto;
   const plan = planFixes(findings.filter((f) => !st.done.some((d) => d.finding === f.id && d.status === 'ineffective' && Date.now() - Date.parse(d.at) < 6 * 3600_000)), st.done, Date.now(), autopilot, 3, !s.budget?.exhausted);
   let acted = 0;
-  for (const { fix, finding } of plan.act) {
+  // 2026-12-09: on Turso every DB query is a fetch subrequest; running an autopilot agent INSIDE the cron tick blew
+  // the free plan's 50-subrequest cap ("Too many subrequests") so the brain never saved (stuck since 2026-12-08 08:02).
+  // Cron ticks leave run_agent to the agents' own schedules; a manual «شغّل دورة» still runs it.
+  for (const { fix, finding } of plan.act.filter((x) => opts.manual || x.fix.t !== 'run_agent')) {
     const r = await execute(env, fix, st).catch((e) => ({ ok: false, note: String((e as Error).message ?? e).slice(0, 160), undo: undefined }));
     const d: Done = { id: uid('bd_'), at: nowIso(), key: fixKey(fix), fix, finding: finding.id, by: 'auto', status: r.ok ? 'applied' : 'failed', undo: { ...(r.undo as object ?? {}), errs }, verifyAt: Date.now() + 30 * 60_000, note: r.note };
     st.done.unshift(d); if (r.ok) acted++;
