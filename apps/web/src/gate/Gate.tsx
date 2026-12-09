@@ -273,13 +273,14 @@ export function Gate({ children }: { children: ReactNode }) {
   const openWith = (w: Welcome) => {
     setWelcome(w);
     setStep('welcome');
-    setTimeout(() => setStep('open'), 5200);
+    setTimeout(() => setStep('open'), w.via === 'fast' ? 3200 : 5200);
   };
   // Gate v3: an invite link opens straight away; otherwise a low-risk visitor gets a quick temporary pass,
   // and only risky traffic sees the code / guard / games challenge. Any failure → the normal gate.
   const v3Boot = async (lock: () => void, restrictedNow: boolean) => {
     const inv = inviteFromUrl();
-    if (inv) { lock(); setChoosing(false); setTab('code'); setCode(inv); await verify(inv, true); return; }
+    // Invite link: verify behind the calm check screen; only a bad/expired link falls back to the code tab with the error.
+    if (inv) { setCode(inv); if (!(await verify(inv, true))) { lock(); setChoosing(false); setTab('code'); } return; }
     if (restrictedNow) { lock(); return; }
     const f = await tryFastPass(getFingerprint());
     if (f.ok && f.token && f.expiresAt) {
@@ -291,28 +292,30 @@ export function Gate({ children }: { children: ReactNode }) {
     }
     lock();
   };
-  const redeem = async (c: string) => {
+  const redeem = async (c: string): Promise<boolean> => {
     setCodeBusy(true); setCodeErr('');
     try {
       const r = await call<{ token: string }>('/api/gate/redeem', { code: c });
       localStorage.setItem(TOKEN, r.token);
       openWith({ via: 'code', ttlMin: null, expiresAt: null });
-    } catch (e) { setCodeErr((e as Error).message); } finally { setCodeBusy(false); }
+      return true;
+    } catch (e) { setCodeErr((e as Error).message); return false; } finally { setCodeBusy(false); }
   };
-  const verify = async (c: string, viaInvite = false) => {
+  const verify = async (c: string, viaInvite = false): Promise<boolean> => {
     setCodeBusy(true); setCodeErr('');
     try {
       const r = await call<{ token: string; expiresAt?: number; ttlMin?: number; expel?: ExpelMode; restriction?: Restriction }>('/api/v6/access/verify', { code: c, fp: getFingerprint() });
-      if (r.expel === 'restricted') { handleExpelMode(r.expel, r.restriction); return; }
+      if (r.expel === 'restricted') { handleExpelMode(r.expel, r.restriction); return false; }
       playGrant();
       localStorage.setItem(TOKEN, r.token);
       if (r.expiresAt) { writeTempSession({ exp: r.expiresAt, via: 'code' }); setTempExp(r.expiresAt); }
       openWith({ via: viaInvite ? 'invite' : 'code', ttlMin: r.ttlMin ?? null, expiresAt: r.expiresAt ?? null });
+      return true;
     } catch (e) {
       // Locked to another path: a VALID code always works, so this one is wrong.
-      if ((e as Error).message.includes('مقفول')) { setCodeErr('الكود ده مش صحيح أو انتهى — اتأكد منه وجرّب تاني.'); return; }
+      if ((e as Error).message.includes('مقفول')) { setCodeErr('الكود ده مش صحيح أو انتهى — اتأكد منه وجرّب تاني.'); return false; }
       // Legacy fallback: codes minted by the old gate (D1/KV) are not in Turso.
-      try { await redeem(c); } catch { setCodeErr((e as Error).message); }
+      try { return await redeem(c); } catch { setCodeErr((e as Error).message); return false; }
     } finally { setCodeBusy(false); }
   };
   const sendGuard = async () => {
