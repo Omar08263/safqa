@@ -91,7 +91,7 @@ head_sampling_rate = 1
 # Minutes 2,17,32,47: العقل الرئيسي (master AI orchestrator, src/brain), own query budget.
 # Minutes 1,21,41: uptime probes ONLY (own invocation — the probes starved on the shared
 # */10 subrequest budget and reported the site DOWN while it was up, 2026-12-07).
-crons = ["*/10 * * * *", "5-55/10 * * * *", "2,17,32,47 * * * *", "1,21,41 * * * *"]
+crons = ["*/10 * * * *", "5-55/10 * * * *", "2,17,32,47 * * * *", "1,21,41 * * * *", "3-53/10 * * * *"]
 
 [vars]
 # PERMANENT architecture (Omar 2026-12-04): Turso is the only service database for both

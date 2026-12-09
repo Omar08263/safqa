@@ -24,6 +24,7 @@ import { reconcileCounters } from './catalog/counters';
 import * as Ingest from './catalog/ingest';
 import * as Hunter from './catalog/hunter';
 import * as Budget from './infra/budget';
+import { installSubreqCounter, resetSubreq, step, summary as subreqSummary } from './infra/subreq';
 import { isTursoPrimary, routedDb } from './infra/tursodb';
 import { ensureState } from './infra/state';
 import * as Smart from './catalog/smart';
@@ -943,6 +944,7 @@ export default {
     }
   },
   async scheduled(ev: ScheduledController, rawEnv: Env, exec: ExecutionContext) {
+    installSubreqCounter(); resetSubreq();
     const env: Env = { ...rawEnv, DB: Budget.metered(routedDb(rawEnv)) };
     const d = new Date(ev.scheduledTime);
     const cairoH = (d.getUTCHours() + 2) % 24;
@@ -954,6 +956,7 @@ export default {
       if (!(await D1G.backgroundAllowed(env))) { console.log('d1guard: brain skipped'); return; }
       Budget.setJob('brain'); await brainTick(env).catch((e) => console.log('brain', String(e)));
       await Budget.flush(env, true);
+      console.log(subreqSummary('cron-brain'));
       return;
     }
     if (ev.cron === '1,21,41 * * * *') {
@@ -982,44 +985,52 @@ export default {
         Budget.setJob('counters'); await reconcileCounters(env).catch(() => false);
         await FO.flushDirty(env).catch(() => 0);
         await Budget.flush(env, true);
+        console.log(subreqSummary('cron-ingest'));
       })());
       return;
     }
     // 🔀 Replica tick, independent of D1 health: probe, replay queued writes, incremental sync, KV snapshot.
-    exec.waitUntil((async () => { const r = FO.replica(rawEnv); if (r) { const st = await r.tick().catch((e) => ({ error: String(e) })); console.log('replica', JSON.stringify(st).slice(0, 400)); const ex = await r.extSync().catch((e) => ({ error: String(e) })); console.log('ext', JSON.stringify(ex).slice(0, 500)); } })());
+    // Own cron + own 50-subrequest budget (2026-12-09): it used to share the */10 invocation with ~10 other jobs.
+    if (ev.cron === '3-53/10 * * * *') {
+      exec.waitUntil((async () => { const r = FO.replica(rawEnv); if (r) { const st = await r.tick().catch((e) => ({ error: String(e) })); console.log('replica', JSON.stringify(st).slice(0, 400)); const ex = await r.extSync().catch((e) => ({ error: String(e) })); console.log('ext', JSON.stringify(ex).slice(0, 500)); } })());
+      return;
+    }
+    // Housekeeping tick (*/10). Every job runs through step(): a job whose estimated cost no longer fits in the
+    // remaining subrequest budget is skipped (and logged) instead of dying half-way with "Too many subrequests".
+    // Cheapest/most important first; the open-ended recrawl goes last and takes whatever is left.
     exec.waitUntil((async () => {
       Budget.setJob('cron');
-      await Sec.flushSec(env).catch(() => 0);
-      await C.judgeAppeals(env).catch(() => 0);
+      await step('sec', 3, () => Sec.flushSec(env).catch(() => 0));
+      await step('appeals', 4, () => C.judgeAppeals(env).catch(() => 0));
       if (d.getUTCMinutes() < 10) {
-        await env.DB.prepare("UPDATE users SET tier='free', tier_until=NULL WHERE tier<>'free' AND tier_until < ?").bind(nowIso()).run();
-        await env.DB.prepare('DELETE FROM ai_cache WHERE exp < ?').bind(Date.now()).run();
-        await env.DB.prepare('DELETE FROM rate WHERE reset < ?').bind(Math.floor(Date.now() / 1000)).run();
-        await env.DB.prepare('DELETE FROM sessions WHERE exp < ?').bind(Date.now()).run();
-        // Rotated refresh tokens are kept 14 days for reuse detection; intrusion log 30 days. (Fails harmlessly before migration 0009.)
-        await env.DB.prepare('DELETE FROM sessions WHERE rotated_at IS NOT NULL AND rotated_at < ?').bind(Date.now() - 14 * 86400_000).run().catch(() => undefined);
-        await env.DB.prepare('DELETE FROM sec_events WHERE at < ?').bind(Date.now() - 30 * 86400_000).run().catch(() => undefined);
-        // Guard data retention (stated in /privacy): once a day at ~04:00 Cairo.
-        if (cairoH === 4) await purgeGuardData(env).catch(() => undefined);
+        await step('retention', 9, async () => {
+          await env.DB.prepare("UPDATE users SET tier='free', tier_until=NULL WHERE tier<>'free' AND tier_until < ?").bind(nowIso()).run();
+          await env.DB.prepare('DELETE FROM ai_cache WHERE exp < ?').bind(Date.now()).run();
+          await env.DB.prepare('DELETE FROM rate WHERE reset < ?').bind(Math.floor(Date.now() / 1000)).run();
+          await env.DB.prepare('DELETE FROM sessions WHERE exp < ?').bind(Date.now()).run();
+          // Rotated refresh tokens are kept 14 days for reuse detection; intrusion log 30 days. (Fails harmlessly before migration 0009.)
+          await env.DB.prepare('DELETE FROM sessions WHERE rotated_at IS NOT NULL AND rotated_at < ?').bind(Date.now() - 14 * 86400_000).run().catch(() => undefined);
+          await env.DB.prepare('DELETE FROM sec_events WHERE at < ?').bind(Date.now() - 30 * 86400_000).run().catch(() => undefined);
+          // Guard data retention (stated in /privacy): once a day at ~04:00 Cairo.
+          if (cairoH === 4) await purgeGuardData(env).catch(() => undefined);
+        });
       }
-      if (T.tgEnabled(env) && cairoH === 9 && d.getUTCMinutes() >= 30 && d.getUTCMinutes() < 40) await T.queueDigests(env);
-      await eventsTick(env, d.getTime()).catch((e) => console.log('events', String(e)));
+      if (T.tgEnabled(env) && cairoH === 9 && d.getUTCMinutes() >= 30 && d.getUTCMinutes() < 40) await step('digests', 6, () => T.queueDigests(env));
+      await step('events', 6, () => eventsTick(env, d.getTime()).catch((e) => console.log('events', String(e))));
       const bgOk = await D1G.backgroundAllowed(env);
-      // Phase C: Neon overflow trickle-replay — runs FIRST after the bg gate (2026-12-04):
-      // late placement starved it of the invocation's subrequest budget (autopilot/events
-      // ate it; "Too many subrequests" killed the tick with 942 rows undrained).
-      if (bgOk) await Hunter.drainOverflow(env, 4).catch((e) => console.log('overflow drain', String(e)));
-      await D1G.alertIfNeeded(env, notifyOwner).catch((e) => console.log('d1guard alert', String(e)));
-      if (bgOk) await autopilotTick(env, d).catch((e) => console.log('autopilot', String(e)));
-      // Homepage real-deals snapshot (2026-12-06): rebuild at most every ~14 min (KV-gated
-      // inside); bounded index queries only — see catalog/home-deals.ts for the budget.
-      if (bgOk) await maybeBuildHomeDeals(env).catch((e) => console.log('home-deals', String(e)));
-      if (d.getUTCMinutes() % 30 < 10) await orgTick(rawEnv); // AI organisation heartbeat (the OrgDO also self-schedules)
-      await T.drainOutbox(env);
+      // Phase C: Neon overflow trickle-replay — runs FIRST after the bg gate (2026-12-04): late placement starved it.
+      if (bgOk) await step('overflow', 8, () => Hunter.drainOverflow(env, 4).catch((e) => console.log('overflow drain', String(e))));
+      await step('d1alert', 3, () => D1G.alertIfNeeded(env, notifyOwner).catch((e) => console.log('d1guard alert', String(e))));
+      if (bgOk) await step('autopilot', 10, () => autopilotTick(env, d).catch((e) => console.log('autopilot', String(e))));
+      // Homepage real-deals snapshot (2026-12-06): rebuild at most every ~14 min (KV-gated inside).
+      if (bgOk) await step('home-deals', 8, () => maybeBuildHomeDeals(env).catch((e) => console.log('home-deals', String(e))));
+      if (d.getUTCMinutes() % 30 < 10) await step('org', 4, () => orgTick(rawEnv)); // AI organisation heartbeat (the OrgDO also self-schedules)
+      await step('outbox', 3, () => T.drainOutbox(env));
       // Last: priority recrawl of hot/watched products uses the remaining subrequest budget of this invocation.
-      if (bgOk) await Ingest.adaptiveRecrawl(env, 3).catch((e) => console.log('recrawl', String(e)));
+      if (bgOk) await step('recrawl', 8, () => Ingest.adaptiveRecrawl(env, 3).catch((e) => console.log('recrawl', String(e))));
       await FO.flushDirty(env).catch(() => 0);
       await Budget.flush(env, true);
+      console.log(subreqSummary('cron-10'));
     })());
   },
 };
