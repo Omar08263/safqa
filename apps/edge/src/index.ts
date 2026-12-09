@@ -194,6 +194,9 @@ on('DELETE', '/api/auth/me', async (c) => {
     c.env.DB.prepare('UPDATE tg_links SET user_id=NULL WHERE user_id=?').bind(id),
     c.env.DB.prepare('DELETE FROM users WHERE id=?').bind(id),
   ]));
+  // Privacy policy (2026-12-09): the smart-notification interest model and follows go too. Separate, tolerant
+  // statements — a table that is not migrated on some database must never make account deletion fail.
+  for (const t of ['notif_prefs', 'follows']) await c.env.DB.prepare(`DELETE FROM ${t} WHERE user_id=?`).bind(id).run().catch(() => undefined);
   return { ok: true };
 });
 
