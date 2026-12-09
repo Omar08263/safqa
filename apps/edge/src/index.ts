@@ -5,7 +5,7 @@ import * as auth from './auth';
 import type { Authed } from './auth';
 import * as C from './community';
 import * as pay from './payments';
-import { loadSnapshot, searchSnapshot, storeSnapshot } from './snapshot';
+import { loadSnapshot, maybeRebuildSnapshot, searchSnapshot, storeSnapshot } from './snapshot';
 import * as T from './telegram';
 import { registerHub, statsCached } from './hub';
 import { bustMicro, d1QuotaMessage, isD1Quota, jobKind, startJob } from './jobs';
@@ -120,10 +120,13 @@ on('GET', '/api/v2/announcements', async (c) => ({ items: (await c.env.DB.prepar
 // ---------------- catalog (latest snapshot) ----------------
 on('GET', '/api/v2/snapshot', async (c) => (await loadSnapshot(c.env)) ?? fail(404, 'no_snapshot', 'لسه مفيش أسعار'));
 on('GET', '/api/products/search', async (c) => searchSnapshot((await loadSnapshot(c.env)) ?? fail(404, 'no_snapshot', 'no data'), c.url.searchParams));
-on('GET', '/api/products/:id', async (c) => (await loadSnapshot(c.env))?.products[c.p[0]!]?.detail ?? fail(404, 'not_found', 'Product not found'));
+on('GET', '/api/products/:id', async (c) => { const sn = await loadSnapshot(c.env); return sn?.products[c.p[0]!]?.detail ?? sn?.all.find((x) => x.id === c.p[0]) ?? fail(404, 'not_found', 'Product not found'); });
 on('POST', '/api/v2/admin/snapshot', async (c) => {
   const who = await needAdmin(c);
   const snap = await body(c, 8_000_000);
+  // A stale external push (the retired daily script) must never replace a newer live build.
+  const built = await c.env.KV.get('snapshot:built').catch(() => null);
+  if (built && Date.parse(String((snap as { recordedAt?: string }).recordedAt ?? '')) < Date.parse(built)) return { ok: true, skipped: 'older_than_live_snapshot', live: built };
   const r = await storeSnapshot(c.env, snap as never);
   const tgN = T.tgEnabled(c.env) ? await T.processPriceDrops(c.env, r.drops) : 0;
   // In-app alerts for watchers (and Telegram for linked accounts) on their watched items.
@@ -971,6 +974,10 @@ export default {
       // 🛠️ فريق التشغيل (src/ops): one due agent per tick, awaited (an AI call can outlive waitUntil's 30 s), in this
       // light invocation — the brain's own tick uses most of its 50 subrequests on Turso queries.
       Budget.setJob('ops'); await opsTick(env).catch((e) => console.log('ops', String(e)));
+      // Mobile-app snapshot (/api/v2/snapshot): rebuilt from the live catalog every 6 h (KV-gated; other ticks cost one KV read).
+      Budget.setJob('snapshot'); await step('snapshot', 24, () => maybeRebuildSnapshot(env).catch((e) => console.log('snapshot', String(e).slice(0, 200))));
+      await Budget.flush(env, true);
+      console.log(subreqSummary('cron-ops'));
       return;
     }
     if (ev.cron === '5-55/10 * * * *') {

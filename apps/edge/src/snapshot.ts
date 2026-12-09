@@ -1,5 +1,6 @@
 // Latest price snapshot (the same JSON the static site ships), kept in KV and
 // indexed into D1 for agent retrieval. The daily refresh pushes it here.
+import { search as catalogSearch } from './catalog/api';
 import { isTursoPrimary } from './infra/tursodb';
 import type { Env } from './util';
 import { nowIso } from './util';
@@ -74,4 +75,78 @@ export function searchSnapshot(snap: Snap, params: URLSearchParams) {
   }
   items.sort((a, b) => (b.bestOffer?.dealScore ?? 0) - (a.bestOffer?.dealScore ?? 0));
   return { items: items.slice(0, Number(params.get('limit') ?? 60)) };
+}
+
+// ---------------- live rebuild (2026-12-09) ----------------
+// The snapshot used to be POSTed by an external daily script (deploy/edge/push-snapshot.sh) that read a
+// local demo API which no longer exists, so /api/v2/snapshot (the mobile app home) froze at 2026-11-18.
+// The Worker now rebuilds it itself from the LIVE catalog on a cron (every 6 h, KV-gated) and the
+// payload is slim: ~500 sane in-stock cards instead of 229 demo products with full history (2 MB).
+export const SNAP_BUILT_KEY = 'snapshot:built';
+export const SNAP_EVERY_MS = 6 * 3600_000;
+const SNAP_CATS = ['phones', 'laptops', 'tvs', 'audio', 'gaming', 'appliances', 'tablets', 'kitchen', 'lifestyle'];
+const MIN_PRICE = 20;
+const MAX_PRICE = 1_000_000;
+/** Images that are known dead (store deleted 2015–16 uploads; they answer 200 with an HTML soft-404). */
+const DEAD_IMG = /imediastores\.com\/wp-content\/uploads\/201[0-6]\//;
+
+// biome-ignore lint/suspicious/noExplicitAny: catalog cards are loosely typed.
+type Card = Record<string, any>;
+
+/** Pure: keep sane in-stock cards with a working-looking image, dedupe by id, strip server-only fields, slim. */
+export function slimCards(cards: Card[], cap = 600): Card[] {
+  const seen = new Set<string>();
+  const out: Card[] = [];
+  for (const c of cards) {
+    const o = c?.bestOffer;
+    if (!c?.id || seen.has(c.id) || !o?.inStock || !(o.priceEgp >= MIN_PRICE) || o.priceEgp >= MAX_PRICE) continue;
+    if (!c.image || DEAD_IMG.test(String(c.image))) continue;
+    if (!String(c.titleAr || c.titleEn || '').trim()) continue;
+    seen.add(c.id);
+    const { v5: _v5, ...rest } = c;
+    out.push({ ...rest, bestOffer: { ...o, title: '', store: { slug: o.store?.slug, nameAr: o.store?.nameAr, nameEn: o.store?.nameEn, domain: o.store?.domain } } });
+    if (out.length >= cap) break;
+  }
+  return out;
+}
+
+async function liveFx(env: Env, prev: Snap | null): Promise<Snap['fx']> {
+  try {
+    const r = await fetch('https://open.er-api.com/v6/latest/USD', { signal: AbortSignal.timeout(4000), headers: { 'user-agent': 'SafqaBot/5.0 (+https://safqaeg.pages.dev/about)' } });
+    if (r.ok) {
+      const j = (await r.json()) as { result?: string; rates?: Record<string, number>; time_last_update_utc?: string };
+      if (j.result === 'success' && j.rates?.EGP) return { base: 'USD', rates: j.rates, updatedAt: j.time_last_update_utc ? new Date(j.time_last_update_utc).toISOString() : nowIso(), source: 'https://www.exchangerate-api.com' };
+    }
+  } catch { /* keep the previous rates */ }
+  void env;
+  return prev?.fx;
+}
+
+/** Build the snapshot from the live catalog (one cached-style search per category) and store it in KV. */
+export async function buildLiveSnapshot(env: Env): Promise<{ products: number }> {
+  const cards: Card[] = [];
+  for (const cat of SNAP_CATS) {
+    try {
+      const r = (await catalogSearch(env, new URLSearchParams({ cat, instock: '1', limit: '70' }))) as { items?: Card[] };
+      cards.push(...(r.items ?? []));
+    } catch (e) { console.log('snapshot build', cat, String(e).slice(0, 120)); }
+  }
+  const all = slimCards(cards);
+  if (all.length < 150) throw new Error(`live snapshot too small: ${all.length}`);
+  const prev = await env.KV.get<Snap>('snapshot:latest', 'json').catch(() => null);
+  const snap: Snap = { recordedAt: nowIso(), all, routes: {}, products: {}, fx: await liveFx(env, prev) };
+  await env.KV.put('snapshot:latest', JSON.stringify(snap));
+  await env.KV.put(SNAP_BUILT_KEY, snap.recordedAt);
+  mem = { snap, at: Date.now() };
+  await env.DB.prepare("INSERT OR REPLACE INTO settings (key,value) VALUES ('snapshot_meta',?)").bind(JSON.stringify({ recordedAt: snap.recordedAt, products: all.length, pushedAt: snap.recordedAt, live: true })).run().catch(() => undefined);
+  return { products: all.length };
+}
+
+/** Cron entry: rebuild when the last live build is older than SNAP_EVERY_MS. */
+export async function maybeRebuildSnapshot(env: Env): Promise<boolean> {
+  const last = await env.KV.get(SNAP_BUILT_KEY).catch(() => null);
+  if (last && Date.now() - Date.parse(last) < SNAP_EVERY_MS) return false;
+  const r = await buildLiveSnapshot(env);
+  console.log('snapshot rebuilt', JSON.stringify(r));
+  return true;
 }
