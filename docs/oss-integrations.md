@@ -32,3 +32,141 @@ User-Agent, no bypass of any site's bot protection, push only to people who opte
    `deploy/status/pulse.yml` → `.github/workflows/pulse.yml` and un-ignore it in `.gitignore`.
    That moves uptime to 10-minute Actions probes and turns on the daily Lighthouse run.
 2. Optional: enable Cloudflare Web Analytics for `safqaeg.pages.dev` (free) for the analytics system.
+
+## 2026-12-09 — OSS shortlist (admin, product fetching, data quality, protection, control, always-live) + what shipped
+
+Omar's ask (t231u/t233u/t234u): integrate the best free GitHub projects for administration and for real product fetching,
+plus protection, control, integration, AI, planning and always-live operation, and make **the best deals the most prominent
+and fastest thing on the site**. Stars/license/last push read with `gh api repos/<repo>` on 2026-12-09 (Cairo).
+Extends `docs/upgrade-catalog.md` (not repeated here: UI, search, PWA, i18n, a11y, mobile). Legend: ✔ in Safqa · ✅ adopt
+(lane noted) · 🟡 later/conditional · ⛔ rejected (reason). Copyleft (AGPL/GPL) is never embedded.
+
+### Shipped today
+
+1. **Evidence-ranked «أحسن الصفقات دلوقتي» — first on Home** (`apps/edge/src/catalog/deal-rank.ts`, `home-deals.ts`,
+   `apps/web/src/components/top-deals.tsx`, `src/lib/home-top.ts`). Ranking = observed drop that IS today's price (same store,
+   ±2%) › below its own 30-day median › store claim (half weight, ranked last). Hard gates: no re-read in 72 h → out; placeholder
+   (≥1,000,000), ×20 and >80% evidence ignored; inflated «was» (≥5× price) ignored; ≤3 per store; real titles only.
+   Served slim from the existing KV snapshot by `GET /api/v5/home-top` (edge cache 60 s + 240 s SWR, **zero new DB reads per
+   visit**, build adds ≤2 bounded IN-list reads inside the existing home-deals cron step). The request starts from `<head>`
+   (`public/appearance.js`), the first two photos are preloaded, and a 6-hour device copy renders on the first frame.
+2. **Price-history sanity** (`apps/edge/src/catalog/price-sanity.ts`): sentinel prices (1,000,000+, 99999, 123456…) and ×20
+   mis-scales are removed before `low`/`med30`, and a drop is never recorded from a placeholder (ops finding: RAM 1,010 EGP vs
+   med30 1,010,000).
+3. **Hunter observation gate** (safqa-hunter `safqa/src/validate.ts`): sentinel prices fail the item; a sentinel or ×20
+   «was» price is dropped to null (the item stays).
+
+### A. Product fetching & extraction
+
+| Repo | ★ | License | Last push | Verdict | Use in Safqa |
+|---|---|---|---|---|---|
+| [scrapinghub/extruct](https://github.com/scrapinghub/extruct) | 991 | BSD-3-Clause | 2026-10-15 | ✔ ported (TS) + parity oracle | JSON-LD/microdata/OG layers in hunter `extract/jsonld.ts`; `scripts/extruct-parity.py` keeps the port honest |
+| [scrapinghub/price-parser](https://github.com/scrapinghub/price-parser) | 353 | BSD-3-Clause | 2026-11-02 | ✔ ported ideas | Arabic-Indic digits, decimal-comma EGP, installment/range guards in hunter `text.ts`; **today:** sentinel-price gate (`validate.ts`) |
+| [scrapy/protego](https://github.com/scrapy/protego) | 100 | BSD-3-Clause | 2026-12-01 | ✔ parity oracle | RFC 9309 matcher, 0 diffs on 73 real robots files |
+| [apify/crawlee](https://github.com/apify/crawlee) | 26,709 | Apache-2.0 | 2026-12-09 | ✔ base of safqa-hunter (fork) | request queue/retries; its fingerprinting HTTP client is deliberately not used |
+| [harlan-zw/mdream](https://github.com/harlan-zw/mdream) | 1,032 | MIT | 2026-12-08 | ✔ in hunter | HTML→markdown price-candidate layer (1–5 ms) |
+| [adbar/trafilatura](https://github.com/adbar/trafilatura) | 7,309 | Apache-2.0 | 2026-12-07 | 🟡 reference | article text — not needed for prices |
+| [microlinkhq/metascraper](https://github.com/microlinkhq/metascraper) | 2,756 | MIT | 2026-12-06 | 🟡 W3 | nicer titles/images for pasted links only |
+| [unclecode/crawl4ai](https://github.com/unclecode/crawl4ai) | 88,658 | Apache-2.0 | 2026-11-30 | ⛔ | browser/LLM-centric, heavy; structured data already covers 90%+ |
+| [dgtlmoon/changedetection.io](https://github.com/dgtlmoon/changedetection.io) | 36,294 | Apache-2.0 | 2026-12-07 | ✔ semantics ported | hunter `watch.ts` (drop/rise/restock/sold-out from stored snapshots); **today:** edge ranker uses the same «observed change» rule |
+| [scrapinghub/dateparser](https://github.com/scrapinghub/dateparser) | 2,868 | BSD-3-Clause | 2026-12-08 | 🟡 | Arabic «منذ ساعتين» dates if a store shows them; not needed yet |
+| [schemaorg/schemaorg](https://github.com/schemaorg/schemaorg) | 6,332 | Apache-2.0 | 2026-12-08 | ✔ vocabulary | Product/Offer/AggregateOffer read in hunter and emitted in `/p/:id` share cards |
+
+### B. Matching, dedup & data quality
+
+| Repo | ★ | License | Last push | Verdict | Use in Safqa |
+|---|---|---|---|---|---|
+| [dedupeio/dedupe](https://github.com/dedupeio/dedupe) | 4,535 | MIT | 2025-07-29 | ✔ approach | twins matcher (blocking + hard guards) |
+| [moj-analytical-services/splink](https://github.com/moj-analytical-services/splink) | 2,629 | MIT | 2026-12-08 | ✔ offline lane | hunter `scripts/splink_link.py` |
+| [rapidfuzz/RapidFuzz](https://github.com/rapidfuzz/RapidFuzz) | 4,243 | MIT | 2026-12-08 | ✔ equivalent in TS | hunter uses `fuzzball` (same algorithms, JS) |
+| [fivetran/great_expectations](https://github.com/fivetran/great_expectations) | 11,976 | Apache-2.0 | 2026-12-07 | ✔ ideas, ⛔ runtime | Python/heavy; we ported the *expectations*: **today** `price-sanity.ts` (sentinel ≥1,000,000, ×20 outliers) before low/med30 and before a drop is recorded |
+| [frictionlessdata/frictionless-py](https://github.com/frictionlessdata/frictionless-py) | 862 | MIT | 2026-11-24 | 🟡 | schema-validate the offline snapshot exports |
+| [pola-rs/polars](https://github.com/pola-rs/polars) | 40,797 | MIT | 2026-12-09 | 🟡 offline | fast analytics over hunt JSONL on the box/Actions |
+| [duckdb/duckdb](https://github.com/duckdb/duckdb) | 43,883 | MIT | 2026-12-08 | 🟡 offline | SQL over JSONL/Parquet price history for audits |
+| [zentity-io/zentity](https://github.com/zentity-io/zentity) | 172 | Apache-2.0 | 2026-10-13 | ⛔ | needs Elasticsearch |
+| [akaszynski/keepa](https://github.com/akaszynski/keepa) | 326 | Apache-2.0 | 2026-10-30 | ⛔ | Keepa API is paid; we keep our own history |
+
+### C. Admin / Hub / control
+
+| Repo | ★ | License | Last push | Verdict | Use in Safqa |
+|---|---|---|---|---|---|
+| [TanStack/table](https://github.com/TanStack/table) | 28,771 | MIT | 2026-12-07 | 🟡 W3 | sortable store-health / crawl-log tables (Hub is no-build: vendored ESM) |
+| [marmelab/react-admin](https://github.com/marmelab/react-admin) | 27,019 | MIT | 2026-12-08 | ⛔ | Hub rewrite; not worth it |
+| [refinedev/refine](https://github.com/refinedev/refine) | 36,122 | MIT | 2026-09-10 | ⛔ | same (also quiet since 2026-09) |
+| [appsmithorg/appsmith](https://github.com/appsmithorg/appsmith) | 41,354 | Apache-2.0 | 2026-12-09 | ⛔ | needs a server/VM |
+| [ToolJet/ToolJet](https://github.com/ToolJet/ToolJet) | 41,375 | AGPL-3.0 | 2026-12-08 | ⛔ | AGPL + server |
+| [directus/directus](https://github.com/directus/directus) | 39,075 | NOASSERTION | 2026-12-08 | ⛔ | BSL-style license + server |
+| [pocketbase/pocketbase](https://github.com/pocketbase/pocketbase) | 61,628 | MIT | 2026-10-26 (archived) | ⛔ | archived upstream; would add a second DB |
+| [open-feature/js-sdk](https://github.com/open-feature/js-sdk) | 293 | Apache-2.0 | 2026-12-08 | 🟡 | standard flag API over our `remote-config` flags if we ever swap providers |
+| [Flagsmith/flagsmith](https://github.com/Flagsmith/flagsmith) | 10,625 | BSD-3-Clause | 2026-12-08 | ⛔ self-host | our KV flags + % rollouts already cover it |
+| [Unleash/unleash](https://github.com/Unleash/unleash) | 14,373 | AGPL-3.0 | 2026-12-08 | ⛔ | AGPL server |
+| [growthbook/growthbook](https://github.com/growthbook/growthbook) | 8,701 | NOASSERTION | 2026-12-09 | 🟡 | experiments later (needs event writes; D1 budget) |
+| [apache/casbin](https://github.com/apache/casbin) | 20,540 | Apache-2.0 | 2026-12-06 | 🟡 | RBAC policy model for Hub roles (owner/ops/viewer) — current role check is code-level |
+| [openfga/openfga](https://github.com/openfga/openfga) | 6,262 | Apache-2.0 | 2026-12-08 | ⛔ | needs a server |
+| [permitio/opal](https://github.com/permitio/opal) | 5,531 | Apache-2.0 | 2026-12-07 | ⛔ | needs a server |
+
+### D. Always-live ops: uptime, health, jobs, auto-recovery
+
+| Repo | ★ | License | Last push | Verdict | Use in Safqa |
+|---|---|---|---|---|---|
+| [upptime/upptime](https://github.com/upptime/upptime) | 17,230 | MIT | 2026-12-08 | ✔ | `sys_uptime` (Worker cron + staged Actions) |
+| [louislam/uptime-kuma](https://github.com/louislam/uptime-kuma) | 95,355 | MIT | 2026-12-09 | ⛔ | needs an always-on host |
+| [TwiN/gatus](https://github.com/TwiN/gatus) | 13,073 | Apache-2.0 | 2026-12-02 | 🟡 | Go single binary; Actions-only mode possible; Upptime covers it |
+| [healthchecks/healthchecks](https://github.com/healthchecks/healthchecks) | 10,594 | BSD-3-Clause | 2026-12-07 | 🟡 | dead-man switch for the hunter cron (free hosted tier) — needs Omar's account |
+| [openstatusHQ/openstatus](https://github.com/openstatusHQ/openstatus) | 9,301 | AGPL-3.0 | 2026-12-08 | ⛔ | AGPL |
+| [triggerdotdev/trigger.dev](https://github.com/triggerdotdev/trigger.dev) | 16,921 | Apache-2.0 | 2026-12-08 | ⛔ | server or paid cloud for our volume |
+| [inngest/inngest](https://github.com/inngest/inngest) | 6,108 | NOASSERTION | 2026-12-09 | ⛔ | same |
+| [taskforcesh/bullmq](https://github.com/taskforcesh/bullmq) | 9,660 | MIT | 2026-12-09 | ⛔ | needs Redis; Workers cron + KV locks used instead |
+| [kestra-io/kestra](https://github.com/kestra-io/kestra) | 30,484 | Apache-2.0 | 2026-12-08 | ⛔ | JVM server |
+| [windmill-labs/windmill](https://github.com/windmill-labs/windmill) | 19,036 | NOASSERTION | 2026-12-09 | ⛔ | server |
+| [getsentry/sentry-javascript](https://github.com/getsentry/sentry-javascript) | 8,806 | NOASSERTION | 2026-12-09 | ✅ W2 (T-31) | waits on Omar's free account |
+| [SigNoz/signoz](https://github.com/SigNoz/signoz) | 32,818 | NOASSERTION | 2026-12-08 | ⛔ | server |
+
+### E. Protection (defensive)
+
+| Repo | ★ | License | Last push | Verdict | Use in Safqa |
+|---|---|---|---|---|---|
+| [gitleaks/gitleaks](https://github.com/gitleaks/gitleaks) | 31,664 | MIT | 2026-11-25 | ✔ W1 | secret scanning in CI |
+| [google/osv-scanner](https://github.com/google/osv-scanner) | 11,739 | Apache-2.0 | 2026-12-08 | ✔ W1 | dependency vulns |
+| [coreruleset/coreruleset](https://github.com/coreruleset/coreruleset) | 3,395 | Apache-2.0 | 2026-12-09 | 🟡 reference | WAF rule ideas; CF free WAF managed rules are the runtime |
+| [OWASP/CheatSheetSeries](https://github.com/OWASP/CheatSheetSeries) | 34,383 | CC-BY-SA-4.0 | 2026-12-08 | ✔ reference | CC-BY-SA docs (not code) |
+| [panva/jose](https://github.com/panva/jose) | 7,916 | MIT | 2026-12-08 | 🟡 W3 | audited JWT verify replacing hand-rolled HS256 |
+| [cloudflare/workers-oauth-provider](https://github.com/cloudflare/workers-oauth-provider) | 1,909 | MIT | 2026-12-08 | 🟡 | if Safqa ever exposes an MCP/OAuth API to partners |
+
+### F. Integration, AI, planning, analytics
+
+| Repo | ★ | License | Last push | Verdict | Use in Safqa |
+|---|---|---|---|---|---|
+| [honojs/hono](https://github.com/honojs/hono) | 33,454 | MIT | 2026-12-08 | 🟡 | router for new Worker modules (we have our own `on()` router) |
+| [cloudflare/workers-sdk](https://github.com/cloudflare/workers-sdk) | 4,794 | Apache-2.0 | 2026-12-09 | ✔ | wrangler |
+| [n8n-io/n8n](https://github.com/n8n-io/n8n) | 213,553 | NOASSERTION | 2026-12-09 | ⛔ | Sustainable-use license + server |
+| [activepieces/activepieces](https://github.com/activepieces/activepieces) | 25,963 | NOASSERTION | 2026-12-08 | ⛔ | server |
+| [promptfoo/promptfoo](https://github.com/promptfoo/promptfoo) | 28,161 | MIT | 2026-12-08 | ✅ W2 (T-31) | red-team gate/ops prompts |
+| [langfuse/langfuse](https://github.com/langfuse/langfuse) | 38,373 | NOASSERTION | 2026-12-08 | 🟡 | LLM tracing for the DeepSeek ops agents — cloud free tier needs Omar's account |
+| [huggingface/text-embeddings-inference](https://github.com/huggingface/text-embeddings-inference) | 5,160 | Apache-2.0 | 2026-12-08 | ⛔ | GPU server; we run e5 in-browser/ONNX |
+| [umami-software/umami](https://github.com/umami-software/umami) | 40,680 | MIT | 2026-12-08 | 🟡 | MIT analytics — needs a host+DB; CF Web Analytics preferred |
+| [plausible/analytics](https://github.com/plausible/analytics) | 30,064 | AGPL-3.0 | 2026-12-08 | ⛔ | AGPL |
+| [makeplane/plane](https://github.com/makeplane/plane) | 63,975 | AGPL-3.0 | 2026-12-08 | ⛔ | AGPL; GitHub Projects/Issues is enough for planning |
+| [toeverything/AFFiNE](https://github.com/toeverything/AFFiNE) | 82,632 | NOASSERTION | 2026-12-09 | ⛔ | not needed |
+| [GoogleChrome/lighthouse-ci](https://github.com/GoogleChrome/lighthouse-ci) | 7,179 | Apache-2.0 | 2026-12-05 | ✅ W2 (T-31) | perf budgets |
+| [grafana/k6](https://github.com/grafana/k6) | 32,503 | AGPL-3.0 | 2026-12-09 | ⛔ embed / 🟡 local tool | AGPL — fine only as a local CLI, never shipped |
+| [nextapps-de/flexsearch](https://github.com/nextapps-de/flexsearch) | 13,825 | Apache-2.0 | 2026-06-28 | ⛔ | uFuzzy + FTS5 already chosen |
+
+### Deliberately rejected (and why)
+
+- **Anything that disguises the crawler or evades blocking** (undetected-chromedriver, puppeteer/playwright-stealth, curl-impersonate-style
+  TLS fingerprinting, proxy/IP rotators, captcha solvers): against Safqa's crawling rules. ⚠️ Finding: safqa-hunter
+  `safqa/src/adapters/mega.ts` (Noon + Amazon) still uses `impit`/`impers` browser-TLS impersonation and the
+  `safqa-mega-hunt.yml` / `safqa-hot-lane.yml` workflows start a WARP egress pool (`usque`). Left untouched here on purpose —
+  it is pending Omar's decision; the recommended fix is to route those two stores through `politeFetch` (SafqaBot UA, robots.txt)
+  or official feeds/affiliate APIs only.
+- Server-bound tools (Uptime Kuma, BullMQ/Redis, Trigger.dev, Kestra, Windmill, Appsmith, Directus, SigNoz, OpenFGA): no free
+  always-on host on our stack; Workers cron + KV + D1/Turso cover the same jobs.
+- AGPL/GPL servers (Unleash, Plausible, Plane, ToolJet, OpenStatus, k6 when shipped): copyleft.
+- Paid data (Keepa API): we build our own history.
+
+### Pending / next
+
+- Hub «صحة المتاجر» coverage table on TanStack Table (store → last good run, extracted/fetched, invalid, freshness p50/p90).
+- 2b.com.eg: its sitemap now lists 404 pages (dry run 2026-12-09: 18 fetched, 0 extracted) → re-probe the sitemap.
+- healthchecks.io dead-man switch + Langfuse traces need Omar's free accounts.

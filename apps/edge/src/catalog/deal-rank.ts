@@ -49,8 +49,8 @@ export function rankDeal(card: HomeCard, drop: DropRow | undefined, now = Date.n
   if (!realTitle(card)) return null;
   const x = card.v5;
   // A drop counts only when it describes TODAY's best price (same store, same price ±2%).
-  const dropMatches = drop && drop.store === o.store.slug && Math.abs(Number(drop.new) - price) / price <= 0.02;
-  const seenCandidates = [ms(o.lastSeenAt), ms(x?.checkedAt), dropMatches ? ms(drop!.at) : Number.NaN].filter(Number.isFinite);
+  const dm = drop && drop.store === o.store.slug && Math.abs(Number(drop.new) - price) / price <= 0.02 ? drop : undefined;
+  const seenCandidates = [ms(o.lastSeenAt), ms(x?.checkedAt), dm ? ms(dm.at) : Number.NaN].filter(Number.isFinite);
   const seen = seenCandidates.length ? Math.max(...seenCandidates) : Number.NaN;
   if (!Number.isFinite(seen)) return null;
   const ageH = (now - seen) / 3_600_000;
@@ -58,7 +58,7 @@ export function rankDeal(card: HomeCard, drop: DropRow | undefined, now = Date.n
   const fresh = ageH <= 24 ? 1 : ageH <= 48 ? 0.85 : 0.6;
 
   let dropPct = 0; let was: number | null = null;
-  if (dropMatches && drop!.pct > 0 && Number(drop!.old) < PLACEHOLDER) { dropPct = Number(drop!.pct); was = Number(drop!.old); }
+  if (dm && dm.pct > 0 && Number(dm.old) < PLACEHOLDER) { dropPct = Number(dm.pct); was = Number(dm.old); }
   else if (x?.dropPct && x.dropPct > 0 && x.dropAt && now - ms(x.dropAt) < 7 * 86_400_000) { dropPct = Number(x.dropPct); was = Math.round(price / (1 - dropPct / 100)); }
   if (dropPct > MAX_REAL_PCT) { dropPct = 0; was = null; } // polluted evidence (placeholder/variant/parse error) — ignore it
   const med = Number(x?.med30 ?? 0);
