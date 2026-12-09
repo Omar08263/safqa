@@ -45,8 +45,21 @@ export function decide(mode: TsMode, outcome: TsOutcome): boolean {
 export const TS_MESSAGE = 'لازم نتأكد إنك مش روبوت الأول — كمّل التحقق اللي ظاهر وجرّب تاني';
 
 /** Verify + count + (in enforce mode) refuse. Returns the outcome; throws an HttpError(403) when refused. */
+/** Gate v3: the Hub can override the mode live (KV `gate:v3`.tsMode = off|monitor|enforce; 'auto' = env). Cached 15 s. */
+let live: { at: number; mode: TsMode } | null = null;
+export async function tsModeLive(env: Env): Promise<TsMode> {
+  if (live && Date.now() - live.at < 15_000) return live.mode;
+  let mode = tsMode(env);
+  try {
+    const v = (await env.KV.get('gate:v3', 'json')) as { tsMode?: string } | null;
+    if (v?.tsMode === 'off' || v?.tsMode === 'monitor' || v?.tsMode === 'enforce') mode = v.tsMode;
+  } catch { /* env default */ }
+  live = { at: Date.now(), mode };
+  return mode;
+}
+
 export async function checkTurnstile(env: Env, req: Request, route: 'gate' | 'appeal', bodyToken: unknown, refuse: (status: number, code: string, msg: string) => never): Promise<TsOutcome> {
-  const mode = tsMode(env);
+  const mode = await tsModeLive(env);
   if (mode === 'off') return 'off';
   const token = (typeof bodyToken === 'string' ? bodyToken : '') || req.headers.get('x-safqa-turnstile') || '';
   const { outcome } = await verifyToken(env.TURNSTILE_SECRET, token, req.headers.get('cf-connecting-ip'), route);

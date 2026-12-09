@@ -1,0 +1,17 @@
+/* Gate v3 additions (waitlist, fast-pass check note, temporary-access notes). Gate-only selectors. */
+.gt-check-note { position: relative; z-index: 2; margin: auto; color: rgba(255,255,255,.72); font-size: 15px; opacity: 0; animation: gtv3-in .4s ease .7s forwards; text-align: center; }
+@keyframes gtv3-in { to { opacity: 1; } }
+.gt[aria-busy="true"] { display: flex; align-items: center; justify-content: center; }
+.wl-open { display: block; margin: 14px auto 0; font-size: 14px; }
+.wl { margin-top: 16px; padding: 14px; border-radius: 16px; background: rgba(255,255,255,.05); border: 1px solid rgba(212,160,23,.28); text-align: right; }
+.wl h2 { margin: 0 0 8px; font-size: 17px; }
+.wl p { margin: 6px 0; }
+.wl .gt-in { width: 100%; box-sizing: border-box; margin: 8px 0; }
+.wl-pos { font-size: 18px; }
+.wl-pos b { color: #f5c542; font-size: 22px; }
+.wl-small { font-size: 13px; opacity: .8; line-height: 1.7; }
+.wl-small a { color: #f5c542; }
+.wl-check { display: flex; gap: 8px; align-items: center; font-size: 14px; margin: 4px 0 6px; cursor: pointer; }
+.wl-check input { width: 18px; height: 18px; accent-color: #d4a017; }
+.gt-privacy { font-size: 12px; opacity: .65; margin-top: 12px; text-align: center; line-height: 1.6; }
+.gt-privacy a { color: inherit; text-decoration: underline; }

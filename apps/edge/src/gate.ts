@@ -1,5 +1,6 @@
 // «بوابة صفقة»: invite gate with a strict AI doorman. Hub config lives in one KV JSON (`gate:cfg`, 15 s cache).
 // DeepSeek (Omar's «الربط والمفاتيح» connection, or the official provider) never has its key logged or returned.
+import { loadV3, sessionEndsAt } from './gate-v3';
 import { textOf } from './ai';
 import { expelFields, getFlag } from './abuse';
 import { authenticate } from './auth';
@@ -313,11 +314,18 @@ export function registerGate(on: On, d: Deps) {
   on('POST', '/api/gate/status', async (c: Ctx) => {
     const cfg = await loadCfg(c.env);
     if (!cfg.enabled) return { enabled: false, unlocked: true };
-    if ((c.req.headers.get('authorization') ?? '') && (await authenticate(c.env, c.req).catch(() => null))) return { enabled: true, unlocked: true, via: 'account' };
+    // Only the owner/admin login skips the gate; every other account passes it like anyone else (access is temporary only).
+    if ((c.req.headers.get('authorization') ?? '') && (await authenticate(c.env, c.req).catch(() => null))?.admin) return { enabled: true, unlocked: true, via: 'account' };
     const { token, fp } = await readJson<{ token?: string; fp?: string }>(c.req, 4000).catch(() => ({ token: '' }));
     const claims = token ? await verifyJwt<{ typ?: string; cid?: string; sandbox?: number }>(String(token), c.env.JWT_SECRET) : null;
     // Sandbox tokens (the retired 2019 «dark room») never unlock anything.
     let unlocked = claims?.typ === 'gate' && claims?.sandbox !== 1;
+    // Gate v3 — TEMPORARY ONLY: every pass ends after the owner's session length (or «اقفل كل الجلسات»), checked here at the edge.
+    let endsAt = 0;
+    if (unlocked && claims) {
+      try { endsAt = sessionEndsAt(claims as { iat?: number; exp?: number }, await loadV3(c.env)); } catch { endsAt = Number((claims as { exp?: number }).exp ?? 0); }
+      if (endsAt * 1000 <= Date.now()) unlocked = false;
+    }
     if (unlocked && claims?.cid) {
       // Access-code sessions: re-check revocation/expiry in Turso so «إلغاء» really locks the next boot.
       // Fail open on DB trouble (same philosophy as the gate's API-down rule) and only for cid tokens.
@@ -348,7 +356,7 @@ export function registerGate(on: On, d: Deps) {
         identity = { points: id.points, path: id.path, msgsLeft: id.msgsLeft };
       } catch (e) { console.log('gate status identity failed (fail open)', String(e).slice(0, 100)); }
     }
-    return { enabled: true, unlocked, ...restricted, ...(identity ? { identity } : {}) };
+    return { enabled: true, unlocked, ...(unlocked && endsAt ? { endsAt: endsAt * 1000 } : {}), ...restricted, ...(identity ? { identity } : {}) };
   });
 
   on('POST', '/api/gate/chat', async (c: Ctx) => {

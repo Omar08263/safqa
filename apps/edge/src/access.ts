@@ -14,6 +14,7 @@ import { summonDemon } from './demon';
 import { villainLine } from './guard-lines';
 import { cairoDay, fail, hmacHex, readJson, signJwt, uid, verifyJwt, type Env } from './util';
 import { checkTurnstile } from './security/turnstile';
+import { sessionCapSec } from './gate-v3';
 
 type Ctx = { env: Env; req: Request; url: URL; p: string[] };
 type On = (method: string, path: string, h: (c: any) => unknown) => void;
@@ -129,15 +130,17 @@ async function verifyCode(c: Ctx) {
     } catch { updateDown = true; }
     if (updateDown) fail(503, 'temp', TEMP_MSG);
     if (changed !== 1) fail(400, 'bad_code', BAD_CODE_MSG);
-    const ttl = codeJwtTtlSec(row.expires_at, now);
+    // Temporary only: the session ends at the code's expiry or the owner's session length, whichever comes first.
+    const ttl = Math.min(codeJwtTtlSec(row.expires_at, now), await sessionCapSec(c.env).catch(() => 86400));
     await stat(c.env, 'redeemed').catch(() => undefined);
-    return { ok: true, token: await signJwt({ typ: 'gate', cid: row.id, jti: uid('ac') }, c.env.JWT_SECRET, ttl), expiresAt: row.expires_at * 1000, ttlMin: Math.floor(ttl / 60) };
+    return { ok: true, token: await signJwt({ typ: 'gate', cid: row.id, jti: uid('ac') }, c.env.JWT_SECRET, ttl), expiresAt: (now + ttl) * 1000, ttlMin: Math.floor(ttl / 60) };
   }
   // Not in Turso → legacy D1/KV fallback ONLY on «not found», never on error (sunset 2027-03-01).
   const legacy = await takeCode(c.env, n).catch(() => false);
   if (legacy) {
     await stat(c.env, 'redeemed').catch(() => undefined);
-    return { ok: true, token: await signJwt({ typ: 'gate', jti: uid('g') }, c.env.JWT_SECRET, TOKEN_TTL_MAX), legacy: true, expiresAt: (now + TOKEN_TTL_MAX) * 1000, ttlMin: Math.floor(TOKEN_TTL_MAX / 60) };
+    const lttl = Math.min(TOKEN_TTL_MAX, await sessionCapSec(c.env).catch(() => 86400));
+    return { ok: true, token: await signJwt({ typ: 'gate', jti: uid('g') }, c.env.JWT_SECRET, lttl), legacy: true, expiresAt: (now + lttl) * 1000, ttlMin: Math.floor(lttl / 60) };
   }
   // An invalid code is always just an invalid code (2026-12-09): the path lock
   // never answers for it — a visitor locked to another path, or with no path

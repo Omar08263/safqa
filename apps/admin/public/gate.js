@@ -105,7 +105,7 @@ export function installGate({ PAGES, VIEWS, api, post, esc, toast }) {
 
         <div class="card">
           <h3 class="cn-h2">🎟️ أكواد الدعوة</h3>
-          <p class="small muted">كود المالك صالح 30 يوم، وكود الزائر حسب الإعداد فوق. الكود الكامل بيظهر مرة واحدة بس لما تعمله، وبعدها في القائمة يظهر مختصَر.</p>
+          <p class="small muted">كود المالك صالح 30 يوم، وكود الزائر حسب الإعداد فوق. والدخول بأي كود مؤقت حسب «مدة الدخول» في صفحة 🚪 الدخول والدعوات. الكود الكامل بيظهر مرة واحدة بس لما تعمله، وبعدها في القائمة يظهر مختصَر.</p>
           <div class="row"><button class="btn p" id="mk">➕ اعمل كود</button><button class="btn" id="mk5">5 أكواد</button></div>
           ${fresh.length ? `<pre dir="ltr" style="margin-top:10px;user-select:all;white-space:pre-wrap;padding:10px;border-radius:12px;background:rgba(230,186,86,.12)">${esc(fresh.join('\n'))}</pre>` : ''}
           <div style="margin-top:12px">${(S.codes || []).length ? S.codes.map((x) => `<div class="row" style="gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid rgba(255,255,255,.06)"><code dir="ltr">${esc(x.prefix)}</code><span class="pill mut">${x.src === 'owner' ? 'منك' : 'من الحارس'}</span><span class="small muted">باقي ${num(x.hoursLeft)} ساعة</span><span class="sp"></span><button class="btn" data-revoke="${esc(x.id)}">إلغاء</button></div>`).join('') : '<p class="small muted">مفيش أكواد نشطة دلوقتي.</p>'}</div>

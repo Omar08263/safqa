@@ -1,5 +1,5 @@
 // «بوابة صفقة» — premium gate: two tabs (code / convince the guard).
-// Server decides via /api/gate/status; logged-in users, the Hub and the kill
+// Server decides via /api/gate/status; only the owner/admin login, the Hub and the kill switch skip it. Access is temporary only.
 // switch (KV gate_enabled) always let you through. If the API is unreachable we fail OPEN so the site never breaks.
 // New paths: POST /api/v6/access/verify (temporary codes) + POST /api/v6/access/gatekeeper (AI guard, 30-min session).
 // Legacy /api/gate/redeem + /api/gate/chat stay as fallbacks only (old codes / old guard).
@@ -16,6 +16,8 @@ import { GamesPanel } from './games/GamesPanel';
 import { getFingerprint, detectPrivateMode } from './games/fingerprint';
 import { playClick, playCountdownTick, playGrant } from './games/sounds';
 import { SoundToggle } from './games/SoundToggle';
+import { inviteFromUrl, tryFastPass } from './v3';
+import { WaitlistBox } from './Waitlist';
 
 // Captured before installEdgeBridge() wraps window.fetch, so gate calls always go straight to the Worker.
 const rawFetch: typeof fetch = window.fetch.bind(window);
@@ -27,7 +29,7 @@ type Step = 'check' | 'locked' | 'welcome' | 'open' | 'expired';
 type Tab = 'code' | 'guard' | 'games';
 const PATH_AR: Record<Tab, string> = { code: 'الكود', guard: 'إقناع الحارس', games: 'ألعاب الحارس' };
 type Msg = { role: 'user' | 'assistant'; content: string };
-type Welcome = { via: 'code' | 'guard' | 'game'; ttlMin: number | null; expiresAt: number | null };
+type Welcome = { via: 'code' | 'guard' | 'game' | 'fast' | 'invite'; ttlMin: number | null; expiresAt: number | null };
 
 async function call<T>(path: string, body: unknown, auth = false, timeoutMs = 25_000): Promise<T> {
   const headers: Record<string, string> = { 'content-type': 'application/json' };
@@ -51,6 +53,16 @@ function getSid(): string {
     return s;
   } catch { return 'anon'; }
 }
+/** «الساعة 4:30 م» today, or «بكرة …» / a date for multi-day passes (Cairo time). */
+const endsLabel = (ms: number) => {
+  const day = (t: number) => new Date(t + 2 * 3600_000).toISOString().slice(0, 10);
+  const d = day(ms), today = day(Date.now()), tomorrow = day(Date.now() + 86400_000);
+  const clock = cairoClock(ms);
+  if (d === today) return `الساعة ${clock} النهارده`;
+  if (d === tomorrow) return `بكرة الساعة ${clock}`;
+  const [, m, dd] = d.split('-');
+  return `${Number(dd)}/${Number(m)} الساعة ${clock}`;
+};
 const cairoClock = (ms: number) => {
   try {
     const d = new Date(ms + 2 * 3600_000);
@@ -181,19 +193,23 @@ export function Gate({ children }: { children: ReactNode }) {
     if (skip) return;
     let live = true;
     const token = localStorage.getItem(TOKEN) ?? '';
-    call<{ enabled: boolean; unlocked: boolean; expel?: ExpelMode; restriction?: Restriction; identity?: { points: number; path: Tab | null; msgsLeft: number } }>('/api/gate/status', { token, fp: getFingerprint() }, true)
+    call<{ enabled: boolean; unlocked: boolean; endsAt?: number; expel?: ExpelMode; restriction?: Restriction; identity?: { points: number; path: Tab | null; msgsLeft: number } }>('/api/gate/status', { token, fp: getFingerprint() }, true)
       .then((r) => {
         if (!live) return;
         if (r.expel) handleExpelMode(r.expel, r.restriction);
         if (r.unlocked) {
           const meta = readTempSession();
           if (meta && meta.exp <= Date.now()) { expireSession(); return; }
-          if (meta) setTempExp(meta.exp);
+          // Temporary only: the server's end time wins (owner session length / «اقفل كل الجلسات»).
+          const ends = r.endsAt && (!meta || r.endsAt < meta.exp) ? r.endsAt : meta?.exp;
+          if (ends) { writeTempSession({ exp: ends, via: meta?.via ?? 'code' }); setTempExp(ends); }
           setStep('open');
         } else {
           localStorage.removeItem(TOKEN);
           clearTempSession();
           setTempExp(null);
+          const lock = () => {
+          if (!live) return;
           setStep('locked');
           // Guard v2: seed the 0–20 bar + the chosen path from the server-side
           // union identity (the same device/IP keeps its points everywhere).
@@ -218,6 +234,8 @@ export function Gate({ children }: { children: ReactNode }) {
               }
             })
             .catch(() => { /* notebook down — the gate still works */ });
+          };
+          void v3Boot(lock, r.expel === 'restricted');
         }
       })
       .catch(() => { if (live && step === 'check') setStep('open'); }); // API down → fail open
@@ -255,7 +273,23 @@ export function Gate({ children }: { children: ReactNode }) {
   const openWith = (w: Welcome) => {
     setWelcome(w);
     setStep('welcome');
-    setTimeout(() => setStep('open'), 4200);
+    setTimeout(() => setStep('open'), 5200);
+  };
+  // Gate v3: an invite link opens straight away; otherwise a low-risk visitor gets a quick temporary pass,
+  // and only risky traffic sees the code / guard / games challenge. Any failure → the normal gate.
+  const v3Boot = async (lock: () => void, restrictedNow: boolean) => {
+    const inv = inviteFromUrl();
+    if (inv) { lock(); setChoosing(false); setTab('code'); setCode(inv); await verify(inv, true); return; }
+    if (restrictedNow) { lock(); return; }
+    const f = await tryFastPass(getFingerprint());
+    if (f.ok && f.token && f.expiresAt) {
+      localStorage.setItem(TOKEN, f.token);
+      writeTempSession({ exp: f.expiresAt, via: 'code' });
+      setTempExp(f.expiresAt);
+      openWith({ via: 'fast', ttlMin: f.ttlMin ?? null, expiresAt: f.expiresAt });
+      return;
+    }
+    lock();
   };
   const redeem = async (c: string) => {
     setCodeBusy(true); setCodeErr('');
@@ -265,7 +299,7 @@ export function Gate({ children }: { children: ReactNode }) {
       openWith({ via: 'code', ttlMin: null, expiresAt: null });
     } catch (e) { setCodeErr((e as Error).message); } finally { setCodeBusy(false); }
   };
-  const verify = async (c: string) => {
+  const verify = async (c: string, viaInvite = false) => {
     setCodeBusy(true); setCodeErr('');
     try {
       const r = await call<{ token: string; expiresAt?: number; ttlMin?: number; expel?: ExpelMode; restriction?: Restriction }>('/api/v6/access/verify', { code: c, fp: getFingerprint() });
@@ -273,7 +307,7 @@ export function Gate({ children }: { children: ReactNode }) {
       playGrant();
       localStorage.setItem(TOKEN, r.token);
       if (r.expiresAt) { writeTempSession({ exp: r.expiresAt, via: 'code' }); setTempExp(r.expiresAt); }
-      openWith({ via: 'code', ttlMin: r.ttlMin ?? null, expiresAt: r.expiresAt ?? null });
+      openWith({ via: viaInvite ? 'invite' : 'code', ttlMin: r.ttlMin ?? null, expiresAt: r.expiresAt ?? null });
     } catch (e) {
       // Locked to another path: a VALID code always works, so this one is wrong.
       if ((e as Error).message.includes('مقفول')) { setCodeErr('الكود ده مش صحيح أو انتهى — اتأكد منه وجرّب تاني.'); return; }
@@ -343,7 +377,7 @@ export function Gate({ children }: { children: ReactNode }) {
       </>
     );
   }
-  if (step === 'check') return <div className="gt" aria-busy="true"><div className="gt-glow" /></div>;
+  if (step === 'check') return <div className="gt" aria-busy="true"><div className="gt-glow" /><p className="gt-check-note" role="status">بنتأكد إن الزيارة آمنة… ثانية واحدة</p></div>;
   const logo = <img className="gt-logo" src="/brand/safqa-mark-512.webp" alt="صفقة" width={104} height={104} />;
   if (step === 'expired') {
     return (
@@ -366,6 +400,10 @@ export function Gate({ children }: { children: ReactNode }) {
         {welcome?.via === 'guard' && <p className="gt-note">🛡️ دخولك شغال {welcome.ttlMin ?? 30} دقيقة — استمتع بصفقة.</p>}
         {welcome?.via === 'game' && <p className="gt-note">🎮 دخولك شغال {welcome.ttlMin ?? 30} دقيقة — كسبتها من لعبة الحارس.</p>}
         {welcome?.via === 'code' && welcome.expiresAt && <p className="gt-note">🔑 دخولك شغال لحد الساعة {cairoClock(welcome.expiresAt)}.</p>}
+        {welcome?.via === 'invite' && welcome.expiresAt && <p className="gt-note">💌 دخلت بدعوة — دخولك شغال لحد {endsLabel(welcome.expiresAt)}.</p>}
+        {welcome?.via === 'fast' && welcome.expiresAt && <p className="gt-note">⚡ اتأكدنا إنك زائر حقيقي ودخلت على طول — دخولك شغال لحد {endsLabel(welcome.expiresAt)}.</p>}
+        <p className="gt-privacy">الدخول مؤقت للجميع: لما الوقت يخلص هتعدّي البوابة تاني.</p>
+        <button type="button" className="gt-btn gold" onClick={() => setStep('open')}>ادخل دلوقتي</button>
       </div></Shell>
     );
   }
@@ -440,6 +478,8 @@ export function Gate({ children }: { children: ReactNode }) {
           </div>
         )}
         </>)}
+        <WaitlistBox onInvite={(c) => { setChoosing(false); setTab('code'); setCode(c); void verify(c, true); }} />
+        <p className="gt-privacy">لحماية الموقع من البوتات بنستخدم تحقق Cloudflare Turnstile وبصمة جهاز مجهولة وعنوان IP مشفّر — مش بنبيعهم ولا بنستخدمهم لإعلانات. الدخول مؤقت للجميع. <a href="/privacy#gate-protection" target="_blank" rel="noreferrer">التفاصيل</a></p>
         {flagged && (
           <p className="gm-note" style={{ textAlign: 'center' }}>
             شايف إن ده غلط؟ <a href={appealUrl(getFingerprint())} target="_blank" rel="noreferrer">أنا مش روبوت — قدّم تظلم</a>
