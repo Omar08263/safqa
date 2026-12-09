@@ -60,6 +60,7 @@ if (import.meta.env.VITE_DEMO_MODE === 'static') {
 }
 // v5: remote config + telemetry (Safqa Hub), a voice for every tap, premium motion.
 installRemote();
+void import('./lib/rum').then((m) => m.installRum()); // Wave 2: sampled real-user Core Web Vitals
 installTapSounds();
 installPremiumFx();
 void import('./fx/ambient').then((m) => m.installAmbient());

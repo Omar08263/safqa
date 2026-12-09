@@ -42,6 +42,7 @@ import { agg, registerFeatures30 } from './features30';
 import { uptimeTick } from './systems/uptime';
 import * as Sec from './security/audit';
 import * as Bodies from './security/bodies';
+import { registerRum } from './rum';
 export { RateLimiterDO } from './security/limiter-do';
 export { OrgDO } from './org/do';
 import { orgTick, registerOrg } from './org/api';
@@ -90,6 +91,7 @@ async function needOwner(c: Ctx): Promise<Authed> {
 }
 const body = (c: Ctx, max?: number) => readJson<Record<string, any>>(c.req, max);
 registerHub(on, { need, needAdmin, body });
+registerRum(on, { needAdmin });
 registerOwnerTools(on, { needAdmin, body });
 registerGate(on, { needAdmin });
 registerAccess(on, { needAdmin });

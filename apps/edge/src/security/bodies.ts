@@ -68,6 +68,7 @@ const Msg = v.looseObject({
 
 /** Per-route schemas (path regex → loose object). First match wins. */
 export const ROUTE_SCHEMAS: [RegExp, v.GenericSchema][] = [
+  [/^\/api\/v2\/rum$/, v.looseObject({ m: v.pipe(v.array(v.looseObject({ n: v.pipe(v.string(), v.maxLength(8)), v: v.number(), r: s(20) })), v.maxLength(8)), p: s(80), app: v.optional(v.union([v.literal(1), v.boolean()])) })],
   [
     /^\/api\/auth\/(login|register)$/,
     v.looseObject({
