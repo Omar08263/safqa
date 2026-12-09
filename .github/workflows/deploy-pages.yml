@@ -30,9 +30,9 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: Static failover snapshot (reuse live /fb/v5 if <6h old, else build from Turso)
         env:
-          # Explicit live catalog (om5r, same as apps/edge/wrangler.toml) so the
+          # Explicit live catalog (om6r, same as apps/edge/wrangler.toml) so the
           # snapshot never silently targets a retired account again (2026-12-08).
-          TURSO_DB_URL: https://safqa-catalog-om5r.aws-eu-central-1.turso.io
+          TURSO_DB_URL: https://safqa-catalog-om6r.aws-eu-central-1.turso.io
           TURSO_FB_TOKEN: ${{ secrets.TURSO_FB_TOKEN }}
         run: |
           mkdir -p "$HOME/.safqa/pages-assets/fb"
