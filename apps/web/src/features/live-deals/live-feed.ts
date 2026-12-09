@@ -24,6 +24,16 @@ export async function setNotify(on: boolean): Promise<boolean> {
     localStorage.setItem(NOTIFY, '1'); return true;
   } catch { return false; }
 }
+/** In-site live toast for an auto-written note (real deal, template text). Self-contained, reduced-motion safe. */
+function toast(txt: string, url?: string) {
+  try {
+    document.getElementById('sf-note')?.remove();
+    const a = document.createElement(url ? 'a' : 'div'); a.id = 'sf-note'; a.setAttribute('role', 'status'); a.textContent = txt;
+    if (url && a instanceof HTMLAnchorElement) a.href = url;
+    a.style.cssText = 'position:fixed;z-index:2147483000;left:12px;right:12px;bottom:max(16px,env(safe-area-inset-bottom));margin:auto;max-width:420px;padding:14px 16px;border-radius:16px;background:#14110b;color:#f4ead2;border:1px solid rgba(230,186,86,.55);box-shadow:0 12px 40px rgba(0,0,0,.45),0 0 24px rgba(230,186,86,.25);font:600 14px/1.6 "IBM Plex Sans Arabic",system-ui,sans-serif;direction:rtl;text-decoration:none;text-align:right';
+    document.body.appendChild(a); setTimeout(() => a.remove(), 8000);
+  } catch { /* noop */ }
+}
 function notify(d: LiveDeal) {
   if (!notifyOptIn() || !document.hidden) return;
   try {
@@ -74,6 +84,7 @@ export function useLiveDeals() {
       ws.onopen = () => { fails = 0; if (poll) { clearInterval(poll); poll = null; } setS('live'); ws?.send(`since:${seqRef.current}`); ping = setInterval(() => { try { ws?.send('ping'); } catch { /* closed */ } }, 45_000); };
       ws.onmessage = (e) => {
         if (typeof e.data !== 'string' || e.data === 'pong') return;
+        try { const n = JSON.parse(e.data) as { t: string; txt?: string; url?: string }; if (n.t === 'note' && n.txt) { toast(n.txt, n.url); return; } } catch { /* not a note */ }
         try { const m = JSON.parse(e.data) as { t: string; seq: number; deals?: LiveDeal[] }; if (m.t === 'deals' || m.t === 'sync') apply(m.seq, m.deals ?? [], m.t === 'deals'); } catch { /* ignore */ }
       };
       ws.onclose = () => {

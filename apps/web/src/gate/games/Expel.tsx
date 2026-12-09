@@ -4,9 +4,10 @@
 import { useState } from 'react';
 import { appealUrl, fmtUntil, type Restriction } from '../expel';
 import { EDGE_URL } from '../../lib/edge';
+import { getAccess } from '../../lib/auth-tokens';
 import './appeal.css';
 
-type Out = { outcome: 'clear' | 'innocent' | 'guilty'; reason: string; reward?: string | null; until?: number | null; evidence?: { hard: number; last24h: number; total30d: number } };
+type Out = { outcome: 'clear' | 'innocent' | 'guilty'; reason: string; reward?: string | null; credited?: boolean; until?: number | null; evidence?: { hard: number; last24h: number; total30d: number } };
 /** «اتظلمت؟» chat: the visitor explains (optional), then one button runs the deterministic server re-check of their own evidence. */
 export function AppealChat({ fp, onClose }: { fp: string; onClose: () => void }) {
   const [msg, setMsg] = useState('');
@@ -18,7 +19,7 @@ export function AppealChat({ fp, onClose }: { fp: string; onClose: () => void })
     if (msg.trim()) setLog((l) => [...l, { who: 'me', t: msg.trim() }]);
     setLog((l) => [...l, { who: 'bot', t: '🔍 بنراجع الأدلة على السيرفر…' }]);
     try {
-      const r = await fetch(`${EDGE_URL}/api/v6/shield/recheck`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ fp, message: msg.slice(0, 300) }) });
+      const r = await fetch(`${EDGE_URL}/api/v6/shield/recheck`, { method: 'POST', headers: { 'content-type': 'application/json', ...(getAccess() ? { authorization: `Bearer ${getAccess()}` } : {}) }, body: JSON.stringify({ fp, message: msg.slice(0, 300) }) });
       const j = (await r.json()) as Out & { ok?: boolean; message?: string };
       if (!r.ok || !j.outcome) throw new Error(j.message || 'error');
       setLog((l) => [...l, { who: 'bot', t: `النتيجة: ${j.reason}${j.evidence ? ` (محاولات اختراق: ${j.evidence.hard} · نشاط آخر 24 ساعة: ${j.evidence.last24h})` : ''}` }]);
@@ -26,7 +27,7 @@ export function AppealChat({ fp, onClose }: { fp: string; onClose: () => void })
     } catch { setLog((l) => [...l, { who: 'bot', t: '⚠️ الفحص مااكتملش — جرّب تاني بعد دقيقة.' }]); }
     setBusy(false);
   };
-  if (out && out.outcome !== 'guilty') return <WinScreen reward={out.reward ?? null} clear={out.outcome === 'clear'} />;
+  if (out && out.outcome !== 'guilty') return <WinScreen credited={out.credited ?? false} reward={out.reward ?? null} clear={out.outcome === 'clear'} />;
   if (out) return <BadScreen until={out.until ?? null} reason={out.reason} />;
   return (
     <div className="ap-win" role="dialog" aria-modal="true" aria-label="تظلم">
@@ -41,7 +42,7 @@ export function AppealChat({ fp, onClose }: { fp: string; onClose: () => void })
     </div>
   );
 }
-function WinScreen({ reward, clear }: { reward: string | null; clear: boolean }) {
+function WinScreen({ reward, clear, credited }: { reward: string | null; clear: boolean; credited: boolean }) {
   const conf = Array.from({ length: 36 }, (_, i) => ({ left: `${(i * 97) % 100}%`, bg: ['#f6d77d', '#fff3c8', '#d6a23a', '#ffe9a8'][i % 4], dur: `${2.4 + (i % 7) * 0.4}s`, delay: `${(i % 9) * 0.15}s` }));
   return (
     <div className="ap-out ap-win-ok" role="alertdialog" aria-label="براءة">
@@ -52,6 +53,7 @@ function WinScreen({ reward, clear }: { reward: string | null; clear: boolean })
         <h2>{clear ? 'مفيش أي تقييد عليك ✅' : 'طلعت بريء — الدخول رجع فورًا ✨'}</h2>
         <p>{clear ? 'جهازك مش متقيّد دلوقتي.' : 'الفحص الآلي ما لقاش أي دليل ضدك، واتشال التقييد حالًا. آسفين على الإزعاج.'}</p>
         {reward && <div className="ap-rw">🎁 هديتك: {reward}</div>}
+        {reward && <p style={{ fontSize: 13, opacity: .8 }}>{credited ? 'اتضافت لحسابك ✅' : 'سجّل دخول بحسابك وأعد الفحص عشان تتضاف لحسابك.'}</p>}
         <div><a className="ap-go" href="/">ادخل صفقة</a></div>
       </div>
     </div>

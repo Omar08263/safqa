@@ -9,7 +9,7 @@ import { installConnections } from './connections.js?v=1';
 import { installGate } from './gate.js?v=3';
 import { installGateV3 } from './gate-v3.js?v=1';
 import { installNamedInvites } from './invites-named.js?v=2';
-import { installQuickControl } from './quick-control.js?v=1';
+import { installQuickControl } from './quick-control.js?v=2';
 import { installAccessCodes } from './access-codes.js?v=1';
 import { installCommunity } from './community.js';
 import { installOrg } from './org.js?v=8';

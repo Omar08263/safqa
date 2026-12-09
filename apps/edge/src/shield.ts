@@ -9,6 +9,7 @@
 import { COOLDOWN_FOREVER, fpValid, getFlag, logEvent, looksLikeHack, recordViolation, reviewAbuse } from './abuse';
 import { authenticate } from './auth';
 import { ipKey } from './gate';
+import { liveStub } from './live/deals';
 import { fail, readJson, uid, type Env } from './util';
 
 type Ctx = { env: Env; req: Request; url: URL; p: string[] };
@@ -94,9 +95,38 @@ export function registerShield(on: On, d: { needAdmin: (c: Ctx) => Promise<unkno
     }
     await c.env.DB.prepare('INSERT INTO shield_appeals (id, fp_hash, ip_hash, outcome, reason, evidence, reward, message, created_at) VALUES (?,?,?,?,?,?,?,?,?)')
       .bind(uid('sa'), fp, ik, outcome, v.reason, JSON.stringify(v.evidence), reward, String(b.message ?? '').replace(/[<>]/g, '').slice(0, 300), now).run();
-    return { ok: true, outcome, reason: v.reason, evidence: v.evidence, reward, until };
+    let credited = false;
+    if (reward) {
+      const a = await authenticate(c.env, c.req).catch(() => null);
+      if (a) {
+        const rid = reward.includes('نقطة') ? 'points' : reward.includes('شارة') ? 'badge' : 'early';
+        try {
+          if (rid === 'points') await c.env.DB.prepare('UPDATE users SET xp = xp + 50 WHERE id=?').bind(a.user.id).run();
+          else {
+            const tag = rid === 'badge' ? 'innocent' : 'early-live';
+            const row = await c.env.DB.prepare('SELECT badges FROM users WHERE id=?').bind(a.user.id).first<{ badges: string }>();
+            let arr: string[] = []; try { arr = JSON.parse(row?.badges || '[]'); } catch { /* reset */ }
+            if (!arr.includes(tag)) { arr.push(tag); await c.env.DB.prepare('UPDATE users SET badges=? WHERE id=?').bind(JSON.stringify(arr), a.user.id).run(); }
+          }
+          credited = true;
+        } catch { /* reward stays recorded only */ }
+      }
+    }
+    return { ok: true, outcome, reason: v.reason, evidence: v.evidence, reward, credited, until };
   });
 
+  on('GET', '/api/v2/admin/notes', async (c) => {
+    await d.needAdmin(c); const s = liveStub(c.env);
+    if (!s) return { ok: false, error: 'no_do' };
+    return { ok: true, cfg: await s.noteCfg(), notes: await s.notes(10) };
+  });
+  on('POST', '/api/v2/admin/notes', async (c) => {
+    await d.needAdmin(c); const s = liveStub(c.env);
+    if (!s) fail(503, 'no_do', 'مش متاح دلوقتي');
+    const b = await readJson<{ on?: boolean; minPct?: number; perHour?: number; test?: boolean }>(c.req);
+    if (b.test) return { ok: true, test: await s!.testNote() };
+    return { ok: true, cfg: await s!.setNoteCfg(b) };
+  });
   on('GET', '/api/v2/admin/shield', async (c) => {
     await d.needAdmin(c); await ensure(c.env);
     const [ev, ap, bans, cfg] = await Promise.all([
