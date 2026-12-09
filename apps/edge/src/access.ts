@@ -131,9 +131,12 @@ async function verifyCode(c: Ctx) {
     if (updateDown) fail(503, 'temp', TEMP_MSG);
     if (changed !== 1) fail(400, 'bad_code', BAD_CODE_MSG);
     // Temporary only: the session ends at the code's expiry or the owner's session length, whichever comes first.
-    const ttl = Math.min(codeJwtTtlSec(row.expires_at, now), await sessionCapSec(c.env).catch(() => 86400));
+    // Named invites (💌): the owner's per-invite mode lives in expires_at (temporary hours or «دائم»),
+    // re-checked on every revalidation via cid — so the token may live up to a year, the row decides.
+    const named = (await c.env.DB.prepare('SELECT src FROM access_codes WHERE id=?').bind(row.id).first<{ src: string }>().catch(() => null))?.src === 'invite:named';
+    const ttl = named ? Math.max(1, Math.min(row.expires_at - now, 365 * 86400)) : Math.min(codeJwtTtlSec(row.expires_at, now), await sessionCapSec(c.env).catch(() => 86400));
     await stat(c.env, 'redeemed').catch(() => undefined);
-    return { ok: true, token: await signJwt({ typ: 'gate', cid: row.id, jti: uid('ac') }, c.env.JWT_SECRET, ttl), expiresAt: (now + ttl) * 1000, ttlMin: Math.floor(ttl / 60) };
+    return { ok: true, token: await signJwt(named ? { typ: 'gate', cid: row.id, ni: 1, jti: uid('ni') } : { typ: 'gate', cid: row.id, jti: uid('ac') }, c.env.JWT_SECRET, ttl), expiresAt: (now + ttl) * 1000, ttlMin: Math.floor(ttl / 60) };
   }
   // Not in Turso → legacy D1/KV fallback ONLY on «not found», never on error (sunset 2027-03-01).
   const legacy = await takeCode(c.env, n).catch(() => false);

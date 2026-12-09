@@ -3,4 +3,5 @@
 /.git/*  https://safqa-api.safqaeg.workers.dev/.git/config  302
 /.aws/*  https://safqa-api.safqaeg.workers.dev/.aws/credentials  302
 /backup.sql  https://safqa-api.safqaeg.workers.dev/backup.sql  302
+/invite/*  /invite  200
 /* /index.html 200

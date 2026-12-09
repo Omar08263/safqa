@@ -323,7 +323,7 @@ export function registerGate(on: On, d: Deps) {
     // Gate v3 — TEMPORARY ONLY: every pass ends after the owner's session length (or «اقفل كل الجلسات»), checked here at the edge.
     let endsAt = 0;
     if (unlocked && claims) {
-      try { endsAt = sessionEndsAt(claims as { iat?: number; exp?: number }, await loadV3(c.env)); } catch { endsAt = Number((claims as { exp?: number }).exp ?? 0); }
+      try { const v3 = await loadV3(c.env); const cl = claims as { iat?: number; exp?: number; ni?: number }; endsAt = cl.ni === 1 ? (Number(cl.iat ?? 0) < v3.sessEpoch ? 0 : Number(cl.exp ?? 0)) : sessionEndsAt(cl, v3); } catch { endsAt = Number((claims as { exp?: number }).exp ?? 0); }
       if (endsAt * 1000 <= Date.now()) unlocked = false;
     }
     if (unlocked && claims?.cid) {
