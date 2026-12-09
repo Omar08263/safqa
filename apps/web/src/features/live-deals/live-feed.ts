@@ -2,7 +2,7 @@
 //   1. last copy from this device (localStorage) → row on first render;
 //   2. GET /api/v5/live-deals (edge micro-cache 2 s, DO-backed);
 //   3. WebSocket /api/v5/live-deals/ws → every new deal arrives the moment the edge detects it;
-//   4. if the socket cannot stay up: short-poll every 20 s with If-None-Match (304 = nothing new, no body).
+//   4. if the socket cannot stay up: short-poll every 20 s, revalidated by ETag (304 = nothing new, no body).
 import { useEffect, useRef, useState } from 'react';
 import { EDGE_URL } from '../../lib/auth-tokens';
 
@@ -41,7 +41,6 @@ export function useLiveDeals() {
   const [status, setStatus] = useState<LiveStatus>('connecting');
   const [stats, setStats] = useState<{ today?: number; total?: number } | null>(null);
   const seqRef = useRef(first?.seq ?? 0);
-  const etagRef = useRef('');
 
   useEffect(() => {
     let dead = false; let ws: WebSocket | null = null; let poll: ReturnType<typeof setInterval> | null = null; let retry: ReturnType<typeof setTimeout> | null = null; let fails = 0;
@@ -55,10 +54,10 @@ export function useLiveDeals() {
       if (add.length) setDeals((cur) => { const m = mergeDeals(cur, add); save(seqRef.current, m); return m; });
     };
     const fetchFeed = async (since: number) => {
-      const r = await fetch(`${EDGE_URL}/api/v5/live-deals?since=${since}`, { credentials: 'omit', headers: etagRef.current ? { 'if-none-match': etagRef.current } : {}, signal: AbortSignal.timeout?.(8000) });
-      if (r.status === 304) return;
+      // cache:'no-cache' = the browser revalidates with If-None-Match itself (ETag from the edge → 304, no body) —
+      // no custom request header, so no CORS preflight on every poll.
+      const r = await fetch(`${EDGE_URL}/api/v5/live-deals?since=${since}`, { credentials: 'omit', cache: 'no-cache', signal: AbortSignal.timeout?.(8000) });
       if (!r.ok) throw new Error(`live ${r.status}`);
-      etagRef.current = r.headers.get('etag') ?? '';
       const j = (await r.json()) as { seq: number; deals: LiveDeal[]; stats?: { today?: number; total?: number } | null };
       if (j.stats) setStats(j.stats);
       apply(j.seq, j.deals ?? [], since > 0);
