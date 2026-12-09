@@ -12,7 +12,7 @@ const MAX_AGE_MS = 6 * 60 * 60 * 1000;
 if (!OUT) { console.error('fb-reuse: OUT not set'); process.exit(1); }
 
 const get = async (path) => {
-  const r = await fetch(`${SITE}/fb/v5/${path}`);
+  const r = await fetch(`${SITE}/fb/v5/${path}?x=${Date.now()}`);
   if (!r.ok) throw new Error(`${r.status} ${path}`);
   return r.text();
 };
