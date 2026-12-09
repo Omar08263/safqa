@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- the phoenix at exactly 176dp: same as the native splash/intro (SPLASH_DP) so the hand-off doesn't jump -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:width="176dp" android:height="176dp" android:drawable="@drawable/phoenix" />
+</layer-list>

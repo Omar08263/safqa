@@ -1,0 +1,67 @@
+// Safqa + Safqa Hub Android apps = the LIVE sites in a Trusted Web Activity (Chrome, full screen, no URL bar).
+// Same package names + release key as the old Expo apps, so they install over them.
+plugins { id 'com.android.application' }
+
+def ks = System.getenv('SAFQA_KEYSTORE')
+
+android {
+    namespace 'app.safqa.twa'
+    compileSdk 36
+    defaultConfig {
+        minSdk 24
+        targetSdk 36
+    }
+    signingConfigs {
+        release {
+            if (ks) {
+                storeFile file(ks)
+                storePassword System.getenv('SAFQA_KEYSTORE_PASS')
+                keyAlias System.getenv('SAFQA_KEY_ALIAS') ?: 'safqa'
+                keyPassword System.getenv('SAFQA_KEY_PASS') ?: System.getenv('SAFQA_KEYSTORE_PASS')
+            }
+        }
+    }
+    flavorDimensions = ['site']
+    productFlavors {
+        safqa {
+            dimension 'site'
+            applicationId 'app.safqa.mobile'
+            versionCode 60
+            versionName '6.0.0'
+            manifestPlaceholders = [host: 'safqaeg.pages.dev', appLabel: '@string/app_name']
+            resValue 'string', 'app_name', 'صفقة'
+            resValue 'string', 'site_host', 'safqaeg.pages.dev'
+            resValue 'string', 'start_url', 'https://safqaeg.pages.dev/?app=android'
+            resValue 'string', 'tagline', 'ذكاء الأسعار في مصر'
+            resValue 'color', 'brand_bar', '#0A0908'
+        }
+        hub {
+            dimension 'site'
+            applicationId 'app.safqa.hub'
+            versionCode 20
+            versionName '2.0.0'
+            manifestPlaceholders = [host: 'safqa-admin.pages.dev', appLabel: '@string/app_name']
+            resValue 'string', 'app_name', 'Safqa Hub'
+            resValue 'string', 'site_host', 'safqa-admin.pages.dev'
+            resValue 'string', 'start_url', 'https://safqa-admin.pages.dev/?app=android'
+            resValue 'string', 'tagline', 'مركز قيادة صفقة'
+            resValue 'color', 'brand_bar', '#0B1220'
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
+            if (ks) signingConfig signingConfigs.release
+        }
+    }
+    buildFeatures { resValues true }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+}
+
+dependencies {
+    implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.8.0'
+    implementation 'androidx.browser:browser:1.10.0'
+    implementation 'androidx.core:core-splashscreen:1.0.1'
+}
