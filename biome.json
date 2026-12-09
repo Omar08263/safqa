@@ -14,7 +14,8 @@
       "vitest.config.ts",
       "!apps/mobile/assets",
       "!apps/web/public",
-      "!**/fixtures/**/*.html"
+      "!**/fixtures/**/*.html",
+      "!apps/edge/src/vendor"
     ]
   },
   "css": {

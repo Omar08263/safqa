@@ -1,6 +1,7 @@
 // Safqa v5 catalog API on the Worker: instant search, product + real history + prediction,
 // hot deals (heat), live drops (SSE + polling), votes, coupons, paste-a-link, personalised feed,
 // compare, and the priority recrawl used by the cron (hot/watched first, Keepa-style).
+import { rankByRelevance } from './rank';
 import { outboundOk, safeFetch } from '../security/outbound';
 import { edgeCacheGet, edgeCachePut, memo, sget, sput } from '../infra/state';
 import { aePoint } from '../infra/budget';
@@ -405,6 +406,8 @@ export async function search(env: Env, sp: URLSearchParams) {
     const fb = await tursoEmptyFallback(env, { q: qRaw, store, cat, min, max, cond, inStock, limit }, trows);
     if (fb.length) rows = fb;
   }
+  // Wave 2: real relevance order (uFuzzy over the folded text) — sort=relevance used to mean «whatever the matcher returned».
+  if (sort === 'relevance' && qRaw && rows.length > 1) rows = rankByRelevance(rows, qRaw);
   const facets = { categories: count(rows, 'category'), stores: count(rows, 'store') };
   if (tmode === 'shadow') {
     const tById = new Map((trows ?? []).map((r) => [String(r.id), r]));
