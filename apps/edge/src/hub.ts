@@ -3,6 +3,7 @@
 import { edgeCacheGet, edgeCachePut, sget } from './infra/state';
 import * as Budget from './infra/budget';
 import changelog from '../../web/src/features/changelog.json';
+import { type Audience, AUDIENCES, type Changelog, forAudience } from '../../web/src/features/changelog-lib';
 import * as auth from './auth';
 import type { Authed } from './auth';
 import * as AP from './autopilot';
@@ -59,7 +60,13 @@ export function registerHub(on: On, d: Deps) {
 
   // ---------- public: remote config, changelog, telemetry ----------
   on('GET', '/api/v2/config', (c) => AP.publicConfig(c.env));
-  on('GET', '/api/v2/changelog', () => changelog);
+  // ?audience=web|app|hub → only that surface's releases/slides (schema 2, docs/whats-new.md).
+  // No audience → the whole file, unchanged (APKs already in the field read it that way).
+  on('GET', '/api/v2/changelog', (c) => {
+    const a = new URL(c.req.url).searchParams.get('audience') as Audience | null;
+    const body = a && AUDIENCES.includes(a) ? forAudience(changelog as Changelog, a) : changelog;
+    return new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'public, max-age=300' } });
+  });
   on('POST', '/api/v2/telemetry', async (c) => {
     const ip = c.req.headers.get('cf-connecting-ip') ?? 'x';
     if (!(await rateLimit(c.env, `tel:${ip}`, 30, 600))) return { ok: true, dropped: true };

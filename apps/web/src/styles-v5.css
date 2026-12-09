@@ -59,6 +59,27 @@
 .wn-stagger > * { animation: spring-in .7s var(--spring) both; }
 .wn-stagger > *:nth-child(2) { animation-delay: 80ms; } .wn-stagger > *:nth-child(3) { animation-delay: 160ms; } .wn-stagger > *:nth-child(4) { animation-delay: 240ms; }
 .wn-particles { position: absolute; inset: 0; pointer-events: none; }
+/* What's New v2: art hero (slides without a photo), kind chips, recap list. */
+.wn-art { position: absolute; inset: 0; overflow: hidden; background: radial-gradient(90% 70% at 70% 20%, color-mix(in oklab, var(--c1) 55%, transparent), transparent 70%), radial-gradient(80% 60% at 15% 90%, color-mix(in oklab, var(--c2) 45%, transparent), transparent 70%), linear-gradient(160deg, #141133, #070a1a); }
+.wn-art i { position: absolute; border-radius: 999px; filter: blur(2px); }
+.wn-art .o1 { width: 62%; aspect-ratio: 1; inset-inline-end: -12%; top: -18%; background: radial-gradient(circle at 35% 35%, color-mix(in oklab, var(--c1) 80%, #fff), color-mix(in oklab, var(--c1) 30%, transparent) 60%, transparent 72%); animation: wn-orb 9s ease-in-out infinite alternate; }
+.wn-art .o2 { width: 38%; aspect-ratio: 1; inset-inline-start: 6%; bottom: -10%; background: radial-gradient(circle at 40% 40%, color-mix(in oklab, var(--c2) 85%, #fff), transparent 70%); opacity: .75; animation: wn-orb 11s ease-in-out infinite alternate-reverse; }
+.wn-art .o3 { width: 70%; aspect-ratio: 1; left: 15%; top: 12%; border: 1px solid color-mix(in oklab, var(--c1) 50%, transparent); background: none; filter: none; opacity: .5; animation: wn-spin 40s linear infinite; }
+.wn-art .grid { inset: 0; border-radius: 0; filter: none; opacity: .18; background-image: linear-gradient(rgba(255,255,255,.35) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.35) 1px, transparent 1px); background-size: 28px 28px; mask-image: radial-gradient(70% 70% at 50% 50%, #000, transparent); }
+.wn-art .glyph { position: absolute; inset: 0; display: grid; place-items: center; font-size: clamp(64px, 22vw, 112px); filter: drop-shadow(0 18px 36px rgba(0,0,0,.55)) drop-shadow(0 0 24px color-mix(in oklab, var(--c1) 60%, transparent)); animation: wn-emoji .8s var(--spring) both .1s; }
+@keyframes wn-orb { from { transform: translate3d(0,0,0) scale(1); } to { transform: translate3d(-6%, 5%, 0) scale(1.08); } }
+@keyframes wn-spin { to { transform: rotate(360deg); } }
+.wn-kind { display: inline-flex; align-items: center; gap: 3px; flex-shrink: 0; border-radius: 999px; padding: 1px 8px; font-size: 11px; font-weight: 800; line-height: 20px; background: rgba(255,255,255,.12); color: #fff; white-space: nowrap; }
+.wn-kind-new { background: color-mix(in oklab, #f5b544 30%, transparent); color: #ffe7b0; }
+.wn-kind-fix { background: color-mix(in oklab, #34d399 26%, transparent); color: #c9f7e4; }
+.wn-kind-speed { background: color-mix(in oklab, #22d3ee 26%, transparent); color: #cbf6fd; }
+.wn-kind-security { background: color-mix(in oklab, #60a5fa 28%, transparent); color: #d6e7ff; }
+.wn-kind-better { background: color-mix(in oklab, #a78bfa 28%, transparent); color: #e6ddff; }
+article .wn-kind { color: inherit; }
+.wn-recap ul { max-height: min(52vh, 420px); overflow: auto; }
+.wn-root button:focus-visible { outline: 2px solid #ffe29a; outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .wn-art i, .wn-art .glyph { animation: none !important; } }
+html.calm .wn-art i, html.calm .wn-art .glyph { animation: none !important; }
 
 @media (prefers-reduced-motion: reduce) {
   .fx-touch, .fx-spark, .aurora, .float-y, .shimmer-text, .wn-img img { animation: none !important; }

@@ -1,0 +1,39 @@
+/* «الجديد في الـ Hub» overlay (whatsnew.js). Uses Hub tokens when present. */
+.hwn-root { position: fixed; inset: 0; z-index: 2147483000; display: grid; place-items: center; padding: max(12px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom)); background: rgba(6, 5, 3, .78); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); color: #fff; font-family: var(--font-stack, "IBM Plex Sans Arabic", system-ui, sans-serif); animation: hwn-in .3s ease both; }
+.hwn-root.out { opacity: 0; transition: opacity .2s; }
+.hwn-card { position: relative; width: min(520px, 100%); max-height: 100%; overflow: hidden auto; border-radius: 28px; border: 1px solid color-mix(in oklab, var(--hwn-a) 35%, transparent); background: radial-gradient(120% 70% at 85% 0%, color-mix(in oklab, var(--hwn-c) 32%, transparent), transparent 60%), linear-gradient(165deg, #1a1610, #0a0907); box-shadow: 0 30px 80px -20px rgba(0,0,0,.75), inset 0 1px 0 rgba(255,255,255,.1); animation: hwn-pop .55s cubic-bezier(.2,1.4,.4,1) both; }
+.hwn-bars { display: flex; gap: 4px; padding: 12px 16px 0; }
+.hwn-bars i { flex: 1; height: 3px; border-radius: 3px; background: rgba(255,255,255,.2); overflow: hidden; position: relative; }
+.hwn-bars i::after { content: ''; position: absolute; inset: 0; transform-origin: right; transform: scaleX(0); background: linear-gradient(270deg, #fff, var(--hwn-a)); }
+.hwn-bars i.done::after { transform: scaleX(1); }
+.hwn-bars i.now::after { animation: hwn-bar 7s linear forwards; }
+.hwn-bars i.now.paused::after { animation: none; transform: scaleX(.5); }
+.hwn-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 14px 0; font-size: 12px; }
+.hwn-ver { border-radius: 999px; padding: 4px 12px; font-weight: 800; background: rgba(255,255,255,.08); color: #ffe29a; }
+.hwn-tools { display: flex; gap: 6px; }
+.hwn-icon { display: grid; place-items: center; width: 36px; height: 36px; border: 0; border-radius: 999px; background: rgba(255,255,255,.1); color: #fff; font: inherit; font-size: 13px; cursor: pointer; }
+.hwn-icon.hwn-big { width: 44px; height: 44px; font-size: 22px; }
+.hwn-icon:disabled { opacity: .3; cursor: default; }
+.hwn-intro { padding: 12px 20px 0; } .hwn-intro h2 { margin: 0; font-size: 22px; font-weight: 800; line-height: 1.35; } .hwn-intro p { margin: 6px 0 0; font-size: 14px; line-height: 1.7; color: rgba(255,255,255,.75); }
+.hwn-stage { padding: 0 20px; animation: hwn-up .45s ease both; }
+.hwn-art { position: relative; aspect-ratio: 16 / 9; margin: 12px 0 10px; overflow: hidden; border-radius: 22px; background: radial-gradient(80% 70% at 75% 20%, color-mix(in oklab, var(--hwn-c) 55%, transparent), transparent 70%), radial-gradient(70% 60% at 15% 90%, color-mix(in oklab, var(--hwn-a) 45%, transparent), transparent 70%), linear-gradient(160deg, #1d170c, #0a0907); }
+.hwn-art i { position: absolute; border-radius: 999px; }
+.hwn-art .o1 { width: 55%; aspect-ratio: 1; inset-inline-end: -10%; top: -25%; background: radial-gradient(circle at 35% 35%, color-mix(in oklab, var(--hwn-c) 80%, #fff), transparent 70%); animation: hwn-orb 9s ease-in-out infinite alternate; }
+.hwn-art .o2 { width: 34%; aspect-ratio: 1; inset-inline-start: 8%; bottom: -20%; background: radial-gradient(circle, color-mix(in oklab, var(--hwn-a) 85%, #fff), transparent 70%); opacity: .7; animation: hwn-orb 12s ease-in-out infinite alternate-reverse; }
+.hwn-art .grid { inset: 0; border-radius: 0; opacity: .16; background-image: linear-gradient(rgba(255,255,255,.4) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.4) 1px, transparent 1px); background-size: 26px 26px; mask-image: radial-gradient(70% 70% at 50% 50%, #000, transparent); }
+.hwn-art .glyph { position: absolute; inset: 0; display: grid; place-items: center; font-size: clamp(56px, 16vw, 88px); filter: drop-shadow(0 16px 30px rgba(0,0,0,.55)); }
+.hwn-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; } .hwn-row h3, .hwn-stage > h3 { margin: 0; font-size: 20px; font-weight: 800; }
+.hwn-stage > h3 { margin-top: 14px; }
+.hwn-body { margin: 6px 0 0; font-size: 15px; line-height: 1.8; color: rgba(255,255,255,.86); }
+.hwn-list { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 8px; max-height: min(52vh, 400px); overflow: auto; }
+.hwn-list li { display: flex; align-items: flex-start; gap: 8px; padding: 10px; border-radius: 16px; background: rgba(255,255,255,.06); font-size: 14px; line-height: 1.7; }
+.hwn-kind { flex-shrink: 0; border-radius: 999px; padding: 1px 8px; font-size: 11px; font-weight: 800; line-height: 20px; white-space: nowrap; background: rgba(255,255,255,.12); }
+.hwn-kind-new { background: rgba(245,181,68,.28); color: #ffe7b0; } .hwn-kind-fix { background: rgba(52,211,153,.24); color: #c9f7e4; } .hwn-kind-speed { background: rgba(34,211,238,.24); color: #cbf6fd; } .hwn-kind-security { background: rgba(96,165,250,.26); color: #d6e7ff; } .hwn-kind-better { background: rgba(167,139,250,.26); color: #e6ddff; }
+.hwn-nav { display: flex; align-items: center; gap: 8px; padding: 16px; } .hwn-flex { flex: 1; }
+.hwn-next { height: 44px; padding: 0 22px; border: 0; border-radius: 999px; font: inherit; font-size: 14px; font-weight: 800; color: #2a1a00; background: linear-gradient(135deg, #ffe29a, var(--hwn-a)); cursor: pointer; }
+.hwn-root button:focus-visible { outline: 2px solid #ffe29a; outline-offset: 2px; }
+.hwn-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; margin: -1px; }
+@keyframes hwn-in { from { opacity: 0; } } @keyframes hwn-pop { from { opacity: 0; transform: translateY(18px) scale(.96); } } @keyframes hwn-up { from { opacity: 0; transform: translateY(10px); } }
+@keyframes hwn-bar { to { transform: scaleX(1); } } @keyframes hwn-orb { to { transform: translate3d(-6%, 6%, 0) scale(1.08); } }
+@media (prefers-reduced-motion: reduce) { .hwn-root, .hwn-card, .hwn-stage, .hwn-art i { animation: none !important; } .hwn-bars i.now::after { animation: none; transform: scaleX(.5); } }
+html.calm .hwn-root, html.calm .hwn-card, html.calm .hwn-stage, html.calm .hwn-art i { animation: none !important; }
