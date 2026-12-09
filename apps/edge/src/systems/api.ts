@@ -9,6 +9,13 @@ import { cached, storeInfo } from '../catalog/api';
 import { shardProduct, tursoProductRow, tursoReadMode, unionProductRows } from '../catalog/shard';
 import { replica } from '../failover/tiers';
 
+/** [lo, hi) id range of sitemap shard n (0–7), or null. */
+export function sitemapRange(n: number): [string, string] | null {
+  if (!Number.isInteger(n) || n < 0 || n > 7) return null;
+  const hex = '0123456789abcdef';
+  return [`p${hex[n * 2]}`, n === 7 ? 'q' : `p${hex[n * 2 + 2]}`];
+}
+
 type On = (m: string, path: string, h: (c: any) => unknown) => void;
 
 async function health(env: Env) {
@@ -45,6 +52,17 @@ export function registerSystems(on: On, d: { needAdmin: (c: any) => Promise<stri
     await opsLog(c.env, who, 'system', `${s!.emoji} ${s!.nameAr} ${b.enabled ? 'اتشغّل' : 'اتقفل'}`, { reason: str(b.reason ?? '', 200) }, 'info');
     return { ok: true, items: await health(c.env) };
   });
+  // 🗺️ Product sitemap shards (2026-12-09): the Pages Function /sitemap-products/<n>.xml renders these. Eight fixed
+  // id ranges (ids are "p"+20 hex) so the sitemap index can be static and each shard stays far below the
+  // 50,000-URL protocol limit even at several times today's ~67k products. Only products with a live, in-stock
+  // offer are listed. Read-only; edge-cached 24 h (one range scan per shard per day).
+  on('GET', '/api/v6/sitemap/:n', (c) => cached(c.req, 86400, async () => {
+    const n = Number.parseInt(str(c.p[0], 4), 10);
+    const range = sitemapRange(n);
+    if (!range) fail(404, 'not_found', 'no such shard');
+    const rows = (await c.env.DB.prepare('SELECT p.id AS id, p.updated_at AS at FROM products p WHERE p.id >= ? AND p.id < ? AND EXISTS (SELECT 1 FROM offers o WHERE o.product_id = p.id AND o.in_stock = 1 AND o.price > 0) ORDER BY p.id LIMIT 49000').bind(range[0], range[1]).all<{ id: string; at: string | null }>()).results;
+    return { shard: n, count: rows.length, ids: rows.filter((r) => /^p[0-9a-f]{20}$/.test(r.id)).map((r) => [r.id, r.at ? String(r.at).slice(0, 10) : null]) };
+  }));
   // 🪧 Read-only share card for link previews / rich results (never triggers a recrawl or a write).
   // Reads the same sources as the product page (main D1 + shard + Turso when on), each best-effort:
   // a main-D1-only read returned found:false for shard products and during D1 quota exhaustion,
