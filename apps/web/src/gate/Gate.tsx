@@ -380,7 +380,7 @@ export function Gate({ children }: { children: ReactNode }) {
       </>
     );
   }
-  if (step === 'check') return <div className="gt" aria-busy="true"><div className="gt-glow" /><p className="gt-check-note" role="status">بنتأكد إن الزيارة آمنة… ثانية واحدة</p></div>;
+  if (step === 'check') return <div className="gt" aria-busy="true"><div className="gt-glow" style={{ top: '50%' }} /><div className="sf-brand"><img src="/brand/safqa-mark-512.webp" alt="" width={104} height={104} /><p className="n">صفقة</p><p className="t">ذكاء الأسعار في مصر</p><p className="s" role="status">بنتأكد إن الزيارة آمنة… ثانية واحدة</p></div></div>;
   const logo = <img className="gt-logo" src="/brand/safqa-mark-512.webp" alt="صفقة" width={104} height={104} />;
   if (step === 'expired') {
     return (

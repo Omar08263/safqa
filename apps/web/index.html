@@ -44,19 +44,23 @@
     <link rel="preload" as="font" type="font/woff2" href="/fonts/ibm-plex-sans-arabic/ibm-plex-sans-arabic-400.woff2" crossorigin />
     <link rel="preload" as="font" type="font/woff2" href="/fonts/ibm-plex-sans-arabic/ibm-plex-sans-arabic-700.woff2" crossorigin />
     <link rel="stylesheet" href="/fonts.css" />
+    <link rel="preload" as="image" href="/brand/safqa-mark-512.webp" fetchpriority="high" />
     <script src="/appearance.js"></script>
+    <style>
+      /* One brand block for first open: the HTML splash and the gate check screen render the exact same markup/size at the exact same centre, so nothing jumps or swaps. */
+      .sf-splash{position:fixed;inset:0;display:grid;place-items:center;padding:16px;background:radial-gradient(120% 90% at 50% 18%,#1b1508 0%,#0a0907 45%,#050504 100%)}
+      .sf-brand{position:relative;z-index:2;display:flex;flex-direction:column;align-items:center;text-align:center;font-family:'IBM Plex Sans Arabic',system-ui,sans-serif;direction:rtl}
+      .sf-brand img{display:block;width:104px;height:104px;object-fit:contain;border-radius:50%;box-shadow:0 0 0 2px rgba(230,186,86,.35),0 0 42px rgba(230,186,86,.25)}
+      .sf-brand .n{margin:14px 0 0;font-weight:700;font-size:22px;line-height:30px;color:#e6ba56;letter-spacing:0}
+      .sf-brand .t{margin:2px 0 0;font-size:13px;line-height:20px;color:#b8ab93}
+      .sf-brand .s{margin:12px 0 0;font-size:12px;line-height:18px;min-height:18px;color:#8f8473}
+    </style>
     <title>صفقة Safqa — ذكاء الأسعار في مصر</title>
   </head>
   <body>
     <div id="root">
       <!-- Instant first paint; React replaces this as soon as it mounts. -->
-      <div style="min-height:100vh;display:grid;place-items:center;font-family:'IBM Plex Sans Arabic',system-ui,sans-serif">
-        <div style="text-align:center">
-          <img src="/brand/icon-192.png" alt="صفقة" width="72" height="72" style="border-radius:20px;box-shadow:0 18px 40px -18px rgb(201 132 10 / .6)" />
-          <p style="margin:14px 0 0;font-weight:700;font-size:20px;color:#1c1915">صفقة</p>
-          <p style="margin:4px 0 0;font-size:13px;color:#6e665b">بنجيب أحدث الأسعار…</p>
-        </div>
-      </div>
+      <div class="sf-splash"><div class="sf-brand"><img src="/brand/safqa-mark-512.webp" alt="" width="104" height="104" fetchpriority="high" /><p class="n">صفقة</p><p class="t">ذكاء الأسعار في مصر</p><p class="s">بنجيب أحدث الأسعار…</p></div></div>
     </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
