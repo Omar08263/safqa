@@ -13,9 +13,9 @@
     "@safqa/agents": "workspace:*",
     "@safqa/db": "workspace:*",
     "@safqa/notify": "workspace:*",
-    "bullmq": "^6.7.3",
+    "bullmq": "^6.7.12",
     "dotenv": "^17.2.3",
-    "ioredis": "^6.0.0",
+    "ioredis": "^6.1.1",
     "tsx": "^4.20.6"
   },
   "devDependencies": {
