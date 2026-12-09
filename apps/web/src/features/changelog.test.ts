@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import raw from './changelog.json';
-import { type Changelog, cmpVersion, forAudience, shouldAutoOpen, validateChangelog } from './changelog-lib';
+import { type Changelog, cmpVersion, forApp, forAudience, shouldAutoOpen, validateChangelog } from './changelog-lib';
 
 const c = raw as Changelog;
 
@@ -10,6 +10,14 @@ describe('changelog.json (What\'s New source of truth)', () => {
     const { existsSync } = await import('node:fs');
     const { join } = await import('node:path');
     const missing = c.releases.flatMap((r) => r.slides.filter((s) => s.image && !existsSync(join(__dirname, '../../public', s.image))).map((s) => `${r.version}/${s.id}`));
+    expect(missing).toEqual([]);
+  });
+  it('the app view has a real image file on every slide (run scripts/whats-new-art.cjs)', async () => {
+    const { existsSync } = await import('node:fs');
+    const { join } = await import('node:path');
+    const app = forApp(c);
+    expect(app.releases.length).toBeGreaterThan(0);
+    const missing = app.releases.flatMap((r) => r.slides.filter((s) => !s.image || !existsSync(join(__dirname, '../../public', s.image))).map((s) => `${r.version}/${s.id}`));
     expect(missing).toEqual([]);
   });
 });

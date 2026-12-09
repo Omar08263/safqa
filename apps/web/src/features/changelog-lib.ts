@@ -87,3 +87,12 @@ export function validateChangelog(c: Changelog): string[] {
   });
   return errs;
 }
+
+/** Pre-rendered art (scripts/whats-new-art.cjs) for slides without a photo — the app needs a real image. */
+export const artPath = (version: string, id: string) => `whats-new/art/${version}-${id}.jpg`;
+
+/** The app's view: its audience, and every slide carries an image (photo or pre-rendered art). */
+export function forApp(c: Changelog): Changelog {
+  const a = forAudience(c, 'app');
+  return { ...a, releases: a.releases.map((r) => ({ ...r, slides: r.slides.map((s) => ({ ...s, image: s.image ?? artPath(r.version, s.id) })) })) };
+}

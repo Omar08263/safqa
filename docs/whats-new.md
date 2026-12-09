@@ -17,9 +17,14 @@ external `to` links, missing images, bodies over 220 characters, more than 9 sli
 
 ## API contract — `GET https://safqa-api.safqaeg.workers.dev/api/v2/changelog`
 
-- No query: the whole file, unchanged (APKs already in the field read this).
-- `?audience=web|app|hub`: only releases and slides for that surface, `schema: 2`, `latest` = the newest
+- `?audience=web|hub`: only releases and slides for that surface, `schema: 2`, `latest` = the newest
   release that surface can see. Releases left with no slides and no highlights are dropped.
+- `?audience=app` **or no query** (APKs ≤ 5.4.0 call without it): the app view — app releases only,
+  and every slide has an `image` (a photo, or the pre-rendered art `whats-new/art/<version>-<id>.jpg`).
+  Run `PW=<playwright> node scripts/whats-new-art.cjs` after adding image-less app slides; the test fails
+  until the files exist.
+- Versions: the app's release can differ from the site's (app 5.4.0 while the site is on 6.0.0) — use
+  `audience` so each surface sees the release that matches what it shipped.
 - Public, no auth, `cache-control: public, max-age=300`.
 
 ```ts
