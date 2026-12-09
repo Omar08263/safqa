@@ -36,7 +36,7 @@ function Tile({ d, i }: { d: TopDeal; i: number }) {
   const src = imgSrc(d.img, 400);
   const eager = i < 2;
   return (
-    <Link to="/p/$id" params={{ id: d.id }} data-qa="top-deal" className="top-deal v5-card press flex w-[44vw] max-w-[200px] shrink-0 snap-start flex-col rounded-3xl border border-border bg-card p-2 sm:w-auto sm:max-w-none" aria-label={`${title} — ${formatEGP(d.p, locale)}`}>
+    <Link to="/p/$id" params={{ id: d.id }} data-qa="top-deal" className="top-deal v5-card press flex w-[44vw] max-w-[190px] shrink-0 snap-start flex-col rounded-3xl border border-border bg-card p-2 sm:w-[180px]" aria-label={`${title} — ${formatEGP(d.p, locale)}`}>
       <div className="relative aspect-square overflow-hidden rounded-2xl bg-white">
         {src && !bad ? (
           <img src={src} alt="" width={400} height={400} loading={eager ? 'eager' : 'lazy'} decoding={eager ? 'sync' : 'async'} {...{ fetchpriority: eager ? 'high' : 'low' }} referrerPolicy="no-referrer" onError={() => setBad(true)} className="h-full w-full object-contain" />
@@ -65,15 +65,15 @@ export function TopDeals() {
     <section aria-labelledby="top-deals-h" data-qa="top-deals" className="relative">
       <div className="mb-3 flex items-end justify-between gap-3">
         <div>
-          <h2 id="top-deals-h" className="text-2xl font-extrabold">🔥 {tr('أحسن الصفقات دلوقتي', 'Best deals right now')}</h2>
+          <h2 id="top-deals-h" className="text-xl font-extrabold sm:text-2xl">🔥 {tr('أحسن الصفقات دلوقتي', 'Best deals right now')}</h2>
           <p className="text-xs text-muted">{verified ? tr(`${verified} منهم نزل سعرهم فعلًا حسب تاريخ السعر — مرتبين بالأقوى`, `${verified} of them verified by real price history — strongest first`) : tr('مرتبين بالأقوى، والسعر متراجع حديثًا', 'Strongest first, freshly checked prices')}</p>
         </div>
         <Link to="/hot" className="shrink-0 text-sm font-bold text-primary">{tr('كل الصفقات ←', 'All deals →')}</Link>
       </div>
-      <div className="-mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-2 sm:mx-0 sm:grid sm:grid-cols-3 sm:overflow-visible sm:px-0 lg:grid-cols-6" style={{ minHeight: 270 }}>
+      <div className="-mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-2" style={{ minHeight: 262 }}>
         {items.length
           ? items.slice(0, 12).map((d, i) => <Tile key={d.id} d={d} i={i} />)
-          : Array.from({ length: 4 }, (_, i) => <div key={i} className="h-[262px] w-[44vw] max-w-[200px] shrink-0 animate-pulse rounded-3xl border border-border bg-card sm:w-auto sm:max-w-none" aria-hidden="true" />)}
+          : Array.from({ length: 4 }, (_, i) => <div key={i} className="h-[262px] w-[44vw] max-w-[190px] shrink-0 animate-pulse rounded-3xl border border-border bg-card sm:w-[180px]" aria-hidden="true" />)}
       </div>
     </section>
   );

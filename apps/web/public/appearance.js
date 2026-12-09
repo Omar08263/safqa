@@ -127,6 +127,18 @@
     if (w.location.pathname !== '/' || !w.fetch) return;
     w.__sfqTop = fetch('https://safqa-api.safqaeg.workers.dev/api/v5/home-top', { credentials: 'omit' })
       .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (j) {
+        // Start the first two deal photos right away (same sizing rule as src/lib/early.ts imgSrc).
+        try {
+          (j && j.top ? j.top.slice(0, 2) : []).forEach(function (t) {
+            var u = t.img; if (!u) return;
+            if (/cdn\.shopify\.com/.test(u)) u += (u.indexOf('?') >= 0 ? '&' : '?') + 'width=400';
+            var l = document.createElement('link'); l.rel = 'preload'; l.as = 'image'; l.href = u;
+            l.setAttribute('fetchpriority', 'high'); l.referrerPolicy = 'no-referrer'; document.head.appendChild(l);
+          });
+        } catch (e) {}
+        return j;
+      })
       .catch(function () { return null; });
   } catch (e) {}
 })(window);
