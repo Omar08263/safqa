@@ -13,7 +13,6 @@
     if (reduce) return;
     var set = function (x, y) { el.style.setProperty('--ry', (x * 14).toFixed(2) + 'deg'); el.style.setProperty('--rx', (-y * 10).toFixed(2) + 'deg'); };
     addEventListener('pointermove', function (e) { set(e.clientX / innerWidth - .5, e.clientY / innerHeight - .5); }, { passive: true });
-    addEventListener('deviceorientation', function (e) { if (e.gamma != null) set(Math.max(-1, Math.min(1, e.gamma / 30)) / 2, Math.max(-1, Math.min(1, (e.beta - 45) / 30)) / 2); }, { passive: true });
   }
   function sparks(host, k) {
     if (reduce) return;
