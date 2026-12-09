@@ -1,0 +1,62 @@
+# Quality gates on the LIVE site (Wave 2, 2026-12-09):
+#  • axe-core accessibility on every public route (e2e-smoke/tests/a11y.spec.ts) — a new CRITICAL violation fails.
+#  • Lighthouse CI (lighthouserc.json): category scores + LCP/CLS limits fail; performance budgets warn.
+# Runs after each Pages deploy, nightly, and on demand. Read-only token, no secrets.
+name: quality
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '40 3 * * *'
+  # zizmor: ignore[dangerous-triggers] — checks out the default branch only, read-only token, no secrets; PR-triggered runs are skipped below.
+  workflow_run:
+    workflows: [deploy-pages]
+    types: [completed]
+permissions: { contents: read }
+concurrency:
+  group: quality
+  cancel-in-progress: true
+jobs:
+  axe:
+    if: github.event_name != 'workflow_run' || (github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with: { node-version: 24 }
+      - name: Install
+        working-directory: e2e-smoke
+        run: |
+          npm ci --ignore-scripts
+          npx playwright install --with-deps chromium
+      - name: axe on all routes
+        working-directory: e2e-smoke
+        run: npx playwright test --grep @a11y
+      - name: Upload axe evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: axe-evidence
+          path: |
+            e2e-smoke/playwright-report
+            e2e-smoke/results.json
+          retention-days: 7
+  lighthouse:
+    if: github.event_name != 'workflow_run' || (github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with: { node-version: 24 }
+      - name: Lighthouse CI (budgets)
+        run: npx -y @lhci/cli@0.15.1 autorun --config=./lighthouserc.json
+      - name: Upload Lighthouse reports
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: lighthouse-reports
+          path: lhci-report
+          retention-days: 7

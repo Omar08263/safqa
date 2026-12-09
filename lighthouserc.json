@@ -1,0 +1,130 @@
+{
+  "ci": {
+    "collect": {
+      "url": [
+        "https://safqaeg.pages.dev/",
+        "https://safqaeg.pages.dev/hot",
+        "https://safqaeg.pages.dev/search?q=iphone",
+        "https://safqaeg.pages.dev/whats-new"
+      ],
+      "numberOfRuns": 2,
+      "settings": {
+        "preset": "perf",
+        "formFactor": "mobile",
+        "emulatedUserAgent": "Mozilla/5.0 (Linux; Android 11; moto g power (2022)) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Mobile Safari/537.36 SafqaSmokeBot/1.0 (lighthouse budgets)",
+        "chromeFlags": "--no-sandbox --headless=new",
+        "onlyCategories": [
+          "performance",
+          "accessibility",
+          "best-practices",
+          "seo"
+        ],
+        "budgets": [
+          {
+            "path": "/*",
+            "resourceSizes": [
+              {
+                "resourceType": "script",
+                "budget": 900
+              },
+              {
+                "resourceType": "stylesheet",
+                "budget": 150
+              },
+              {
+                "resourceType": "font",
+                "budget": 400
+              },
+              {
+                "resourceType": "total",
+                "budget": 3000
+              }
+            ],
+            "resourceCounts": [
+              {
+                "resourceType": "third-party",
+                "budget": 25
+              }
+            ],
+            "timings": [
+              {
+                "metric": "largest-contentful-paint",
+                "budget": 4000
+              },
+              {
+                "metric": "cumulative-layout-shift",
+                "budget": 0.1
+              },
+              {
+                "metric": "total-blocking-time",
+                "budget": 600
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "assert": {
+      "assertions": {
+        "categories:accessibility": [
+          "error",
+          {
+            "minScore": 0.9,
+            "aggregationMethod": "median-run"
+          }
+        ],
+        "categories:best-practices": [
+          "error",
+          {
+            "minScore": 0.9,
+            "aggregationMethod": "median-run"
+          }
+        ],
+        "categories:seo": [
+          "error",
+          {
+            "minScore": 0.9,
+            "aggregationMethod": "median-run"
+          }
+        ],
+        "categories:performance": [
+          "warn",
+          {
+            "minScore": 0.5,
+            "aggregationMethod": "median-run"
+          }
+        ],
+        "largest-contentful-paint": [
+          "error",
+          {
+            "maxNumericValue": 13000,
+            "aggregationMethod": "median-run"
+          }
+        ],
+        "cumulative-layout-shift": [
+          "error",
+          {
+            "maxNumericValue": 0.25,
+            "aggregationMethod": "median-run"
+          }
+        ],
+        "total-blocking-time": [
+          "warn",
+          {
+            "maxNumericValue": 600,
+            "aggregationMethod": "median-run"
+          }
+        ],
+        "performance-budget": [
+          "warn",
+          {}
+        ]
+      }
+    },
+    "upload": {
+      "target": "filesystem",
+      "outputDir": "./lhci-report"
+    },
+    "_baseline": "2026-12-09 lab baseline (mobile, simulated 4x CPU / slow 4G, box VM): perf 0.21-0.33, a11y 0.97-1, BP 1, SEO 1, LCP 8.7-11.6 s, CLS <=0.21, TBT 2.2-3.6 s. Errors guard regressions from this baseline; perf score + TBT warn until the perf wave lands."
+  }
+}
