@@ -31,11 +31,13 @@ export function inviteFromUrl(): string | null {
 
 export type FastPass = { ok: boolean; token?: string; ttlMin?: number; expiresAt?: number; reason?: string };
 /** Invisible Turnstile + server risk score. Resolves `{ok:false}` on any trouble so the normal gate shows. */
-export async function tryFastPass(fp: string): Promise<FastPass> {
+export async function tryFastPass(fp: string, onStage?: (s: 'turnstile' | 'server') => void): Promise<FastPass> {
   try {
-    const cf = await turnstileToken('fastpass', 4000).catch(() => '');
-    return await post<FastPass>('/api/v6/access/fastpass', { fp, cf }, 8000);
-  } catch { return { ok: false }; }
+    onStage?.('turnstile');
+    const cf = await turnstileToken('fastpass', 6000).catch(() => '');
+    onStage?.('server');
+    return await post<FastPass>('/api/v6/access/fastpass', { fp, cf }, 10000);
+  } catch { return { ok: false, reason: 'network' }; }
 }
 
 export type WlView = { ok?: boolean; status?: string; position?: number; ahead?: number; inviteLink?: string; ticket?: string; already?: boolean; optIn?: boolean };

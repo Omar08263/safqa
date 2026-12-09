@@ -1,6 +1,6 @@
 // «بوابة صفقة»: invite gate with a strict AI doorman. Hub config lives in one KV JSON (`gate:cfg`, 15 s cache).
 // DeepSeek (Omar's «الربط والمفاتيح» connection, or the official provider) never has its key logged or returned.
-import { loadV3, sessionEndsAt } from './gate-v3';
+import { fpHash, loadV3, sessionEndsAt } from './gate-v3';
 import { textOf } from './ai';
 import { expelFields, getFlag } from './abuse';
 import { authenticate } from './auth';
@@ -317,9 +317,11 @@ export function registerGate(on: On, d: Deps) {
     // Only the owner/admin login skips the gate; every other account passes it like anyone else (access is temporary only).
     if ((c.req.headers.get('authorization') ?? '') && (await authenticate(c.env, c.req).catch(() => null))?.admin) return { enabled: true, unlocked: true, via: 'account' };
     const { token, fp } = await readJson<{ token?: string; fp?: string }>(c.req, 4000).catch(() => ({ token: '' }));
-    const claims = token ? await verifyJwt<{ typ?: string; cid?: string; sandbox?: number }>(String(token), c.env.JWT_SECRET) : null;
+    const claims = token ? await verifyJwt<{ typ?: string; cid?: string; sandbox?: number; fph?: string }>(String(token), c.env.JWT_SECRET) : null;
     // Sandbox tokens (the retired 2019 «dark room») never unlock anything.
     let unlocked = claims?.typ === 'gate' && claims?.sandbox !== 1;
+    // Fast-pass sessions are bound to the device that passed the check: a copied token on another device is locked.
+    if (unlocked && claims?.fph && claims.fph !== (await fpHash(c.env, String(fp ?? '')))) unlocked = false;
     // Gate v3 — TEMPORARY ONLY: every pass ends after the owner's session length (or «اقفل كل الجلسات»), checked here at the edge.
     let endsAt = 0;
     if (unlocked && claims) {

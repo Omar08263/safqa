@@ -33,6 +33,8 @@ export interface V3Cfg {
 }
 export const V3_DEFAULTS: V3Cfg = { fastPass: true, level: 'normal', sessionHours: 24, memberQuota: 3, inviteUses: 5, inviteDays: 7, waitlist: true, tsMode: 'auto', sessEpoch: 0 };
 /** Owner-selectable session lengths (hours). 7 days is the hard maximum. */
+export const ALLOWED_ORIGINS = new Set([SITE, 'https://safqa-admin.pages.dev']);
+export const FAST_DAILY_CAP = 30;
 export const SESSION_CHOICES = [1, 6, 24, 72, 168] as const;
 export function snapSession(h: unknown, d = 24): number {
   const n = Number(h);
@@ -186,10 +188,18 @@ export function registerGateV3(on: On, d: { needAdmin: (c: Ctx) => Promise<unkno
   on('POST', '/api/v6/access/fastpass', async (c) => {
     const cfg = await loadV3(c.env);
     if (!cfg.fastPass) return { ok: false, reason: 'off' };
+    const t0 = Date.now();
+    // 1) Request integrity: JSON POST from the site's own origin only.
+    const origin = c.req.headers.get('origin') ?? '';
+    const ctype = c.req.headers.get('content-type') ?? '';
+    if (!ALLOWED_ORIGINS.has(origin) || !ctype.includes('application/json')) { await stat(c.env, 'fast_integrity'); return { ok: false, reason: 'integrity' }; }
     const b = await readJson<{ fp?: string; cf?: string }>(c.req).catch(() => ({} as { fp?: string; cf?: string }));
+    if (!fpValid(b.fp)) return { ok: false, reason: 'integrity' };
     const ik = await ipKey(c.env, c.req);
     const day = cairoDay();
     const attempts = await bump(c.env, `g3:fp:${day}:${ik}`, secsToMidnight()).catch(() => 0);
+    // 2) Rate limit: a hard daily cap per (hashed) IP before any token is minted.
+    if (attempts > FAST_DAILY_CAP) return { ok: false, reason: 'rate' };
     const flag = await getFlag(c.env, b.fp, ik).catch(() => null);
     const restricted = Boolean(expelMode(flag));
     const ts = cfg.tsMode === 'off' ? 'off' as TsOutcome
@@ -201,12 +211,15 @@ export function registerGateV3(on: On, d: { needAdmin: (c: Ctx) => Promise<unkno
       ua: c.req.headers.get('user-agent') ?? '', acceptLang: Boolean(c.req.headers.get('accept-language')),
       attemptsToday: attempts, hostingAsn: HOSTING_ASN.test(asOrg),
     };
+    // 3) Turnstile must be verified by siteverify (unless the owner switched Turnstile off in the Hub).
+    if (cfg.tsMode !== 'off' && ts !== 'ok') { await stat(c.env, 'fast_challenge'); return { ok: false, reason: `ts_${ts}` }; }
     const { pass, risk } = fastDecision(cfg.level, sig);
     if (!pass) { await stat(c.env, 'fast_challenge'); return { ok: false, reason: restricted ? 'restricted' : 'challenge', risk }; }
     await stat(c.env, 'fast_ok');
     const ttl = cfg.sessionHours * 3600;
-    const token = await signJwt({ typ: 'gate', src: 'fast', jti: uid('fp') }, c.env.JWT_SECRET, ttl);
-    return { ok: true, token, ttlMin: ttl / 60, expiresAt: Date.now() + ttl * 1000, risk };
+    // 4) Signed session bound to this device: the fp hash rides in the JWT and /api/gate/status re-checks it.
+    const token = await signJwt({ typ: 'gate', src: 'fast', fph: await fpHash(c.env, String(b.fp)), jti: uid('fp') }, c.env.JWT_SECRET, ttl);
+    return { ok: true, token, ttlMin: ttl / 60, expiresAt: Date.now() + ttl * 1000, risk, checks: { integrity: true, rate: attempts, turnstile: ts, bound: true }, serverMs: Date.now() - t0 };
   });
 
   // ── waitlist (public) ──

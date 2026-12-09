@@ -115,6 +115,21 @@ function SessionTimer({ exp, now }: { exp: number; now: number }) {
   );
 }
 
+const CHK_LINE = {
+  session: 'بنراجع جلستك على السيرفر…',
+  turnstile: 'تحقق Cloudflare Turnstile شغّال…',
+  server: 'السيرفر بيتأكد من التحقق والحدود وبصمة الجهاز…',
+  error: 'مقدرناش نكمّل التحقق من الزيارة دلوقتي — مش هندخلك من غير تحقق.',
+} as const;
+const FAIL_WHY: Record<string, string> = {
+  ts_invalid: 'تحقق Cloudflare ما نجحش، فالدخول السريع اتقفل. ادخل بكود دعوة أو جرّب تاني بعد شوية.',
+  ts_missing: 'تحقق Cloudflare ما اكتملش على جهازك (ممكن مانع إعلانات)، فالدخول السريع اتقفل.',
+  ts_error: 'خدمة تحقق Cloudflare مش متاحة دلوقتي، فالدخول السريع اتقفل مؤقتًا.',
+  rate: 'محاولات كتير النهارده من نفس الشبكة — الدخول السريع اتقفل لحد بكرة.',
+  integrity: 'الطلب ما عدّاش فحص السلامة، فالدخول السريع اتقفل.',
+  challenge: 'الزيارة محتاجة تحقق إضافي — ادخل بكود دعوة أو كمّل مع الحارس.',
+  network: 'مقدرناش نوصل لسيرفر التحقق — جرّب تاني.',
+};
 export function Gate({ children }: { children: ReactNode }) {
   const skip = BOT.test(navigator.userAgent) || EXEMPT_PATH.test(location.pathname);
   const cached = !!localStorage.getItem(TOKEN) || !!localStorage.getItem('safqa.access');
@@ -188,6 +203,10 @@ export function Gate({ children }: { children: ReactNode }) {
   const [got, setGot] = useState('');
   const end = useRef<HTMLDivElement>(null);
   const sidRef = useRef<string>('');
+  // Real visit check: the line only advances when the previous server step actually finished.
+  const [chk, setChk] = useState<{ s: 'session' | 'turnstile' | 'server' | 'error'; why?: string }>({ s: 'session' });
+  const chkT0 = useRef(typeof performance !== 'undefined' ? performance.now() : 0);
+  const chkDone = (result: string) => { try { const ms = Math.round(performance.now() - chkT0.current); (window as unknown as { __safqaGateCheck?: unknown }).__safqaGateCheck = { ms, result }; console.info(`[gate] visit check ${result} in ${ms} ms`); } catch { /* noop */ } };
 
   useEffect(() => {
     if (skip) return;
@@ -238,7 +257,7 @@ export function Gate({ children }: { children: ReactNode }) {
           void v3Boot(lock, r.expel === 'restricted');
         }
       })
-      .catch(() => { if (live && step === 'check') setStep('open'); }); // API down → fail open
+      .catch(() => { if (live) { setChk({ s: 'error' }); chkDone('error'); } }); // API down → no silent pass: clear message + retry
     // Private mode is a taunt only — the guard never enforces on it.
     void detectPrivateMode().then((p) => { if (live) setPrivateMode(p); }).catch(() => undefined);
     return () => { live = false; };
@@ -282,7 +301,9 @@ export function Gate({ children }: { children: ReactNode }) {
     // Invite link: verify behind the calm check screen; only a bad/expired link falls back to the code tab with the error.
     if (inv) { setCode(inv); if (!(await verify(inv, true))) { lock(); setChoosing(false); setTab('code'); } return; }
     if (restrictedNow) { lock(); return; }
-    const f = await tryFastPass(getFingerprint());
+    const f = await tryFastPass(getFingerprint(), (s) => setChk({ s }));
+    chkDone(f.ok ? 'pass' : `fail:${f.reason ?? '?'}`);
+    if (!f.ok && f.reason) setChk({ s: 'session', why: f.reason });
     if (f.ok && f.token && f.expiresAt) {
       localStorage.setItem(TOKEN, f.token);
       writeTempSession({ exp: f.expiresAt, via: 'code' });
@@ -380,7 +401,7 @@ export function Gate({ children }: { children: ReactNode }) {
       </>
     );
   }
-  if (step === 'check') return <div className="gt" aria-busy="true"><div className="gt-glow" style={{ top: '50%' }} /><div className="sf-brand"><img src="/brand/safqa-mark-512.webp" alt="" width={104} height={104} /><p className="n">صفقة</p><p className="t">ذكاء الأسعار في مصر</p><p className="s" role="status">بنتأكد إن الزيارة آمنة… ثانية واحدة</p></div></div>;
+  if (step === 'check') return <div className="gt" aria-busy="true"><div className="gt-glow" style={{ top: '50%' }} /><div className="sf-brand"><img src="/brand/safqa-mark-512.webp" alt="" width={104} height={104} /><p className="n">صفقة</p><p className="t">ذكاء الأسعار في مصر</p><p className="s" role="status">{CHK_LINE[chk.s]}</p>{chk.s === 'error' && <button type="button" className="gt-btn gold" style={{ marginTop: 12 }} onClick={() => location.reload()}>جرّب تاني</button>}</div></div>;
   const logo = <img className="gt-logo" src="/brand/safqa-mark-512.webp" alt="صفقة" width={104} height={104} />;
   if (step === 'expired') {
     return (
@@ -418,6 +439,7 @@ export function Gate({ children }: { children: ReactNode }) {
         <h1>صفقة بالدعوة بس</h1>
         <div className="gm-sound-row"><SoundToggle /></div>
         <p>الموقع مقفول مؤقتًا. ادخل بكود دعوة، أو أقنع حارس البوابة إنك تستاهل.</p>
+        {chk.why && FAIL_WHY[chk.why] && <p className="gt-note" role="alert">🛡️ {FAIL_WHY[chk.why]}</p>}
         {privateMode && <p className="gt-note">👀 تصفح مخفي؟ الحارس شايفك برضه — نقاطك محفوظة ومش هتتصفّر.</p>}
         {choosing ? (
           <div className="gt-choose" role="group" aria-label="اختر طريقك">
