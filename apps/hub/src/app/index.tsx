@@ -41,7 +41,7 @@ function Pair({ initial }: { initial: string }) {
   return (
     <LinearGradient colors={['#0E2A24', C.bg, '#1A1405']} style={{ flex: 1 }}>
       <SafeAreaView style={{ flex: 1, padding: 22, justifyContent: 'center' }}>
-        <Image source={require('../../assets/icon.png')} style={{ width: 96, height: 96, alignSelf: 'center', borderRadius: 24, marginBottom: 12 }} />
+        <Image source={require('../../assets/splash-icon.png')} style={{ width: 128, height: 128, alignSelf: 'center', marginBottom: 8 }} />
         <T b size={26} style={{ textAlign: 'center' }}>Safqa Hub</T>
         <T muted style={{ textAlign: 'center', marginBottom: 22 }}>مركز قيادة صفقة في جيبك. افتح Safqa Hub على الويب بحساب جوجل بتاعك ← «📱 ربط تطبيق Hub» واكتب الكود هنا.</T>
         <TextInput value={code} onChangeText={(t) => setCode(t.replace(/\D/g, '').slice(0, 8))} keyboardType="number-pad" placeholder="•••• ••••" placeholderTextColor={C.muted} maxLength={8} accessibilityLabel="كود الربط"

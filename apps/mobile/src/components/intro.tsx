@@ -39,7 +39,7 @@ export function Intro({ logo, glow, title, tagline, onShown, onDone, fontFamily 
       ? Animated.sequence([Animated.delay(450), Animated.timing(out, { toValue: 1, duration: 260, useNativeDriver: true })])
       : Animated.sequence([
           Animated.timing(t, { toValue: 1, duration: 1350, easing: Easing.linear, useNativeDriver: true }),
-          Animated.timing(out, { toValue: 1, duration: 380, easing: Easing.in(Easing.cubic), useNativeDriver: true }),
+          Animated.timing(out, { toValue: 1, duration: 320, easing: Easing.out(Easing.quad), useNativeDriver: true }),
         ]);
     seq.start(() => finish());
     return () => seq.stop();
@@ -55,9 +55,9 @@ export function Intro({ logo, glow, title, tagline, onShown, onDone, fontFamily 
   const ease = (a: number, b: number, from: number, to: number) => t.interpolate({ inputRange: [0, a, b, 1], outputRange: [from, from, to, to], extrapolate: 'clamp' });
   const logoScale = Animated.multiply(
     t.interpolate({ inputRange: [0, 0.3, 0.55, 1], outputRange: [1, 1.075, 1.04, 1.05], extrapolate: 'clamp' }),
-    out.interpolate({ inputRange: [0, 1], outputRange: [1, 1.22] }),
+    out.interpolate({ inputRange: [0, 1], outputRange: [1, 1.12] }),
   );
-  const glowOpacity = t.interpolate({ inputRange: [0, 0.3, 0.7, 1], outputRange: [0, 0.95, 0.7, 0.8], extrapolate: 'clamp' });
+  const glowOpacity = t.interpolate({ inputRange: [0, 0.3, 0.7, 1], outputRange: [0, 0.72, 0.5, 0.58], extrapolate: 'clamp' });
   const glowScale = t.interpolate({ inputRange: [0, 0.35, 1], outputRange: [0.6, 1.12, 1.0], extrapolate: 'clamp' });
   const ring = ease(0.12, 0.75, 0, 1);
   const shimmerX = ease(0.25, 0.8, -S * 0.75, S * 0.75);
@@ -68,7 +68,12 @@ export function Intro({ logo, glow, title, tagline, onShown, onDone, fontFamily 
 
   return (
     <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: SPLASH_BG, opacity: layer, alignItems: 'center', justifyContent: 'center', zIndex: 999, elevation: 999 }]} onLayout={() => requestAnimationFrame(show)}>
-      <Animated.Image source={glow} style={{ position: 'absolute', width: S * 2.4, height: S * 2.4, opacity: glowOpacity, transform: [{ scale: glowScale }] }} />
+      <View style={{ position: 'absolute', top: '50%', marginTop: S * 0.62, alignItems: 'center', width: '100%' }}>
+        <Text style={{ color: '#FFD98A', fontSize: 30, letterSpacing: 0.5, fontFamily, fontWeight: fontFamily ? undefined : '700', textShadowColor: 'rgba(245,176,46,0.55)', textShadowRadius: 14 }}>{title}</Text>
+        {tagline ? <Text style={{ color: '#CDBB97', fontSize: 14, marginTop: 6, fontFamily }}>{tagline}</Text> : null}
+        <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: SPLASH_BG, opacity: veil }]} />
+      </View>
+      <Animated.Image source={glow} style={{ position: 'absolute', width: S * 2.2, height: S * 2.2, opacity: glowOpacity, transform: [{ scale: glowScale }] }} />
       <Animated.View style={{ position: 'absolute', width: discR * 2.2, height: discR * 2.2, borderRadius: discR * 1.1, borderWidth: 1.5, borderColor: '#F0B429',
         opacity: ring.interpolate({ inputRange: [0, 0.1, 1], outputRange: [0, 0.75, 0] }), transform: [{ translateY: discCy }, { scale: ring.interpolate({ inputRange: [0, 1], outputRange: [0.92, 1.9] }) }] }} />
       {embers.map((e, i) => {
@@ -85,11 +90,6 @@ export function Intro({ logo, glow, title, tagline, onShown, onDone, fontFamily 
           </Animated.View>
         </View>
       </Animated.View>
-      <View style={{ position: 'absolute', top: '50%', marginTop: S * 0.62, alignItems: 'center', width: '100%' }}>
-        <Text style={{ color: '#FFD98A', fontSize: 30, letterSpacing: 0.5, fontFamily, fontWeight: fontFamily ? undefined : '700', textShadowColor: 'rgba(245,176,46,0.55)', textShadowRadius: 14 }}>{title}</Text>
-        {tagline ? <Text style={{ color: '#CDBB97', fontSize: 14, marginTop: 6, fontFamily }}>{tagline}</Text> : null}
-        <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: SPLASH_BG, opacity: veil }]} />
-      </View>
     </Animated.View>
   );
 }
