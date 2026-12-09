@@ -990,11 +990,8 @@ export default {
       return;
     }
     // 🔀 Replica tick, independent of D1 health: probe, replay queued writes, incremental sync, KV snapshot.
-    // Own cron + own 50-subrequest budget (2026-12-09): it used to share the */10 invocation with ~10 other jobs.
-    if (ev.cron === '3-53/10 * * * *') {
-      exec.waitUntil((async () => { const r = FO.replica(rawEnv); if (r) { const st = await r.tick().catch((e) => ({ error: String(e) })); console.log('replica', JSON.stringify(st).slice(0, 400)); const ex = await r.extSync().catch((e) => ({ error: String(e) })); console.log('ext', JSON.stringify(ex).slice(0, 500)); } })());
-      return;
-    }
+    // (A separate cron for it was tried 2026-12-09 and refused: the Free plan allows 5 cron triggers per ACCOUNT.)
+    exec.waitUntil((async () => { const r = FO.replica(rawEnv); if (r) { const st = await r.tick().catch((e) => ({ error: String(e) })); console.log('replica', JSON.stringify(st).slice(0, 400)); const ex = await r.extSync().catch((e) => ({ error: String(e) })); console.log('ext', JSON.stringify(ex).slice(0, 500)); } })());
     // Housekeeping tick (*/10). Every job runs through step(): a job whose estimated cost no longer fits in the
     // remaining subrequest budget is skipped (and logged) instead of dying half-way with "Too many subrequests".
     // Cheapest/most important first; the open-ended recrawl goes last and takes whatever is left.
