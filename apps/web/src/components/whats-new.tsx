@@ -6,6 +6,7 @@ import { confetti } from '../fx/fx';
 import { sparkle } from '../fx/premium';
 import { prefersCalm } from '../lib/appearance';
 import { readLocal, writeLocal } from '../lib/local';
+import { claimAutoPopup } from '../lib/popups';
 import { useFlag } from '../lib/remote';
 import { type Cue, haptic, play } from '../lib/sound';
 
@@ -138,7 +139,7 @@ export function WhatsNew() {
     if (latest && seen !== latest.version) {
       // Brand-new visitors get the welcome tour instead; they see the next release.
       if (!onboarded && !seen) writeLocal(SEEN, latest.version);
-      else if (enabled) { const t = setTimeout(() => setOpen(latest), 1200); return () => clearTimeout(t); }
+      else if (enabled) { const t = setTimeout(() => { if (claimAutoPopup()) setOpen(latest); }, 1200); return () => clearTimeout(t); }
     }
     return undefined;
   }, [enabled]);

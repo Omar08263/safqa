@@ -6,6 +6,7 @@ import { lazy, Suspense, useEffect, useState } from 'react';
 import { NewBadge } from '../design/new-badge';
 import { type NewsEntry, markRouteSeen, markSeen, seedSeenForNewVisitor, storyEntries, unreadEntries, useNews, useUnread } from '../lib/news';
 import { readLocal, writeLocal } from '../lib/local';
+import { claimAutoPopup } from '../lib/popups';
 import { useFlag } from '../lib/remote';
 
 const Story = lazy(() => import('./story').then((m) => ({ default: m.BulletinStory })));
@@ -44,7 +45,7 @@ export function NewsHost() {
     const key = fresh.map((e) => e.id).sort().join(',');
     if (readLocal<string>(SHOWN, '') === key) return undefined;
     const t = window.setTimeout(() => {
-      if (document.querySelector('.wn-root, .cm-root, [role="dialog"][aria-modal="true"]')) return;
+      if (!claimAutoPopup()) return; // another popup owns this visit — try again next time, never stack
       writeLocal(SHOWN, key);
       setOpen({ entries: fresh });
     }, 2200);

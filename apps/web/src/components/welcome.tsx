@@ -1,6 +1,7 @@
 import { Link } from '@tanstack/react-router';
 import { Bell, ChevronLeft, ChevronRight, Radar, ShieldCheck, Sparkles, Users, Volume2, VolumeX, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { holdAutoPopup } from '../lib/popups';
 import { greeting } from '../lib/device';
 import { useLocal } from '../lib/local';
 import { usePrefs } from '../lib/prefs';
@@ -52,6 +53,7 @@ export function WelcomeTour() {
 
   useEffect(() => {
     if (!open) return;
+    holdAutoPopup();
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') finish();
       if (e.key === 'ArrowLeft') step(locale === 'ar' ? 1 : -1);
