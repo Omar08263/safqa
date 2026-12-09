@@ -82,7 +82,10 @@ async function doRefresh(seen: string | null): Promise<string | null> {
     return null; // offline / blocked: keep the session, try again later
   }
   if (res.status === 401) {
-    // The server says the session is gone (expired, revoked, or rotated by another tab).
+    // Only the server's own verdict ends a session. Any other 401 (request-signature/clock errors, a gate or
+    // proxy answering instead of the API) must not.
+    const code = ((await res.clone().json().catch(() => null)) as { error?: { code?: string } } | null)?.error?.code;
+    if (code !== 'invalid_refresh') return null;
     if (getRefresh() === current) saveTokens(null, null);
     return getRefresh() ? getAccess() : null;
   }

@@ -91,7 +91,9 @@ export async function guard(env: Env, req: Request, url: URL, ch: Record<string,
     secEvent('origin_blocked', ip, { path, detail: origin.slice(0, 100) });
     return reject(403, 'origin_not_allowed', 'Origin not allowed', ch);
   }
-  if (/^\/api\/(auth\/(login|register|google|refresh|forgot)|v2\/hub\/pair\/claim|v2\/admin\/2fa\/verify)$/.test(path) && bucket && !(await allow(env, 'RL_AUTH', bucket))) {
+  // /api/auth/refresh is deliberately NOT in this 20/min bucket: a whole mobile carrier (CGNAT) or office shares one IP,
+  // and a 429 on refresh used to look like "session ended". Its token is a 50-char random secret, so the IP bucket suffices.
+  if (/^\/api\/(auth\/(login|register|google|forgot)|v2\/hub\/pair\/claim|v2\/admin\/2fa\/verify)$/.test(path) && bucket && !(await allow(env, 'RL_AUTH', bucket))) {
     secEvent('rate_limited', ip, { path, detail: 'auth' });
     return reject(429, 'rate_limited', 'محاولات كتير — استنى دقيقة', ch, { 'retry-after': '60' });
   }

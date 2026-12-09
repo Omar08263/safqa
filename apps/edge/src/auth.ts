@@ -35,10 +35,18 @@ export function memberCard(u: Pick<UserRow, 'id' | 'name' | 'picture' | 'handle'
 }
 
 const REFRESH_DAYS = 60;
-/** Access tokens are short-lived (15 min); clients refresh silently / on 401. */
-export const ACCESS_TTL = 900;
-/** Two tabs (or an app retry after a lost response) may spend the same refresh token within this window. */
-export const REUSE_GRACE_MS = 120_000;
+/** Access tokens last 1 h (every request is still checked against users.token_version, so revocation is immediate);
+ *  clients refresh silently before expiry / on 401. Was 15 min → 4x the refresh traffic and 4x the chances for a
+ *  refresh to race, hit a rate limit or lose its response. */
+export const ACCESS_TTL = 3600;
+/**
+ * Two tabs, or a phone that rotated the token but never received/saved the response (app suspended, tab frozen,
+ * network drop mid-response), may present an already-rotated refresh token again. That used to be tolerated for
+ * only 2 minutes; after that the whole family was revoked as "theft" — the classic cause of "I logged in, came
+ * back later and was signed out". Now a rotated token keeps working (issuing a fresh token in the same family)
+ * for 7 days; only a copy replayed after that is treated as stolen. (Rotated rows are purged after 14 days.)
+ */
+export const REUSE_GRACE_MS = 7 * 86400_000;
 let familyColumn: boolean | undefined; // sessions.family exists (migration 0009)?
 
 async function insertSession(env: Env, sid: string, userId: string, family: string) {

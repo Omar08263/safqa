@@ -70,17 +70,31 @@ async function raw(path: string, init: RequestInit = {}, timeoutMs = 12_000) {
   }
 }
 
-async function refreshTokens(): Promise<boolean> {
-  const r = await SecureStore.getItemAsync(REFRESH);
-  if (!r) return false;
-  const res = await raw('/api/auth/refresh', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ refreshToken: r }) });
-  if (!res.ok) {
-    if (res.status === 401) await clearSession();
-    return false;
-  }
-  const j = await res.json();
-  await saveTokens(j.accessToken, j.refreshToken);
-  return true;
+let refreshing: Promise<boolean> | null = null;
+/**
+ * Single-flight (parallel 401s used to spend the same rotating refresh token twice). The session is cleared ONLY when the
+ * server answers `invalid_refresh`; a 429/5xx, a timeout, or a request-signature/clock 401 keeps the user signed in.
+ */
+function refreshTokens(): Promise<boolean> {
+  refreshing ??= (async () => {
+    try {
+      const r = await SecureStore.getItemAsync(REFRESH);
+      if (!r) return false;
+      const res = await raw('/api/auth/refresh', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ refreshToken: r }) });
+      if (!res.ok) {
+        if (res.status === 401 && (await res.json().catch(() => null))?.error?.code === 'invalid_refresh') await clearSession();
+        return false;
+      }
+      const j = await res.json();
+      await saveTokens(j.accessToken, j.refreshToken);
+      return true;
+    } catch {
+      return false; // offline / timeout: stay signed in, retry later
+    } finally {
+      setTimeout(() => { refreshing = null; }, 0);
+    }
+  })();
+  return refreshing;
 }
 
 async function saveTokens(a: string, r: string) {
@@ -138,7 +152,8 @@ export async function refreshMe(): Promise<User | null> {
     await AsyncStorage.setItem(USER, JSON.stringify(u));
     return u;
   } catch (e) {
-    if (e instanceof ApiError && e.status === 401) await clearSession();
+    // A 401 here only means the access token was refused and could not be renewed right now; refreshTokens()
+    // already cleared the session if (and only if) the server rejected the refresh token.
     return state.user;
   }
 }

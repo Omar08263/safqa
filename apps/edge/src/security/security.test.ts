@@ -100,14 +100,18 @@ describe('refresh rotation + reuse detection', () => {
     const db = fakeDb([user]);
     const env: any = { JWT_SECRET: 'k', ADMIN_EMAILS: '', DB: db };
     const first = await auth.issue(env, user as any);
-    expect(first.expiresIn).toBe(900);
+    expect(first.expiresIn).toBe(3600);
     const second = await auth.refresh(env, { refreshToken: first.refreshToken });
     expect(second.refreshToken).not.toBe(first.refreshToken);
     // Same old token again within the grace window (two tabs): allowed.
     const race = await auth.refresh(env, { refreshToken: first.refreshToken });
     expect(race.accessToken).toBeTruthy();
-    // Much later the old token comes back: stolen copy → whole family revoked.
-    for (const s of db.sessions.values()) if (s.rotated_at) s.rotated_at -= 10 * 60_000;
+    // A phone that lost the refresh response comes back hours/days later with the OLD token: still signed in.
+    for (const s of db.sessions.values()) if (s.rotated_at) s.rotated_at -= 3 * 86400_000;
+    const lateButLegit = await auth.refresh(env, { refreshToken: first.refreshToken });
+    expect(lateButLegit.accessToken).toBeTruthy();
+    // Weeks later the old token comes back: stolen copy → whole family revoked.
+    for (const s of db.sessions.values()) if (s.rotated_at) s.rotated_at -= 10 * 86400_000;
     await expect(auth.refresh(env, { refreshToken: first.refreshToken })).rejects.toMatchObject({ status: 401 });
     await expect(auth.refresh(env, { refreshToken: second.refreshToken })).rejects.toMatchObject({ status: 401 });
     expect(_secState().buf.size + _secState().recent.length).toBeGreaterThan(0);

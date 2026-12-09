@@ -33,7 +33,8 @@ async function doRefresh() {
     try {
       const r = await fetch(`${API}/api/auth/refresh`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ refreshToken: refresh }) });
       if (r.ok) { const j = await r.json(); await save(j.accessToken, j.refreshToken); return true; }
-      if (r.status === 400 || r.status === 401) await save(null, null);
+      // Only the server's explicit verdict ends the session — not a 429/5xx, a signature/clock 401 or a proxy page.
+      if (r.status === 401 && (await r.json().catch(() => null))?.error?.code === 'invalid_refresh') await save(null, null);
       return false;
     } catch { return false; } finally { setTimeout(() => (refreshing = null), 0); }
   })();

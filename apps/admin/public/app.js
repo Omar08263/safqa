@@ -37,15 +37,24 @@ const pill = (s) => `<span class="pill ${(STATUS[s] || [s, 'mut'])[1]}">${(STATU
 // ---------------- auth ----------------
 const store = { get a() { return localStorage.getItem('adm.access'); }, get r() { return localStorage.getItem('adm.refresh'); }, set(a, r) { a ? localStorage.setItem('adm.access', a) : localStorage.removeItem('adm.access'); r ? localStorage.setItem('adm.refresh', r) : localStorage.removeItem('adm.refresh'); } };
 let me = null;
+let refreshing = null;
+// Single-flight refresh. The session ends ONLY when the server answers invalid_refresh; a 429/5xx, offline or a
+// signature/clock 401 keeps the stored tokens (this used to log the admin out on any failed refresh).
+function refreshSession() {
+  refreshing ??= (async () => {
+    try {
+      const r = await fetch(`${API}/api/auth/refresh`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ refreshToken: store.r }) });
+      if (r.ok) { const j = await r.json(); store.set(j.accessToken, j.refreshToken); return true; }
+      if (r.status === 401 && (await r.json().catch(() => null))?.error?.code === 'invalid_refresh') { store.set(null, null); render(); }
+      return false;
+    } catch { return false; } finally { setTimeout(() => { refreshing = null; }, 0); }
+  })();
+  return refreshing;
+}
 async function rawApi(path, opts = {}, retry = true) {
   const pass = localStorage.getItem('adm.2fa');
   const res = await fetch(API + path, { ...opts, headers: { 'content-type': 'application/json', ...(store.a ? { authorization: `Bearer ${store.a}` } : {}), ...(pass ? { 'x-safqa-2fa': pass } : {}), ...(opts.headers || {}) } });
-  if (res.status === 401 && retry && store.r) {
-    const r = await fetch(`${API}/api/auth/refresh`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ refreshToken: store.r }) });
-    if (r.ok) { const j = await r.json(); store.set(j.accessToken, j.refreshToken); return rawApi(path, opts, false); }
-    store.set(null, null);
-    render();
-  }
+  if (res.status === 401 && retry && store.r && (await refreshSession())) return rawApi(path, opts, false);
   const data = await res.json().catch(() => null);
   if (!res.ok) { const err = new Error(data?.error?.message || res.statusText); err.code = data?.error?.code; err.status = res.status; throw err; }
   return data;
@@ -189,7 +198,7 @@ async function render() {
   } catch (e) {
     if (!store.a) return loginView();
     if (e.code === 'otp_required') { localStorage.removeItem('adm.2fa'); return otpView($, esc, post, render); }
-    if (e.status === 401 || e.status === 403) return loginView(`الحساب ده (${esc(me?.email || '')}) مش مسموح له بالإدارة. ${esc(e.message)}`);
+    if ((e.status === 401 && !store.r) || e.status === 403) return loginView(`الحساب ده (${esc(me?.email || '')}) مش مسموح له بالإدارة. ${esc(e.message)}`);
     // Network / server hiccup: say that, don't pretend the account is blocked.
     // Turso-only (Omar 2026-12-04): no D1/quota wording ever reaches the owner.
     shell('⚠️ مشكلة مؤقتة', `<div class="card"><p>حصلت مشكلة مؤقتة — جرّب تاني.</p><p class="muted small">مفيش حاجة اتمسحت أو اتغيرت.</p><button class="btn p" id="retry" type="button">🔁 جرّب تاني</button></div>`);
