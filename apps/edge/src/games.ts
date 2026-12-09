@@ -15,7 +15,7 @@ import { bump, codePrefix, countOf, ipKey, newCode } from './gate';
 import { POINTS_TARGET, addPoints, listIdentities, markPathUsed, pointsForGame, resolveIdentity, spendPointsForGrant, touchIdentity, type GuardPath, type Identity } from './identity';
 import { riddleById, riddleMatches, riddleOfDay } from './riddles';
 import { cairoDay, fail, readJson, signJwt, uid, type Env } from './util';
-import { checkTurnstile, stats as tsStats, SITEKEY as TS_SITEKEY, tsMode } from './security/turnstile';
+import { checkTurnstile, stats as tsStats, SITEKEY as TS_SITEKEY, tsMode, verifyToken } from './security/turnstile';
 
 type Ctx = { env: Env; req: Request; url: URL; p: string[] };
 type On = (method: string, path: string, h: (c: any) => unknown) => void;
@@ -471,7 +471,7 @@ button{background:linear-gradient(135deg,#ff8a3d,#e8590c);color:#fff;width:100%;
 <h1>${escHtml(title)}</h1>
 ${r ? `<p>نظام الحماية في صفقة لاحظ نشاط من الجهاز أو الشبكة دي مخالف لقواعد البوابة، فاتقيّد الدخول مؤقتًا. ده مش عطل في الموقع.</p>${reason}<p>${until}</p>` : '<p>لو شايف إن في تقييد اتطبق عليك بالغلط، اكتب لنا وهنراجعه.</p>'}
 <p class="muted">لو إنت مش السبب (مثلاً بتستخدم نفس شبكة موبايل مع ناس تانية)، ابعت تظلم وهنراجعه بنفسنا.</p>
-<form id="f"><label for="m"><b>قدّم تظلم — أنا مش روبوت</b></label><textarea id="m" maxlength="500" placeholder="اكتب باختصار إيه اللي حصل…"${opts.focusAppeal ? ' autofocus' : ''}></textarea>${opts.turnstile ? `<div class="cf-turnstile" data-sitekey="${escHtml(opts.turnstile)}" data-action="appeal" data-language="ar" data-size="flexible" style="margin-top:10px"></div>` : ''}<button type="submit">ابعت التظلم</button></form>
+<form id="f"><label for="m"><b>قدّم تظلم — أنا مش روبوت</b></label><textarea id="m" maxlength="500" placeholder="اكتب باختصار إيه اللي حصل…"${opts.focusAppeal ? ' autofocus' : ''}></textarea>${opts.turnstile ? `<div class="cf-turnstile" data-sitekey="${escHtml(opts.turnstile)}" data-action="appeal" data-language="ar" data-size="flexible" data-theme="auto" style="margin-top:12px;min-height:68px;width:100%;display:block"></div>` : ''}<button type="submit">ابعت التظلم</button></form>
 <p class="ok" id="ok">✅ اتبعت التظلم — هنراجعه في أقرب وقت.</p>
 <p><a class="btn" href="${escHtml(opts.site)}/privacy">إزاي بنحمي بياناتك؟ (سياسة الخصوصية)</a></p>
 </main>${opts.turnstile ? '<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>' : ''}<script>document.getElementById('f').addEventListener('submit',async(e)=>{e.preventDefault();try{const r=await fetch('/api/v6/access/appeal',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({fp:${JSON.stringify(opts.fp)},cf:(document.querySelector('[name="cf-turnstile-response"]')||{}).value||'',message:document.getElementById('m').value})});if(r.ok){document.getElementById('f').style.display='none';document.getElementById('ok').style.display='block';}else{alert('حصلت مشكلة — جرّب تاني بعد شوية');}}catch(_){alert('حصلت مشكلة في الاتصال — جرّب تاني');}});</script></body></html>`;
@@ -512,6 +512,13 @@ export function registerGames(on: On, d: Deps) {
   on('GET', '/api/v6/access/expel', expelChain);
   on('POST', '/api/v6/access/darkroom', darkroomGone);
   on('GET', '/api/v2/admin/abuse', (c: Ctx) => adminAbuseList(c, d.needAdmin));
+  // Side-effect-free probe: lets the owner (and QA) confirm a real widget token verifies, without filing an appeal.
+  on('POST', '/api/v2/turnstile/verify', async (c: Ctx) => {
+    const b = await readJson<{ cf?: string; action?: string }>(c.req, 4000).catch(() => ({} as { cf?: string; action?: string }));
+    const action = b.action === 'gate' || b.action === 'appeal' ? b.action : undefined;
+    const r = await verifyToken(c.env.TURNSTILE_SECRET, typeof b.cf === 'string' ? b.cf : '', c.req.headers.get('cf-connecting-ip'), action);
+    return { ok: r.outcome === 'ok', outcome: r.outcome, codes: r.codes, mode: tsMode(c.env) };
+  });
   on('GET', '/api/v2/admin/turnstile', async (c: Ctx) => { await d.needAdmin(c); return { ok: true, mode: tsMode(c.env), counts: await tsStats(c.env) }; });
   on('POST', '/api/v2/admin/abuse/review', (c: Ctx) => adminAbuseReview(c, d.needAdmin));
 }
