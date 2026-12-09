@@ -20,6 +20,10 @@ const uf = new uFuzzy({
 // Accessory words: when the query is NOT about an accessory, those rows sink below the products themselves.
 const ACCESSORY =
   /\b(case|cover|protector|tempered|glass|strap|band|cable|adapter|charger|holder|stand|skin|sticker|pouch|sleeve)\b|جراب|كفر|حافظه|اسكرينه|لزقه|سلك|كابل|شاحن|حامل|استاند/;
+const COMPAT = /\b(for|compatible|fits|works with)\b|متوافق|يناسب/;
+/** 1 when the row is an accessory/compatible-with listing and the query is not asking for one. */
+const accessoryOf0 = (text: string, needle: string) =>
+  COMPAT.test(text) && !COMPAT.test(needle) ? 1 : 0;
 const accessoryOf = (text: string, needle: string) =>
   ACCESSORY.test(text) && !ACCESSORY.test(needle) ? 1 : 0;
 
@@ -49,12 +53,20 @@ export function rankByRelevance<T extends Rankable>(
   const used = new Set(ranked);
   const all = [...ranked, ...rows.map((_, i) => i).filter((i) => !used.has(i))];
   const pos = new Map(all.map((i, k) => [i, k]));
-  const pen = all.map((i) => accessoryOf(hay[i] as string, needle));
-  const order = all.map((i, k) => ({
-    i,
-    p: pen[k] as number,
-    k: pos.get(i) as number,
-  }));
-  order.sort((a, b) => a.p - b.p || a.k - b.k); // stable: uFuzzy order within each group
+  const first = needle.split(' ').find((w) => w.length >= 2) ?? needle;
+  const order = all.map((i) => {
+    const h = hay[i] as string;
+    const head = h.split(' ').slice(0, 4);
+    return {
+      i,
+      // accessories and «for iPhone 15» listings sink below the product itself
+      p: Math.max(accessoryOf(h, needle), accessoryOf0(h, needle)),
+      // the query's first word near the start of the title
+      l: head.some((w) => w.startsWith(first)) ? 0 : 1,
+      k: pos.get(i) as number,
+    };
+  });
+  // stable: uFuzzy order within each group
+  order.sort((a, b) => a.p - b.p || a.l - b.l || a.k - b.k);
   return order.map((o) => rows[o.i] as T);
 }

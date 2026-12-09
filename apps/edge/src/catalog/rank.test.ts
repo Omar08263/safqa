@@ -53,3 +53,24 @@ describe('rankByRelevance', () => {
     ]);
   });
 });
+
+describe('real-world ordering (live «iphone 15» results, 2026-12-09)', () => {
+  it('ranks the phone over «for iPhone 15» accessories and headphones', () => {
+    const rows = [
+      r(
+        'USB C Headphones Wired for iPhone 18 17 16 15, iPad, Mac, Earbuds Type C',
+      ),
+      r(
+        'FOX-EG Leather Wallet Strong Magnetic Leather Card Wallet with Mag-Safe Compatible iPhone 15',
+      ),
+      r('UGREEN for iPhone 15 Pro Max 6.7 inch With Easy Install Kit'),
+      r('Apple iPhone 15 Pro Max 256GB Natural Titanium'),
+      r('iPhone 15 128GB Black', 'ايفون 15'),
+    ];
+    const out = rankByRelevance(rows, 'iphone 15').map((x) => x.title);
+    expect(out.slice(0, 2).sort()).toEqual([
+      'Apple iPhone 15 Pro Max 256GB Natural Titanium',
+      'iPhone 15 128GB Black',
+    ]);
+  });
+});
