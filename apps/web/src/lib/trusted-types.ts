@@ -3,7 +3,7 @@
 // service worker register…) goes through here:
 //   HTML       → DOMPurify (SVG/MathML kept, scripts and event handlers removed)
 //   Script URL → same origin, blob: (Web Workers), and the hosts already allowed by the CSP script-src
-//   Script     → refused (no eval-style strings; the CSP has no 'unsafe-eval' either)
+//   Script     → only pure JSON (the JSON-LD <script type=application/ld+json> blocks); anything else refused
 // Browsers without Trusted Types (Firefox/Safari today) skip this file; nothing changes for them.
 import DOMPurify from 'dompurify';
 
@@ -31,7 +31,14 @@ if (tt && typeof tt.createPolicy === 'function') {
         console.warn('[trusted-types] blocked script URL', s.slice(0, 120));
         return null;
       },
-      createScript: () => null,
+      createScript: (s: string) => {
+        try {
+          JSON.parse(s); // JSON-LD structured data (product pages) is data, never code
+          return s;
+        } catch {
+          return null;
+        }
+      },
     });
   } catch {
     /* a default policy already exists (hot reload) */
