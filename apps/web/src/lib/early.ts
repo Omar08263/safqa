@@ -5,6 +5,7 @@ import { EDGE_URL } from './auth-tokens';
 /** Same sizing rule as RemoteThumb (Shopify CDN resizes on the fly). */
 export const imgSrc = (u?: string | null, w = 400) => {
   if (!u) return null;
+  u = u.replace(/^http:\/\//i, 'https://'); // kimostore & co: http answers 500, https works
   if (/cdn\.shopify\.com/.test(u)) return u.includes('?') ? `${u}&width=${w}` : `${u}?width=${w}`;
   return u;
 };

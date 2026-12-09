@@ -5,6 +5,7 @@ import * as auth from './auth';
 import type { Authed } from './auth';
 import * as C from './community';
 import * as pay from './payments';
+import { categoryPass, revertCategoryFixes } from './catalog/catfix';
 import { loadSnapshot, maybeRebuildSnapshot, searchSnapshot, storeSnapshot } from './snapshot';
 import * as T from './telegram';
 import { registerHub, statsCached } from './hub';
@@ -631,6 +632,7 @@ on('POST', '/api/v2/owner/failover/simulate', async (c) => {
   const s = await FOB.simulate(c.env, Number(b.minutes ?? 10) || 0, who);
   return { ok: true, sim: s.sim ? { until: new Date(s.sim.until).toISOString() } : null };
 });
+on('POST', '/api/v2/owner/category-fix/revert', async (c) => { await needAdmin(c); return revertCategoryFixes(c.env); });
 on('POST', '/api/v2/owner/failover/sync', async (c) => { await needAdmin(c); const b = (await readJson(c.req).catch(() => ({}))) as { full?: boolean; kv?: boolean }; const r = FO.replica(c.env); if (!r) fail(501, 'no_replica', 'replica not bound'); const bb = b as { ext?: boolean; extAll?: boolean }; if (bb.ext || bb.extAll) return r!.extSync({ all: Boolean(bb.extAll) }); return r!.tick({ forceFull: Boolean(b.full), forceKv: Boolean(b.kv) }); });
 on('GET', '/api/v2/owner/failover/export', async (c) => { await needAdmin(c); const r = FO.replica(c.env); if (!r) fail(501, 'no_replica', 'replica not bound'); return (await r!.exportPart(c.url.searchParams.get('part') ?? '', c.url.searchParams.get('b') ?? '')) ?? fail(404, 'empty', 'replica has no data yet'); });
 async function failoverStatus(env: Env, withOv = false) {
@@ -1033,6 +1035,7 @@ export default {
       await step('d1alert', 3, () => D1G.alertIfNeeded(env, notifyOwner).catch((e) => console.log('d1guard alert', String(e))));
       if (bgOk) await step('autopilot', 10, () => autopilotTick(env, d).catch((e) => console.log('autopilot', String(e))));
       // Homepage real-deals snapshot (2026-12-06): rebuild at most every ~14 min (KV-gated inside).
+      if (bgOk) await step('catfix', 5, () => categoryPass(env).then((r) => { if (r) console.log('catfix', JSON.stringify(r)); }).catch((e) => console.log('catfix', String(e).slice(0, 160))));
       if (bgOk) await step('home-deals', 8, () => maybeBuildHomeDeals(env).catch((e) => console.log('home-deals', String(e))));
       if (d.getUTCMinutes() % 30 < 10) await step('org', 4, () => orgTick(rawEnv)); // AI organisation heartbeat (the OrgDO also self-schedules)
       await step('outbox', 3, () => T.drainOutbox(env));

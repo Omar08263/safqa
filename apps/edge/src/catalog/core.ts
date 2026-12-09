@@ -257,6 +257,29 @@ export function categorize(title: string, crumbs: string[] = [], productType?: s
   return null;
 }
 
+/**
+ * Category sanity pass (2026-12-09, rule-based, reversible by the caller): stores' own taxonomies put mice, RAM and
+ * laptop bags under «laptops». Returns the category a stored product should move to, or null to leave it.
+ * Deliberately conservative — a move needs (1) the title to give NO support to the stored category and a positive rule hit
+ * for another one, or (2) a clear accessory (bag/charger/cable/case…) with no device-spec words (GB, i5, inch…).
+ */
+const ACCESSORY_HEAD = /\b(backpack|laptop bag|messenger bag|sleeve|mouse ?pad|desk ?mat|screen protector|glass protector|tempered|charger|power adapter|adapter|cable|cooling pad|laptop stand|stand|holder|mount|skin|case|cover|pouch|strap|dock|hub)\b|جراب|اسكرينه|شاحن|كابل|حامل|كفر/;
+const DEVICE_SPEC = /\d ?(gb|tb|mah|ghz|inch)\b|\b(i[3579]|ryzen|core|intel|amd|ssd|nvme|ram|gb|tb|mah|ghz|inch|display|screen size|oled|qled|uhd|4k|5g|dual sim|snapdragon|exynos|a\d{2}|m[1-4])\b|["″]/;
+const ACCESSORY_SAFE = new Set(['networking', 'computing', 'personal-care', 'kitchen', 'smart-home']); // their own words (adapter, mount, skin…) are legitimate
+const POLICED = new Set(['phones', 'tablets', 'laptops', 'tvs', 'audio', 'gaming', 'lifestyle', 'cameras', 'networking', 'appliances', 'kitchen', 'smart-home', 'personal-care', 'computing']);
+const DEVICE_STRICT = /\d ?(gb|tb)\b|\b(dual sim|5g|4g|lte|snapdragon|exynos|core i\d|i[3579]-?\d{3,5}|ryzen \d|rtx|gtx)\b/;
+export function sanityCategory(title: string, current: string | null | undefined): string | null {
+  if (!current || !POLICED.has(current)) return null;
+  const t = normAr(title);
+  if (!t) return null;
+  const own = RULES.find(([slug]) => slug === current)?.[1];
+  const supported = own ? own.test(t) : false;
+  const derived = categorize(title);
+  if (!ACCESSORY_SAFE.has(current) && ACCESSORY_HEAD.test(t) && !DEVICE_SPEC.test(t) && (!supported || derived === 'accessories')) return 'accessories';
+  if (!supported && derived && derived !== current && !DEVICE_STRICT.test(t)) return derived;
+  return null;
+}
+
 // ---------------- extraction ----------------
 export interface Extracted {
   title: string; brand?: string | null; sku?: string | null; gtin?: string | null; mpn?: string | null; image?: string | null;

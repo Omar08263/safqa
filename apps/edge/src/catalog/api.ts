@@ -25,6 +25,8 @@ export interface Offer { s: string; u: string; p: number; l: number | null; k: 0
 
 /** Prices at or above this are store placeholders (e.g. a RAM stick listed at EGP 1,010,000), never shown. */
 export const MAX_SANE_PRICE = 1_000_000;
+/** Store images saved as http:// (e.g. kimostore.net) answer HTTP 500 on plain http but serve fine over https — always emit https. */
+export const secureImage = (u?: string | null): string | null => (u ? String(u).replace(/^http:\/\//i, 'https://') : (u ?? null));
 
 /** Which store an image URL belongs to (Shopify shop file ids + store hosts), so the UI can say «photo from X»
  * instead of silently showing one store's watermarked photo next to another store's price. */
@@ -92,7 +94,7 @@ export function toCard(r: Row) {
   const titleEn = decodeEntities(r.title);
   const titleAr = decodeEntities(r.title_ar || r.title);
   return {
-    id: r.id, titleAr, titleEn, brand: r.brand, model: null, ean: r.gtin ?? null, image: r.image, imageStore: imageStore(r.image),
+    id: r.id, titleAr, titleEn, brand: r.brand, model: null, ean: r.gtin ?? null, image: secureImage(r.image), imageStore: imageStore(r.image),
     category: cat ? { slug: cat.slug, nameAr: cat.ar, nameEn: cat.en } : { slug: 'other', nameAr: 'متنوع', nameEn: 'Other' },
     offerCount: r.n_offers, lowestPriceEgp: r.price, condition: r.cond,
     bestOffer: { id: `${r.id}:${r.store}`, url: r.url, title: titleEn, priceEgp: r.price, listPriceEgp: r.list_price, inStock: Boolean(r.in_stock), condition: r.cond === 'new' ? 'new' : 'used', rating: null,
@@ -460,7 +462,7 @@ export function productView(env: Env, r: Row, similar: Row[], war: { stores: num
   // Show the photo of the store whose price is shown, when we have it; otherwise say whose photo it is.
   const best = offers.filter((o) => o.k && o.p === r.price)[0] ?? offers.find((o) => o.s === r.store);
   const ownImg = best?.i || offers.find((o) => o.s === r.store && o.i)?.i || null;
-  const image = ownImg || r.image;
+  const image = secureImage(ownImg || r.image);
   return {
     ...toCard(r), image, imageStore: imageStore(image) ?? (ownImg ? r.store : null), specs: parseJ(r.specs, {}), offers: offers.sort((a, b) => b.k - a.k || a.p - b.p).map((o) => ({ store: storeInfo(o.s), url: affiliateUrl(env, o.u), priceEgp: o.p, listPriceEgp: o.l, inStock: Boolean(o.k), checkedAt: o.t, source: o.src ?? 'crawl', userReported: o.src === 'user', points: o.h.length })),
     history: points, series, prediction: pred, similar: similar.map(toCard), votes: { hot: r.hot, cold: r.cold },

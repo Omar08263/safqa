@@ -65,3 +65,13 @@ describe('turso empty-store fallback', () => {
     expect(fn).not.toHaveBeenCalled();
   });
 });
+
+import { secureImage } from './api';
+describe('secureImage', () => {
+  it('upgrades http store images (kimostore answers 500 on http) and leaves the rest alone', () => {
+    expect(secureImage('http://kimostore.net/cdn/shop/files/a.png?v=1')).toBe('https://kimostore.net/cdn/shop/files/a.png?v=1');
+    expect(secureImage('https://f.nooncdn.com/x.jpg')).toBe('https://f.nooncdn.com/x.jpg');
+    expect(secureImage(null)).toBeNull();
+    expect(secureImage('')).toBe('');
+  });
+});
