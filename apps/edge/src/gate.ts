@@ -1,3 +1,4 @@
+import { logEvent } from './abuse';
 // «بوابة صفقة»: invite gate with a strict AI doorman. Hub config lives in one KV JSON (`gate:cfg`, 15 s cache).
 // DeepSeek (Omar's «الربط والمفاتيح» connection, or the official provider) never has its key logged or returned.
 import { fpHash, loadV3, sessionEndsAt } from './gate-v3';
@@ -318,6 +319,8 @@ export function registerGate(on: On, d: Deps) {
     if ((c.req.headers.get('authorization') ?? '') && (await authenticate(c.env, c.req).catch(() => null))?.admin) return { enabled: true, unlocked: true, via: 'account' };
     const { token, fp } = await readJson<{ token?: string; fp?: string }>(c.req, 4000).catch(() => ({ token: '' }));
     const claims = token ? await verifyJwt<{ typ?: string; cid?: string; sandbox?: number; fph?: string }>(String(token), c.env.JWT_SECRET) : null;
+    // 🛡️ Token tampering: a token was sent but its signature/claims don't verify → logged as evidence (no token stored).
+    if (token && !claims) void logEvent(c.env, typeof fp === 'string' && /^[A-Za-z0-9_-]{16,128}$/.test(fp) ? fp : 'anon', await ipKey(c.env, c.req), 'tamper', 'gate_status: invalid token signature').catch(() => undefined);
     // Sandbox tokens (the retired 2019 «dark room») never unlock anything.
     let unlocked = claims?.typ === 'gate' && claims?.sandbox !== 1;
     // Fast-pass sessions are bound to the device that passed the check: a copied token on another device is locked.

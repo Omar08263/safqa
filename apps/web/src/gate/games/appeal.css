@@ -1,0 +1,33 @@
+.ap-open{margin-top:10px;background:transparent;border:1px solid rgba(255,255,255,.35);color:inherit;border-radius:999px;padding:10px 18px;font:inherit;cursor:pointer}
+.ap-win{position:fixed;inset:0;z-index:2147483600;display:grid;place-items:end center;background:rgba(0,0,0,.55);backdrop-filter:blur(4px)}
+.ap-box{width:min(100%,480px);max-height:88svh;display:flex;flex-direction:column;background:#14110b;color:#f4ead2;border-radius:22px 22px 0 0;box-shadow:0 -20px 60px rgba(0,0,0,.6);overflow:hidden;font-family:'IBM Plex Sans Arabic',system-ui,sans-serif}
+@media (min-width:600px){.ap-win{place-items:center}.ap-box{border-radius:22px}}
+.ap-hd{display:flex;align-items:center;gap:10px;padding:14px 16px;border-bottom:1px solid rgba(255,255,255,.08)}.ap-hd b{flex:1}
+.ap-hd button{background:none;border:0;color:inherit;font-size:20px;cursor:pointer}
+.ap-msgs{flex:1;overflow:auto;padding:14px;display:flex;flex-direction:column;gap:8px}
+.ap-m{max-width:85%;padding:10px 12px;border-radius:14px;line-height:1.6;font-size:14px}
+.ap-m.bot{background:#231d12;align-self:flex-start}.ap-m.me{background:#3a2c0f;align-self:flex-end}
+.ap-ft{display:flex;flex-direction:column;gap:8px;padding:12px;border-top:1px solid rgba(255,255,255,.08)}
+.ap-ft textarea{resize:none;border-radius:12px;border:1px solid rgba(255,255,255,.15);background:#0d0b07;color:inherit;padding:10px;font:inherit;min-height:56px}
+.ap-go{border:0;border-radius:999px;padding:13px;font:700 15px 'IBM Plex Sans Arabic',system-ui,sans-serif;background:linear-gradient(180deg,#f6d77d,#d6a23a);color:#1d1505;cursor:pointer}
+.ap-go[disabled]{opacity:.6}
+/* outcome screens */
+.ap-out{position:fixed;inset:0;z-index:2147483646;display:grid;place-items:center;overflow:hidden;text-align:center;padding:20px;font-family:'IBM Plex Sans Arabic',system-ui,sans-serif}
+.ap-out h2{margin:18px 0 6px;font-size:clamp(22px,6vw,32px)}.ap-out p{margin:4px auto;max-width:380px;line-height:1.7}
+.ap-win-ok{background:radial-gradient(100% 80% at 50% 35%,#3a2a08,#0a0806 70%);color:#fff3d2}
+.ap-coin{width:140px;height:140px;margin:auto;position:relative;transform-style:preserve-3d;animation:apSpin 2.4s cubic-bezier(.3,.7,.2,1) both,apFloat 4s ease-in-out 2.4s infinite;perspective:600px}
+.ap-coin::before{content:"🏅";position:absolute;inset:0;display:grid;place-items:center;font-size:64px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff3c8,#e6b34a 40%,#8a6115 78%);box-shadow:inset 0 0 0 6px #f6d77d,inset 0 0 0 10px #8a6115,0 0 60px rgba(246,196,83,.7)}
+@keyframes apSpin{0%{transform:rotateY(0) scale(.2)}100%{transform:rotateY(1080deg) scale(1)}}@keyframes apFloat{50%{transform:translateY(-10px) rotateY(20deg)}}
+.ap-rays{position:absolute;inset:-50%;background:conic-gradient(from 0deg,transparent 0 8%,rgba(246,215,125,.18) 10%,transparent 12% 25%,rgba(246,215,125,.14) 27%,transparent 29% 50%,rgba(246,215,125,.18) 52%,transparent 54% 75%,rgba(246,215,125,.14) 77%,transparent 79%);animation:apRot 14s linear infinite}
+@keyframes apRot{to{rotate:360deg}}
+.ap-conf{position:absolute;top:-10px;width:8px;height:14px;border-radius:2px;animation:apFall linear forwards}
+@keyframes apFall{to{transform:translateY(110vh) rotate(720deg)}}
+.ap-rw{display:inline-block;margin-top:10px;padding:10px 16px;border-radius:999px;background:rgba(246,215,125,.15);border:1px solid rgba(246,215,125,.5);font-weight:700}
+.ap-win-bad{background:radial-gradient(90% 70% at 50% 40%,#3b0606,#0b0202 70%);color:#ffd9d6}
+.ap-win-bad::before{content:"";position:absolute;inset:0;background:repeating-linear-gradient(0deg,rgba(255,0,0,.05) 0 2px,transparent 2px 4px);animation:apScan 6s linear infinite}
+@keyframes apScan{to{background-position:0 200px}}
+.ap-x{width:120px;height:120px;margin:auto;border-radius:50%;display:grid;place-items:center;font-size:58px;background:radial-gradient(circle,#7a0b0b,#2a0303);box-shadow:0 0 0 3px #b3161680,0 0 70px #ff1a1a66;animation:apShake .5s 2,apPulse 1.6s ease-in-out 1s infinite}
+@keyframes apShake{25%{transform:translateX(-8px)}75%{transform:translateX(8px)}}@keyframes apPulse{50%{box-shadow:0 0 0 10px #b3161622,0 0 110px #ff1a1a99}}
+.ap-out .rel{position:relative;z-index:2}
+.ap-out a,.ap-out button.ap-go{display:inline-block;margin-top:16px;text-decoration:none}
+@media (prefers-reduced-motion:reduce){.ap-coin,.ap-rays,.ap-conf,.ap-x,.ap-win-bad::before{animation:none!important}}

@@ -16,6 +16,7 @@ import { registerAccess } from './access';
 import { registerGames } from './games';
 import { registerGateV3 } from './gate-v3';
 import { registerNamedInvites } from './gate-named';
+import { registerShield, shieldScan } from './shield';
 import { brainTick, registerBrain } from './brain';
 import { opsTick, registerOps } from './ops';
 import { autopilotTick, notifyOwner } from './autopilot';
@@ -103,6 +104,7 @@ registerAccess(on, { needAdmin });
 registerGames(on, { needAdmin });
 registerGateV3(on, { needAdmin });
 registerNamedInvites(on, { needAdmin });
+registerShield(on, { needAdmin });
 registerBrain(on, { needAdmin, body });
 registerOps(on, { needAdmin, body });
 registerConnections(on, { needAdmin, body });
@@ -881,6 +883,9 @@ export default {
     try {
       const blocked = await guard(env, req, url, ch);
       if (blocked) { flush(); return blocked; }
+      // 🛡️ after the existing guard/honeypot traps (they keep their own behaviour), scan what's left.
+      const shielded = await shieldScan(env, req, url, exec, ch).catch(() => null);
+      if (shielded) return shielded;
       for (const [m, re, h] of routes) {
         if (m !== req.method) continue;
         const match = url.pathname.match(re);
