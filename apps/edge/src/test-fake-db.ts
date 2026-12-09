@@ -85,6 +85,9 @@ export class FakeDb {
     throw new Error(`FakeDb.first: unsupported SQL: ${s.slice(0, 80)}`);
   }
 
+  /** How many batched `id IN (…)` identity reads ran (perf regression guard). */
+  inQueries = 0;
+
   private all<T>(s: string, a: unknown[]): T[] {
     if (s.startsWith('SELECT p.id, p.title')) {
       return this.products as unknown as T[];
@@ -119,6 +122,10 @@ export class FakeDb {
     }
     if (s.startsWith('SELECT fp_hash FROM identity_links WHERE ip_hash=?')) {
       return this.links.filter((l) => l.ip_hash === a[0]).map((l) => ({ fp_hash: l.fp_hash })) as T[];
+    }
+    if (s.startsWith('SELECT * FROM guard_identities WHERE id IN (')) {
+      this.inQueries += 1;
+      return a.map((id) => this.identities.get(String(id))).filter(Boolean) as T[];
     }
     if (s.startsWith('SELECT * FROM guard_identities ORDER BY')) {
       return [...this.identities.values()].sort((x, y) => Number(y.updated_at) - Number(x.updated_at)) as T[];

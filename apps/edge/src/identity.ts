@@ -76,6 +76,9 @@ export interface Identity {
   linkedIds: string[];
 }
 
+/** Most recent link edges considered per side, and rows fetched per IN(...) query. */
+const LINK_CAP = 100;
+const ROW_BATCH = 100;
 const fpId = (fp: string) => `fp:${fp}`;
 const ipId = (ipHash: string) => `ip:${ipHash}`;
 const nowSec = () => Math.floor(Date.now() / 1000);
@@ -88,10 +91,14 @@ async function getRow(env: Env, id: string): Promise<IdentityRow | null> {
   }
 }
 
-async function upsertRow(env: Env, row: IdentityRow): Promise<void> {
-  await env.DB.prepare(
+function upsertStmt(env: Env, row: IdentityRow) {
+  return env.DB.prepare(
     'INSERT INTO guard_identities (id, kind, points, points_updated_at, path, path_locked_at, path_expires_at, path_grace_until, path_used, msgs_day, msgs_count, banned_until, ban_level, violations, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET points=excluded.points, points_updated_at=excluded.points_updated_at, path=excluded.path, path_locked_at=excluded.path_locked_at, path_expires_at=excluded.path_expires_at, path_grace_until=excluded.path_grace_until, path_used=excluded.path_used, msgs_day=excluded.msgs_day, msgs_count=excluded.msgs_count, banned_until=excluded.banned_until, ban_level=excluded.ban_level, violations=excluded.violations, updated_at=excluded.updated_at',
-  ).bind(row.id, row.kind, row.points, row.points_updated_at, row.path, row.path_locked_at, row.path_expires_at, row.path_grace_until, row.path_used, row.msgs_day, row.msgs_count, row.banned_until, row.ban_level, row.violations, row.created_at, row.updated_at).run();
+  ).bind(row.id, row.kind, row.points, row.points_updated_at, row.path, row.path_locked_at, row.path_expires_at, row.path_grace_until, row.path_used, row.msgs_day, row.msgs_count, row.banned_until, row.ban_level, row.violations, row.created_at, row.updated_at);
+}
+
+async function upsertRow(env: Env, row: IdentityRow): Promise<void> {
+  await upsertStmt(env, row).run();
 }
 
 function blankRow(id: string, kind: string, now: number): IdentityRow {
@@ -122,20 +129,33 @@ async function linkedRows(env: Env, fp: string, ipHash: string): Promise<Identit
   const ids = new Set<string>();
   if (fp) ids.add(fpId(fp));
   if (ipHash) ids.add(ipId(ipHash));
+  // 2026-12-09: an IP can be linked to hundreds of fingerprints (carrier-grade NAT). Fetching each linked row with its
+  // own query made /riddle, /price-challenge and every gate call take 20 s+ and blow the 50-subrequest budget.
+  // Now: the links lookups are capped to the most recent LINK_CAP edges, and all rows come back in IN(...) batches.
   try {
     const byFp = fp
-      ? await env.DB.prepare('SELECT ip_hash FROM identity_links WHERE fp_hash=?').bind(fp).all<{ ip_hash: string }>()
+      ? await env.DB.prepare('SELECT ip_hash FROM identity_links WHERE fp_hash=? ORDER BY last_seen DESC LIMIT ?').bind(fp, LINK_CAP).all<{ ip_hash: string }>()
       : { results: [] as { ip_hash: string }[] };
     for (const r of byFp.results ?? []) ids.add(ipId(String(r.ip_hash)));
     const byIp = ipHash
-      ? await env.DB.prepare('SELECT fp_hash FROM identity_links WHERE ip_hash=?').bind(ipHash).all<{ fp_hash: string }>()
+      ? await env.DB.prepare('SELECT fp_hash FROM identity_links WHERE ip_hash=? ORDER BY last_seen DESC LIMIT ?').bind(ipHash, LINK_CAP).all<{ fp_hash: string }>()
       : { results: [] as { fp_hash: string }[] };
     for (const r of byIp.results ?? []) ids.add(fpId(String(r.fp_hash)));
   } catch { /* links down: fall back to the two direct rows */ }
+  return rowsByIds(env, [...ids]);
+}
+
+/** Identity rows for many ids in IN(...) batches (falls back to one-by-one if a batch query fails). */
+async function rowsByIds(env: Env, all: string[]): Promise<IdentityRow[]> {
   const rows: IdentityRow[] = [];
-  for (const id of ids) {
-    const row = await getRow(env, id);
-    if (row) rows.push(row);
+  for (let i = 0; i < all.length; i += ROW_BATCH) {
+    const chunk = all.slice(i, i + ROW_BATCH);
+    try {
+      const r = await env.DB.prepare(`SELECT * FROM guard_identities WHERE id IN (${chunk.map(() => '?').join(',')})`).bind(...chunk).all<IdentityRow>();
+      rows.push(...(r.results ?? []));
+    } catch {
+      for (const id of chunk) { const row = await getRow(env, id); if (row) rows.push(row); }
+    }
   }
   return rows;
 }
@@ -214,13 +234,23 @@ export async function touchIdentity(env: Env, fp: string, ipHash: string): Promi
 }
 
 async function writePoints(env: Env, ids: string[], points: number, now: number): Promise<void> {
-  for (const id of ids) {
-    const row = (await getRow(env, id)) ?? blankRow(id, id.startsWith('ip:') ? 'ip' : 'fp', now);
+  // One read + one batched write for the whole linked set (was a read and a write PER row, sequentially).
+  const byId = new Map((await rowsByIds(env, ids)).map((r) => [r.id, r]));
+  const list = ids.map((id) => {
+    const row = byId.get(id) ?? blankRow(id, id.startsWith('ip:') ? 'ip' : 'fp', now);
     row.points = points;
     row.points_updated_at = now;
     row.updated_at = now;
-    await upsertRow(env, row).catch(() => undefined);
+    return row;
+  });
+  const batch = (env.DB as { batch?: (s: unknown[]) => Promise<unknown> }).batch;
+  if (typeof batch === 'function') {
+    try {
+      for (let i = 0; i < list.length; i += 40) await batch.call(env.DB, list.slice(i, i + 40).map((r) => upsertStmt(env, r)));
+      return;
+    } catch { /* fall through to one-by-one */ }
   }
+  for (const row of list) await upsertRow(env, row).catch(() => undefined);
 }
 
 async function ledger(env: Env, fp: string, ipHash: string, delta: number, reason: string, balanceAfter: number): Promise<void> {

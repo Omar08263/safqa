@@ -246,3 +246,18 @@ describe('ban mirror (Guard v2 IP threshold — DESIGN.md §3)', () => {
     expect(db.identities.get(`fp:${FP1}`)?.ban_level).toBe(2);
   });
 });
+
+describe('identity lookup cost (2026-12-09)', () => {
+  it('an IP linked to hundreds of fingerprints resolves with batched reads, not one query per row', async () => {
+    const db = new FakeDb();
+    const env = fakeEnv(db);
+    for (let i = 0; i < 250; i++) {
+      const fp = `fnv${String(i).padStart(16, '0')}`;
+      await touchIdentity(env, fp, IP1);
+    }
+    db.inQueries = 0;
+    const id = await resolveIdentity(env, FP1, IP1);
+    expect(id.linkedIds.length).toBeGreaterThan(100);
+    expect(db.inQueries).toBeLessThanOrEqual(4);
+  });
+});
