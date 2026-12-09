@@ -116,3 +116,23 @@
   }
   w.SafqaTheme = { KEY: KEY, FONT_KEY: FONT_KEY, DESIGN_KEY: DESIGN_KEY, THEMES: THEMES, DESIGNS: DESIGNS, FONTS: FONTS, get: getMode, getDesign: getDesign, getFont: getFont, set: set, setMode: setMode, setDesign: setDesign, setFont: setFont, cycle: cycle, apply: apply };
 })(window);
+
+// App mode: the Hub inside the Safqa Hub Android app (Trusted Web Activity) or an installed PWA. The app adds
+// ?app=android to its launch URL; a TWA also sends an android-app:// referrer. Marks <html data-app> for CSS and
+// strips the tag from the address.
+(function () {
+  try {
+    var K = 'hub.inApp';
+    var u = new URL(location.href);
+    var mode = null;
+    if (u.searchParams.get('app') === 'android' || document.referrer.indexOf('android-app://app.safqa.') === 0) {
+      mode = 'android';
+      try { localStorage.setItem(K, 'android'); } catch (e) { /* storage blocked */ }
+      if (u.searchParams.has('app')) { u.searchParams.delete('app'); history.replaceState(history.state, '', u.pathname + u.search + u.hash); }
+    } else if (matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches) {
+      var s = null; try { s = localStorage.getItem(K); } catch (e) { /* storage blocked */ }
+      mode = s === 'android' ? 'android' : 'pwa';
+    }
+    if (mode) document.documentElement.setAttribute('data-app', mode);
+  } catch (e) { /* never block boot */ }
+})();

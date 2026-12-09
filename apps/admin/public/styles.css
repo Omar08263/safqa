@@ -147,3 +147,11 @@ table{width:100%;border-collapse:collapse}th,td{text-align:start;padding:10px 8p
 
 html{overflow-x:clip}@media (pointer:coarse),(max-width:1024px){input:not([type=checkbox]):not([type=radio]):not([type=range]),select,textarea{font-size:16px!important}}
 .kpi .v,td,th,.pill,.mono,.gauge b{font-variant-numeric:tabular-nums}bdi,.num{unicode-bidi:isolate;font-variant-numeric:tabular-nums}
+
+/* ---------- App mode (Safqa Hub Android app / installed PWA): <html data-app> set by theme.js ---------- */
+html[data-app]{-webkit-tap-highlight-color:transparent}
+html[data-app] body{overscroll-behavior-x:none}
+html[data-app] .nav,html[data-app] .top,html[data-app] button{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+html[data-app] .nav a,html[data-app] button{transition:transform .12s ease,opacity .12s ease}
+html[data-app] .nav a:active,html[data-app] button:active{transform:scale(.94);opacity:.85}
+@media (prefers-reduced-motion:reduce){html[data-app] .nav a:active,html[data-app] button:active{transform:none}}
