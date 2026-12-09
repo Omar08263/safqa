@@ -444,11 +444,11 @@ export function completionText(json: unknown, raw = ''): string {
   return take(json) || (() => { try { return take(JSON.parse(raw)); } catch { return ''; } })();
 }
 
-export async function chatViaConn(env: Env, conn: Conn, messages: Msg[], maxTokens: number, temperature: number): Promise<{ text: string; model: string } | null> {
+export async function chatViaConn(env: Env, conn: Conn, messages: Msg[], maxTokens: number, temperature: number, extra?: Record<string, unknown>): Promise<{ text: string; model: string } | null> {
   const def = providerById(conn.provider);
   const model = conn.model || def?.model || 'deepseek-chat';
   if (def?.aiKind === 'gemini') return null;
-  const json = { model, messages, max_tokens: maxTokens, temperature, ...(isNumesFreeDeepseekConn(conn) ? { provider: { max_price: { prompt: 0, completion: 0 } } } : {}) };
+  const json = { model, messages, max_tokens: maxTokens, temperature, ...(extra ?? {}), ...(isNumesFreeDeepseekConn(conn) ? { provider: { max_price: { prompt: 0, completion: 0 } } } : {}) };
   const r = await callConn(env, conn, { path: '/chat/completions', json });
   if (!r.ok) return null;
   const text = completionText(r.json, r.text);

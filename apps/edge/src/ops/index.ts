@@ -48,14 +48,19 @@ async function saveOps(env: Env, st: OpsState) {
 
 // ------------------------------------------------------------------ AI engine: DeepSeek (Omar's key) → Workers AI → rules
 export async function think(env: Env, st: OpsState, text: string): Promise<{ text: string; via: 'deepseek' | 'workers-ai'; model: string } | null> {
-  const msgs = [{ role: 'system' as const, content: 'You are a precise site-reliability and catalog-quality operator. Answer with one JSON object only.' }, { role: 'user' as const, content: text }];
+  const msgs = [{ role: 'system' as const, content: 'You are a precise site-reliability and catalog-quality operator. Think briefly (a few lines at most), then answer with one JSON object only — the reply must start with { and end with }.' }, { role: 'user' as const, content: text }];
   if (budgetLeft(st, st.settings.budget, cairoDay()) > 0 && (st.cooldownUntil ?? 0) < Date.now()) {
     const conn = await findDeepseekConn(env).catch(() => null);
     if (conn) {
       st.calls.deepseek++;
       // Ops reasoning over ~40 facts takes the free model longer than a chat reply: own 50 s timeout (the run is
       // background/owner-triggered, never on a visitor's request path). Same connection, same cap and redaction.
-      const r = await chatViaConn(env, { ...conn, timeoutMs: Math.max(conn.timeoutMs, 50_000) }, msgs, 1500, 0.2).catch(() => null);
+      // The free DeepSeek is a reasoning model: with 1500 tokens it spent them all thinking and the proxy returned the
+      // reasoning instead of the JSON (2026-12-09). Ask for low reasoning effort and leave room for the answer; if the
+      // proxy rejects the extra field (400) retry once without it.
+      const c2 = { ...conn, timeoutMs: Math.max(conn.timeoutMs, 120_000) };
+      let r = await chatViaConn(env, c2, msgs, 4000, 0.2, { reasoning: { effort: 'low' } }).catch(() => null);
+      if (!r?.text && (await usageFor(env, conn.id).catch(() => null))?.lastStatus === 400) r = await chatViaConn(env, c2, msgs, 4000, 0.2).catch(() => null);
       if (r?.text) { st.lastAiErr = undefined; return { text: r.text, via: 'deepseek', model: r.model }; }
       const u = await usageFor(env, conn.id).catch(() => null);
       st.lastAiErr = `DeepSeek: ${u?.lastErr ?? 'رد فاضي'}`;
