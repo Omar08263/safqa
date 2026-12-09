@@ -125,7 +125,7 @@ public class SplashActivity extends Activity {
         int p = Math.round(24 * d);
         box.setPadding(p, 0, p, 0);
         box.addView(text("مفيش اتصال بالإنترنت", 20, 0xFFFFD98A, true));
-        TextView sub = text("وصّل الموبايل بالنت أو الواي فاي، وهنفتح لك صفقة تلقائياً أول ما النت يرجع.", 14, 0xFFCDBB97, false);
+        TextView sub = text("وصّل الموبايل بالنت أو الواي فاي، وهنفتح لك «" + getString(R.string.app_name) + "» تلقائياً أول ما النت يرجع.", 14, 0xFFCDBB97, false);
         sub.setPadding(0, Math.round(8 * d), 0, Math.round(20 * d));
         box.addView(sub);
         TextView btn = text("حاول تاني", 16, 0xFF0A0908, true);
@@ -172,10 +172,28 @@ public class SplashActivity extends Activity {
         Intent i = new Intent(this, SafqaLauncherActivity.class);
         Intent src = getIntent();
         if (src != null && src.getData() != null) i.setData(src.getData());
+        i.putExtra(SafqaLauncherActivity.FROM_SPLASH, true);
         startActivity(i);
         overridePendingTransition(0, 0);
-        finish();
-        overridePendingTransition(0, 0);
+        // Stay underneath until Chrome has painted: its activity is translucent while it loads, so finishing now would
+        // flash the home screen for a moment. We finish in onStop (Chrome went opaque) or after a safety timeout.
+        main.postDelayed(this::finishQuietly, 5000);
+    }
+
+    private void finishQuietly() {
+        if (!isFinishing()) { finish(); overridePendingTransition(0, 0); }
+    }
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+        if (launched) finishQuietly();
+    }
+
+    @Override
+    protected void onRestart() {
+        super.onRestart();
+        if (launched) finishQuietly(); // back from the site never lands on a stale splash
     }
 
     private void showOffline() {
