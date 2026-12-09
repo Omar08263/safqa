@@ -187,22 +187,30 @@ on('POST', '/api/auth/logout-all', async (c) => {
   await c.env.DB.batch([c.env.DB.prepare('DELETE FROM sessions WHERE user_id=?').bind(a.user.id), c.env.DB.prepare('UPDATE users SET token_version=token_version+1 WHERE id=?').bind(a.user.id)]);
   return { ok: true };
 });
-on('DELETE', '/api/auth/me', async (c) => {
-  const a = await need(c);
-  const id = a.user.id;
-  await c.env.DB.batch(['sessions', 'watchlist', 'alerts', 'user_kv', 'xp_log', 'group_members'].map((t) => c.env.DB.prepare(`DELETE FROM ${t} WHERE user_id=?`).bind(id)).concat([
-    c.env.DB.prepare("UPDATE posts SET text='[محذوف]', attachments='[]', status='deleted' WHERE author_id=?").bind(id),
-    c.env.DB.prepare("UPDATE comments SET text='[محذوف]', status='deleted' WHERE author_id=?").bind(id),
-    c.env.DB.prepare("UPDATE messages SET text='[محذوف]', status='deleted' WHERE author_id=?").bind(id),
-    c.env.DB.prepare('DELETE FROM reviews WHERE author_id=?').bind(id),
-    c.env.DB.prepare('UPDATE tg_links SET user_id=NULL WHERE user_id=?').bind(id),
-    c.env.DB.prepare('DELETE FROM users WHERE id=?').bind(id),
+on('DELETE', '/api/auth/me', async (c) => { await deleteAccount(c.env, (await need(c)).user.id); return { ok: true }; });
+
+/** Permanent account deletion (the user's own request, or the audit-test cleanup below). */
+async function deleteAccount(env: Env, id: string): Promise<void> {
+  await env.DB.batch(['sessions', 'watchlist', 'alerts', 'user_kv', 'xp_log', 'group_members'].map((t) => env.DB.prepare(`DELETE FROM ${t} WHERE user_id=?`).bind(id)).concat([
+    env.DB.prepare("UPDATE posts SET text='[محذوف]', attachments='[]', status='deleted' WHERE author_id=?").bind(id),
+    env.DB.prepare("UPDATE comments SET text='[محذوف]', status='deleted' WHERE author_id=?").bind(id),
+    env.DB.prepare("UPDATE messages SET text='[محذوف]', status='deleted' WHERE author_id=?").bind(id),
+    env.DB.prepare('DELETE FROM reviews WHERE author_id=?').bind(id),
+    env.DB.prepare('UPDATE tg_links SET user_id=NULL WHERE user_id=?').bind(id),
+    env.DB.prepare('DELETE FROM users WHERE id=?').bind(id),
   ]));
   // Privacy policy (2026-12-09): the smart-notification interest model and follows go too. Separate, tolerant
   // statements — a table that is not migrated on some database must never make account deletion fail.
-  for (const t of ['notif_prefs', 'follows']) await c.env.DB.prepare(`DELETE FROM ${t} WHERE user_id=?`).bind(id).run().catch(() => undefined);
-  return { ok: true };
-});
+  for (const t of ['notif_prefs', 'follows']) await env.DB.prepare(`DELETE FROM ${t} WHERE user_id=?`).bind(id).run().catch(() => undefined);
+}
+
+/** One-off (2026-12-09, owner's order): remove the throw-away accounts the auth audit created on the live site.
+ *  Matches ONLY authtest+…@mail.grokbot.com with the audit names; harmless no-op once none are left. */
+async function purgeAuthTestUsers(env: Env): Promise<number> {
+  const rows = (await env.DB.prepare("SELECT id FROM users WHERE email LIKE 'authtest+%@mail.grokbot.com' AND name IN ('audit session test','audit reuse','جلسة اختبار') LIMIT 50").all<{ id: string }>()).results;
+  for (const r of rows) await deleteAccount(env, r.id);
+  return rows.length;
+}
 
 // ---------------- watchlist / alerts / settings (synced) ----------------
 async function cardOf(env: Env, id: string) {
@@ -980,6 +988,7 @@ export default {
       // light invocation — the brain's own tick uses most of its 50 subrequests on Turso queries.
       Budget.setJob('ops'); await opsTick(env).catch((e) => console.log('ops', String(e)));
       // Mobile-app snapshot (/api/v2/snapshot): rebuilt from the live catalog every 6 h (KV-gated; other ticks cost one KV read).
+      await step('purge-audit-users', 4, () => purgeAuthTestUsers(env).then((n) => { if (n) console.log('purged audit test users', n); }).catch((e) => console.log('purge', String(e).slice(0, 120))));
       Budget.setJob('snapshot'); await step('snapshot', 24, () => maybeRebuildSnapshot(env).catch((e) => console.log('snapshot', String(e).slice(0, 200))));
       await Budget.flush(env, true);
       console.log(subreqSummary('cron-ops'));

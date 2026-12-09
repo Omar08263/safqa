@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# One command: real store prices -> DB history -> snapshot -> static Space.
+# One command: real store prices -> DB history -> snapshot -> Cloudflare Pages (legacy local pipeline).
 #
 #   deploy/hf/refresh-live.sh
 #
@@ -14,8 +14,7 @@
 #    (safqaeg.pages.dev), then prints a short summary. The old HF Space is not touched.
 #
 # Idempotent and safe to run from a daily routine. Log: /workspace/safqa-refresh.log
-# Env: SPACE (default safqa-eg/safqa), SKIP_DEPLOY=1 to stop after the DB update,
-#      HF_ENV (default /home/box/.hf_env, must export HF_TOKEN).
+# Env: SKIP_DEPLOY=1 to stop after the DB update.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -28,8 +27,6 @@ PGBIN_DIR="${SAFQA_PGBIN:-$STATE_DIR/pgsql/bin}"
 API="${SAFQA_API:-http://localhost:8788}"
 API_PORT="${API##*:}"
 export SAFQA_API="$API"
-SPACE="${SPACE:-safqa-eg/safqa}"
-HF_ENV="${HF_ENV:-/home/box/.hf_env}"
 export PATH="$PGBIN_DIR:/home/box/.local/bin:/usr/local/bin:$PATH"
 export COREPACK_HOME="${COREPACK_HOME:-/home/box/.cache/node/corepack}"
 export SAFQA_PRICE_STATUS="$STATUS"
@@ -112,11 +109,9 @@ T1=$(date +%s)
 DEPLOY_LINE="skipped (SKIP_DEPLOY=1)"
 if [ "${SKIP_DEPLOY:-0}" != "1" ]; then
   sleep 1
-  # shellcheck disable=SC1090
-  set +x; source "$HF_ENV"
-  DEPLOY_OUT="$(SPACE="$SPACE" SAFQA_API="$API" bash deploy/hf/deploy-static.sh 2>&1)" || { echo "$DEPLOY_OUT" | tail -20; exit 1; }
+  set +x; set -a; . "${CF_ENV:-/home/box/.cloudflare_env}"; set +a
+  DEPLOY_OUT="$(SAFQA_API="$API" bash deploy/pages/deploy.sh 2>&1)" || { echo "$DEPLOY_OUT" | tail -20; exit 1; }
   echo "$DEPLOY_OUT" | grep -vE '^\s*$' | grep -viE 'token' | tail -6
-  COMMIT_URL="$(echo "$DEPLOY_OUT" | grep -oE 'https://huggingface.co/spaces/[^ ]+/commit/[0-9a-f]+' | tail -1 || true)"
   DEPLOY_LINE="pages -> https://safqaeg.pages.dev"
 fi
 # --- Edge API: real-time data for agents, Telegram deal alerts, watchlist alerts --------
