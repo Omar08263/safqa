@@ -823,6 +823,9 @@ on('GET', '/.well-known/security.txt', async () => new Response('Contact: https:
 on('POST', '/api/v2/csp-report', async (c) => {
   const b = await body(c, 16_000).catch(() => ({}) as Record<string, any>);
   const r = (b['csp-report'] ?? (Array.isArray(b) ? b[0]?.body : b.body) ?? b) as Record<string, unknown>;
+  // Trusted Types runs report-only (apps/web/public/_headers): keep 1 in 20 of those so a busy day can't flood the log.
+  const dir = String(r['violated-directive'] ?? r.effectiveDirective ?? '');
+  if (dir.startsWith('require-trusted-types-for') && Math.random() >= 0.05) return new Response(null, { status: 204 });
   Sec.secEvent('csp_report', clientIp(c.req), { path: str(r['document-uri'] ?? r.documentURL, 120), detail: `${str(r['violated-directive'] ?? r.effectiveDirective, 60)} ${str(r['blocked-uri'] ?? r.blockedURL, 160)}` });
   return new Response(null, { status: 204 });
 });
