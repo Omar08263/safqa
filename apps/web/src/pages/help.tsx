@@ -2,7 +2,6 @@ import { ChevronDown, HelpCircle, HeartHandshake, Database, Bot, ShieldCheck, St
 import { useState } from 'react';
 import { Card, PageHeader, Reveal } from '../fx/fx';
 import { allNav } from '../features/nav';
-import { isStaticDemo } from '../lib/local';
 import { usePrefs } from '../lib/prefs';
 import { useTr } from '../lib/tr';
 
@@ -97,7 +96,7 @@ export function AboutPage() {
       <Card>
         <h2 className="text-lg font-bold">{tr('بصراحة', 'Honestly')}</h2>
         <ul className="mt-3 list-disc space-y-2 ps-5 text-sm leading-7 text-muted">
-          <li>{isStaticDemo ? tr('النسخة دي تجريبية ثابتة: الأسعار لقطة من سيرفر صفقة حقيقي، والحسابات والمراقبة محفوظة في متصفحك بس.', 'This is a static demo: prices are a snapshot from a real Safqa server, and accounts and watchlists live only in your browser.') : tr('النسخة دي متوصلة بسيرفر صفقة حقيقي.', 'This build talks to a live Safqa server.')}</li>
+          <li>{tr('الأسعار والحسابات والمراقبة متوصلة بسيرفر صفقة الحقيقي، وبتتزامن بين الموقع والتطبيق.', 'Prices, accounts and watchlists run on the live Safqa server and sync between the site and the app.')}</li>
           <li>{tr('صفقة مش تابعة لأي متجر ومش بتاخد عمولة على الأسعار اللي بتعرضها.', 'Safqa is not affiliated with any store and takes no commission on prices shown.')}</li>
           <li>{tr('المساعد الذكي بيقترح من المنتجات المتتبَّعة بس، ومش بيخترع أسعار.', 'The assistant only suggests tracked products and never invents prices.')}</li>
         </ul>

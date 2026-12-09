@@ -113,7 +113,7 @@ The web app now has a <b>numbered feature catalogue at <code>/features</code></b
 <td width="25%"><img src="docs/screenshots/v2-mobile-settings.webp" alt="Mobile settings" width="100%"></td>
 </tr></table>
 
-In the static demo, accounts, watchlist, collections and reset codes live in your browser's localStorage. The reset code appears on screen because the demo has no mail server.
+When the live server is unreachable, accounts, watchlist, collections and reset codes live in your browser's localStorage. The reset code appears on screen because the offline engine has no mail server.
 
 <p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/divider-dark.svg"><source media="(prefers-color-scheme: light)" srcset="docs/assets/divider-light.svg"><img alt="" src="docs/assets/divider-light.svg" width="100%"></picture></p>
 

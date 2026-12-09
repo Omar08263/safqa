@@ -291,7 +291,7 @@ export function ReviewsSection({ item, media }: { item: ProductDetail; media: Pr
                 </button>
               ))}
             </div>
-            <p className="mt-2 text-[11px] text-muted">{tr('التقييمات بتتحفظ على جهازك في النسخة التجريبية الثابتة — مفيش سيرفر بيجمعها.', 'Reviews are stored on this device in the static demo — no server collects them.')}</p>
+            <p className="mt-2 text-[11px] text-muted">{tr('التقييمات بتتحفظ على جهازك حاليًا — لسه مفيش سيرفر بيجمعها.', 'Reviews are stored on this device for now — no server collects them yet.')}</p>
           </Card>
         </div>
         <Card>

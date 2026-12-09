@@ -1,4 +1,4 @@
-// Community, chat, reviews and Q&A store for the static demo. Everything is
+// Community, chat, reviews and Q&A store for the browser-local engine. Everything is
 // per-browser (localStorage + IndexedDB for files). Seeded demo members are
 // clearly flagged `demo: true` and labelled "عضو تجريبي" in the UI; agents are
 // flagged `agent` and labelled "🤖 وكيل ذكي".

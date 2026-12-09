@@ -117,7 +117,7 @@ export function LoginPage() {
         setMode('reset');
         setInfo(
           res.demoCode
-            ? tr(`نسخة تجريبية من غير سيرفر بريد: كود الاستعادة هو ${res.demoCode} (صالح 15 دقيقة).`, `Static demo with no mail server: your reset code is ${res.demoCode} (valid 15 minutes).`)
+            ? tr(`مفيش خدمة بريد دلوقتي: كود الاستعادة هو ${res.demoCode} (صالح 15 دقيقة).`, `No mail service right now: your reset code is ${res.demoCode} (valid 15 minutes).`)
             : tr('لو الإيميل مسجّل، هيوصلك كود الاستعادة.', 'If that email is registered, a reset code is on its way.'),
         );
       } else {

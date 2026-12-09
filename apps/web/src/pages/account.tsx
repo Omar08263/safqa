@@ -15,7 +15,7 @@ import { SignInGate } from '../components/sign-in-gate';
 import { keys } from '../lib/activity';
 import { accents, type Appearance, defaultAppearance, useAppearance } from '../lib/appearance';
 import { AppearancePicker } from '../components/appearance-picker';
-import { downloadFile, isStaticDemo, useLocal, writeLocal } from '../lib/local';
+import { downloadFile, useLocal, writeLocal } from '../lib/local';
 import { usePrefs } from '../lib/prefs';
 import { RawError, useSession } from '../lib/session';
 import { useTr } from '../lib/tr';
@@ -264,7 +264,7 @@ export function SettingsPage() {
         </Card>
         <Card className="space-y-3 lg:col-span-2">
           <h2 className="flex items-center gap-2 text-lg font-bold"><Database className="h-5 w-5 text-primary" />{tr('بياناتك', 'Your data')}</h2>
-          <p className="text-sm text-muted">{tr('صدّر كل بياناتك (المجموعات، الميزانية، التوفير، الإعدادات) في ملف واحد، ورجّعها على أي جهاز.', 'Export all your data (collections, budget, savings, settings) as one file and restore it on any device.')}{isStaticDemo ? tr(' النسخة دي تجريبية: البيانات محفوظة في المتصفح بس.', ' This is the static demo: data lives only in this browser.') : ''}</p>
+          <p className="text-sm text-muted">{tr('صدّر كل بياناتك (المجموعات، الميزانية، التوفير، الإعدادات) في ملف واحد، ورجّعها على أي جهاز.', 'Export all your data (collections, budget, savings, settings) as one file and restore it on any device.')}</p>
           <div className="flex flex-wrap gap-2">
             <Button onClick={exportAll}><Download className="h-4 w-4" />{tr('صدّر نسخة احتياطية', 'Export backup')}</Button>
             <label className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-full border border-border bg-card px-4 text-sm font-semibold hover:bg-accent"><Upload className="h-4 w-4" />{tr('استورد نسخة', 'Import backup')}<input type="file" accept="application/json" className="sr-only" onChange={importAll} /></label>

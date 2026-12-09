@@ -1,5 +1,5 @@
 /**
- * Google sign-in for the static demo.
+ * Google sign-in (OpenID implicit redirect).
  *
  * Hugging Face Static Spaces send `Cross-Origin-Opener-Policy: same-origin`
  * (not something this app can change — it is not a meta tag, and Vite does
