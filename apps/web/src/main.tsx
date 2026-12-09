@@ -1,3 +1,4 @@
+import './lib/trusted-types'; // first: Trusted Types default policy before any DOM sink
 import './lib/admin-bounce';
 // A tab opened before a deploy asks for chunks that no longer exist: reload once to get the new build (not a blank page).
 window.addEventListener('vite:preloadError', (e) => {
