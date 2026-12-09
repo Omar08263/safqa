@@ -118,6 +118,8 @@ TURSO_DB_URL = "https://safqa-catalog-om5r.aws-eu-central-1.turso.io"
 ORG_NEURON_BUDGET = "3500"
 # App request signatures: "monitor" = bad signatures rejected, unsigned still allowed (old app versions).
 SIGNING_MODE = "monitor"
+# Turnstile on gate AI chat + appeal (security/turnstile.ts): off | monitor | enforce
+TURNSTILE_MODE = "monitor"
 # Secrets (wrangler secret put): JWT_SECRET, PUSH_SECRET, ADMIN_EMAILS, TELEGRAM_BOT_TOKEN (optional)
 
 # Shared web modules (rules, agents, moderation) read Vite env at import time.

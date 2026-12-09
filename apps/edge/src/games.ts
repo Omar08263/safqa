@@ -15,6 +15,7 @@ import { bump, codePrefix, countOf, ipKey, newCode } from './gate';
 import { POINTS_TARGET, addPoints, listIdentities, markPathUsed, pointsForGame, resolveIdentity, spendPointsForGrant, touchIdentity, type GuardPath, type Identity } from './identity';
 import { riddleById, riddleMatches, riddleOfDay } from './riddles';
 import { cairoDay, fail, readJson, signJwt, uid, type Env } from './util';
+import { checkTurnstile, stats as tsStats, SITEKEY as TS_SITEKEY, tsMode } from './security/turnstile';
 
 type Ctx = { env: Env; req: Request; url: URL; p: string[] };
 type On = (method: string, path: string, h: (c: any) => unknown) => void;
@@ -401,9 +402,10 @@ async function notebook(c: Ctx) {
 }
 
 async function appeal(c: Ctx) {
-  const b = await readJson<{ fp?: string; message?: string }>(c.req, 4000).catch(() => ({} as { fp?: string; message?: string }));
+  const b = await readJson<{ fp?: string; message?: string; cf?: string }>(c.req, 4000).catch(() => ({} as { fp?: string; message?: string; cf?: string }));
   const fp = typeof b.fp === 'string' ? b.fp : '';
   if (!fpValid(fp)) fail(400, 'bad_fp', 'بصمة غير صالحة');
+  await checkTurnstile(c.env, c.req, 'appeal', b.cf, fail);
   const day = cairoDay();
   const n = await bump(c.env, `appeal:${day}:${fp}`, 86400).catch(() => 1);
   if (n > 1) return { ok: true }; // silent: repeated appeals look accepted
@@ -449,7 +451,7 @@ export function fmtCairo(ms: number): string {
   }
 }
 
-export function restrictionPageHtml(opts: { fp: string; restriction: { level: number; until: number | null; reason: string } | null; focusAppeal: boolean; site: string }): string {
+export function restrictionPageHtml(opts: { fp: string; restriction: { level: number; until: number | null; reason: string } | null; focusAppeal: boolean; site: string; turnstile?: string }): string {
   const r = opts.restriction;
   const title = r ? (r.level >= 2 ? 'الدخول لصفقة مقيّد مؤقتًا' : 'الألعاب والحارس متوقفين مؤقتًا') : 'تقديم تظلم';
   const until = r ? (r.until ? `ينتهي التقييد تلقائيًا: <b>${escHtml(fmtCairo(r.until))}</b>` : 'التقييد ده مستمر لحد ما فريق صفقة يراجع حالتك — قدّم تظلم تحت.') : '';
@@ -469,10 +471,10 @@ button{background:linear-gradient(135deg,#ff8a3d,#e8590c);color:#fff;width:100%;
 <h1>${escHtml(title)}</h1>
 ${r ? `<p>نظام الحماية في صفقة لاحظ نشاط من الجهاز أو الشبكة دي مخالف لقواعد البوابة، فاتقيّد الدخول مؤقتًا. ده مش عطل في الموقع.</p>${reason}<p>${until}</p>` : '<p>لو شايف إن في تقييد اتطبق عليك بالغلط، اكتب لنا وهنراجعه.</p>'}
 <p class="muted">لو إنت مش السبب (مثلاً بتستخدم نفس شبكة موبايل مع ناس تانية)، ابعت تظلم وهنراجعه بنفسنا.</p>
-<form id="f"><label for="m"><b>قدّم تظلم — أنا مش روبوت</b></label><textarea id="m" maxlength="500" placeholder="اكتب باختصار إيه اللي حصل…"${opts.focusAppeal ? ' autofocus' : ''}></textarea><button type="submit">ابعت التظلم</button></form>
+<form id="f"><label for="m"><b>قدّم تظلم — أنا مش روبوت</b></label><textarea id="m" maxlength="500" placeholder="اكتب باختصار إيه اللي حصل…"${opts.focusAppeal ? ' autofocus' : ''}></textarea>${opts.turnstile ? `<div class="cf-turnstile" data-sitekey="${escHtml(opts.turnstile)}" data-action="appeal" data-language="ar" data-size="flexible" style="margin-top:10px"></div>` : ''}<button type="submit">ابعت التظلم</button></form>
 <p class="ok" id="ok">✅ اتبعت التظلم — هنراجعه في أقرب وقت.</p>
 <p><a class="btn" href="${escHtml(opts.site)}/privacy">إزاي بنحمي بياناتك؟ (سياسة الخصوصية)</a></p>
-</main><script>document.getElementById('f').addEventListener('submit',async(e)=>{e.preventDefault();try{const r=await fetch('/api/v6/access/appeal',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({fp:${JSON.stringify(opts.fp)},message:document.getElementById('m').value})});if(r.ok){document.getElementById('f').style.display='none';document.getElementById('ok').style.display='block';}else{alert('حصلت مشكلة — جرّب تاني بعد شوية');}}catch(_){alert('حصلت مشكلة في الاتصال — جرّب تاني');}});</script></body></html>`;
+</main>${opts.turnstile ? '<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>' : ''}<script>document.getElementById('f').addEventListener('submit',async(e)=>{e.preventDefault();try{const r=await fetch('/api/v6/access/appeal',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({fp:${JSON.stringify(opts.fp)},cf:(document.querySelector('[name="cf-turnstile-response"]')||{}).value||'',message:document.getElementById('m').value})});if(r.ok){document.getElementById('f').style.display='none';document.getElementById('ok').style.display='block';}else{alert('حصلت مشكلة — جرّب تاني بعد شوية');}}catch(_){alert('حصلت مشكلة في الاتصال — جرّب تاني');}});</script></body></html>`;
 }
 
 async function expelChain(c: Ctx) {
@@ -485,7 +487,7 @@ async function expelChain(c: Ctx) {
   if (!restriction && !focusAppeal) {
     return new Response(null, { status: 302, headers: { location: site, 'cache-control': 'no-store' } });
   }
-  const html = restrictionPageHtml({ fp: fpValid(fp) ? fp : '', restriction, focusAppeal, site });
+  const html = restrictionPageHtml({ fp: fpValid(fp) ? fp : '', restriction, focusAppeal, site, turnstile: tsMode(c.env) === 'off' ? '' : TS_SITEKEY });
   return new Response(html, { status: restriction && restriction.level >= 2 ? 403 : 200, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex' } });
 }
 
@@ -510,6 +512,7 @@ export function registerGames(on: On, d: Deps) {
   on('GET', '/api/v6/access/expel', expelChain);
   on('POST', '/api/v6/access/darkroom', darkroomGone);
   on('GET', '/api/v2/admin/abuse', (c: Ctx) => adminAbuseList(c, d.needAdmin));
+  on('GET', '/api/v2/admin/turnstile', async (c: Ctx) => { await d.needAdmin(c); return { ok: true, mode: tsMode(c.env), counts: await tsStats(c.env) }; });
   on('POST', '/api/v2/admin/abuse/review', (c: Ctx) => adminAbuseReview(c, d.needAdmin));
 }
 

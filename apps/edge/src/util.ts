@@ -42,6 +42,8 @@ export interface Env {
   /** App request-signing keys "current,previous". Secret. */
   SIGNING_KEYS?: string;
   SIGNING_MODE?: 'off' | 'monitor' | 'enforce';
+  TURNSTILE_MODE?: 'off' | 'monitor' | 'enforce';
+  TURNSTILE_SECRET?: string;
   /** Extra Telegram chat id(s) for security alerts (besides the owner's linked account). */
   OWNER_TG_CHAT?: string;
   /** Shared secret the site's Pages Function traps use to report a honeypot hit. Secret. */

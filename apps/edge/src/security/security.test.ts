@@ -222,12 +222,14 @@ describe('mobile signer ↔ server verifier', () => {
 });
 
 describe('restriction page CSP', () => {
-  it('lets the appeal page run its own inline style and script, nothing external', async () => {
+  it('lets the appeal page run its own inline style and script, plus only Cloudflare Turnstile', async () => {
     const { securityHeaders } = await import('./guard');
     const csp = securityHeaders('/api/v6/access/expel')['content-security-policy'];
     expect(csp).toContain("style-src 'unsafe-inline'");
     expect(csp).toContain("connect-src 'self'");
     expect(csp).toContain("frame-ancestors 'none'");
+    expect(csp).toContain('frame-src https://challenges.cloudflare.com');
+    expect(csp).not.toMatch(/https:\/\/(?!challenges\.cloudflare\.com)/);
     expect(securityHeaders('/api/v5/search')['content-security-policy']).toBe("default-src 'none'; frame-ancestors 'none'; base-uri 'none'");
   });
 });

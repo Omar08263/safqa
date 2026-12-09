@@ -13,6 +13,7 @@ import { POINTS_TARGET, addPoints, choosePath, clearPathLock, countGuardMessage,
 import { summonDemon } from './demon';
 import { villainLine } from './guard-lines';
 import { cairoDay, fail, hmacHex, readJson, signJwt, uid, verifyJwt, type Env } from './util';
+import { checkTurnstile } from './security/turnstile';
 
 type Ctx = { env: Env; req: Request; url: URL; p: string[] };
 type On = (method: string, path: string, h: (c: any) => unknown) => void;
@@ -249,7 +250,8 @@ export function looksLikeMetaReply(s: string): boolean {
 async function gatekeeper(c: Ctx) {
   const cfg = await loadCfg(c.env);
   if (!cfg.enabled) return { ok: true, disabled: true };
-  const b = await readJson<{ messages?: Msg[]; sid?: string; fp?: string }>(c.req, 8000).catch(() => ({ messages: [] as Msg[], sid: '', fp: '' }));
+  const b = await readJson<{ messages?: Msg[]; sid?: string; fp?: string; cf?: string }>(c.req, 8000).catch(() => ({ messages: [] as Msg[], sid: '', fp: '', cf: '' }));
+  await checkTurnstile(c.env, c.req, 'gate', b.cf, fail);
   const gkFp = typeof b.fp === 'string' ? b.fp : '';
   const history: Msg[] = (Array.isArray(b.messages) ? b.messages : []).filter((m) => (m?.role === 'user' || m?.role === 'assistant') && typeof m.content === 'string').slice(-GK_MSG_MAX).map((m) => ({ role: m.role, content: m.content.slice(0, GK_MSG_CHARS) }));
   const last = [...history].reverse().find((m) => m.role === 'user');

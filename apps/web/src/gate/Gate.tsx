@@ -9,6 +9,7 @@ import './gate.css';
 import './games/games.css';
 import { clearTempSession, formatHMS, isExpiringSoon, readTempSession, writeTempSession } from './session';
 import { appealUrl, onRestriction, type ExpelMode, type Restriction } from './expel';
+import { turnstileToken } from '../lib/turnstile';
 import { DemonOverlay, type DemonLine } from './games/Demon';
 import { RestrictedPage } from './games/Expel';
 import { GamesPanel } from './games/GamesPanel';
@@ -290,7 +291,7 @@ export function Gate({ children }: { children: ReactNode }) {
       // Guard round trip = judge + spoken reply, two sequential LLM calls;
       // production latency measures 30–65s+, so the 25s default would abort
       // most non-grant replies before the server answers (2026-12-08).
-      const r = await call<{ reply: string; left?: number; progress?: number; need?: number; capped?: boolean; busy?: boolean; granted?: boolean; token?: string; ttlMin?: number; disabled?: boolean; expel?: ExpelMode; restriction?: Restriction; possessed?: boolean; demon?: DemonLine; code?: string; points?: number }>('/api/v6/access/gatekeeper', { messages: next.slice(-8), sid: sidRef.current, fp: getFingerprint() }, false, 120_000);
+      const r = await call<{ reply: string; left?: number; progress?: number; need?: number; capped?: boolean; busy?: boolean; granted?: boolean; token?: string; ttlMin?: number; disabled?: boolean; expel?: ExpelMode; restriction?: Restriction; possessed?: boolean; demon?: DemonLine; code?: string; points?: number }>('/api/v6/access/gatekeeper', { messages: next.slice(-8), sid: sidRef.current, fp: getFingerprint(), cf: await turnstileToken('gate') }, false, 120_000);
       if (r.expel === 'restricted') { handleExpelMode(r.expel, r.restriction); return; }
       if (r.disabled) { setStep('open'); return; }
       // Guard v2: the server refused the path (never chosen / locked to another
