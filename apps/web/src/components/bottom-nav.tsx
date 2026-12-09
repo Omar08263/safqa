@@ -10,6 +10,7 @@ import { feedback } from '../lib/sound';
 import { useTr } from '../lib/tr';
 import { NewBadge } from '../design/new-badge';
 import { useAnyNew } from '../lib/news';
+import { inApp } from '../lib/app-mode';
 
 export type BottomBarMode = 'auto' | 'always' | 'hidden';
 export const BOTTOM_BAR_KEY = 'safqa.bottomBar.v1';
@@ -28,7 +29,7 @@ export function BottomNav({ onMore, moreOpen }: { onMore: () => void; moreOpen: 
   const down = useScrollingDown();
   const path = useRouterState({ select: (s) => s.location.pathname });
   const anyNew = useAnyNew();
-  const shown = device === 'phone' && mode !== 'hidden' && (mode === 'always' || !down || moreOpen);
+  const shown = device === 'phone' && mode !== 'hidden' && (mode === 'always' || (inApp && mode === 'auto') || !down || moreOpen);
 
   useEffect(() => {
     document.documentElement.style.setProperty('--bottom-bar', shown ? 'calc(64px + env(safe-area-inset-bottom))' : '0px');

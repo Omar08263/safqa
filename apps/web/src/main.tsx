@@ -4,6 +4,7 @@ window.addEventListener('vite:preloadError', (e) => {
   try { const k = 'safqa:chunk-reload'; const last = Number(sessionStorage.getItem(k) || 0); if (Date.now() - last < 60_000) return; sessionStorage.setItem(k, String(Date.now())); e.preventDefault(); location.reload(); } catch { /* storage blocked */ }
 });
 import './lib/clean-url';
+import './lib/app-mode';
 import './lib/device';
 import { startEarlyProduct } from './lib/early';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -22,6 +23,7 @@ import './styles.css';
 import './styles-v5.css';
 import './styles-fx.css';
 import './design/ds.css';
+import './styles-app.css';
 import { installPremiumFx } from './fx/premium';
 import { installRemote } from './lib/remote';
 import { installTapSounds } from './lib/sound';

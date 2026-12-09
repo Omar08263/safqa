@@ -30,6 +30,7 @@ import { AgentsRuntime } from './agents-runtime';
 import { SmartInstallBanner } from './install-banner';
 import { CommandPalette, ShortcutsDialog } from './palette';
 import { Button } from './ui/button';
+import { inApp } from '../lib/app-mode';
 
 export function Avatar({ name, size = 32 }: { name: string; size?: number }) {
   const [profile] = useLocal<{ avatar?: string }>('safqa.profile.v1', {});
@@ -206,6 +207,18 @@ export function Shell({ children }: { children: ReactNode }) {
         <div key={path} className={path === firstPath.current ? undefined : "page-enter"}>{children}</div>
       </main>
 
+      {inApp ? (
+        // inside the app: no website footer (the tab bar and «المزيد» menu are the navigation) — just legal + freshness
+        <footer className="app-footer rail-pad no-print mt-10 border-t border-border/60 pb-4 pt-4">
+          <div className="flex justify-center pb-2"><PriceFreshness compact /></div>
+          <p className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-xs text-muted">
+            <Link to="/privacy" className="py-2">{tr('الخصوصية', 'Privacy')}</Link>
+            <Link to="/terms" className="py-2">{tr('الشروط', 'Terms')}</Link>
+            <Link to="/status" className="py-2">{tr('حالة الأنظمة', 'Status')}</Link>
+            <Link to="/whats-new" className="py-2">{tr('إيه الجديد', "What's new")}</Link>
+          </p>
+        </footer>
+      ) : (
       <footer className="rail-pad no-print mt-16 border-t border-border/70 bg-card/40">
         <div className="ds-container grid gap-8 py-10 md:grid-cols-[1.2fr_2fr]">
           <div>
@@ -234,6 +247,7 @@ export function Shell({ children }: { children: ReactNode }) {
         </p>
         <p className="pb-6 text-center text-xs text-muted">© 2026 Safqa · {tr('صُنع في مصر', 'Made in Egypt')} 🇪🇬</p>
       </footer>
+      )}
 
       <BottomNav onMore={() => setMenu((m) => !m)} moreOpen={menu} />
 

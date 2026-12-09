@@ -1,0 +1,18 @@
+/* App mode — the live site inside the Safqa Android app (TWA) or an installed PWA: <html data-app="android|pwa">
+   (lib/app-mode.ts). Same pages and data as the web; only the browser-ish bits are tuned to feel native. */
+html[data-app] { -webkit-tap-highlight-color: transparent; }
+/* keep vertical overscroll (Chrome's native pull-to-refresh), stop sideways rubber-banding */
+html[data-app] body { overscroll-behavior-x: none; }
+/* app chrome doesn't select/callout like a web page */
+html[data-app] header, html[data-app] .bottom-bar, html[data-app] nav, html[data-app] button { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+/* desktop-only hints never show in the app */
+html[data-app] .kbd-hint { display: none !important; }
+/* respect cut-outs / gesture bars if the app ever runs edge-to-edge */
+html[data-app] header.sticky { padding-top: env(safe-area-inset-top); }
+/* pressed state like a native tab bar / icon button */
+html[data-app] .bottom-bar a, html[data-app] header button, html[data-app] header a { transition: transform .12s ease, opacity .12s ease; }
+html[data-app] .bottom-bar a:active, html[data-app] header button:active, html[data-app] header a:active { transform: scale(.92); opacity: .8; }
+html[data-app] .app-footer a { min-height: 44px; display: inline-flex; align-items: center; }
+@media (prefers-reduced-motion: reduce) {
+  html[data-app] .bottom-bar a:active, html[data-app] header button:active, html[data-app] header a:active { transform: none; }
+}
