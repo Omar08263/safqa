@@ -37,6 +37,9 @@ import { eventsTick, registerEvents } from './events/events';
 import { registerNews } from './news/news';
 import * as Mod from './moderation';
 export { ChatDO } from './chat/e2e';
+export { LiveDealsDO } from './live/do';
+import { registerLive } from './live/routes';
+import { flushLive, pendingLive } from './live/deals';
 import { registerTrust } from './trust/api';
 import { agg, registerFeatures30 } from './features30';
 import { uptimeTick } from './systems/uptime';
@@ -107,6 +110,7 @@ registerTrust(on, { need, needAdmin, body, auth: auth.authenticate });
 registerOrg(on as never, { needAdmin: needAdmin as never, body: body as never }); // «🤖 فريق الذكاء الاصطناعي» (src/org)
 registerAgentRoom(on as never, { needAdmin: needAdmin as never }); // غرفة مستقلة للوكلاء بدعوات وقبول صريح
 registerFeatures30(on, { need, body });
+registerLive(on as never); // ⚡ عروض لايف (src/live)
 
 // ---------------- meta ----------------
 // Health must never 503 on D1 quota: it is the liveness probe every page and monitor calls.
@@ -916,6 +920,7 @@ export default {
           if (req.method !== 'GET' && /^\/api\/v2\/(hub|admin|owner)/.test(url.pathname)) bustMicro(); // admin read caches never outlive a write
         }
         if (out instanceof Response && out.status === 101) return out; // websocket upgrade (E2E chat) passes through untouched
+        if (pendingLive()) exec.waitUntil(flushLive(env).then(() => undefined)); // ⚡ drops seen by refresh-on-view etc.
         if (Budget.hasPending()) exec.waitUntil(Budget.flush(env).catch(() => undefined));
         const res = out instanceof Response ? out : json(out);
         // Only primary (D1) bodies may become last-good (2026-12-03, audit F-3): saving a
@@ -978,6 +983,7 @@ export default {
       // 2026-12-08 08:02 Cairo while every invocation still reported "success"). A cron handler may run for minutes.
       if (!(await D1G.backgroundAllowed(env))) { console.log('d1guard: brain skipped'); return; }
       Budget.setJob('brain'); await brainTick(env).catch((e) => console.log('brain', String(e)));
+      await flushLive(env).catch(() => null);
       await Budget.flush(env, true);
       console.log(subreqSummary('cron-brain'));
       return;
@@ -993,6 +999,7 @@ export default {
       Budget.setJob('ops'); await opsTick(env).catch((e) => console.log('ops', String(e)));
       // Mobile-app snapshot (/api/v2/snapshot): rebuilt from the live catalog every 6 h (KV-gated; other ticks cost one KV read).
       Budget.setJob('snapshot'); await step('snapshot', 24, () => maybeRebuildSnapshot(env).catch((e) => console.log('snapshot', String(e).slice(0, 200))));
+      await flushLive(env).catch(() => null);
       await Budget.flush(env, true);
       console.log(subreqSummary('cron-ops'));
       return;
@@ -1010,6 +1017,7 @@ export default {
         // Summary counters reconcile (2026-12-03): internally gated to once per 6 h;
         // no-ops until migration 0017 + seed land. Corrects delta drift from one exact scan.
         Budget.setJob('counters'); await reconcileCounters(env).catch(() => false);
+        await flushLive(env).catch(() => null); // ⚡ feed-poller/recrawl drops → live sockets
         await FO.flushDirty(env).catch(() => 0);
         await Budget.flush(env, true);
         console.log(subreqSummary('cron-ingest'));
@@ -1054,6 +1062,7 @@ export default {
       await step('outbox', 3, () => T.drainOutbox(env));
       // Last: priority recrawl of hot/watched products uses the remaining subrequest budget of this invocation.
       if (bgOk) await step('recrawl', 8, () => Ingest.adaptiveRecrawl(env, 3).catch((e) => console.log('recrawl', String(e))));
+      await flushLive(env).catch(() => null);
       await FO.flushDirty(env).catch(() => 0);
       await Budget.flush(env, true);
       console.log(subreqSummary('cron-10'));

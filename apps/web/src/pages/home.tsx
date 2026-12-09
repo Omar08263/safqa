@@ -10,6 +10,7 @@ import { HomeV5 } from '../components/home-v5';
 import { SimpleHome } from '../f30/simple-home';
 import { FeaturedDeals } from '../components/featured-deals';
 import { TopDeals } from '../components/top-deals';
+import { LiveDeals } from '../features/live-deals/live-deals';
 import { CardGrid, V5DealCard } from '../components/v5';
 import { useHomeDeals, useV5Meta } from '../lib/v5';
 import { PriceFreshness } from '../components/price-freshness';
@@ -75,6 +76,8 @@ export function HomePage() {
       <SimpleHome />
       {/* BEST DEALS FIRST (2026-12-09): ranked by real evidence on the edge, first thing on the page */}
       <TopDeals />
+      {/* ⚡ LIVE DEALS (2026-12-09): pushed over a WebSocket the moment the hunter/edge detect a real drop */}
+      <LiveDeals />
       {/* HERO */}
       <section className="bleed relative -mt-8 overflow-hidden px-4 pb-6 pt-10 sm:pt-16">
         <div className="mesh" aria-hidden="true" />

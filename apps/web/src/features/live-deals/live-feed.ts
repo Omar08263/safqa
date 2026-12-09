@@ -1,0 +1,95 @@
+// ⚡ «عروض لايف» client (2026-12-09). Realtime path, fastest first:
+//   1. last copy from this device (localStorage) → row on first render;
+//   2. GET /api/v5/live-deals (edge micro-cache 2 s, DO-backed);
+//   3. WebSocket /api/v5/live-deals/ws → every new deal arrives the moment the edge detects it;
+//   4. if the socket cannot stay up: short-poll every 20 s with If-None-Match (304 = nothing new, no body).
+import { useEffect, useRef, useState } from 'react';
+import { EDGE_URL } from '../../lib/auth-tokens';
+
+import { isNewDeal, mergeDeals, type LiveDeal, type LiveStatus } from './live-core';
+export { isNewDeal, mergeDeals, NEW_BADGE_H, type LiveDeal, type LiveProof, type LiveStatus } from './live-core';
+
+const CACHE = 'safqa.live.v1';
+const NOTIFY = 'safqa.live.notify';
+const read = (): { seq: number; deals: LiveDeal[] } | null => { try { const v = JSON.parse(localStorage.getItem(CACHE) ?? 'null'); return v?.deals ? v : null; } catch { return null; } };
+const save = (seq: number, deals: LiveDeal[]) => { try { localStorage.setItem(CACHE, JSON.stringify({ seq, deals: deals.slice(0, 30).map(({ arrivedAt: _a, ...d }) => d) })); } catch { /* quota */ } };
+
+export const notifyOptIn = () => { try { return localStorage.getItem(NOTIFY) === '1' && typeof Notification !== 'undefined' && Notification.permission === 'granted'; } catch { return false; } };
+export async function setNotify(on: boolean): Promise<boolean> {
+  try {
+    if (!on) { localStorage.removeItem(NOTIFY); return false; }
+    if (typeof Notification === 'undefined') return false;
+    const p = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
+    if (p !== 'granted') return false;
+    localStorage.setItem(NOTIFY, '1'); return true;
+  } catch { return false; }
+}
+function notify(d: LiveDeal) {
+  if (!notifyOptIn() || !document.hidden) return;
+  try {
+    const n = new Notification(`⚡ ${d.proof === 'drop' ? `نزل ${Math.round(d.pct)}%` : d.proof === 'low' ? 'أقل سعر شفناه' : `أقل من متوسطه ${Math.round(d.pct)}%`} — ${d.storeAr}`, { body: `${d.t.slice(0, 90)}\n${Math.round(d.p).toLocaleString('ar-EG')} ج.م بدل ${Math.round(d.was).toLocaleString('ar-EG')}`, icon: d.img ?? '/icon-192.png', tag: `live-${d.key}`, lang: 'ar', dir: 'rtl' });
+    n.onclick = () => { window.focus(); location.href = d.id ? `/p/${d.id}` : d.url; };
+  } catch { /* some browsers only allow notifications from a service worker */ }
+}
+
+type W = { __sfqLive?: { latencies: number[]; status: LiveStatus; seq: number } };
+const wsUrl = () => `${EDGE_URL.replace(/^http/, 'ws')}/api/v5/live-deals/ws`;
+
+export function useLiveDeals() {
+  const first = typeof window !== 'undefined' ? read() : null;
+  const [deals, setDeals] = useState<LiveDeal[]>(first?.deals ?? []);
+  const [status, setStatus] = useState<LiveStatus>('connecting');
+  const [stats, setStats] = useState<{ today?: number; total?: number } | null>(null);
+  const seqRef = useRef(first?.seq ?? 0);
+  const etagRef = useRef('');
+
+  useEffect(() => {
+    let dead = false; let ws: WebSocket | null = null; let poll: ReturnType<typeof setInterval> | null = null; let retry: ReturnType<typeof setTimeout> | null = null; let fails = 0;
+    const w = window as unknown as W; w.__sfqLive = { latencies: [], status: 'connecting', seq: seqRef.current };
+    const apply = (seq: number, add: LiveDeal[], live: boolean) => {
+      if (dead) return;
+      const now = Date.now();
+      const fresh = add.filter((d) => (d.seq ?? 0) > seqRef.current);
+      if (live) for (const d of fresh) { d.arrivedAt = now; w.__sfqLive!.latencies.push(now - Date.parse(d.detectedAt)); notify(d); }
+      seqRef.current = Math.max(seqRef.current, seq); w.__sfqLive!.seq = seqRef.current;
+      if (add.length) setDeals((cur) => { const m = mergeDeals(cur, add); save(seqRef.current, m); return m; });
+    };
+    const fetchFeed = async (since: number) => {
+      const r = await fetch(`${EDGE_URL}/api/v5/live-deals?since=${since}`, { credentials: 'omit', headers: etagRef.current ? { 'if-none-match': etagRef.current } : {}, signal: AbortSignal.timeout?.(8000) });
+      if (r.status === 304) return;
+      if (!r.ok) throw new Error(`live ${r.status}`);
+      etagRef.current = r.headers.get('etag') ?? '';
+      const j = (await r.json()) as { seq: number; deals: LiveDeal[]; stats?: { today?: number; total?: number } | null };
+      if (j.stats) setStats(j.stats);
+      apply(j.seq, j.deals ?? [], since > 0);
+    };
+    const setS = (s: LiveStatus) => { if (!dead) { setStatus(s); w.__sfqLive!.status = s; } };
+    const startPoll = () => {
+      if (poll) return; setS('polling');
+      poll = setInterval(() => { if (!document.hidden) fetchFeed(seqRef.current).catch(() => setS('offline')); }, 20_000);
+    };
+    const connect = () => {
+      if (dead || typeof WebSocket === 'undefined') { startPoll(); return; }
+      try { ws = new WebSocket(wsUrl()); } catch { startPoll(); return; }
+      let ping: ReturnType<typeof setInterval> | null = null;
+      ws.onopen = () => { fails = 0; if (poll) { clearInterval(poll); poll = null; } setS('live'); ws?.send(`since:${seqRef.current}`); ping = setInterval(() => { try { ws?.send('ping'); } catch { /* closed */ } }, 45_000); };
+      ws.onmessage = (e) => {
+        if (typeof e.data !== 'string' || e.data === 'pong') return;
+        try { const m = JSON.parse(e.data) as { t: string; seq: number; deals?: LiveDeal[] }; if (m.t === 'deals' || m.t === 'sync') apply(m.seq, m.deals ?? [], m.t === 'deals'); } catch { /* ignore */ }
+      };
+      ws.onclose = () => {
+        if (ping) clearInterval(ping);
+        if (dead) return;
+        fails++; startPoll();
+        retry = setTimeout(connect, Math.min(60_000, 2000 * 2 ** Math.min(fails, 5)));
+      };
+      ws.onerror = () => { try { ws?.close(); } catch { /* */ } };
+    };
+    fetchFeed(0).catch(() => setS('offline')).finally(connect);
+    const onVis = () => { if (!document.hidden && status !== 'live') fetchFeed(seqRef.current).catch(() => undefined); };
+    document.addEventListener('visibilitychange', onVis);
+    return () => { dead = true; document.removeEventListener('visibilitychange', onVis); if (poll) clearInterval(poll); if (retry) clearTimeout(retry); try { ws?.close(1000); } catch { /* */ } };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  return { deals, status, stats };
+}

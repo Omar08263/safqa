@@ -10,11 +10,13 @@ import { fail, nowIso, parseJ, str, timingSafeEqual } from '../util';
 import { canonicalUrl, plausibleEgp, type Extracted } from './core';
 import { storeFromHost, tierMap, upsertOffer, type On } from './api';
 import { aiExtract } from './ingest';
+import { flushLive } from '../live/deals';
 import { ovConfigured, ovMode, ovReplay, ovStats, ovWrite, type OvItem } from './neon-overflow';
 
 const MAX_BATCH = 6; // free plan: ≤50 D1 queries per invocation; an upsert costs ~2-6
 const ROWS_PER_ITEM = 10; // worst case: new product = row + pk + 2 heat indexes + FTS (+ drop/event) + counters deltas (2026-12-03 audit B-06: was 6, stale after counters)
 
+export function authedHunter(env: Env, req: Request) { authed(env, req); }
 function authed(env: Env, req: Request) {
   const h = req.headers.get('authorization') ?? '';
   // Constant-time: pad both sides to one length so neither content nor length leaks through timing.
@@ -124,9 +126,11 @@ export function registerHunter(on: On) {
     if (!subreqCapped && tail.length && await overflowTail(tail)) overflowed = tail.length;
     // mirror-test: dual-write D1-accepted items too (live write/read verification only).
     if (canOverflow && ovMode(c.env) === 'mirror-test' && d1Accepted.length) await ovWrite(c.env, d1Accepted).catch(() => null);
+    // ⚡ live deals: drops/new lows saveOffers noticed in this batch go out to every open socket now (one DO call).
+    const live = await flushLive(c.env).catch(() => null);
     const aligned = items.map((_, i) => results[i]).filter(Boolean);
     const usedNow = subreqCapped ? used : await Budget.usedToday(c.env);
-    return { ok: true, accepted: aligned.length, overflowed, skippedForBudget: Math.max(0, tail.length - overflowed), ...(subreqCapped ? { partial: true, reason: 'subrequest_cap' } : {}), used: usedNow, bgCap: Budget.BG_CAP, results: aligned };
+    return { ok: true, accepted: aligned.length, overflowed, skippedForBudget: Math.max(0, tail.length - overflowed), ...(subreqCapped ? { partial: true, reason: 'subrequest_cap' } : {}), ...(live ? { live: live.added } : {}), used: usedNow, bgCap: Budget.BG_CAP, results: aligned };
   });
 
   /** Neon overflow queue status (counts only). */

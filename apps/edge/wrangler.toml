@@ -81,6 +81,15 @@ class_name = "CatalogReplicaDO"
 tag = "fo-v1"
 new_sqlite_classes = ["CatalogReplicaDO"]
 
+# ⚡ «عروض لايف» (src/live): live-deal feed + WebSocket fan-out (hibernation), SQLite class (free plan).
+[[durable_objects.bindings]]
+name = "LIVE_DO"
+class_name = "LiveDealsDO"
+
+[[migrations]]
+tag = "live-v1"
+new_sqlite_classes = ["LiveDealsDO"]
+
 [observability]
 enabled = true
 head_sampling_rate = 1

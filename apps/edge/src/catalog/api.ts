@@ -20,6 +20,7 @@ import { markDirty } from '../failover/dirty';
 import { bump, deltasForCreate, deltasForSave, readCounters, seedCounters } from './counters';
 import { writeOrQueue } from '../failover/tiers';
 import { verifyJwt } from '../util';
+import { noteLive } from '../live/deals';
 
 // biome-ignore lint/suspicious/noExplicitAny: D1 rows.
 type Row = Record<string, any>;
@@ -658,6 +659,11 @@ export async function saveOffers(env: Env, r: Row, offers: Offer[]): Promise<{ c
     return { changed: false };
   }
   aePoint(env, 'obs', [r.id, best.s, 'changed'], [best.p, Number(r.price) || 0]);
+  // ⚡ live deals (2026-12-09): note an observed drop / below-median / new low for the live feed (no I/O here;
+  // the invocation owner flushes once). History-based only — the store's «was» price alone never qualifies.
+  if (live.length && best.p !== Number(r.price)) {
+    try { noteLive({ id: String(r.id), url: best.u, store: best.s, storeAr: storeInfo(best.s).nameAr, title: String(r.title_ar || r.title || ''), image: (r.image as string | null) ?? best.i ?? null, cat: (r.category as string | null) ?? null, price: best.p, prev: Number(r.price) || null, med30, low: Number(r.low) || null, points: pts.length, inStock: true, via: 'edge' }); } catch { /* never fail a write for the live feed */ }
+  }
   let dropPct = r.drop_pct, dropAt = r.drop_at, drop: number | undefined;
   if (r.price && best.p < r.price * 0.995 && live.length && plausibleDrop(Number(r.price), best.p)) {
     dropPct = Math.round(((r.price - best.p) / r.price) * 1000) / 10; dropAt = now; drop = dropPct;

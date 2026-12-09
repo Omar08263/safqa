@@ -1,0 +1,16 @@
+/* ⚡ «عروض لايف» — scoped to .ld-* (isolated from the 3D/visual overhaul). */
+.ld-dot { position: relative; display: inline-block; width: .6rem; height: .6rem; border-radius: 999px; background: #ef4444; }
+.ld-dot::after { content: ''; position: absolute; inset: 0; border-radius: inherit; background: inherit; animation: ld-ping 1.6s cubic-bezier(0, 0, .2, 1) infinite; }
+.ld-dot.is-poll { background: #f59e0b; } .ld-dot.is-off { background: #9ca3af; } .ld-dot.is-off::after { animation: none; }
+@keyframes ld-ping { 75%, 100% { transform: scale(2.4); opacity: 0; } }
+.ld-tile { transition: transform .25s ease, box-shadow .25s ease; }
+.ld-tile.is-arrived { animation: ld-in .9s cubic-bezier(.2, .9, .2, 1.15) both, ld-glow 2.4s ease-out .2s 2; }
+@keyframes ld-in { from { opacity: 0; transform: translateY(-14px) scale(.86) rotate(-2deg); } to { opacity: 1; transform: none; } }
+@keyframes ld-glow { 0% { box-shadow: 0 0 0 0 rgba(239, 68, 68, .55); } 100% { box-shadow: 0 0 0 14px rgba(239, 68, 68, 0); } }
+.ld-new { background: linear-gradient(90deg, #ef4444, #f97316, #ef4444); background-size: 200% 100%; animation: ld-shine 2.2s linear infinite; }
+@keyframes ld-shine { to { background-position: -200% 0; } }
+.ld-toast { animation: ld-toast 4.5s ease both; }
+@keyframes ld-toast { 0% { opacity: 0; transform: translateY(-6px); } 10%, 85% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .ld-dot::after, .ld-tile.is-arrived, .ld-new, .ld-toast { animation: none !important; }
+}
