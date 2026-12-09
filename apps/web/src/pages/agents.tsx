@@ -49,7 +49,7 @@ export function AgentsPage() {
         <h2 className="flex items-center gap-2 text-lg font-bold"><Activity className="h-5 w-5 text-primary" />{tr('سجل نشاط الوكلاء', 'Agent activity log')}</h2>
         <ul className="mt-3 max-h-96 space-y-2 overflow-y-auto">
           {log.slice(0, 60).map((e) => { const a = agentById(e.agentId); return a ? <li key={e.id} className="flex items-center gap-2 text-sm"><AgentAvatar agent={a} size={28} /><span className="font-semibold">{a.name}</span><span className="flex-1 text-muted">{locale === 'ar' ? e.ar : e.en}</span><span className="text-[11px] text-muted">{timeAgo(e.at, locale)}</span></li> : null; })}
-          {log.length === 0 ? <p className="text-sm text-muted">{tr('لسه مفيش نشاط مسجل على الجهاز ده.', 'No activity on this device yet.')}</p> : null}
+          {log.length === 0 ? <li className="text-sm text-muted">{tr('لسه مفيش نشاط مسجل على الجهاز ده.', 'No activity on this device yet.')}</li> : null}
         </ul>
       </Card>
     </div>

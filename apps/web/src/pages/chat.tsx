@@ -122,7 +122,7 @@ export function ChatPage({ dm }: { dm?: string }) {
             {isDm ? <><MemberAvatar m={peer} size={36} /><div><MemberName m={peer} /><p className="flex items-center gap-1 text-[11px] text-muted"><Lock className="h-3 w-3" />{tr('رسالة خاصة · محفوظة على جهازك', 'Private · stored on this device')}</p></div></> : <><Hash className="h-5 w-5 text-primary" /><div><p className="font-bold">{roomDef ? (locale === 'ar' ? roomDef.name : roomDef.nameEn) : ''}</p><p className="text-[11px] text-muted">{roomDef?.topic}</p></div></>}
             {responder ? <span className="ms-auto flex items-center gap-2 text-xs"><AgentAvatar agent={responder} mood={moodOf(responder, quietSignals)} size={30} /><span><span className="font-semibold">{responder.name}</span><span className="block text-[11px]" style={{ color: statusLabel[statusOf(responder, quietSignals)][2] }}>● {tr(statusLabel[statusOf(responder, quietSignals)][0], statusLabel[statusOf(responder, quietSignals)][1])}</span></span></span> : null}
           </header>
-          <div className="flex-1 space-y-3 overflow-y-auto p-4">
+          <div className="flex-1 space-y-3 overflow-y-auto p-4" role="log" aria-live="polite" tabIndex={0}>
             {msgs.map((m) => {
               const a = state.members[m.authorId];
               const mine = m.authorId === meId;

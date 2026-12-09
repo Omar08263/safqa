@@ -134,7 +134,7 @@ function Chat({ linked, onErr }: { linked: boolean; onErr: (e: unknown) => strin
       </div>
       <Card className="flex h-[65vh] flex-col">
         {host ? <p className="t-meta mb-2"><Bot className="me-1 inline h-4 w-4" />{tr(`مضيف الغرفة وكيل ذكاء اصطناعي (@${host}) — اسأل بعلامة ؟ أو اكتب @اسم_الوكيل`, `The room host is an AI agent (@${host}) — ask with ? or mention @agent`)}</p> : null}
-        <div ref={box} className="flex-1 space-y-3 overflow-y-auto pe-1">
+        <div ref={box} className="flex-1 space-y-3 overflow-y-auto pe-1" role="log" aria-live="polite" tabIndex={0}>
           {msgs.map((m) => (
             <div key={m.id} className={`rounded-2xl p-3 ${m.ai ? 'border border-sky-500/30 bg-sky-500/5' : 'bg-black/5 dark:bg-white/5'}`}>
               <div className="flex items-center gap-2 text-sm"><Name a={authors[m.authorId]} /><span className="t-meta">{new Date(m.at).toLocaleTimeString('ar-EG', { hour: 'numeric', minute: '2-digit' })}</span></div>
