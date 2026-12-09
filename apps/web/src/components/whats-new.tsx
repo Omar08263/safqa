@@ -235,7 +235,7 @@ export function WhatsNewPage() {
           <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
             {r.slides.map((s) => (
               <div key={s.id} className="magnetic overflow-hidden rounded-2xl bg-accent">
-                {s.image ? <img src={`${import.meta.env.BASE_URL}${s.image}`} alt="" loading="lazy" className="aspect-[4/3] w-full object-cover" /> : <div className="aspect-[4/3] w-full overflow-hidden"><ArtHero color={s.color ?? r.accent} emoji={s.emoji} accent={r.accent} /></div>}
+                {s.image ? <img src={`${import.meta.env.BASE_URL}${s.image}`} alt="" loading="lazy" className="aspect-[4/3] w-full object-cover" /> : <div className="relative aspect-[4/3] w-full overflow-hidden"><ArtHero color={s.color ?? r.accent} emoji={s.emoji} accent={r.accent} /></div>}
                 <p className="p-2 text-sm font-bold">{s.emoji} {s.title}</p>
               </div>
             ))}
