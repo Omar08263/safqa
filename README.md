@@ -15,8 +15,8 @@
 </p>
 
 <p>
-<a href="https://safqaeg.pages.dev"><img alt="Open Safqa" src="https://img.shields.io/badge/%F0%9F%94%A5%20%D8%A7%D9%81%D8%AA%D8%AD%20%D8%B5%D9%81%D9%82%D8%A9-safqaeg.pages.dev-f0b429?style=for-the-badge&labelColor=0A0908"></a>
-<a href="https://safqa-admin.pages.dev"><img alt="Open the Hub" src="https://img.shields.io/badge/%F0%9F%A7%AD%20Safqa%20Hub-safqa--admin.pages.dev-c9840a?style=for-the-badge&labelColor=0A0908"></a>
+<a href="https://safqaeg.pages.dev"><img alt="Open Safqa" src="https://img.shields.io/badge/Open%20Safqa-safqaeg.pages.dev-f0b429?style=for-the-badge&labelColor=0A0908"></a>
+<a href="https://safqa-admin.pages.dev"><img alt="Open the Hub" src="https://img.shields.io/badge/Safqa%20Hub-safqa--admin.pages.dev-c9840a?style=for-the-badge&labelColor=0A0908"></a>
 <a href="https://github.com/Omar08263/safqa/releases/download/v6.0.0/safqa.apk"><img alt="Android app" src="https://img.shields.io/badge/Android-app%20v6.0.0-3DDC84?style=for-the-badge&labelColor=0A0908&logo=android&logoColor=3DDC84"></a>
 <a href="https://github.com/Omar08263/safqa/releases/download/hub-v2.0.0/safqa-hub.apk"><img alt="Hub app" src="https://img.shields.io/badge/Android-Hub%20v2.0.0-3DDC84?style=for-the-badge&labelColor=0A0908&logo=android&logoColor=3DDC84"></a>
 </p>
@@ -57,10 +57,10 @@
 </div>
 
 <table align="center"><tr>
-<td align="center" width="34%"><img src="docs/screenshots/tour.gif" alt="جولة: أحسن الصفقات، رسم السعر، فريق التشغيل في الـHub، شاشة الجديد" width="260"><br><sub>جولة متحركة: العروض ← رسم السعر ← الـHub ← «الجديد»</sub></td>
-<td align="center" width="22%"><img src="docs/screenshots/v6/best-deals-after.webp" alt="أحسن الصفقات بقت في أول شاشة" width="200"><br><sub>🔥 أحسن الصفقات في أول شاشة</sub></td>
-<td align="center" width="22%"><img src="docs/screenshots/v6/price-chart.webp" alt="رسم تاريخ السعر الحقيقي" width="200"><br><sub>📉 تاريخ السعر الحقيقي</sub></td>
-<td align="center" width="22%"><img src="docs/screenshots/v6/hub-ops-team.webp" alt="فريق التشغيل في الـHub" width="200"><br><sub>🛠️ فريق التشغيل (Hub)</sub></td>
+<td align="center" width="25%"><img src="docs/screenshots/tour.gif" alt="جولة: أحسن الصفقات، رسم السعر، فريق التشغيل في الـHub، شاشة الجديد" width="100%"><br><sub>🎞️ جولة متحركة</sub></td>
+<td align="center" width="25%"><img src="docs/screenshots/v6/best-deals-after.webp" alt="أحسن الصفقات بقت في أول شاشة" width="100%"><br><sub>🔥 أحسن الصفقات في أول شاشة</sub></td>
+<td align="center" width="25%"><img src="docs/screenshots/v6/price-chart.webp" alt="رسم تاريخ السعر الحقيقي" width="100%"><br><sub>📉 تاريخ السعر الحقيقي</sub></td>
+<td align="center" width="25%"><img src="docs/screenshots/v6/hub-ops-team.webp" alt="فريق التشغيل في الـHub" width="100%"><br><sub>🛠️ فريق التشغيل (Hub)</sub></td>
 </tr></table>
 
 <div dir="rtl" align="right">
