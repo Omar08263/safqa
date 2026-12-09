@@ -207,14 +207,6 @@ async function deleteAccount(env: Env, id: string): Promise<void> {
   for (const t of ['notif_prefs', 'follows']) await env.DB.prepare(`DELETE FROM ${t} WHERE user_id=?`).bind(id).run().catch(() => undefined);
 }
 
-/** One-off (2026-12-09, owner's order): remove the throw-away accounts the auth audit created on the live site.
- *  Matches ONLY authtest+…@mail.grokbot.com with the audit names; harmless no-op once none are left. */
-async function purgeAuthTestUsers(env: Env): Promise<number> {
-  const rows = (await env.DB.prepare("SELECT id FROM users WHERE email LIKE 'authtest+%@mail.grokbot.com' AND name IN ('audit session test','audit reuse','جلسة اختبار') LIMIT 50").all<{ id: string }>()).results;
-  for (const r of rows) await deleteAccount(env, r.id);
-  return rows.length;
-}
-
 // ---------------- watchlist / alerts / settings (synced) ----------------
 async function cardOf(env: Env, id: string) {
   if (/^p[0-9a-f]{20}$/.test(id)) { const r = await env.DB.prepare('SELECT * FROM catalog WHERE id=?').bind(id).first<Record<string, any>>(); return r ? V5.toCard(r) : null; }
@@ -1000,7 +992,6 @@ export default {
       // light invocation — the brain's own tick uses most of its 50 subrequests on Turso queries.
       Budget.setJob('ops'); await opsTick(env).catch((e) => console.log('ops', String(e)));
       // Mobile-app snapshot (/api/v2/snapshot): rebuilt from the live catalog every 6 h (KV-gated; other ticks cost one KV read).
-      await step('purge-audit-users', 4, () => purgeAuthTestUsers(env).then((n) => { if (n) console.log('purged audit test users', n); }).catch((e) => console.log('purge', String(e).slice(0, 120))));
       Budget.setJob('snapshot'); await step('snapshot', 24, () => maybeRebuildSnapshot(env).catch((e) => console.log('snapshot', String(e).slice(0, 200))));
       await Budget.flush(env, true);
       console.log(subreqSummary('cron-ops'));
