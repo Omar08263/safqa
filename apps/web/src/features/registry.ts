@@ -1,9 +1,9 @@
 import type { LucideIcon } from 'lucide-react';
 import {
-  Accessibility, Activity, ArrowUp, Award, BadgePercent, BarChart3, Bell, BellRing, Bookmark, Bot, BookOpen, Calculator, CalendarClock, CalendarPlus,
+  Accessibility, Activity, ArrowUp, Award, BadgePercent, BarChart3, Bell, BellRing, Bookmark, Bot, BookOpen, CalendarClock, CalendarPlus,
   Camera, ChartLine, ChartNoAxesColumn, CheckCheck, Clock, Coins, Command, Contrast, Copy, Crown, Database, Download, Eye, EyeOff, FileSpreadsheet,
   Fingerprint, Flame, Gauge, Gift, GitCompare, Globe, Hourglass, KeyRound, Keyboard, Landmark, Languages, LayoutDashboard, LayoutGrid, Layers, Lightbulb,
-  LogIn, LogOut, Mail, MessagesSquare, Mic, MonitorSmartphone, MoonStar, MousePointerClick, Navigation, Palette, PartyPopper, Percent, PiggyBank,
+  LogIn, LogOut, MessagesSquare, Mic, MonitorSmartphone, MoonStar, MousePointerClick, Navigation, Palette, PartyPopper, Percent, PiggyBank,
   Printer, QrCode, Radar, Ruler, Scale, ScanSearch, Search, Share2, ShieldAlert, ShieldCheck, Shuffle, Sparkles, SquareStack, Store, Target, Timer,
   Trash2, TrendingDown, Trophy, Truck, Type, Underline, UserCircle, UserPlus, Wallet, WifiOff, Zap, ListOrdered, Rows3, Move, SlidersHorizontal, Repeat,
 } from 'lucide-react';

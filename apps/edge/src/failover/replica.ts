@@ -16,7 +16,7 @@ import type { Env } from '../util';
 import { parseJ } from '../util';
 import { CARD_COLS, observe, productView, submitLink, toCard, tursoEmptyFallback, vote } from '../catalog/api';
 import { normAr } from '../catalog/core';
-import { diversifyByStore, SHARD_STORES, shardMeta, shardProduct, shardSearch, tursoSearchRows, unionProductRows } from '../catalog/shard';
+import { diversifyByStore, SHARD_STORES, shardMeta, shardProduct, shardSearch, unionProductRows } from '../catalog/shard';
 import * as amazon from '../catalog/amazon';
 import * as M from './memquery';
 import { takeDirty } from './dirty';

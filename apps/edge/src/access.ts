@@ -9,7 +9,7 @@
 // can enforce revocation on the next boot. A revoked code never grants a new JWT.
 import { JUDGE_MAX_TOKENS, JUDGE_SYS, LOCAL_YES, SPOKEN_MAX_TOKENS, bump, codePrefix, countOf, doormanSys, ipKey, loadCfg, looksLikeInjection, newCode, normalizeCode, parseScore, pickBrain, pickFresh, secsToCairoMidnight, stat, stripVerdictHint, takeCode } from './gate';
 import { expelFields, expelMode, fpValid, getFlag, logDemon, looksLikeHack, recordViolation } from './abuse';
-import { POINTS_TARGET, addPoints, choosePath, clearPathLock, countGuardMessage, isGuardPath, listIdentities, markPathUsed, pointsForScore, refundGuardMessage, resolveIdentity, spendPointsForGrant, touchIdentity } from './identity';
+import { POINTS_TARGET, addPoints, choosePath, clearPathLock, countGuardMessage, isGuardPath, markPathUsed, pointsForScore, refundGuardMessage, spendPointsForGrant, touchIdentity } from './identity';
 import { summonDemon } from './demon';
 import { villainLine } from './guard-lines';
 import { cairoDay, fail, hmacHex, readJson, signJwt, uid, verifyJwt, type Env } from './util';

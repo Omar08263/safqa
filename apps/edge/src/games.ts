@@ -8,12 +8,12 @@ import { hostLine, villainLine } from './guard-lines';
 import { summonDemon, type DemonSummon } from './demon';
 import {
   expelMode, fpValid, getAbuseStats, getFlag, listAbuse, logDemon, expelFields, restrictionOf,
-  recordViolation, reviewAbuse, wheelRigged, type Flag,
+  recordViolation, reviewAbuse, wheelRigged, 
 } from './abuse';
 import { codeHash } from './access';
 import { bump, codePrefix, countOf, ipKey, newCode } from './gate';
 import { POINTS_TARGET, addPoints, listIdentities, markPathUsed, pointsForGame, resolveIdentity, spendPointsForGrant, touchIdentity, type GuardPath, type Identity } from './identity';
-import { normalizeAnswer, riddleById, riddleMatches, riddleOfDay } from './riddles';
+import { riddleById, riddleMatches, riddleOfDay } from './riddles';
 import { cairoDay, fail, readJson, signJwt, uid, type Env } from './util';
 
 type Ctx = { env: Env; req: Request; url: URL; p: string[] };

@@ -1,8 +1,8 @@
 import {
   BadgeCheck,
   Upload,
-  Award, BarChart3, Bell, Bot, CalendarDays, Calculator, Gift, GitCompare, HeartHandshake, HelpCircle, Home, LayoutDashboard,
-  LayoutGrid, Layers, Map, Brain, ScanLine, Mic, Hourglass, Globe2, PartyPopper, Crown, Flame, Tag, TrendingDown, Link2, Database, Lightbulb, Send, MessagesSquare, Users, Radar, Wrench, Smartphone, ShieldCheck, Cpu, PiggyBank, Search, Settings, Sparkles, Store, UserCircle, Eye, Trophy, CalendarRange, Heart, Newspaper,
+  Award, BarChart3, Bell, Bot, CalendarDays, Gift, GitCompare, HeartHandshake, HelpCircle, Home, LayoutDashboard,
+  LayoutGrid, Layers, Map, Brain, ScanLine, Mic, PartyPopper, Crown, Flame, Tag, TrendingDown, Link2, Database, Lightbulb, Send, MessagesSquare, Users, Radar, Wrench, Smartphone, ShieldCheck, Cpu, PiggyBank, Search, Settings, Store, UserCircle, Eye, Trophy, CalendarRange, Heart, Newspaper,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 

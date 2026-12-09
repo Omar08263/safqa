@@ -4,7 +4,7 @@
 // never ban by themselves (bans come from the deterministic strike ledger) and never file
 // an issue on their own — drafts go to the brain, which waits for the owner.
 // Budget: rules first; at most ONE Workers AI call per agent run and SEC_AI_DAILY per day total.
-import { llm, extractJson } from '../ai';
+import { llm, } from '../ai';
 import type { Env } from '../util';
 import { liveView, type FeedItem, type Offender } from './defense';
 

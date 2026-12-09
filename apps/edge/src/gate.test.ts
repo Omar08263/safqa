@@ -29,7 +29,7 @@ describe('gate', () => {
   });
 });
 
-import { codePrefix, DEFAULT_CFG, doormanSys, parseCfg, parseScore, pickFresh, SAFETY_RULES, stripVerdictHint } from './gate';
+import { codePrefix, doormanSys, parseCfg, parseScore, pickFresh, SAFETY_RULES, stripVerdictHint } from './gate';
 
 describe('gate config', () => {
   it('clamps and defaults comfortably', () => {

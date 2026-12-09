@@ -55,7 +55,7 @@ import { purgeGuardData } from './abuse';
 import * as SecAgents from './security/agents';
 import * as D1G from './infra/d1guard';
 import { open as openField } from './security/crypto';
-import { cairoDay, type Env, fail, HttpError, json, nowIso, parseJ, rateLimit, readJson, str, timingSafeEqual, uid, b64 } from './util';
+import { cairoDay, type Env, fail, HttpError, json, nowIso, parseJ, rateLimit, readJson, str, timingSafeEqual, uid, } from './util';
 
 type Ctx = { req: Request; env: Env; url: URL; p: string[]; exec: ExecutionContext };
 type H = (c: Ctx) => Promise<unknown> | unknown;

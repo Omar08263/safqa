@@ -6,7 +6,7 @@ import { PageHeader, Skeleton } from '../fx/fx';
 import { useTr } from '../lib/tr';
 import { usePrefs } from '../lib/prefs';
 import { num, normalizeStatus } from '../lib/status-guards';
-import type { StatusCheck, D1Budget, StatusSummary } from '../lib/status-guards';
+import type { StatusCheck, StatusSummary } from '../lib/status-guards';
 
 export const STATUS_URL = 'https://raw.githubusercontent.com/Omar08263/safqa/status-data/status/summary.json';
 /** GitHub Actions data first (when the pulse workflow runs), else the Worker-cron monitor. */

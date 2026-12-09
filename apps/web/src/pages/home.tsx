@@ -14,7 +14,6 @@ import { useHomeDeals, useV5Meta } from '../lib/v5';
 import { PriceFreshness } from '../components/price-freshness';
 import { Button } from '../components/ui/button';
 import { features } from '../features/registry';
-import { ProductThumb } from '../features/visuals';
 import { CountUp, Reveal, Spotlight } from '../fx/fx';
 import { track } from '../lib/activity';
 import { greeting, useDevice } from '../lib/device';
