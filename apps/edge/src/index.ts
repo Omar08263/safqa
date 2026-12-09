@@ -1050,9 +1050,10 @@ export default {
       await step('events', 6, () => eventsTick(env, d.getTime()).catch((e) => console.log('events', String(e))));
       const bgOk = await D1G.backgroundAllowed(env);
       // Phase C: Neon overflow trickle-replay — runs FIRST after the bg gate (2026-12-04): late placement starved it.
-      if (bgOk) await step('overflow', 8, () => Hunter.drainOverflow(env, 4).catch((e) => console.log('overflow drain', String(e))));
+      const evenSlot = Math.floor(d.getUTCMinutes() / 10) % 2 === 0; // autopilot (~33 fetches) and the overflow drain (~15) alternate ticks so catfix / home-deals / recrawl / org stop being starved by the 50-subrequest cap
+      if (bgOk && !evenSlot) await step('overflow', 8, () => Hunter.drainOverflow(env, 4).catch((e) => console.log('overflow drain', String(e))));
       await step('d1alert', 3, () => D1G.alertIfNeeded(env, notifyOwner).catch((e) => console.log('d1guard alert', String(e))));
-      if (bgOk) await step('autopilot', 10, () => autopilotTick(env, d).catch((e) => console.log('autopilot', String(e))));
+      if (bgOk && evenSlot) await step('autopilot', 10, () => autopilotTick(env, d).catch((e) => console.log('autopilot', String(e))));
       // Homepage real-deals snapshot (2026-12-06): rebuild at most every ~14 min (KV-gated inside).
       if (bgOk) await step('catfix', 5, () => categoryPass(env).then((r) => { if (r) console.log('catfix', JSON.stringify(r)); }).catch((e) => console.log('catfix', String(e).slice(0, 160))));
       if (bgOk) await step('home-deals', 8, () => maybeBuildHomeDeals(env).catch((e) => console.log('home-deals', String(e))));
