@@ -23,6 +23,7 @@ import type { Env } from '../util';
 import { nowIso, parseJ } from '../util';
 import { isTursoPrimary } from '../infra/tursodb';
 import { CARD_COLS, MAX_SANE_PRICE, storeInfo, toCard } from './api';
+import { type DropRow, rankTop, type TopDeal } from './deal-rank';
 
 // biome-ignore lint/suspicious/noExplicitAny: D1/Turso rows.
 type Row = Record<string, any>;
@@ -33,7 +34,9 @@ export interface HomeDeals {
   best: HomeCard[];
   drops: HomeDrop[];
   newest: HomeCard[];
-  stats: { maxDiscountPct: number | null; eligible: number };
+  /** Ranked «أحسن الصفقات» (deal-rank.ts): observed evidence first, fresh only, slim for first paint. */
+  top?: TopDeal[];
+  stats: { maxDiscountPct: number | null; eligible: number; verified?: number; candidates?: number };
 }
 
 export const HOME_DEALS_KEY = 'home:deals:v1';
@@ -119,11 +122,19 @@ export async function buildHomeDeals(env: Env): Promise<HomeDeals> {
   const maxDiscountPct = best.length ? realDiscountPct(best[0]!.bestOffer.priceEgp, best[0]!.bestOffer.listPriceEgp) : null;
 
   // (ب) Biggest real drops in the last 24 h (drops table, drops_at index range).
-  const since = new Date(Date.now() - 86400_000).toISOString();
-  const dropRows = (await env.DB.prepare('SELECT product_id, store, old, new, pct, at FROM drops WHERE at > ? ORDER BY pct DESC LIMIT 120').bind(since).all<Row>()).results;
+  // 48 h window feeds the ranked «top»; the «drops» section below still shows only the last 24 h.
+  const since = new Date(Date.now() - 2 * 86400_000).toISOString();
+  const since24 = Date.now() - 86400_000;
+  const dropRows = (await env.DB.prepare('SELECT product_id, store, old, new, pct, at FROM drops WHERE at > ? ORDER BY pct DESC LIMIT 200').bind(since).all<Row>()).results;
   const dropByProduct = new Map<string, Row>();
-  for (const r of dropRows) { const id = String(r.product_id); if (!dropByProduct.has(id)) dropByProduct.set(id, r); }
-  const dropCards = await cardsByIds(env, [...dropByProduct.keys()]);
+  const dropRank = new Map<string, DropRow>();
+  for (const r of dropRows) {
+    const id = String(r.product_id);
+    if (!dropRank.has(id)) dropRank.set(id, { store: String(r.store ?? ''), old: Number(r.old), new: Number(r.new), pct: Number(r.pct), at: String(r.at) });
+    if (!dropByProduct.has(id) && Date.parse(String(r.at)) > since24) dropByProduct.set(id, r);
+  }
+  const dropCards = await cardsByIds(env, [...dropRank.keys()].filter((id) => !poolCards.has(id)));
+  for (const [id, c] of poolCards) if (dropRank.has(id)) dropCards.set(id, c);
   const drops: HomeDrop[] = [];
   for (const [id, r] of dropByProduct) {
     const card = dropCards.get(id);
@@ -140,7 +151,10 @@ export async function buildHomeDeals(env: Env): Promise<HomeDeals> {
   const newCards = await cardsByIds(env, newIds);
   const newest = newIds.map((id) => newCards.get(id)).filter((c): c is HomeCard => Boolean(c)).filter((c) => saneCard(c) && c.image).slice(0, 6);
 
-  const payload: HomeDeals = { at: nowIso(), best, drops, newest, stats: { maxDiscountPct, eligible: eligible.length } };
+  const candidates = [...poolCards.values(), ...dropCards.values()];
+  const top = rankTop(candidates, dropRank, 12, 3);
+  const verified = top.filter((d) => d.proof !== 'claimed').length;
+  const payload: HomeDeals = { at: nowIso(), best, drops, newest, top, stats: { maxDiscountPct, eligible: eligible.length, verified, candidates: candidates.length } };
   await env.KV.put(HOME_DEALS_KEY, JSON.stringify(payload));
   return payload;
 }
@@ -167,4 +181,10 @@ export async function maybeBuildHomeDeals(env: Env): Promise<boolean> {
   if (cur?.at && Date.now() - Date.parse(cur.at) < BUILD_EVERY_MS) return false;
   await buildHomeDeals(env);
   return true;
+}
+
+/** Slim first-paint payload for the homepage hero strip (~3 KB gz): ranked top deals only. */
+export async function getHomeTop(env: Env): Promise<{ at: string | null; top: TopDeal[]; stats: HomeDeals['stats'] }> {
+  const d = await getHomeDeals(env);
+  return { at: d.at, top: d.top ?? [], stats: d.stats };
 }

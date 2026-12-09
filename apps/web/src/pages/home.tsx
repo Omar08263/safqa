@@ -1,7 +1,7 @@
 import { formatEGP, localized } from '@safqa/shared';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
-import { ArrowLeft, ArrowRight, BadgeCheck, Bell, Bot, CalendarDays, Calculator, GitCompare, Layers, Medal, PiggyBank, Search, ShieldAlert, Sparkles, TrendingDown } from 'lucide-react';
+import { ArrowLeft, ArrowRight, BadgeCheck, Bell, Bot, CalendarDays, Calculator, GitCompare, Layers, PiggyBank, Search, ShieldAlert, Sparkles, TrendingDown } from 'lucide-react';
 import { FormEvent, useRef } from 'react';
 import { useAutoScroll } from '../design/marquee';
 import { DealCard, StateMessage } from '../components/bits';
@@ -9,6 +9,7 @@ import { Countdown } from '../components/countdown';
 import { HomeV5 } from '../components/home-v5';
 import { SimpleHome } from '../f30/simple-home';
 import { FeaturedDeals } from '../components/featured-deals';
+import { TopDeals } from '../components/top-deals';
 import { CardGrid, V5DealCard } from '../components/v5';
 import { useHomeDeals, useV5Meta } from '../lib/v5';
 import { PriceFreshness } from '../components/price-freshness';
@@ -44,8 +45,6 @@ export function HomePage() {
     const s = String(p.titleAr || p.titleEn || '').trim();
     return s.length >= 10 && s.split(/\s+/).length >= 2;
   };
-  const cleanBest = (hd?.best ?? []).filter(hasRealTitle);
-  const top = (cleanBest.length ? cleanBest : (hd?.best ?? [])).slice(0, 3);
   const dropItems = hd?.drops ?? [];
   const newest = (hd?.newest ?? []).filter(hasRealTitle);
   const tickerItems = [...new Map([...(hd?.best ?? []), ...dropItems.map((d) => d.card), ...newest].map((p) => [p.id, p])).values()];
@@ -74,6 +73,8 @@ export function HomePage() {
   return (
     <div className="space-y-16">
       <SimpleHome />
+      {/* BEST DEALS FIRST (2026-12-09): ranked by real evidence on the edge, first thing on the page */}
+      <TopDeals />
       {/* HERO */}
       <section className="bleed relative -mt-8 overflow-hidden px-4 pb-6 pt-10 sm:pt-16">
         <div className="mesh" aria-hidden="true" />
@@ -163,21 +164,6 @@ export function HomePage() {
           </Reveal>
         ))}
       </section>
-
-      {/* TOP 3 — biggest proven real discounts (price <= own 30-day median) */}
-      {top.length ? (
-        <section>
-          <SectionTitle icon={<Medal className="h-5 w-5" />} title={tr('أحسن 3 صفقات النهارده', "Today's top 3 deals")} to="/hot" more={tr('كل الصفقات', 'All deals')} />
-          <div className="deal-grid">
-            {top.map((p, i) => (
-              <Reveal key={p.id} delay={i * 100} className="relative">
-                <span className="absolute -top-3 start-4 z-20 grid h-9 w-9 place-items-center rounded-full text-lg shadow-lg" style={{ background: ['#f0b429', '#cbd5e1', '#d4935a'][i] }}>{i + 1}</span>
-                <V5DealCard product={p} index={i} />
-              </Reveal>
-            ))}
-          </div>
-        </section>
-      ) : null}
 
       {/* CALENDAR COUNTDOWN */}
       {next ? (

@@ -12,7 +12,8 @@ import * as amazon from './amazon';
 import * as amz from './amazon-page';
 import { aiExtract, healedSelector } from './ingest';
 import { dealDna, fakeDiscount, seasonAdvice } from './insights';
-import { getHomeDeals } from './home-deals';
+import { getHomeDeals, getHomeTop } from './home-deals';
+import { cleanPoints, plausibleDrop } from './price-sanity';
 import { diversifyByStore, enrichHot, mergeCardRows, mirrorProductToTurso, SHARD_STORES, shardMeta, shardProduct, shardSearch, tursoCards, tursoCatCounts, tursoCounts, tursoLikeSearch, tursoProductRow, tursoReadMode, tursoSearchRows, tursoStoreCounts, unionProductRows } from './shard';
 import { d1BackupMirror, isTursoPrimary } from '../infra/tursodb';
 import { markDirty } from '../failover/dirty';
@@ -641,10 +642,11 @@ export async function saveOffers(env: Env, r: Row, offers: Offer[]): Promise<{ c
   const pool = live.length ? live : offers.filter((o) => o.src !== 'user');
   if (!pool.length) return { changed: false };
   const best = pool.reduce((a, b) => (b.p < a.p ? b : a));
-  const pts = offers.filter((o) => o.src !== 'user').flatMap((o) => o.h.map(([, v]) => v));
+  // 2026-12-09: sentinel prices (1,000,000+) and ×20 mis-scales are dropped before low/med30 (price-sanity.ts).
+  const pts = cleanPoints(offers.filter((o) => o.src !== 'user').flatMap((o) => o.h.map(([, v]) => v)), best.p);
   const low = Math.min(best.p, ...pts);
   const since = Math.floor(Date.now() / 60000) - 30 * 1440;
-  const recent = offers.flatMap((o) => o.h.filter(([t]) => t >= since).map(([, v]) => v)).sort((a, b) => a - b);
+  const recent = cleanPoints(offers.flatMap((o) => o.h.filter(([t]) => t >= since).map(([, v]) => v)), best.p).sort((a, b) => a - b);
   const med30 = recent.length ? recent[Math.floor(recent.length / 2)]! : best.p;
   const now = nowIso();
   // Write budget: if nothing a user can see changed, only stamp checked_at (1 row, unindexed column)
@@ -657,7 +659,7 @@ export async function saveOffers(env: Env, r: Row, offers: Offer[]): Promise<{ c
   }
   aePoint(env, 'obs', [r.id, best.s, 'changed'], [best.p, Number(r.price) || 0]);
   let dropPct = r.drop_pct, dropAt = r.drop_at, drop: number | undefined;
-  if (r.price && best.p < r.price * 0.995 && live.length) {
+  if (r.price && best.p < r.price * 0.995 && live.length && plausibleDrop(Number(r.price), best.p)) {
     dropPct = Math.round(((r.price - best.p) / r.price) * 1000) / 10; dropAt = now; drop = dropPct;
     // Audit B-17: two concurrent writers can both observe the same drop against a
     // stale r.price and double-insert drops/alerts. Re-read the live best price:
@@ -1119,6 +1121,8 @@ export function register(on: On, authenticate: (env: Env, req: Request) => Promi
   // so the homepage v4 sections show live catalog deals instead of the frozen 2026-11-18
   // demo snapshot. Edge-cached 60 s; the KV payload itself is the freshness bound.
   on('GET', '/api/v5/home-deals', (c) => cached(c.req, 60, () => getHomeDeals(c.env), c.exec));
+  // 2026-12-09: slim ranked top deals for the homepage first paint (fetched from <head> by appearance.js).
+  on('GET', '/api/v5/home-top', (c) => cached(c.req, 60, () => getHomeTop(c.env), c.exec, 240));
   // 2026-12-03 (D1 read-quota fix): product page edge-cached 90 s (was uncached — every view
   // cost a full-row read + similar scan + war count). 404s throw before caching; error
   // bodies are never cached (see cached()). The web client refetches every 60 s, so a

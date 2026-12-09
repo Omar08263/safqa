@@ -119,3 +119,14 @@
     apply: apply, setFont: setFont, setSkin: setSkin, setDesign: setDesign, setMode: setMode, loadFont: loadFont, loadDesign: loadDesign
   };
 })(window);
+
+// 2026-12-09 (best deals first + fastest): on the homepage, start the slim ranked «أحسن الصفقات»
+// request from <head> so it downloads in parallel with the app bundle (src/lib/home-top.ts picks it up).
+(function (w) {
+  try {
+    if (w.location.pathname !== '/' || !w.fetch) return;
+    w.__sfqTop = fetch('https://safqa-api.safqaeg.workers.dev/api/v5/home-top', { credentials: 'omit' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .catch(function () { return null; });
+  } catch (e) {}
+})(window);

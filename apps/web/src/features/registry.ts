@@ -39,7 +39,7 @@ export const features: Feature[] = [
   f('discover', LayoutGrid, 'تصفّح الأقسام', 'Category browsing', 'كل قسم بعدد منتجاته وأرخص سعر ومتوسط التقييم.', 'Each category with product count, lowest price and average score.', '/categories'),
   f('discover', Shuffle, 'فاجئني بصفقة', 'Surprise me', 'من لوحة الأوامر: افتح منتج عشوائي واكتشف صفقة جديدة.', 'From the palette: open a random product and discover a deal.', '/'),
   f('discover', Repeat, 'شريط الأسعار المتحرك', 'Live price ticker', 'شريط في الرئيسية بكل الأسعار ونسبة الخصم، يقف لما تقف عليه.', 'Home-page ticker of every price and discount; pauses on hover.', '/'),
-  f('discover', Crown, 'أحسن 3 صفقات النهارده', "Today's top 3", 'ترتيب بالميداليات لأعلى تقييمات.', 'Medal-ranked top deal scores.', '/'),
+  f('discover', Crown, 'أحسن الصفقات دلوقتي', 'Best deals right now', 'أول حاجة في الرئيسية: مرتبة بالدليل — نزول سعر حقيقي، أقل من متوسط 30 يوم، وبعدها الخصم المعلن.', 'First on Home, ranked by evidence: real drops, below 30-day median, then store claims.', '/'),
   f('discover', Eye, 'شفته مؤخرًا', 'Recently viewed', 'آخر المنتجات اللي فتحتها في الرئيسية ولوحة التحكم، وتقدر تمسح السجل.', 'Your last opened products on home and dashboard, with clear history.', '/dashboard'),
   f('discover', Navigation, 'مسار التنقل', 'Breadcrumbs', 'في صفحة المنتج: الرئيسية ← الأقسام ← القسم.', 'On product pages: Home → Categories → category.', '/categories'),
   // intel

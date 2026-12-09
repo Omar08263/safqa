@@ -84,7 +84,7 @@ function fakeEnv() {
         bind(...args: unknown[]) { (this as { args?: unknown[] }).args = args; return this; },
         async all() {
           if (sql.includes('FROM offers INDEXED BY')) return { results: [{ product_id: 'p00000000000000000002' }, { product_id: 'p00000000000000000001' }, { product_id: 'p00000000000000000003' }] };
-          if (sql.includes('FROM drops')) return { results: [{ product_id: 'p00000000000000000001', store: 'noon', old: 1000, new: 800, pct: 20, at: '2026-12-06T00:00:00Z' }] };
+          if (sql.includes('FROM drops')) return { results: [{ product_id: 'p00000000000000000001', store: 'noon', old: 1000, new: 800, pct: 20, at: new Date(Date.now() - 3_600_000).toISOString() }] };
           if (sql.includes('FROM products ORDER BY first_seen')) return { results: [{ id: 'p00000000000000000003' }, { id: 'p00000000000000000001' }] };
           if (sql.includes('FROM catalog WHERE id IN')) {
             const ids = ((this as { args?: unknown[] }).args ?? []) as string[];
