@@ -13,6 +13,7 @@ import { usePrefs } from '../lib/prefs';
 import { scheduleDesignHydrate } from '../lib/design-sync';
 import { useSession } from '../lib/session';
 import { useTr } from '../lib/tr';
+import { BASE_TITLE, titleFor } from '../lib/page-title';
 import { useQuery } from '@tanstack/react-query';
 import { CompareTray, InstallButton, OfflineBanner } from './chrome';
 import { BottomNav, NavRail } from './bottom-nav';
@@ -49,6 +50,12 @@ export function Shell({ children }: { children: ReactNode }) {
   const { user, logout, client } = useSession();
   const navigate = useNavigate();
   const path = useRouterState({ select: (state) => state.location.pathname });
+  // One <title> per route (pages that set their own — product, news, roadmap — are not in the table).
+  useEffect(() => {
+    const t = titleFor(path, locale === 'ar');
+    if (t) document.title = t;
+    else if (path === '/') document.title = BASE_TITLE;
+  }, [path, locale]);
   const firstPath = useRef(path);
   // Each section has its own hue (packages/brand/tokens.json → data-section on <html>).
   useEffect(() => {

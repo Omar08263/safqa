@@ -6,8 +6,8 @@ import { useInstall } from '../components/chrome';
 import { TelegramFollowButton } from '../components/telegram-follow';
 import { Card, confetti, Reveal, useToast } from '../fx/fx';
 import { APK_URL, isStandalone, platform, RELEASES_URL, SITE_URL } from '../lib/app-links';
-import { useCatalog } from '../lib/catalog';
-import { useMediaMap } from '../lib/media';
+import { imgSrc } from '../lib/early';
+import { useHomeDeals } from '../lib/v5';
 import { useTr } from '../lib/tr';
 
 interface Release { tag_name: string; published_at: string; html_url: string; assets: { name: string; size: number; download_count: number; browser_download_url: string }[] }
@@ -39,9 +39,9 @@ export function AppPage() {
   const [qrTarget, setQrTarget] = useState<'apk' | 'site'>('apk');
   const qr = useQr(qrTarget === 'apk' ? APK_URL : SITE_URL);
   const apk = rel.data?.assets.find((a) => a.name.endsWith('.apk'));
-  const media = useMediaMap();
-  const catalog = useCatalog();
-  const thumbs = (catalog.data?.items ?? []).map((x) => media.data?.[x.id]?.thumb).filter(Boolean).slice(0, 6) as string[];
+  // Real tracked products from the live catalog (the old static-demo media map pointed at /media/* files that no longer exist).
+  const deals = useHomeDeals();
+  const thumbs = [...(deals.data?.best ?? []), ...(deals.data?.newest ?? [])].map((c) => imgSrc(c.image, 200)).filter((u): u is string => Boolean(u)).slice(0, 6);
 
   const features = [
     [BellRing, tr('تنبيهات فورية', 'Instant alerts'), tr('حدد السعر اللي عايزه، والموبايل نفسه يبعتلك إشعار أول ما ينزل. من غير حساب.', 'Set a target and the phone itself notifies you when the price drops. No account needed.')],
@@ -80,7 +80,7 @@ export function AppPage() {
                 <div className="flex items-center gap-2"><img src="/brand/icon-64.png" alt="" className="h-7 w-7 rounded-lg" /><p className="font-bold">صفقة</p></div>
                 <div className="mt-3 rounded-2xl bg-primary/15 p-2 text-[11px] font-semibold">🔥 {tr('صور حقيقية من المنتجات اللي بنتابعها', 'Real photos of tracked products')}</div>
                 <div className="mt-3 grid grid-cols-2 gap-2">
-                  {(thumbs.length ? thumbs : Array.from({ length: 6 }, () => '')).map((t, i) => <div key={`${t}${i}`} className="aspect-square overflow-hidden rounded-xl bg-accent">{t ? <img src={t} alt="" className="h-full w-full object-contain p-1" loading="lazy" /> : null}</div>)}
+                  {(thumbs.length ? thumbs : Array.from({ length: 6 }, () => '')).map((t, i) => <div key={`${t}${i}`} className="aspect-square overflow-hidden rounded-xl bg-accent">{t ? <img src={t} alt="" className="h-full w-full object-contain p-1" loading="lazy" referrerPolicy="no-referrer" onError={(e) => { e.currentTarget.style.display = 'none'; }} /> : null}</div>)}
                 </div>
               </div>
             </div>
