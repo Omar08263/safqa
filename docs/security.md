@@ -16,6 +16,8 @@ free tiers. Nothing here touches other websites' bot protection: the crawler sta
 | App ↔ API | HMAC-SHA256 request signatures (method, path, timestamp, nonce, body hash), 60 s window, replay protection (strict nonce counter) | `apps/mobile/src/lib/sign.ts`, `security/signing.ts` | server live in `monitor` mode; app ships in the next APK |
 | Android | HTTPS only (`usesCleartextTraffic=false` in release), tokens in Android keystore (SecureStore) | `apps/mobile/plugins/with-no-cleartext.js` | next APK |
 | Intrusion detection | Failed logins, lockouts, rate-limit hits, bad/replayed signatures, refresh-token reuse, admin probing, 2FA failures, forged Telegram webhooks, CSP reports → aggregated per (kind, IP), flushed ≤ once/min as one row each; owner Telegram alerts; auto-ban on severe patterns | `security/audit.ts`, Hub → 🛡️ الأمان | live (durable log after migration 0009) |
+| CI scanning (Wave 1, 2026-12-09) | gitleaks full-history secret scan (fails on a leak, `.gitleaks.toml`), OSV-Scanner over every lockfile, zizmor Actions audit, OpenSSF Scorecard → Security → Code scanning; all Actions pinned to commit SHAs, `persist-credentials: false`; private vulnerability reporting on | `.github/workflows/security.yml`, `scorecard.yml` | live |
+| Trusted Types | `require-trusted-types-for 'script'` **report-only** on site + Hub; edge samples 1/20 TT reports; enforce after a week of clean reports | `apps/web/public/_headers`, `apps/admin/public/_headers`, `index.ts` csp-report | report-only |
 | Supply chain | `pnpm audit` clean (sharp ≥ 0.35.5 override); gitleaks scan of full history: no real secrets (69 hits, all false positives: product slugs, storage keys, a test fixture) | root `package.json` | done |
 
 ## Honest limits
