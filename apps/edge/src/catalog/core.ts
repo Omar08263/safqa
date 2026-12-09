@@ -276,6 +276,7 @@ export function sanityCategory(title: string, current: string | null | undefined
   const supported = own ? own.test(t) : false;
   const derived = categorize(title);
   if (!ACCESSORY_SAFE.has(current) && ACCESSORY_HEAD.test(t) && !DEVICE_SPEC.test(t) && (!supported || derived === 'accessories')) return 'accessories';
+  if (derived === 'accessories' && ACCESSORY_SAFE.has(current)) return null;
   if (!supported && derived && derived !== current && !DEVICE_STRICT.test(t)) return derived;
   return null;
 }
