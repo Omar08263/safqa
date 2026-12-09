@@ -185,7 +185,7 @@ describe('guard v2: gatekeeper points + path lock (handler level, fake Workers A
     expect(r.left).toBe(0);
   });
 
-  it('a valid code from Omar bypasses the lock; a wrong code respects it', async () => {
+  it('a valid code from Omar bypasses the lock; a wrong code is just bad_code', async () => {
     const db = new FakeDb();
     const env = fakeEnv(db);
     const now = Math.floor(Date.now() / 1000);
@@ -197,7 +197,16 @@ describe('guard v2: gatekeeper points + path lock (handler level, fake Workers A
     expect(ok.token).toBeTruthy();
     const claims = await verifyJwt<{ typ?: string }>(ok.token, SECRET);
     expect(claims?.typ).toBe('gate');
-    await expect(run(_testHandlers.verifyCode, fakeCtx(env, 'POST', '/api/v6/access/verify', { code: 'SAFQA-WRONG-CODE-0000', fp: FP }))).rejects.toMatchObject({ code: 'path_locked' });
+    await expect(run(_testHandlers.verifyCode, fakeCtx(env, 'POST', '/api/v6/access/verify', { code: 'SAFQA-WRONG-CODE-0000', fp: FP }))).rejects.toMatchObject({ code: 'bad_code', status: 400 });
+  });
+
+  it('an invalid code is always bad_code — never path_locked/path_required', async () => {
+    const db = new FakeDb();
+    const env = fakeEnv(db);
+    const bad = () => run(_testHandlers.verifyCode, fakeCtx(env, 'POST', '/api/v6/access/verify', { code: 'SAFQA-NOPE-NOPE-0000', fp: FP }));
+    await expect(bad()).rejects.toMatchObject({ code: 'bad_code' }); // no path chosen yet
+    await choose(env, 'guard');
+    await expect(bad()).rejects.toMatchObject({ code: 'bad_code' }); // locked to guard
   });
 });
 

@@ -138,14 +138,12 @@ async function verifyCode(c: Ctx) {
     await stat(c.env, 'redeemed').catch(() => undefined);
     return { ok: true, token: await signJwt({ typ: 'gate', jti: uid('g') }, c.env.JWT_SECRET, TOKEN_TTL_MAX), legacy: true, expiresAt: (now + TOKEN_TTL_MAX) * 1000, ttlMin: Math.floor(TOKEN_TTL_MAX / 60) };
   }
-  // Guard v2: a VALID code bypasses the path lock entirely (a personal invite
-  // from Omar outranks the lock — codes are issued by him, gift codes are
-  // single-use for one day). An INVALID code, however, must respect the lock:
-  // a visitor locked to another path gets path_locked, not a code verdict.
+  // An invalid code is always just an invalid code (2026-12-09): the path lock
+  // never answers for it — a visitor locked to another path, or with no path
+  // yet, gets the same clear bad_code error. Only a visitor who chose the code
+  // path hardens that choice by trying.
   const idv = await touchIdentity(c.env, typeof vFp === 'string' ? vFp : '', ik);
-  if (!idv.path) fail(403, 'path_required', 'اختار طريقك الأول — كود، إقناع، أو ألعاب');
-  if (idv.path !== 'code') fail(403, 'path_locked', 'اخترت طريق تاني — الكود مقفول لحد ما يخلص');
-  await markPathUsed(c.env, typeof vFp === 'string' ? vFp : '', ik);
+  if (idv.path === 'code') await markPathUsed(c.env, typeof vFp === 'string' ? vFp : '', ik);
   fail(400, 'bad_code', BAD_CODE_MSG);
 }
 
