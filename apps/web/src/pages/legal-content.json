@@ -1,0 +1,274 @@
+{
+  "updated": {
+    "ar": "9 ديسمبر 2026",
+    "en": "9 December 2026"
+  },
+  "privacy": {
+    "titleAr": "سياسة الخصوصية",
+    "titleEn": "Privacy Policy",
+    "ledeAr": "كيف تتعامل صفقة مع بياناتك: ما نجمعه، ولماذا، وأين يُحفظ، ومتى يُحذف، وما حقوقك.",
+    "ledeEn": "How Safqa handles your data: what we collect, why, where it is kept, when it is deleted, and what your rights are.",
+    "sections": [
+      {
+        "arTitle": "مقدمة",
+        "enTitle": "Introduction",
+        "ar": [
+          "تحترم صفقة خصوصيتك. توضّح هذه السياسة البيانات التي نتعامل معها عند استخدامك موقع صفقة وتطبيقاتها لمقارنة أسعار المتاجر المصرية (ومنها نون وأمازون مصر وبي.تك وغيرها)، ولماذا نحتاجها، وأين تُحفظ، ومتى تُحذف، وما حقوقك.",
+          "صفقة خدمة حقيقية تعمل بخادم وقاعدة بيانات: لو أنشأت حسابًا فبياناتك وقوائمك وتنبيهاتك تُحفظ على خوادمنا لتعمل على أكثر من جهاز. تسري هذه السياسة من 9 ديسمبر 2026، وأي تغيير جوهري سنعلنه في الموقع قبل العمل به."
+        ],
+        "en": [
+          "Safqa respects your privacy. This policy explains what data we handle when you use the Safqa site and apps to compare prices at Egyptian stores (including Noon, Amazon.eg, B.TECH and others), why we need it, where it is kept, when it is deleted, and what your rights are.",
+          "Safqa is a live service with a server and a database: if you create an account, your data, lists and alerts are stored on our servers so they work across devices. This policy applies from 9 December 2026, and we will announce any material change on the site before it takes effect."
+        ]
+      },
+      {
+        "arTitle": "من نحن",
+        "enTitle": "Who we are",
+        "ar": [
+          "صفقة (Safqa) منصة مستقلة لمقارنة الأسعار وكشف الخصومات المضخّمة، تساعد المتسوق في مصر على معرفة السعر العادل قبل الشراء. صفقة ليست تابعة لنون أو أمازون أو أي متجر تُعرض أسعاره، ولا تبيع المنتجات ولا تستلم ثمنها.",
+          "المسؤول عن معالجة بياناتك هو فريق صفقة. للتواصل في أي أمر يخص الخصوصية: rxcc@agentmail.to."
+        ],
+        "en": [
+          "Safqa is an independent price-comparison tool that also flags inflated discounts, so shoppers in Egypt can see a fair price before they buy. Safqa is not affiliated with Noon, Amazon or any store whose prices appear here, and it does not sell products or take payment for them.",
+          "The Safqa team is responsible for processing your data. For anything privacy-related, contact rxcc@agentmail.to."
+        ]
+      },
+      {
+        "arTitle": "البيانات التي نجمعها",
+        "enTitle": "Data we collect",
+        "ar": [
+          "بيانات الحساب: الاسم والبريد الإلكتروني، وصورة الملف إن أضفتها أو وصلت عبر جوجل، ومعرّف حساب جوجل إن سجّلت به. كلمة المرور لا تُحفظ نصًّا أبدًا؛ نحفظ فقط ناتج تشفير أحادي الاتجاه (PBKDF2-SHA256 مع ملح خاص بكل حساب). بيانات الملف الشخصي الاختيارية (المدينة، الموبايل، النبذة) تُحفظ فقط لو أدخلتها.",
+          "ما تنشئه داخل صفقة: قايمة المراقبة وأسعارك المستهدفة، والتنبيهات، والمتابعات، والإعدادات والتفضيلات (اللغة والمظهر والميزانية)، ومنشورات وتعليقات ورسائل وتقييمات ومجموعات شاركتها، وما ترفعه من صور أو إيصالات (راجع «الاشتراكات والدفع»). المنشورات والتقييمات والمجموعات المشتركة وصورتك واسمك العام تظهر لباقي المستخدمين حسب نوع الميزة.",
+          "الرسائل الخاصة بين الأعضاء مشفّرة طرفًا لطرف: التشفير يتم على أجهزتكم ولا نستطيع قراءة نصوصها. نحتفظ فقط بما يلزم لتشغيلها وللإبلاغ عن الإساءة: من راسل من، ومتى، وحجم الرسالة، والنص المشفّر.",
+          "بيانات تقنية: عند كل طلب يمر عبر Cloudflare، ونستخدم عنوان الشبكة (IP) بعد تحويله إلى رمز مشفّر بمفتاح سري لتحديد معدّلات الاستخدام ومنع الإساءة، ولا نخزّن العنوان نفسه. وقد يرسل الموقع تقارير أخطاء تقنية (نوع الخطأ ورسالته ونسخة الموقع ورمز جلسة مجزّأ قصير) لإصلاح الأعطال، وتُحذف خلال 3 أيام.",
+          "بيانات الأسعار العامة: نقرأ أسعار وتوفر المنتجات من الصفحات العامة للمتاجر دون الدخول إلى أي حساب لك لديها. زاحفنا يعرّف نفسه باسم SafqaBot ويحترم ملف robots.txt لكل موقع."
+        ],
+        "en": [
+          "Account data: your name and email, a profile picture if you add one or sign in with Google, and your Google account identifier if you use it. Passwords are never stored in readable form; we keep only a one-way hash (PBKDF2-SHA256 with a per-account salt). Optional profile fields (city, phone, bio) are stored only if you enter them.",
+          "What you create in Safqa: your watchlist and target prices, alerts, follows, settings and preferences (language, theme, budget), posts, comments, messages, reviews and lists you share, and any images or receipts you upload (see “Plans and payments”). Posts, reviews, shared lists, and your public name and picture are visible to other users depending on the feature.",
+          "Direct messages between members are end-to-end encrypted: encryption happens on your devices and we cannot read their text. We keep only what is needed to run them and to handle abuse reports: who wrote to whom, when, message size, and the encrypted text.",
+          "Technical data: every request passes through Cloudflare, and we use your network address (IP) — turned into a keyed hash — to apply rate limits and prevent abuse; we do not store the address itself. The site may send technical error reports (error type and message, site version, and a short hashed session id) so we can fix faults; they are deleted within 3 days.",
+          "Public price data: we read product prices and availability from stores’ public pages without signing into any account of yours. Our crawler identifies itself as SafqaBot and honours each site’s robots.txt."
+        ]
+      },
+      {
+        "arTitle": "حماية البوابة ومنع الإساءة (بصمة الجهاز وعنوان الشبكة)",
+        "enTitle": "Gate protection and abuse prevention (device fingerprint and network address)",
+        "ar": [
+          "ماذا نجمع: عند استخدام بوابة الدخول (الكود، الحارس، الألعاب) يحسب المتصفح «بصمة جهاز» من خصائص تقنية عامة: نوع المتصفح ولغته ونظام التشغيل، مقاس الشاشة وعمق الألوان، عدد أنوية المعالج والذاكرة التقريبية، المنطقة الزمنية، وطريقة رسم المتصفح للنصوص والرسومات (Canvas وWebGL والخطوط). هذه الخصائص تُحوَّل على جهازك إلى رمز مشفّر باتجاه واحد (hash) ولا تُرسل كما هي. ومع كل طلب نستخدم عنوان الشبكة (IP) بعد تحويله أيضًا إلى رمز مشفّر مع مفتاح سري — لا نخزّن عنوان IP نفسه.",
+          "لماذا: لمنع الإساءة فقط — مثل التلاعب بنتائج الألعاب، أو تجاوز الحدود اليومية، أو الأدوات الآلية — ولحفظ نقاطك وطريق الدخول الذي اخترته حتى لا تضيع إذا فتحت نافذة تصفح خفي. البصمة تعمل حتى في وضع التصفح الخفي لأنها تُحسب من خصائص الجهاز وليست ملف ارتباط. لا نستخدمها للإعلانات ولا للتتبع عبر مواقع أخرى ولا نبيعها أو نشاركها، ولا نربطها باسمك أو بريدك.",
+          "مدة الاحتفاظ: سجل البصمة/الشبكة ونقاطه يُحذف تلقائيًا بعد 7 أيام بلا نشاط (إلا لو عليه تقييد ساري، فيُحذف بعد انتهاء التقييد). سجل حركة النقاط يُحذف بعد 30 يومًا، وسجل المخالفات بعد 90 يومًا، والتقييد المنتهي بعد 30 يومًا من انتهائه.",
+          "التقييد والتظلم: لو اتقيّد دخولك، ستظهر لك صفحة واضحة فيها السبب العام وموعد انتهاء التقييد وزر «قدّم تظلم» يراجعه فريق صفقة بنفسه. شبكات الموبايل في مصر يشترك فيها ناس كتير في نفس العنوان، لذلك لا نقيّد عنوان شبكة كامل بسبب جهاز واحد.",
+          "الأساس القانوني وحقوقك: نعالج هذه البيانات لمصلحة مشروعة هي حماية الخدمة من الإساءة، وفقًا لقانون حماية البيانات الشخصية المصري رقم 151 لسنة 2020. من حقك طلب معرفة ما نحتفظ به عن جهازك أو حذفه أو الاعتراض على معالجته عبر نموذج التظلم أو وسائل التواصل في هذه الصفحة."
+        ],
+        "en": [
+          "What we collect: when you use the entry gate (code, guard, games) your browser computes a \"device fingerprint\" from general technical traits: browser type and language, operating system, screen size and colour depth, CPU cores and approximate memory, time zone, and how the browser draws text and graphics (Canvas, WebGL, fonts). These traits are turned into a one-way hash on your device and are not sent as-is. With each request we also use your network address (IP), likewise turned into a keyed hash — we do not store the IP address itself.",
+          "Why: abuse prevention only — e.g. tampering with game results, bypassing daily limits, or automated tools — and to keep your points and chosen entry path so they are not lost when you open a private window. The fingerprint works in private/incognito mode because it is computed from device traits, not stored in a cookie. We do not use it for advertising or cross-site tracking, we do not sell or share it, and we do not link it to your name or email.",
+          "Retention: the fingerprint/network record and its points are deleted automatically after 7 days of inactivity (unless an active restriction applies, in which case after it ends). The points log is deleted after 30 days, the violations log after 90 days, and an expired restriction 30 days after it ends.",
+          "Restrictions and appeals: if your access is restricted you will see a clear page with the general reason, when it ends, and an \"appeal\" button reviewed by the Safqa team. Mobile networks in Egypt share one address among many people, so we never restrict a whole network address because of one device.",
+          "Legal basis and your rights: we process this data under the legitimate interest of protecting the service from abuse, in line with Egypt’s Personal Data Protection Law No. 151 of 2020. You may ask what we hold about your device, ask for it to be deleted, or object to the processing, using the appeal form or the contact details on this page."
+        ]
+      },
+      {
+        "arTitle": "أين تُحفظ بياناتك ومن يعالجها",
+        "enTitle": "Where your data is stored and who processes it",
+        "ar": [
+          "نستعين بمزوّدين تقنيين لتشغيل الخدمة، ويعالجون البيانات بالنيابة عنا فقط: Cloudflare (استضافة الموقع والخادم والتخزين والذكاء الاصطناعي)، وTurso (قاعدة البيانات الرئيسية، على خوادم في أوروبا — فرانكفورت)، ونسخة احتياطية على Cloudflare D1. قد تُنقل بياناتك أو تُعالَج خارج مصر عبر هؤلاء المزوّدين، وهم يطبّقون إجراءات أمنية معيارية.",
+          "خدمات اختيارية لا تتصل بها إلا بقرارك: Google (تسجيل الدخول بحساب جوجل)، وTelegram (لو ربطت بوت التنبيهات)، وntfy.sh (لو أضفت قناة إشعارات). نرسل لهم الحد الأدنى اللازم لعمل الميزة فقط.",
+          "صور المنتجات تُحمَّل مباشرة من خوادم المتاجر؛ لذلك يرى المتجر عنوان الشبكة الخاص بك عند عرض صورة منتجه، ونمنع إرسال صفحة الإحالة قدر الإمكان."
+        ],
+        "en": [
+          "We use technical providers to run the service; they process data only on our behalf: Cloudflare (site hosting, server, storage and AI), Turso (the primary database, on servers in Europe — Frankfurt), and a backup copy on Cloudflare D1. Your data may be transferred to or processed outside Egypt through these providers, which apply standard security measures.",
+          "Optional services contacted only when you choose to use them: Google (sign in with Google), Telegram (if you link the alerts bot), and ntfy.sh (if you add a notification channel). We send them only the minimum needed for the feature to work.",
+          "Product images load directly from the stores’ servers, so a store can see your network address when your browser fetches its product image; we suppress the referring page where possible."
+        ]
+      },
+      {
+        "arTitle": "تسجيل الدخول والجلسات",
+        "enTitle": "Sign-in and sessions",
+        "ar": [
+          "يمكنك التسجيل بالبريد وكلمة المرور أو بحساب جوجل. عند استخدام جوجل يتحقق خادمنا من التوقيع الرقمي لرمز الهوية، ونأخذ منه الاسم والبريد والصورة ومعرّف الحساب فقط، ولا نطلب صلاحيات أخرى.",
+          "بعد الدخول يحفظ متصفحك رمز وصول قصير العمر (15 دقيقة) ورمز تجديد (يمتد حتى 60 يومًا من آخر استخدام ويتبدّل مع كل استخدام). تقدر تنهي كل جلساتك من صفحة الملف الشخصي عبر «اخرج من كل الأجهزة». سجلات الأمان (محاولات الدخول المرفوضة وما شابه) تُحذف بعد 30 يومًا."
+        ],
+        "en": [
+          "You can sign up with email and password or with a Google account. With Google, our server verifies the identity token’s digital signature and takes only your name, email, picture and account identifier; we request no other permissions.",
+          "After sign-in your browser keeps a short-lived access token (15 minutes) and a refresh token (valid up to 60 days from last use and replaced on every use). You can end all sessions from the Profile page with “Sign out everywhere”. Security logs (rejected sign-in attempts and the like) are deleted after 30 days."
+        ]
+      },
+      {
+        "arTitle": "الذكاء الاصطناعي",
+        "enTitle": "Artificial intelligence",
+        "ar": [
+          "بعض الميزات (مساعد صفقة وحارس البوابة وقراءة صور الإيصالات والمراجعة الآلية للمحتوى) تعمل بنماذج ذكاء اصطناعي تُشغَّل على Workers AI من Cloudflare. ما تكتبه أو ترفعه لهذه الميزات يُعالَج هناك لإنتاج الرد فقط، وقد تُحفظ الردود مؤقتًا لتسريع الاستجابة. لا نستخدم محتواك لتدريب نماذج. لا تكتب في المساعد بيانات حساسة (أرقام بطاقات، كلمات مرور).",
+          "الإجراءات الجسيمة على الحسابات والمحتوى (مثل الإيقاف) لا تُترك للآلة وحدها: يمكنك دائمًا تقديم تظلم يراجعه فريق صفقة."
+        ],
+        "en": [
+          "Some features (the Safqa assistant, the entry guard, reading receipt images, and automated content review) run on AI models served by Cloudflare Workers AI. What you type or upload to them is processed there only to produce the response, and replies may be cached briefly to speed things up. We do not use your content to train models. Do not enter sensitive data (card numbers, passwords) into the assistant.",
+          "Serious actions on accounts and content (such as suspension) are not left to automation alone: you can always file an appeal that the Safqa team reviews."
+        ]
+      },
+      {
+        "arTitle": "الاشتراكات والدفع",
+        "enTitle": "Plans and payments",
+        "ar": [
+          "الباقات المدفوعة تُسدَّد يدويًا عبر InstaPay؛ صفقة لا تستقبل ولا تخزّن بيانات بطاقات. عند تأكيد الدفع ترفع صورة الإيصال، فنحتفظ برقم مرجع العملية والمبلغ والباقة وحالة الطلب وصورة الإيصال (في تخزين خاص غير عام)، ويُستخرج المبلغ والمرجع منها آليًا ثم يُراجَع الطلب. نستخدم هذه البيانات للتحقق من الدفع وتفعيل الباقة وحل أي نزاع فقط.",
+          "قد نحتفظ بسجل المدفوعات للمدة التي تقتضيها المحاسبة أو حل النزاعات أو القانون، حتى بعد حذف الحساب، ونحذف صورة الإيصال عند الطلب ما لم يوجب القانون خلاف ذلك."
+        ],
+        "en": [
+          "Paid plans are settled manually through InstaPay; Safqa does not receive or store card details. When you confirm payment you upload a receipt image; we keep the transaction reference, amount, plan, request status and the receipt image (in private, non-public storage). The amount and reference are extracted from it automatically and the request is then reviewed. We use this data only to verify payment, activate the plan and resolve disputes.",
+          "We may keep the payment record for as long as accounting, dispute resolution or the law requires, even after account deletion, and we delete the receipt image on request unless the law requires otherwise."
+        ]
+      },
+      {
+        "arTitle": "الإشعارات وتخصيص العروض",
+        "enTitle": "Notifications and personalisation",
+        "ar": [
+          "التنبيهات داخل الموقع تصلك لمنتجاتك المراقبة وتغيّرات الأسعار. قنوات إضافية (Telegram وntfy) لا تعمل إلا بعد أن تفعّلها أنت. لا نرسل أي رسائل بريد تسويقية؛ بريدك يُستخدم لتعريف حسابك وتسجيل الدخول.",
+          "الإشعارات الذكية اختيارية (تُفعَّل بموافقتك): لو فعّلتها نحفظ على خوادمنا نموذج اهتماماتك (الفئات والماركات التي تتصفحها، والمنتجات التي شاهدتها مع سعرها ووقتها، وعمليات بحثك الأخيرة) لنختار لك التنبيهات المناسبة، ونتتبع المنتجات التي تشاهدها تلقائيًا إلا لو أوقفت ذلك. تقدر تغيّر الإعدادات أو توقف الإشعارات من صفحة التنبيهات في أي وقت. لو لم تفعّلها، تبقى اهتماماتك على جهازك فقط."
+        ],
+        "en": [
+          "In-site alerts reach you for the products you watch and for price changes. Extra channels (Telegram and ntfy) work only after you turn them on. We send no marketing email; your email is used to identify your account and sign you in.",
+          "Smart notifications are optional (turned on only with your consent): if you enable them we store on our servers a model of your interests (the categories and brands you browse, products you viewed with their price and time, and your recent searches) so we can pick relevant alerts, and we automatically track products you view unless you switch that off. You can change the settings or stop notifications from the alerts page at any time. If you do not enable them, your interests stay on your device only."
+        ]
+      },
+      {
+        "arTitle": "ملفات الارتباط والتخزين في المتصفح",
+        "enTitle": "Cookies and browser storage",
+        "ar": [
+          "لا نستخدم ملفات ارتباط إعلانية ولا أدوات تتبع تحليلية من أطراف ثالثة. نستخدم تخزين المتصفح (localStorage وIndexedDB وذاكرة التطبيق للعمل دون اتصال) لحفظ جلستك وتفضيلاتك (اللغة والمظهر) وعلامات مثل «شاهدت الجولة» واهتماماتك التقريبية على جهازك فقط لترتيب العروض (ولا تُرسل إلينا ما لم تفعّل الإشعارات الذكية). مسح بيانات الموقع من المتصفح يزيلها. عند استخدام تسجيل جوجل قد تضع جوجل ملفات ارتباط خاصة بها."
+        ],
+        "en": [
+          "We use no advertising cookies and no third-party analytics trackers. We use browser storage (localStorage, IndexedDB and the offline app cache) to keep your session and preferences (language, theme), flags such as “tour seen”, and a rough record of your interests kept on your device to order deals (not sent to us unless you enable smart notifications). Clearing the site’s data in your browser removes it. If you use Google sign-in, Google may set its own cookies."
+        ]
+      },
+      {
+        "arTitle": "المشاركة والاحتفاظ بالبيانات",
+        "enTitle": "Sharing and retention",
+        "ar": [
+          "لا نبيع بياناتك ولا نؤجّرها ولا نستخدمها للإعلانات. نشاركها فقط مع المزوّدين المذكورين أعلاه لتشغيل الخدمة، أو إذا ألزمنا القانون أو أمر قضائي، أو لحماية الخدمة والمستخدمين من الاحتيال والإساءة.",
+          "نحتفظ ببيانات حسابك طالما حسابك قائم. عند حذف الحساب من صفحة الملف الشخصي («امسح حسابي») تُحذف بيانات الحساب والجلسات وقايمة المراقبة والتنبيهات والإعدادات والتقييمات وعضوية المجموعات، وتُستبدل منشوراتك وتعليقاتك ورسائلك العامة بعبارة «[محذوف]»، وتُحذف المتابعات ونموذج اهتماماتك، ويُفصل ربط تيليجرام. ما تبقّى (كسجل المدفوعات وسجلات منع الإساءة) يُحذف بالمدد المذكورة في هذه الصفحة أو عند الطلب."
+        ],
+        "en": [
+          "We do not sell or rent your data and do not use it for advertising. We share it only with the providers listed above to run the service, when required by law or a court order, or to protect the service and users from fraud and abuse.",
+          "We keep your account data while your account exists. When you delete your account from the Profile page (“Delete my account”), your account data, sessions, watchlist, alerts, settings, reviews and group memberships are deleted, your posts, comments and public messages are replaced with “[deleted]”, your follows and interest model are deleted, and the Telegram link is detached. What remains (such as the payment record and abuse-prevention logs) is deleted on the schedules stated on this page or on request."
+        ]
+      },
+      {
+        "arTitle": "حقوقك والأطفال",
+        "enTitle": "Your rights and children",
+        "ar": [
+          "وفقًا لقانون حماية البيانات الشخصية المصري رقم 151 لسنة 2020 لك الحق في معرفة البيانات التي نحتفظ بها عنك والاطلاع عليها، وتصحيحها، وطلب حذفها أو تقييد معالجتها، والاعتراض على معالجتها، وسحب موافقتك متى كانت المعالجة قائمة عليها. تقدر تعدّل بياناتك وتنهي جلساتك وتحذف حسابك بنفسك من صفحة الملف الشخصي، وأي طلب آخر ابعته إلى rxcc@agentmail.to وسنرد عليه خلال مدة معقولة. لك أيضًا الحق في التقدم بشكوى إلى مركز حماية البيانات الشخصية.",
+          "صفقة غير موجّهة للأطفال دون 13 عامًا. إذا علمت أن طفلًا قدّم بيانات، تواصل معنا لحذفها.",
+          "نطبّق إجراءات أمنية معقولة منها التشفير أثناء النقل (HTTPS)، وتجزئة كلمات المرور والعناوين، وتشفير الرسائل الخاصة طرفًا لطرف، وتحديد معدّلات الطلبات. لكن لا يوجد نظام آمن بالكامل؛ لو لاحظت أي ثغرة بلّغنا على نفس البريد."
+        ],
+        "en": [
+          "Under Egypt’s Personal Data Protection Law No. 151 of 2020 you have the right to know and access what we hold about you, to have it corrected, to request deletion or restriction of processing, to object to processing, and to withdraw consent where processing relies on it. You can edit your data, end your sessions and delete your account yourself from the Profile page; send any other request to rxcc@agentmail.to and we will reply within a reasonable time. You may also complain to the Personal Data Protection Centre.",
+          "Safqa is not directed at children under 13. If you learn that a child has submitted data, contact us so we can delete it.",
+          "We apply reasonable security measures, including encryption in transit (HTTPS), hashing of passwords and network addresses, end-to-end encryption of direct messages, and request rate limiting. No system is perfectly secure; if you notice a weakness, tell us at the same address."
+        ]
+      }
+    ]
+  },
+  "terms": {
+    "titleAr": "الشروط والأحكام وقواعد المجتمع",
+    "titleEn": "Terms of Service & Community Rules",
+    "ledeAr": "شروط استخدام صفقة لمقارنة الأسعار في المتاجر المصرية، ومسؤولياتك، وقواعد المجتمع.",
+    "ledeEn": "The terms for using Safqa to compare prices at Egyptian stores, your responsibilities, and the community rules.",
+    "sections": [
+      {
+        "arTitle": "القبول ووصف الخدمة",
+        "enTitle": "Acceptance and the service",
+        "ar": [
+          "باستخدامك موقع صفقة أو تطبيقاتها أو إنشاء حساب فيها (بالبريد أو بحساب جوجل) فإنك توافق على هذه الشروط وعلى قواعد المجتمع وعلى سياسة الخصوصية. إذا لم توافق، يُرجى عدم استخدام الخدمة.",
+          "صفقة أداة لمقارنة أسعار المنتجات في متاجر مصرية، وعرض تاريخ السعر، وكشف الخصم المضخّم، ووضع تنبيهات، ومجتمع لتبادل العروض. تُقدَّم الخدمة «كما هي» وقد تتغير ميزاتها أو تتوقف مؤقتًا للصيانة أو لأسباب خارجة عن إرادتنا."
+        ],
+        "en": [
+          "By using the Safqa site or apps, or by creating an account (with email or Google), you agree to these terms, to the community rules and to the privacy policy. If you do not agree, please do not use the service.",
+          "Safqa is a tool for comparing product prices at Egyptian stores, showing price history, flagging inflated discounts, setting alerts, and a community for sharing deals. The service is provided “as is”; features may change or pause for maintenance or for reasons beyond our control."
+        ]
+      },
+      {
+        "arTitle": "الأسعار وعدم الارتباط بالمتاجر",
+        "enTitle": "Prices and no affiliation",
+        "ar": [
+          "الأسعار والتوفر والخصومات معلومات إرشادية تُجمع آليًا من صفحات المتاجر العامة، وقد تتأخر أو تختلف عمّا يظهر عند المتجر لحظة الشراء. صفقة لا تبيع المنتجات ولا تستلم ثمنها ولا تضمن أي سعر أو مخزون أو جودة. الحاسبات والتوقعات تقديرية، والشراء يتم لدى التاجر وتحت شروطه.",
+          "صفقة منصة مستقلة. أسماء المتاجر والعلامات التجارية ملك لأصحابها وتُذكر للمقارنة فقط، ولا تعني رعاية أو شراكة. قد تحمل روابط أمازون مصر وسم شريك أمازون الخاص بصفقة، فنحصل على عمولة إحالة دون أي زيادة في السعر عليك، ولا تؤثر على ترتيب النتائج."
+        ],
+        "en": [
+          "Prices, availability and discounts are indicative, collected automatically from stores’ public pages, and may lag or differ from what the store shows at checkout. Safqa does not sell products, does not take payment for them, and does not guarantee any price, stock or quality. Calculators and predictions are estimates; the purchase is made with the merchant under its terms.",
+          "Safqa is independent. Store names and trade marks belong to their owners and appear only for comparison, not as sponsorship or partnership. Amazon.eg links may carry Safqa’s Amazon Associates tag, so we may earn a referral commission at no extra cost to you; it does not affect result order."
+        ]
+      },
+      {
+        "arTitle": "الحسابات والأمان",
+        "enTitle": "Accounts and security",
+        "ar": [
+          "أنت مسؤول عن صحة بيانات حسابك وعن سرية كلمة المرور وأجهزتك وكل نشاط يتم من حسابك. بلّغنا فورًا لو اشتبهت في اختراقه، ويمكنك إنهاء كل الجلسات من صفحة الملف الشخصي. حسابك لك وحدك ولا يجوز بيعه أو التنازل عنه.",
+          "قد نوقف أو نغلق الحسابات المخالفة لهذه الشروط، أو التي تُستخدم للاحتيال أو الإساءة أو التلاعب. يمكنك حذف حسابك في أي وقت من صفحة الملف الشخصي."
+        ],
+        "en": [
+          "You are responsible for the accuracy of your account details, for keeping your password and devices secure, and for all activity under your account. Tell us at once if you suspect a breach; you can end all sessions from the Profile page. Your account is yours alone and may not be sold or transferred.",
+          "We may suspend or close accounts that break these terms or are used for fraud, abuse or manipulation. You can delete your account at any time from the Profile page."
+        ]
+      },
+      {
+        "arTitle": "البوابة والقيود المؤقتة",
+        "enTitle": "The entry gate and temporary restrictions",
+        "ar": [
+          "قد تُطلب منك بوابة دخول (كود دعوة، أو إقناع حارس البوابة، أو ألعاب) للوصول إلى الموقع. يُمنع التلاعب بنتائج الألعاب أو تجاوز الحدود اليومية أو استخدام أدوات آلية أو محاولة التحايل على البوابة.",
+          "لو رُصدت مخالفة قد يُقيَّد الدخول مؤقتًا من الجهاز المعني، وتظهر لك صفحة توضح السبب العام وموعد انتهاء التقييد وزر «قدّم تظلم» يراجعه فريق صفقة. تفاصيل ما نجمعه لهذا الغرض ومدة حفظه في سياسة الخصوصية."
+        ],
+        "en": [
+          "An entry gate (invite code, convincing the gate guard, or games) may be required to reach the site. Tampering with game results, bypassing daily limits, using automated tools, or trying to circumvent the gate is not allowed.",
+          "If a violation is detected, access may be temporarily restricted from the device concerned; you will see a page with the general reason, when it ends, and an “appeal” button reviewed by the Safqa team. What we collect for this purpose and for how long is set out in the privacy policy."
+        ]
+      },
+      {
+        "arTitle": "الباقات والدفع",
+        "enTitle": "Plans and payments",
+        "ar": [
+          "توجد باقة مجانية وباقات مدفوعة بمزايا إضافية. تُسدَّد الباقات المدفوعة يدويًا عبر InstaPay مع رفع إيصال الدفع، ويُفعَّل الاشتراك بعد التحقق من الدفع. نتحقق من الإيصال آليًا ويدويًا، ويحق لنا رفض أي طلب لا تتطابق بياناته مع الدفع الفعلي.",
+          "مدة الباقة ومزاياها كما تظهر في صفحة الباقات وقت الطلب. لأي مشكلة في الدفع أو التفعيل أو الاسترداد راسلنا على rxcc@agentmail.to مع رقم المرجع، وسندرس كل حالة بعدل."
+        ],
+        "en": [
+          "There is a free plan and paid plans with extra features. Paid plans are settled manually through InstaPay with a payment receipt upload, and the subscription is activated after payment is verified. We check receipts automatically and manually, and may reject a request whose details do not match the actual payment.",
+          "The plan’s length and features are as shown on the Plans page when you order. For any problem with payment, activation or refunds, write to rxcc@agentmail.to with your reference number and we will review each case fairly."
+        ]
+      },
+      {
+        "arTitle": "المحتوى المقدَّم منك وقواعد المجتمع",
+        "enTitle": "Your content and community rules",
+        "ar": [
+          "أي مساحة نقاش أو تعليقات أو رسائل أو مجموعات أو عروض ترفعها داخل صفقة تخضع لهذه القواعد. تحتفظ بملكية ما تنشره، وتمنحنا ترخيصًا محدودًا لعرضه داخل الخدمة. المخالفة قد تؤدي لإخفاء المحتوى أو إيقاف ميزة أو الحساب، ولك تظلم تراجعه إدارة صفقة.",
+          "تعامل باحترام: يُمنع السبّ والإهانة والتحرش وخطاب الكراهية. يُمنع الاحتيال والعروض الوهمية وطلب بيانات دفع من الآخرين. يُمنع انتحال صفة صفقة أو المتاجر أو المستخدمين. يُمنع الإغراق والإعلانات غير المصرّح بها. يُمنع نشر بيانات شخصية لغيرك دون إذنه، أو أي محتوى غير قانوني، أو أي مواد جنسية تتضمن قاصرين وهو محظور تمامًا. يُمنع التلاعب بالأسعار أو التقييمات."
+        ],
+        "en": [
+          "Any discussion, comments, messages, lists or deals you post inside Safqa follow these rules. You keep ownership of what you post and grant us a limited licence to display it within the service. Breaking the rules may lead to content being hidden or a feature or the account being suspended, and you may appeal to the Safqa team.",
+          "Be respectful: insults, harassment and hate speech are not allowed. Fraud, fake deals, and asking others for payment details are not allowed. Do not impersonate Safqa, stores or other users. No spam or unsolicited ads. Do not publish someone else’s personal data without permission, illegal content, or any sexual material involving minors, which is strictly prohibited. Do not manipulate prices or reviews."
+        ]
+      },
+      {
+        "arTitle": "الاستخدام المقبول",
+        "enTitle": "Acceptable use",
+        "ar": [
+          "يُمنع استخدام الخدمة أو واجهاتها بأي طريقة تضر بها أو بغيرك: الزحف الآلي أو سحب البيانات بكثافة دون إذن، أو محاولة اختراق الخدمة أو تعطيلها أو اختبار ثغراتها دون إذن، أو الالتفاف على حدود الاستخدام. إن وجدت ثغرة بلّغنا بدل استغلالها."
+        ],
+        "en": [
+          "Do not use the service or its interfaces in any way that harms it or others: automated crawling or heavy scraping without permission, attempting to break into, disrupt or probe the service without permission, or circumventing usage limits. If you find a weakness, tell us instead of exploiting it."
+        ]
+      },
+      {
+        "arTitle": "الملكية الفكرية وتحديد المسؤولية والقانون",
+        "enTitle": "Intellectual property, liability and law",
+        "ar": [
+          "محتوى صفقة (الشعار والنصوص والتصميم والشيفرة) ملك لنا أو مرخّص لنا، ويجوز الاستخدام الشخصي غير التجاري وفق هذه الشروط. بيانات أسعار المتاجر تبقى خاضعة لحقوق أصحابها.",
+          "إلى أقصى حد يسمح به قانون جمهورية مصر العربية، لا تتحمل صفقة المسؤولية عن خسائر ناتجة عن الاعتماد على سعر معروض أو قرار شراء أو انقطاع الخدمة أو محتوى ينشره مستخدمون. نعدّل هذه الشروط عند الحاجة وننشر النسخة الجديدة هنا مع تاريخها، واستمرارك في الاستخدام بعد التعديل يعني قبولك له. يُفسَّر الاتفاق وفق قوانين مصر وتختص محاكمها به بالقدر الذي يسمح به القانون."
+        ],
+        "en": [
+          "Safqa’s own content (logo, copy, design and code) belongs to us or is licensed to us. You may use the site for personal, non-commercial purposes under these terms. Store price data remains subject to its owners’ rights.",
+          "To the fullest extent permitted by the laws of the Arab Republic of Egypt, Safqa is not liable for losses arising from reliance on a displayed price, a purchase decision, downtime, or content posted by users. We update these terms when needed and publish the new version here with its date; continuing to use the service after a change means you accept it. These terms are governed by Egyptian law, and its courts have jurisdiction to the extent the law allows."
+        ]
+      }
+    ]
+  }
+}
