@@ -28,7 +28,7 @@ jobs:
           cache: pnpm
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
-      - name: Build static failover snapshot from Turso (fresh /fb/v5 on every deploy)
+      - name: Static failover snapshot (reuse live /fb/v5 if <6h old, else build from Turso)
         env:
           # Explicit live catalog (om5r, same as apps/edge/wrangler.toml) so the
           # snapshot never silently targets a retired account again (2026-12-08).
@@ -36,7 +36,7 @@ jobs:
           TURSO_FB_TOKEN: ${{ secrets.TURSO_FB_TOKEN }}
         run: |
           mkdir -p "$HOME/.safqa/pages-assets/fb"
-          OUT="$HOME/.safqa/pages-assets/fb/v5" node deploy/fallback/build-static-turso.mjs || echo "fb snapshot: kept previous"
+          OUT="$HOME/.safqa/pages-assets/fb/v5" node deploy/fallback/reuse-live-fb.mjs || OUT="$HOME/.safqa/pages-assets/fb/v5" node deploy/fallback/build-static-turso.mjs || echo "fb snapshot: kept previous"
       - name: Build and deploy to Cloudflare Pages
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
