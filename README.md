@@ -8,7 +8,6 @@
 <p>
 <a href="https://github.com/Omar08263/safqa/releases/latest"><img alt="release" src="https://img.shields.io/github/v/release/Omar08263/safqa?style=for-the-badge&labelColor=0A0908&color=f0b429&logo=github"></a>
 <a href="https://github.com/Omar08263/safqa/actions/workflows/security.yml"><img alt="security" src="https://img.shields.io/github/actions/workflow/status/Omar08263/safqa/security.yml?branch=main&style=for-the-badge&labelColor=0A0908&label=security&logo=githubactions&logoColor=f0b429"></a>
-<a href="https://github.com/Omar08263/safqa/actions/workflows/quality.yml"><img alt="quality" src="https://img.shields.io/github/actions/workflow/status/Omar08263/safqa/quality.yml?style=for-the-badge&labelColor=0A0908&label=quality%20(axe%20%2B%20Lighthouse)&logo=lighthouse&logoColor=f0b429"></a>
 <a href="https://github.com/Omar08263/safqa/actions/workflows/edge-tests.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/Omar08263/safqa/edge-tests.yml?branch=main&style=for-the-badge&labelColor=0A0908&label=CI&logo=vitest&logoColor=f0b429"></a>
 <a href="https://scorecard.dev/viewer/?uri=github.com/Omar08263/safqa"><img alt="OpenSSF Scorecard" src="https://api.securityscorecards.dev/projects/github.com/Omar08263/safqa/badge"></a>
 <a href="LICENSE"><img alt="license MIT" src="https://img.shields.io/badge/license-MIT-f0b429?style=for-the-badge&labelColor=0A0908"></a>
@@ -142,7 +141,7 @@
 
 **القواعد:** بيعملوا لوحدهم بس الحاجات اللي **ليها تراجع** (إعادة قراءة سعر، مسح كاش). **الحظر والمسح والفلوس والنشر بتستنى موافقة المالك.** كل ملاحظة عليها دليل. بيشتغلوا على نموذج LLM عبر endpoint متوافق مع OpenAI، وبديل مجاني (Workers AI) لو الأول مشغول.
 
-<p align="center"><img src="docs/screenshots/v6/hub-whats-new.webp" width="220" alt="شاشة الجديد في الـHub"> &nbsp; <img src="docs/screenshots/v6/product-verdict.webp" width="220" alt="حكم صفقة على صفحة المنتج"></p>
+<p align="center"><img src="docs/screenshots/v6/hub-whats-new.webp" width="220" alt="شاشة الجديد في الـHub"> &nbsp; <img src="docs/screenshots/v6/price-chart-tablet.webp" width="330" alt="رسم السعر على التابلت 768×1024"></p>
 
 ## 🏗️ المعمارية
 
