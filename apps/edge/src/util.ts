@@ -42,6 +42,7 @@ export interface Env {
   /** App request-signing keys "current,previous". Secret. */
   SIGNING_KEYS?: string;
   SIGNING_MODE?: 'off' | 'monitor' | 'enforce';
+  BODY_SCREEN?: string;
   TURNSTILE_MODE?: 'off' | 'monitor' | 'enforce';
   TURNSTILE_SECRET?: string;
   /** Extra Telegram chat id(s) for security alerts (besides the owner's linked account). */

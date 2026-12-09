@@ -11,7 +11,9 @@ export type SecKind =
   | 'auth_fail' | 'login_locked' | 'refresh_reuse' | 'rate_limited' | 'sig_fail' | 'sig_replay'
   | 'admin_denied' | 'otp_fail' | 'otp_locked' | 'origin_blocked' | 'webhook_forged' | 'too_large' | 'banned_hit' | 'csp_report'
   // Phase 2: deception + anomaly scoring
-  | 'trap_hit' | 'form_trap' | 'attack_sig' | 'scanner' | 'cred_stuffing' | 'path_scan' | 'auto_ban';
+  | 'trap_hit' | 'form_trap' | 'attack_sig' | 'scanner' | 'cred_stuffing' | 'path_scan' | 'auto_ban'
+  // Wave 2: write body failed schema validation (security/bodies.ts)
+  | 'bad_body';
 
 interface Agg { kind: SecKind; ip: string; count: number; first: number; last: number; who: string | null; path: string | null; detail: string | null }
 const buf = new Map<string, Agg>();
@@ -24,6 +26,7 @@ export const RULES: Record<SecKind, [number | null, number | null]> = {
   admin_denied: [3, 30], otp_fail: [3, 15], otp_locked: [1, null], origin_blocked: [25, null], webhook_forged: [3, 20], too_large: [20, 100], banned_hit: [null, null], csp_report: [null, null],
   // Bans for these come from the strike ledger (defense.ts), not from these counters.
   trap_hit: [1, null], form_trap: [1, null], attack_sig: [3, null], scanner: [1, null], cred_stuffing: [1, null], path_scan: [3, null], auto_ban: [1, null],
+  bad_body: [50, null],
 };
 /** Alert tiers: crit = 🔴 sent at once (flush right away), high = 🟠 sent at once, med = 🟡 with the minute batch, low = log only. */
 export type Tier = 'crit' | 'high' | 'med' | 'low';

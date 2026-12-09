@@ -41,6 +41,7 @@ import { registerTrust } from './trust/api';
 import { agg, registerFeatures30 } from './features30';
 import { uptimeTick } from './systems/uptime';
 import * as Sec from './security/audit';
+import * as Bodies from './security/bodies';
 export { RateLimiterDO } from './security/limiter-do';
 export { OrgDO } from './org/do';
 import { orgTick, registerOrg } from './org/api';
@@ -898,6 +899,15 @@ export default {
           bustMicro();
           out = json({ accepted: true, jobId: job.id, kind: job.kind, label: job.label, status: job.status, poll: `/api/v2/hub/jobs/${job.id}` }, 202);
         } else {
+          // 🧾 Wave 2: every write body is schema-checked (valibot) before its handler runs — security/bodies.ts.
+          // BODY_SCREEN = off | monitor | enforce (default enforce; monitor only logs the bad_body event).
+          if (env.BODY_SCREEN !== 'off' && req.method !== 'GET') {
+            const sc = await Bodies.screenRequest(req, url.pathname);
+            if (sc.fail) {
+              Sec.secEvent('bad_body', clientIp(req), { path: url.pathname, detail: sc.fail.issue });
+              if (env.BODY_SCREEN !== 'monitor') fail(400, sc.fail.code, `البيانات اللي اتبعتت مش صحيحة — ${sc.fail.issue}`);
+            }
+          }
           // 🛡️ D1 guard: at ≥95% of the daily quota, public lists come from the last-good copy (no D1 rows read).
           // Bound 12 h (audit 2026-12-03, F-3): at critical quota there is no fresher D1 data, and
           // last-good now holds D1 bodies only — strictly more complete than replica aggregates.
