@@ -128,7 +128,7 @@ export default function RootLayout() {
               title="صفقة"
               tagline="أسعار حقيقية من المتاجر المصرية"
               fontFamily={fontsLoaded ? faces.bold : undefined}
-              onShown={() => void SplashScreen.hideAsync().catch(() => undefined)}
+              onShown={() => SplashScreen.hideAsync()}
               onDone={() => setIntro(false)}
             />
           ) : null}

@@ -23,7 +23,7 @@ export default function Root() {
           glow={require('../../assets/intro-glow.png')}
           title="Safqa Hub"
           tagline="مركز قيادة صفقة"
-          onShown={() => void SplashScreen.hideAsync().catch(() => undefined)}
+          onShown={() => SplashScreen.hideAsync()}
           onDone={() => setIntro(false)}
         />
       ) : null}

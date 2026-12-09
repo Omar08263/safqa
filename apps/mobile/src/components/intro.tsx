@@ -5,7 +5,7 @@
 // Kept in sync with apps/hub/src/components/intro.tsx. Native-driver animations only; no Arabic text inside an
 // animated view (the wordmark is revealed by fading a veil above it).
 import { LinearGradient } from 'expo-linear-gradient';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { AccessibilityInfo, Animated, Easing, Image, type ImageSourcePropType, StyleSheet, Text, View } from 'react-native';
 
 /** Must equal the expo-splash-screen "imageWidth" in app.json so the hand-off is pixel-identical. */
@@ -15,35 +15,36 @@ const EMBERS = ['#FFE29A', '#FFC233', '#F59E0B', '#F0B429', '#FFD166'];
 
 export function Intro({ logo, glow, title, tagline, onShown, onDone, fontFamily }: {
   logo: ImageSourcePropType; glow: ImageSourcePropType; title: string; tagline?: string;
-  /** called once the layer is on screen — hide the native splash here */
-  onShown: () => void; onDone: () => void; fontFamily?: string;
+  /** called once the layer is on screen — hide the native splash here; the animation starts when it resolves */
+  onShown: () => Promise<unknown> | void; onDone: () => void; fontFamily?: string;
 }) {
-  const t = useRef(new Animated.Value(0)).current; // 0..1 over the intro
-  const out = useRef(new Animated.Value(0)).current; // 0..1 exit
-  const [calm, setCalm] = useState<boolean | null>(null);
+  // ONE native-driven value runs the whole thing (intro 0..0.8, exit 0.8..1), so once started nothing waits on the
+  // JS thread — at cold start JS is busy loading data, and JS-orchestrated sequences stuttered there.
+  const clock = useRef(new Animated.Value(0)).current;
+  const t = clock.interpolate({ inputRange: [0, 0.8], outputRange: [0, 1], extrapolate: 'clamp' });
+  const out = clock.interpolate({ inputRange: [0.8, 1], outputRange: [0, 1], extrapolate: 'clamp' });
   const shown = useRef(false), done = useRef(false);
+  const run = useRef<Animated.CompositeAnimation | null>(null);
   const finish = () => { if (!done.current) { done.current = true; onDone(); } };
-  const show = () => { if (!shown.current) { shown.current = true; onShown(); } };
+  // Start only once the native splash is actually gone, so the whole animation is seen (at cold start the JS thread
+  // can be busy for a while; whatever that costs is spent behind the identical native splash, not on a frozen intro).
+  const begin = (calm: boolean) => {
+    if (done.current || run.current) return;
+    run.current = Animated.timing(clock, { toValue: 1, duration: calm ? 300 : 1700, easing: Easing.linear, useNativeDriver: true });
+    run.current.start(() => finish());
+    setTimeout(finish, (calm ? 300 : 1700) + 900); // in case the completion callback is lost
+  };
+  const calmP = useRef<Promise<boolean>>(AccessibilityInfo.isReduceMotionEnabled().catch(() => false)).current;
+  const show = () => {
+    if (shown.current) return; shown.current = true;
+    void Promise.resolve(onShown()).catch(() => undefined).then(() => calmP).then(begin, () => begin(false));
+  };
 
   useEffect(() => {
-    let alive = true;
-    void AccessibilityInfo.isReduceMotionEnabled().then((v) => alive && setCalm(v)).catch(() => alive && setCalm(false));
-    const cap = setTimeout(finish, 3200); // hard cap: the intro can never hold the app
-    const safety = setTimeout(show, 600); // and the native splash can never stay up because of us
-    return () => { alive = false; clearTimeout(cap); clearTimeout(safety); };
+    const cap = setTimeout(() => { if (!run.current) finish(); }, 6000); // hard cap: the intro can never hold the app
+    const safety = setTimeout(show, 900); // and the native splash can never stay up because of us
+    return () => { run.current?.stop(); clearTimeout(cap); clearTimeout(safety); };
   }, []);
-
-  useEffect(() => {
-    if (calm === null) return;
-    const seq = calm
-      ? Animated.sequence([Animated.delay(450), Animated.timing(out, { toValue: 1, duration: 260, useNativeDriver: true })])
-      : Animated.sequence([
-          Animated.timing(t, { toValue: 1, duration: 1350, easing: Easing.linear, useNativeDriver: true }),
-          Animated.timing(out, { toValue: 1, duration: 320, easing: Easing.out(Easing.quad), useNativeDriver: true }),
-        ]);
-    seq.start(() => finish());
-    return () => seq.stop();
-  }, [calm]);
 
   const S = SPLASH_DP;
   const embers = useMemo(() => Array.from({ length: 18 }, (_, i) => ({
@@ -67,7 +68,7 @@ export function Intro({ logo, glow, title, tagline, onShown, onDone, fontFamily 
   const discR = S * 0.33, discCy = S * (562 / 1024 - 0.5);
 
   return (
-    <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: SPLASH_BG, opacity: layer, alignItems: 'center', justifyContent: 'center', zIndex: 999, elevation: 999 }]} onLayout={() => requestAnimationFrame(show)}>
+    <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: SPLASH_BG, opacity: layer, alignItems: 'center', justifyContent: 'center', zIndex: 999, elevation: 999 }]} onLayout={() => setTimeout(show, 150)}>
       <View style={{ position: 'absolute', top: '50%', marginTop: S * 0.62, alignItems: 'center', width: '100%' }}>
         <Text style={{ color: '#FFD98A', fontSize: 30, letterSpacing: 0.5, fontFamily, fontWeight: fontFamily ? undefined : '700', textShadowColor: 'rgba(245,176,46,0.55)', textShadowRadius: 14 }}>{title}</Text>
         {tagline ? <Text style={{ color: '#CDBB97', fontSize: 14, marginTop: 6, fontFamily }}>{tagline}</Text> : null}
