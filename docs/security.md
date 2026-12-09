@@ -195,3 +195,12 @@ validity checks) need a paid plan.
 - Return fresh tokens from password change and revoke other sessions.
 - Enforce app signatures once v5.3+ dominates.
 - Analytics Engine sink for security events (when the dataset is enabled).
+
+## Wave 2 (2026-12-09)
+| Control | State |
+|---|---|
+| Turnstile (gate chat + appeal) | live, **monitor** (`TURNSTILE_MODE`); enforce after real `ts:*:ok` counters confirm (GET /api/v2/admin/turnstile) |
+| Trusted Types | **enforced** on the site document (meta CSP in apps/web/index.html, policy src/lib/trusted-types.ts); workers + Hub stay report-only |
+| Write-body validation | valibot (vendored) on every POST/PUT/PATCH/DELETE: structure for all, typed schemas for public routes; `BODY_SCREEN` off/monitor/enforce |
+| a11y + Lighthouse | .github/workflows/quality.yml (axe on 22 live routes; LHCI budgets) |
+| Not done | promptfoo red-team CI, Sentry (needs owner account) |
