@@ -56,6 +56,11 @@ export function mirrorable(sql: string): boolean {
   if (/\baccess_codes\b/i.test(sql)) return false;
   // legacy snapshot `products` (D1-only): legacy columns or the snapshot rebuild shape
   if (/\bproducts\b/i.test(sql) && /(title_en|deal_score|median30|min90|delete\s+from\s+products|insert\s+into\s+products)/i.test(sql)) return false;
+  // Turso's SPLIT schema (products/offers) has no D1 twin: D1 `products` is the legacy snapshot table and D1 has no `offers`.
+  // Mirroring those writes only produced "no such column: low / checked_at" errors every cron tick (the D1 backup of
+  // catalog changes is done explicitly with the catalog-shaped statement by d1BackupMirror / mirrorProductToTurso).
+  if (/\b(insert\s+(or\s+\w+\s+)?into|update|delete\s+from|replace\s+into)\s+offers\b/i.test(sql)) return false;
+  if (/\b(insert\s+(or\s+\w+\s+)?into|update|delete\s+from|replace\s+into)\s+products\b/i.test(sql) && /\b(low|med30|checked_at|heat|hot|cold|drop_pct|drop_at|mkey|gtin|first_seen|n_offers)\b/i.test(sql)) return false;
   // writes to the D1 catalog table (split-schema mirror lives in catalog/shard.ts)
   if (classify(sql) === 'write' && /(insert\s+into|update|delete\s+from|replace\s+into)\s+catalog(?![\w])/i.test(sql)) return false;
   return true;

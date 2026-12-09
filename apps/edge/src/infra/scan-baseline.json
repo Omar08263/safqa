@@ -60,6 +60,12 @@
    "file": "autopilot.ts",
    "plan": "SCAN products",
    "why": "kashaf freshness in Turso-primary mode (2026-12-04): runs hourly, Turso-side only (never a D1 serving path); idx_products_updated exists in Turso so MAX() is an index seek there"
+  },
+  {
+   "sql": "SELECT COUNT(*) AS n FROM products",
+   "file": "autopilot.ts",
+   "plan": "SCAN products USING COVERING INDEX sqlite_autoindex_products_1",
+   "why": "kashaf: Turso covering-index count, gated to once per 20 h (kashaf_prev.at) since 2026-12-09; was a full catalog-view scan every hour"
   }
  ]
 }

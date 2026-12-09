@@ -203,11 +203,16 @@ async function kashaf(env: Env): Promise<Result> {
   // Turso-primary: snapshot pushes no longer land (the hunter writes the catalog
   // directly), so snapshot_meta stays absent and ageH pinned at 999 -> hourly false
   // recrawl escalations. Freshness truth = the catalog's own MAX(updated_at).
+  const prevRaw = parseJ<{ products?: number; stores?: number; at?: string }>((await env.DB.prepare("SELECT value FROM settings WHERE key='kashaf_prev'").first<{ value: string }>())?.value, {});
+  // Full-catalog aggregates (COUNT(*), GROUP BY store) over the 67k-row catalog billed ~100k Turso rows and timed out
+  // (the autopilot "TimeoutError" in the cron log): refresh them at most once a day, freshness uses an index-ordered LIMIT 1.
+  const heavyDue = !prevRaw.at || Date.now() - Date.parse(prevRaw.at) > 20 * 3600_000;
   if (isTursoPrimary(env) && !meta.recordedAt) {
-    const r = await env.DB.prepare('SELECT MAX(updated_at) AS mu, COUNT(*) AS n FROM products').first<{ mu: string | null; n: number }>().catch(() => null);
-    if (r?.mu) meta = { recordedAt: r.mu, products: r.n };
+    const mu = (await env.DB.prepare('SELECT first_seen AS mu FROM products ORDER BY first_seen DESC LIMIT 1').first<{ mu: string | null }>().catch(() => null))?.mu;
+    const n = heavyDue ? Number((await env.DB.prepare('SELECT COUNT(*) AS n FROM products').first<{ n: number }>().catch(() => null))?.n ?? 0) : prevRaw.products ?? 0;
+    if (mu) meta = { recordedAt: mu, products: n };
   }
-  const prev = parseJ<{ products?: number }>((await env.DB.prepare("SELECT value FROM settings WHERE key='kashaf_prev'").first<{ value: string }>())?.value, {});
+  const prev = prevRaw;
   const ageH = meta.recordedAt ? (Date.now() - Date.parse(meta.recordedAt)) / 3600_000 : 999;
   const notes: string[] = [`${meta.products ?? 0} منتج، عمر الأسعار ${ageH.toFixed(1)} ساعة`];
   if (ageH > 30) {
@@ -219,27 +224,43 @@ async function kashaf(env: Env): Promise<Result> {
   if (prev.products && meta.products && meta.products < prev.products * 0.7) {
     await escalate(env, 'kashaf', 'shrink', `shrink:${meta.recordedAt}`, 'عدد المنتجات نزل فجأة', `من ${prev.products} لـ ${meta.products}. ممكن متجر قفل الوصول أو السحب فشل جزئيًا.`, [{ id: 'ack', ar: 'تمام' }]);
   }
-  const deadStores = (await env.DB.prepare(`SELECT store, COUNT(*) AS n FROM ${legacyFrom(env)} WHERE store IS NOT NULL GROUP BY store`).all<{ store: string; n: number }>()).results;
-  await env.DB.prepare("INSERT OR REPLACE INTO settings (key,value) VALUES ('kashaf_prev',?)").bind(JSON.stringify({ products: meta.products, stores: deadStores.length, at: nowIso() })).run();
+  if (heavyDue) {
+    const deadStores = (await env.DB.prepare(`SELECT store, COUNT(*) AS n FROM ${legacyFrom(env)} WHERE store IS NOT NULL GROUP BY store`).all<{ store: string; n: number }>()).results;
+    await env.DB.prepare("INSERT OR REPLACE INTO settings (key,value) VALUES ('kashaf_prev',?)").bind(JSON.stringify({ products: meta.products, stores: deadStores.length, at: nowIso() })).run();
+  }
   return { ok: true, note: notes.join(' · '), xp: 2 };
 }
 
 /** 📡 Pricing anomalies: impossible drops, fake discounts. Flags them in remote config. */
 async function radar(env: Env): Promise<Result> {
-  const rows = (await env.DB.prepare(`SELECT id, title_ar, price, ${legacyFrom(env) === 'catalog' ? 'med30 AS median30, low AS min90, CASE WHEN list_price IS NOT NULL AND list_price > price THEN ROUND((list_price - price) * 100.0 / list_price) ELSE 0 END AS discount' : 'median30, min90, discount'} FROM ${legacyFrom(env)} WHERE price IS NOT NULL`).all<{ id: string; title_ar: string; price: number; median30: number | null; min90: number | null; discount: number | null }>()).results;
+  // The old query read EVERY priced product from the catalog view (67k rows, ~100k Turso rows billed) each hour and
+  // timed out. Candidates are now the 400 deepest discounts (offers discount index) plus last run's suspects (re-verified
+  // by id), which is where fake discounts and impossible drops actually live.
+  const before = parseJ<string[]>((await env.DB.prepare("SELECT value FROM settings WHERE key='price_suspects'").first<{ value: string }>())?.value, []);
+  type PRow = { id: string; title_ar: string; price: number; median30: number | null; min90: number | null; discount: number | null };
+  let rows: PRow[] = [];
+  if (isTursoPrimary(env)) {
+    const top = (await env.DB.prepare('SELECT product_id FROM offers INDEXED BY idx_offers_disc WHERE list_price > price AND in_stock=1 ORDER BY (list_price - price) * 1.0 / list_price DESC LIMIT 400').all<{ product_id: string }>().catch(() => ({ results: [] as { product_id: string }[] }))).results;
+    const ids = [...new Set([...top.map((r) => String(r.product_id)), ...before])];
+    for (let i = 0; i < ids.length; i += 100) {
+      const chunk = ids.slice(i, i + 100);
+      rows.push(...(await env.DB.prepare(`SELECT id, title_ar, price, med30 AS median30, low AS min90, CASE WHEN list_price IS NOT NULL AND list_price > price THEN ROUND((list_price - price) * 100.0 / list_price) ELSE 0 END AS discount FROM catalog WHERE price IS NOT NULL AND id IN (${chunk.map(() => '?').join(',')})`).bind(...chunk).all<PRow>()).results);
+    }
+  } else {
+    rows = (await env.DB.prepare('SELECT id, title_ar, price, median30, min90, discount FROM products WHERE price IS NOT NULL').all<PRow>()).results;
+  }
   const suspects: string[] = [];
   for (const r of rows) {
     const ref = r.median30 ?? r.min90;
     if ((ref && r.price < ref * 0.35) || (r.discount ?? 0) > 85 || r.price < 5) suspects.push(r.id);
   }
-  const before = parseJ<string[]>((await env.DB.prepare("SELECT value FROM settings WHERE key='price_suspects'").first<{ value: string }>())?.value, []);
   const fresh = suspects.filter((s) => !before.includes(s));
   await env.DB.prepare("INSERT OR REPLACE INTO settings (key,value) VALUES ('price_suspects',?)").bind(JSON.stringify(suspects)).run();
   if (fresh.length) {
     await bustConfig(env);
     await opsLog(env, 'radar', 'pricing', `علّمت ${fresh.length} سعر غريب بـ «⚠️ اتأكد قبل ما تشتري»`, { ids: fresh.slice(0, 30) }, 'warn');
   }
-  return { ok: true, note: `${suspects.length} سعر مشكوك من ${rows.length}`, xp: 1 + Math.min(10, fresh.length) };
+  return { ok: true, note: `${suspects.length} سعر مشكوك من ${rows.length} مرشّح`, xp: 1 + Math.min(10, fresh.length) };
 }
 
 /** 🏦 Receipt verification. Autonomy grows with rank; never approves below the bar. */

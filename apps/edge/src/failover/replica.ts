@@ -32,7 +32,13 @@ export const BUCKETS = [...HEX].flatMap((a) => [...HEX].map((b) => a + b));
 const FULL_EVERY_MS = 7 * 86400_000;
 const META_EVERY_MS = 3600_000;
 const KV_SNAPSHOT_EVERY_MS = 3 * 3600_000;
-const BUCKETS_PER_TICK = 64;
+// Detail buckets per tick + a wall-clock budget: 64 buckets/tick (each a Turso read + JSON stringify) plus the card work
+// pushed the Durable Object over its CPU limit every 10 min; the cursor was only saved AFTER the loop, so a reset
+// restarted the same 64 buckets forever (detailsDone stayed 0). Now small batches, cursor saved per bucket.
+const BUCKETS_PER_TICK = 24;
+const DETAIL_BUDGET_MS = 9000;
+const EXT_EVERY_MS = 30 * 60_000; // external-tier push: at most every 30 min (it re-exports every category x sort list)
+const EXT_BUCKETS = 16;
 const LIGHT = CARD_COLS; // card columns only
 const QUEUE_MAX = 5000;
 
@@ -307,13 +313,14 @@ export class CatalogReplicaDO extends DurableObject<Env> {
       let cur = this.kget<number>('detailCursor', BUCKETS.length);
       if (cur < BUCKETS.length) {
         const end = Math.min(BUCKETS.length, cur + BUCKETS_PER_TICK);
-        for (; cur < end; cur++) {
+        for (; cur < end && Date.now() - t0 < DETAIL_BUDGET_MS; cur++) {
           const b = BUCKETS[cur]!; const hi = cur + 1 < BUCKETS.length ? `p${BUCKETS[cur + 1]}` : 'q';
           const r = await DB.prepare('SELECT id, offers, specs FROM catalog WHERE id >= ? AND id < ?').bind(`p${b}`, hi).all<Row>();
           reads += r.meta.rows_read ?? r.results.length;
           const v: Record<string, [string, string | null]> = {};
           for (const x of r.results) v[x.id] = [x.offers, x.specs ?? null];
           this.putBucket(b, v); writes++;
+          this.kput('detailCursor', cur + 1);
         }
         this.kput('detailCursor', cur); notes.push(`details ${cur}/${BUCKETS.length}`);
       }
@@ -400,11 +407,13 @@ export class CatalogReplicaDO extends DurableObject<Env> {
   async extSync(opts: { all?: boolean } = {}): Promise<{ providers: Record<string, Ext.ProviderState>; notes: string[] }> {
     const m = this.load(); const state = this.kget<Record<string, Ext.ProviderState>>('extState', {});
     if (!m || !Ext.orderedStores(this.env).length) return { providers: state, notes: [m ? 'no provider configured' : 'replica empty'] };
+    if (!opts.all && Date.now() - this.kget<number>('extAt', 0) < EXT_EVERY_MS) return { providers: state, notes: ['ext: skipped (pushed < 30 min ago)'] };
+    this.kput('extAt', Date.now()); // stamp first: a CPU reset mid-push must not retry on the very next tick
     const entries = new Map<string, string>();
     entries.set('meta', JSON.stringify(await this.exportPart('meta')));
     const deals = (await this.exportPart('deals')) as Record<string, Record<string, { items: unknown[] }>>;
     for (const [cat, by] of Object.entries(deals)) for (const [sort, d] of Object.entries(by)) entries.set(`d:${cat}:${sort}`, JSON.stringify({ ...d, items: d.items.slice(0, 24), more: false }));
-    const cur = opts.all ? 0 : this.kget<number>('extCursor', 0); const n = opts.all ? BUCKETS.length : 32;
+    const cur = opts.all ? 0 : this.kget<number>('extCursor', 0); const n = opts.all ? BUCKETS.length : EXT_BUCKETS;
     for (let i = 0; i < n; i++) { const b = BUCKETS[(cur + i) % BUCKETS.length]!; const v = this.bucket(b); entries.set(`p:${b}`, JSON.stringify(Object.keys(v).map((id) => this.productOf(m, id)).filter(Boolean).map((p) => { const { history, similar, ...x } = p as Record<string, unknown>; return { ...x, similar: [], history: [] }; }))); }
     if (!opts.all) this.kput('extCursor', (cur + n) % BUCKETS.length);
     const hashes = this.kget<Record<string, Record<string, string>>>('extHash', {}); const inited = this.kget<Record<string, boolean>>('extInit', {});

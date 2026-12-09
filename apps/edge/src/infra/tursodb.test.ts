@@ -37,6 +37,20 @@ describe('classify', () => {
   });
 });
 
+describe('mirrorable: Turso split-schema writes are never mirrored to D1', () => {
+  it.each([
+    'UPDATE products SET checked_at=? WHERE id=?',
+    'UPDATE products SET low=?, med30=?, drop_pct=?, drop_at=?, heat=?, checked_at=?, updated_at=? WHERE id=?',
+    'UPDATE products SET heat=? WHERE id=?',
+    'INSERT INTO offers (product_id,store,url,price) VALUES (?,?,?,?)',
+    'UPDATE offers SET price=? WHERE product_id=?',
+  ])('%s', (sql) => expect(mirrorable(sql)).toBe(false));
+  it('still mirrors ordinary tables', () => {
+    expect(mirrorable('UPDATE users SET last_seen=? WHERE id=?')).toBe(true);
+    expect(mirrorable('INSERT INTO drops (product_id,old,new) VALUES (?,?,?)')).toBe(true);
+  });
+});
+
 describe('mirrorable', () => {
   it('mirrors normal app tables', () => {
     expect(mirrorable('INSERT INTO users (id) VALUES (?)')).toBe(true);
