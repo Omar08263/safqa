@@ -1,10 +1,12 @@
-title = "Safqa gitleaks config"
-
+# gitleaks config (CI: .github/workflows/security.yml). Default rules + reviewed false-positive classes.
 [extend]
 useDefault = true
 
-[allowlist]
-description = "Triaged 2026-12-03: catalog/media JSON snapshots (product hashes/CDN URLs) + localStorage key-name constants + test fixtures. All false positives, no real credentials."
-paths = [
-  '''deploy/live/.*\.json''',
-]
+[[allowlists]]
+description = "Test fixtures and vendored minified libraries"
+paths = ['''^deploy/live/[a-z]+\.json$''', '''\.test\.(ts|tsx|js|mjs)$''', '''(^|/)ai/vendor/''', '''\.min\.js$''']
+
+[[allowlists]]
+description = "Browser storage key names (safqa.*), not credentials"
+regexTarget = "match"
+regexes = ['''['"]safqa[.:_-][A-Za-z0-9.:_-]+['"]''']
