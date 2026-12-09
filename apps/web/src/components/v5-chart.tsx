@@ -23,7 +23,7 @@ function withAlpha(color: string, a: number): string {
     return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
   }
   const m = c.match(/rgba?\(([^)]+)\)/);
-  if (m) { const [r, g, b] = m[1]!.split(',').map((x) => x.trim()); return `rgba(${r},${g},${b},${a})`; }
+  if (m) { const [r, g, b] = (m[1] ?? '').split(',').map((x) => x.trim()); return `rgba(${r},${g},${b},${a})`; }
   return color;
 }
 
@@ -40,12 +40,13 @@ export function SeriesChart({ series, low }: { series: { at: string; price: numb
   const tr = useTr();
   const box = useRef<HTMLDivElement>(null);
   const readout = useRef<HTMLParagraphElement>(null);
-  const pts = series.length >= 2 ? [...series, { at: new Date().toISOString(), price: series[series.length - 1]!.price }] : [];
+  const pts = series.length >= 2 ? [...series, { at: new Date().toISOString(), price: series[series.length - 1]?.price ?? 0 }] : [];
   const prices = pts.map((p) => p.price);
   const lo = prices.length ? Math.min(...prices) : 0, hi = prices.length ? Math.max(...prices) : 0;
   const dateFmt = (sec: number, long = false) => new Date(sec * 1000).toLocaleDateString(locale === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', long ? { day: 'numeric', month: 'long', year: 'numeric' } : { day: 'numeric', month: 'short' });
   const idle = tr(`من ${formatEGP(lo, locale)} لـ ${formatEGP(hi, locale)} — المس الرسم عشان تشوف أي يوم`, `${formatEGP(lo, locale)} – ${formatEGP(hi, locale)} — touch the chart for any day`);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: series identity + locale fully determine the chart
   useEffect(() => {
     const el = box.current;
     if (!el || pts.length < 2) return undefined;
@@ -111,7 +112,7 @@ export function SeriesChart({ series, low }: { series: { at: string; price: numb
           (u) => {
             const i = u.cursor.idx;
             if (!readout.current) return;
-            readout.current.textContent = i == null ? idle : `${formatEGP(ys[i]!, locale)} · ${dateFmt(xs[i]!, true)}`;
+            readout.current.textContent = i == null ? idle : `${formatEGP(ys[i] ?? 0, locale)} · ${dateFmt(xs[i] ?? 0, true)}`;
           },
         ],
       },
@@ -120,7 +121,6 @@ export function SeriesChart({ series, low }: { series: { at: string; price: numb
     const ro = new ResizeObserver(() => u.setSize({ width: Math.max(200, el.clientWidth), height: H }));
     ro.observe(el);
     return () => { ro.disconnect(); u.destroy(); };
-    // biome-ignore lint/correctness/useExhaustiveDependencies: series identity + locale fully determine the chart
   }, [series, low, locale]);
 
   if (series.length < 2) {
