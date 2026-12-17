@@ -940,6 +940,18 @@ export default {
           if (st?.cfg.enforce && st.throttled.includes(sTier)) {
             if (memK) { const stale = Strict.memGet(memK, 12 * 3600_000); if (stale) { flush(); return memResp(stale, 'mem-stale; budget'); } }
             const lg = await lastGood('budget', 12 * 3600_000).catch(() => null); if (lg) { flush(); return lg; }
+            // 2026-12-17 (increment 4 follow-up): search is not a last-good route, so a budget throttle
+            // answered 503 and the site fell back to the D1-only static index — shard stores showed
+            // «0 نتيجة» (amazon-eg/azzam) or 1 (noon) in zg-smoke. The replica DO merges the shard
+            // exactly like the primary and reads no D1 rows, so serve catalog reads from it instead.
+            if (FO.isFailoverRead(req.method, url.pathname)) {
+              const rep = FO.replica(env);
+              const rr = rep ? await FO.within(rep.serve(url.pathname, url.search.slice(1)), 1500).catch(() => null) : null;
+              if (rr && rr.status === 200) {
+                flush();
+                return new Response(rr.body, { status: 200, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-safqa-tier': 'replica', 'x-safqa-cache': 'replica; budget', 'x-safqa-data-at': rr.at, ...sh, ...ch } });
+              }
+            }
             flush();
             const retry = sTier === 'background' ? 1800 : 600;
             return json({ error: { code: 'budget_limited', tier: sTier, message: 'صفقة بتوفّر في قاعدة البيانات دلوقتي — جرّب كمان شوية' } }, 503, { ...ch, ...sh, 'retry-after': String(retry) });
