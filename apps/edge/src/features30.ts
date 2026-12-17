@@ -129,6 +129,18 @@ export function registerFeatures30(on: On, d: Deps) {
     const following = kind === 'user' ? await agg(c.env, `fg:${target}`, 600, async () => (await c.env.DB.prepare("SELECT COUNT(*) n FROM follows WHERE user_id=? AND kind='user'").bind(target).first<{ n: number }>())?.n ?? 0) : null;
     return { followers, following };
   });
+  /** Batched follower counts for every target of one kind (stores page: 1 request instead of one per store).
+   *  One index range read on follows(kind,target), cached 10 min in KV + edge cache. Follow/unfollow does not
+   *  bust this key; counts are display-only and may lag by up to the TTL. */
+  on('GET', '/api/v6/follow/counts', async (c) => {
+    const kind = str(c.url.searchParams.get('kind') ?? '', 10);
+    if (!KINDS.has(kind)) fail(400, 'invalid', 'غلط');
+    const counts = await agg(c.env, `fcs:${kind}`, 600, async () => {
+      const rows = (await c.env.DB.prepare('SELECT target, COUNT(*) n FROM follows WHERE kind=? GROUP BY target').bind(kind).all<Row>()).results;
+      return Object.fromEntries(rows.map((r) => [String(r.target), Number(r.n)]));
+    });
+    return { kind, counts };
+  });
   /** Deals from followed stores/brands: ≤6 follows × 6 indexed rows each. */
   on('GET', '/api/v6/following/feed', async (c) => {
     const a = await d.need(c);

@@ -1,17 +1,26 @@
 // #27/#28 follow buttons, #14 store ratings widgets.
 import { Star, UserCheck, UserPlus } from 'lucide-react';
+import { createContext, type ReactNode, useContext } from 'react';
 import { useState } from 'react';
 import { useToast } from '../fx/fx';
 import { signedInToBackend } from '../lib/edge';
 import { useTr } from '../lib/tr';
-import { type FollowKind, rateStore, useFollowCount, useMyFollows, useStoreRatings, useToggleFollow } from './api';
+import { type FollowKind, rateStore, useFollowCount, useFollowCounts, useMyFollows, useStoreRatings, useToggleFollow } from './api';
 import { useQueryClient } from '@tanstack/react-query';
+
+const FollowCountsCtx = createContext<Record<string, Record<string, number>> | null>(null)
+export function FollowCountsProvider({ kind, children }: { kind: FollowKind; children: ReactNode }) {
+  const q = useFollowCounts(kind);
+  return <FollowCountsCtx.Provider value={{ [kind]: q.data?.counts ?? {} }}>{children}</FollowCountsCtx.Provider>;
+}
 
 export function FollowButton({ kind, target, label, compact = false }: { kind: FollowKind; target: string; label?: string; compact?: boolean }) {
   const tr = useTr(); const toast = useToast();
-  const mine = useMyFollows(); const count = useFollowCount(kind, target); const t = useToggleFollow();
+  const batch = useContext(FollowCountsCtx);
+  const batched = batch != null && kind in batch;
+  const mine = useMyFollows(); const count = useFollowCount(kind, target, !batched); const t = useToggleFollow();
   const on = Boolean(mine.data?.items.some((x) => x.kind === kind && x.target === target));
-  const n = count.data?.followers ?? 0;
+  const n = batched ? (batch?.[kind]?.[target] ?? 0) : (count.data?.followers ?? 0);
   const click = () => {
     if (!signedInToBackend()) { toast(tr('سجّل دخول الأول عشان تتابع', 'Sign in to follow'), 'info'); return; }
     t.mutate({ kind, target }, {

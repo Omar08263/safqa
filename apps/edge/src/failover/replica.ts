@@ -224,7 +224,8 @@ export class CatalogReplicaDO extends DurableObject<Env> {
   }
   private async metaMerged(m: M.Mem) {
     const base = this.metaView(m);
-    const sm = await shardMeta(this.env).catch(() => null);
+    // 2026-12-17: retired shard counts are never added (they inflated meta.products / per-store counts).
+    const sm = null as Awaited<ReturnType<typeof shardMeta>>;
     if (!sm) return base;
     const byStore = new Map(sm.stores.map((s) => [String(s.store), Number(s.n)]));
     return {

@@ -1,6 +1,7 @@
 // Safqa v5 catalog API on the Worker: instant search, product + real history + prediction,
 // hot deals (heat), live drops (SSE + polling), votes, coupons, paste-a-link, personalised feed,
 // compare, and the priority recrawl used by the cron (hot/watched first, Keepa-style).
+import { realTitle } from './real-titles';
 import { rankByRelevance } from './rank';
 import { outboundOk, safeFetch } from '../security/outbound';
 import { edgeCacheGet, edgeCachePut, memo, sget, sput } from '../infra/state';
@@ -90,7 +91,8 @@ function decodeEntities(s: unknown): string {
 }
 
 /** Card in the v4 ProductCard shape (so existing UI renders it) plus v5 fields. */
-export function toCard(r: Row) {
+export function toCard(row: Row) {
+  const r = realTitle(row);
   const cat = categoryBySlug(r.category);
   const disc = r.list_price && r.list_price > r.price ? Math.round(((r.list_price - r.price) / r.list_price) * 100) : null;
   const score = Math.max(10, Math.min(99, Math.round(50 + (r.heat ?? 0) / 3)));
@@ -986,7 +988,10 @@ export async function meta(env: Env) {
     env.DB.prepare("SELECT value FROM settings WHERE key='catalog_meta'").first<{ value: string }>(),
     liveCountsP,
     // Turso-only (2026-12-04): shard counts already ignored when Turso serves — skip the D1 shard read.
-    isTursoPrimary(env) ? Promise.resolve(null) : shardMeta(env).catch(() => null),
+    // 2026-12-17 (strict D1 budget): the sutoor second shard is retired — its counts are a frozen Dec-3 copy
+    // (58,938 products) that inflated meta.products (86,245) and the shard-store counts (noon 28,121).
+    // The counts now come from the serving D1 catalog only; the shard is no longer called from meta.
+    Promise.resolve(null as Awaited<ReturnType<typeof shardMeta>>),
     // Read-economy fix (2026-12-06): when the summary counters are fresh they ARE
     // the headline truth (bumped on every Edge + hunter write, reconciled 6-hourly)
     // — skip tursoCounts' two full-table COUNT(*) scans (~113k rows_read per 15-min
@@ -1027,7 +1032,7 @@ export async function meta(env: Env) {
   // Second shard (sutoor safqa2) counts merged in; Turso shadow counts for dual-write parity.
   // Full-move: counters seeded from Turso already include the shard stores — never add twice.
   const countersFromTurso = (liveCounts as { source?: string }).source === 'turso';
-  if (sm && !countersFromTurso) for (const s of sm.stores) countByStore.set(String(s.store), (countByStore.get(String(s.store)) ?? 0) + Number(s.n));
+  void sm; // retired shard counts are never merged any more (see above)
   const stores = storesRes.results;
   // Full-move (2026-12-04): when Turso reads are ON, the counter truth is Turso
   // (it already includes the shard stores — adding shardMeta again would double-count).
@@ -1043,9 +1048,9 @@ export async function meta(env: Env) {
   const catsFinal = useTursoCounts && !(liveCounts.fromCounters && liveCounts.cats?.length) ? ((await tursoCatCounts(env).catch(() => null)) ?? cats) : cats;
   return {
     ...m,
-    products: useTursoCounts ? turso!.products : liveCounts.products + (countersFromTurso ? 0 : sm?.products ?? 0),
-    offers: useTursoCounts ? turso!.offers : liveCounts.offers + (countersFromTurso ? 0 : sm?.offers ?? 0),
-    shard: useTursoCounts || countersFromTurso ? null : sm ? { products: sm.products, offers: sm.offers } : null,
+    products: useTursoCounts ? turso!.products : liveCounts.products,
+    offers: useTursoCounts ? turso!.offers : liveCounts.offers,
+    shard: null,
     tursoShadow: turso,
     dbSource: useTursoCounts || countersFromTurso ? 'turso' : 'd1',
     tiers,

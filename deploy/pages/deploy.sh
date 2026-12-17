@@ -46,6 +46,12 @@ cp "$OUT/assets/"* "$ASSETS_DIR/assets-keep/" 2>/dev/null || true
 # API's static tier look like a 200 and then fail to parse).
 node deploy/fallback/build-static.mjs || echo "fallback snapshot: kept previous"
 if [ -d "$ASSETS_DIR/fb" ]; then mkdir -p "$OUT/fb" && cp -r "$ASSETS_DIR/fb/." "$OUT/fb/"; fi
+# 2026-12-17: last resort before the 229-product demo snapshot — a committed replica-export snapshot
+# (deploy/fallback/snapshot-fb.tgz, 27,301 real products + all 256 product shards), so product pages keep
+# their offline fallback when the live copy is broken and Turso is quota-blocked. No DB reads.
+if [ ! -f "$OUT/fb/v5/p/00.json" ] && [ -f deploy/fallback/snapshot-fb.tgz ]; then
+  mkdir -p "$OUT/fb" && tar xzf deploy/fallback/snapshot-fb.tgz -C "$OUT/fb" && echo "fallback snapshot: shipped committed replica snapshot"
+fi
 if [ ! -f "$OUT/fb/v5/meta.json" ]; then
   node deploy/fallback/from-snapshot.mjs "${OUT}/demo/snapshot.json" "$OUT/fb/v5" || echo "fallback from snapshot: skipped"
 fi

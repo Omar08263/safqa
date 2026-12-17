@@ -7,7 +7,7 @@ import { BarChart3, CalendarDays, CalendarPlus, LayoutGrid, Lightbulb, ShieldAle
 import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { DealCard } from '../components/bits';
 import { Countdown } from '../components/countdown';
-import { FollowButton, RateStoreForm, StoreRatingCell } from '../f30/social';
+import { FollowButton, FollowCountsProvider, RateStoreForm, StoreRatingCell } from '../f30/social';
 import { Fragment, useState } from 'react';
 import { Button } from '../components/ui/button';
 import { visualFor } from '../features/visuals';
@@ -128,6 +128,7 @@ export function StoresPage() {
   const rows = [...(meta.data?.stores ?? [])].sort((a, b) => b.products - a.products);
   const total = rows.reduce((n, s) => n + s.products, 0);
   return (
+    <FollowCountsProvider kind="store">
     <div>
       <PageHeader icon={<Store className="h-6 w-6" />} title={tr('مقارنة المتاجر', 'Store comparison')} lede={tr('كل متجر صفقة بتقرا أسعاره فعلًا النهارده: عدد المنتجات، مصدر البيانات، وآخر فحص.', 'Every store Safqa really reads today: products, data source and last check.')} />
       {meta.isPending ? <div className="skeleton h-64 w-full rounded-3xl" /> : (
@@ -150,6 +151,7 @@ export function StoresPage() {
         </div>
       )}
     </div>
+    </FollowCountsProvider>
   );
 }
 

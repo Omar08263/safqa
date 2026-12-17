@@ -6,7 +6,7 @@ import { CountUp, Reveal, Spotlight } from '../fx/fx';
 import { usePrefs } from '../lib/prefs';
 import { useTr } from '../lib/tr';
 import { formatEGP, localized } from '@safqa/shared';
-import { catalogProducts, topInterests, useDroppedSinceViewed, useV5Meta, v5 } from '../lib/v5';
+import { topInterests, useDroppedSinceViewed, useV5Meta, v5 } from '../lib/v5';
 import { CardGrid, LiveTicker } from './v5';
 import { CategoryArt, Ornament } from '../design/art';
 
@@ -29,7 +29,7 @@ export function HomeV5() {
   if (meta.isError || (m && !m.products)) return null; // server unreachable or catalog empty: v4 sections still show
   const fmt = (n: number) => Math.round(n).toLocaleString(locale === 'ar' ? 'ar-EG-u-nu-latn' : 'en');
   const stats = [
-    { v: catalogProducts(m), l: tr('منتج من متاجر مصرية', 'products from Egyptian stores'), icon: Database },
+    { v: (m?.products ?? 0), l: tr('منتج من متاجر مصرية', 'products from Egyptian stores'), icon: Database },
     { v: m?.offers ?? 0, l: tr('عرض سعر متتبَّع', 'tracked price offers'), icon: Layers },
     { v: (m?.stores ?? []).filter((s) => s.products).length ?? 0, l: tr('متجر بيتحدّث تلقائي', 'auto-refreshed stores'), icon: Store },
     { v: m?.drops24 ?? 0, l: tr('نزول سعر آخر 24 ساعة', 'price drops in 24h'), icon: TrendingDown },
