@@ -212,6 +212,9 @@ export type TursoReadMode = 'off' | 'shadow' | 'on';
 export async function tursoReadMode(env: Env): Promise<TursoReadMode> {
   if (!env.TURSO_DB_URL || !env.TURSO_DB_TOKEN) return 'off';
   if ((env.DB_PRIMARY ?? '').toLowerCase() === 'turso') return 'on'; // full-move: Turso is the primary DB
+  // 2026-12-17: D1 serving (strict budget) -> catalog reads stay on D1; the D1 settings row turso_read=on from the
+  // Turso era must not send every search/product/meta read to a quota-blocked (or, after Jan 1, stale) Turso copy.
+  if ((env.DB_PRIMARY ?? '').toLowerCase() === 'd1') return 'off';
   const v = await withinMs(memo(env, 'turso:read-mode', 60, async () => {
     const r = await env.DB.prepare("SELECT value FROM settings WHERE key='turso_read'").first<{ value: string }>();
     return r?.value ?? 'off';
