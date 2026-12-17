@@ -5,7 +5,7 @@ window.addEventListener('vite:preloadError', (e) => {
   try { const k = 'safqa:chunk-reload'; const last = Number(sessionStorage.getItem(k) || 0); if (Date.now() - last < 60_000) return; sessionStorage.setItem(k, String(Date.now())); e.preventDefault(); location.reload(); } catch { /* storage blocked */ }
 });
 import './lib/clean-url';
-import './lib/app-mode';
+import { isNativeApp } from './lib/app-mode';
 import './lib/device';
 import { startEarlyProduct } from './lib/early';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -101,7 +101,15 @@ createRoot(root).render(
   </StrictMode>,
 );
 
-if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+// Android app: pull-to-refresh re-fetches what is on screen (native-shell.js); no service worker / stale-bundle
+// check there: the web build is bundled in the APK and updates with the app.
+if (isNativeApp) {
+  const w = window as unknown as { SafqaNative?: { refresh?: () => Promise<unknown> } };
+  w.SafqaNative = w.SafqaNative ?? {};
+  w.SafqaNative.refresh = () => queryClient.refetchQueries({ type: 'active' });
+}
+
+if (import.meta.env.PROD && 'serviceWorker' in navigator && !isNativeApp) {
   void navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' }).then((r) => r.update()).catch(() => undefined);
   // Stale-tab guard: a tablet tab left open keeps running yesterday's bundle. When the tab comes back
   // (or every 10 min) compare our entry bundle with the live one and reload once if a new build shipped.

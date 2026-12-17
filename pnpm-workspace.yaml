@@ -3,3 +3,4 @@ packages:
   - "packages/*"
   - "!apps/mobile"
   - "!apps/hub"
+  - "!apps/native"

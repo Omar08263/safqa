@@ -6,8 +6,14 @@
 export type AppMode = 'android' | 'pwa' | null;
 const KEY = 'safqa.inApp.v1';
 
+/** The Safqa Android app (Capacitor, apps/native): the web build is bundled in the APK and window.Capacitor is injected at document start. */
+export const isNativeApp: boolean =
+  typeof window !== 'undefined' &&
+  Boolean((window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.());
+
 function detect(): AppMode {
   try {
+    if (isNativeApp) return 'android';
     const u = new URL(window.location.href);
     const tag = u.searchParams.get('app');
     if (tag === 'android') {
@@ -56,3 +62,5 @@ export const appMode: AppMode = typeof window === 'undefined' ? null : detect();
 export const inApp = appMode !== null;
 if (typeof document !== 'undefined' && appMode)
   document.documentElement.dataset.app = appMode;
+if (typeof document !== 'undefined' && isNativeApp)
+  document.documentElement.dataset.native = '1';

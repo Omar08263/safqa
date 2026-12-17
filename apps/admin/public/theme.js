@@ -123,9 +123,12 @@
 (function () {
   try {
     var K = 'hub.inApp';
+    var w0 = window;
     var u = new URL(location.href);
     var mode = null;
-    if (u.searchParams.get('app') === 'android' || document.referrer.indexOf('android-app://app.safqa.') === 0) {
+    var nativeApp = !!(w0.Capacitor && w0.Capacitor.isNativePlatform && w0.Capacitor.isNativePlatform());
+    if (nativeApp) document.documentElement.setAttribute('data-native', '1');
+    if (nativeApp || u.searchParams.get('app') === 'android' || document.referrer.indexOf('android-app://app.safqa.') === 0) {
       mode = 'android';
       try { localStorage.setItem(K, 'android'); } catch (e) { /* storage blocked */ }
       if (u.searchParams.has('app')) { u.searchParams.delete('app'); history.replaceState(history.state, '', u.pathname + u.search + u.hash); }

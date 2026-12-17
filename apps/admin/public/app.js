@@ -421,7 +421,8 @@ installTrust({ PAGES, VIEWS, api, post, esc, ago, toast });
 // Tabs use data-href instead of inline onclick (strict CSP: no inline script).
 document.addEventListener('click', (e) => { const t = e.target.closest?.('[data-href]'); if (t) location.hash = t.dataset.href; });
 installTaps();
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => 0);
+// The Android app bundles the Hub in the APK (apps/native): no service worker there.
+if ('serviceWorker' in navigator && !window.Capacitor?.isNativePlatform?.()) navigator.serviceWorker.register('/sw.js').catch(() => 0);
 await completeLogin();
 render();
 setInterval(async () => { if (!store.a || document.hidden) return; try { const s = await api('/api/v2/admin/stats'); const n = { payments: s.paymentsPending || 0, moderation: s.appealsPending || 0 }; if (n.payments > (counts.payments || 0)) toast('💳 في دفع جديد محتاج مراجعة'); counts = n; } catch {} }, 60_000);

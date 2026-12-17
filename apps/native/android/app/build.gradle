@@ -1,0 +1,83 @@
+// Safqa + Safqa Hub Android apps (Capacitor). The REAL web builds are bundled in the APK (assets/public per flavor):
+//   safqa -> apps/web production build, served at https://safqaeg.pages.dev inside the app (local, offline-first)
+//   hub   -> apps/admin/public, served at https://safqa-admin.pages.dev inside the app
+// Same package names + release key as the TWA / Expo apps, so each version installs over the previous one.
+apply plugin: 'com.android.application'
+
+def ks = System.getenv('SAFQA_KEYSTORE')
+
+android {
+    namespace = "app.safqa.app"
+    compileSdk = rootProject.ext.compileSdkVersion
+    defaultConfig {
+        minSdkVersion rootProject.ext.minSdkVersion
+        targetSdkVersion rootProject.ext.targetSdkVersion
+        aaptOptions {
+            // keep .well-known etc. out, but do not drop files starting with "_" (Vite chunks can)
+            ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
+        }
+    }
+    signingConfigs {
+        release {
+            if (ks) {
+                storeFile file(ks)
+                storePassword System.getenv('SAFQA_KEYSTORE_PASS')
+                keyAlias System.getenv('SAFQA_KEY_ALIAS') ?: 'safqa'
+                keyPassword System.getenv('SAFQA_KEY_PASS') ?: System.getenv('SAFQA_KEYSTORE_PASS')
+            }
+        }
+    }
+    flavorDimensions = ['site']
+    productFlavors {
+        safqa {
+            dimension 'site'
+            applicationId 'app.safqa.mobile'
+            versionCode 72
+            versionName '7.2.0'
+            manifestPlaceholders = [host: 'safqaeg.pages.dev']
+            resValue 'string', 'app_name', 'صفقة'
+            resValue 'string', 'title_activity_main', 'صفقة'
+            resValue 'string', 'site_host', 'safqaeg.pages.dev'
+            resValue 'string', 'release_prefix', 'v'
+            resValue 'bool', 'share_to_search', 'true'
+            resValue 'color', 'brand_bg', '#0A0908'
+        }
+        hub {
+            dimension 'site'
+            applicationId 'app.safqa.hub'
+            versionCode 30
+            versionName '3.0.0'
+            manifestPlaceholders = [host: 'safqa-admin.pages.dev']
+            resValue 'string', 'app_name', 'Safqa Hub'
+            resValue 'string', 'title_activity_main', 'Safqa Hub'
+            resValue 'string', 'site_host', 'safqa-admin.pages.dev'
+            resValue 'string', 'release_prefix', 'hub-v'
+            resValue 'bool', 'share_to_search', 'false'
+            resValue 'color', 'brand_bg', '#0B1220'
+        }
+    }
+    buildTypes {
+        release {
+            // no R8: Capacitor finds plugins by reflection; the code is tiny anyway (the size is the bundled web)
+            minifyEnabled false
+            shrinkResources false
+            if (ks) signingConfig signingConfigs.release
+        }
+    }
+    buildFeatures { resValues true; buildConfig true }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_21; targetCompatibility JavaVersion.VERSION_21 }
+    packaging { jniLibs { useLegacyPackaging false } }
+    lint { checkReleaseBuilds false; abortOnError false }
+}
+
+repositories { google(); mavenCentral() }
+
+dependencies {
+    implementation fileTree(include: ['*.jar'], dir: 'libs')
+    implementation "androidx.appcompat:appcompat:$rootProject.ext.androidxAppCompatVersion"
+    implementation "androidx.coordinatorlayout:coordinatorlayout:$rootProject.ext.androidxCoordinatorLayoutVersion"
+    implementation "androidx.core:core-splashscreen:$rootProject.ext.coreSplashScreenVersion"
+    implementation project(':capacitor-android')
+}
+
+apply from: 'capacitor.build.gradle'

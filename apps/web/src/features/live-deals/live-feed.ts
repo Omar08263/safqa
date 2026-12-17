@@ -63,8 +63,17 @@ function toast(txt: string, url?: string) {
 function notify(d: LiveDeal) {
   if (!notifyOptIn() || !document.hidden) return;
   try {
-    const n = new Notification(`⚡ ${d.proof === 'drop' ? `نزل ${Math.round(d.pct)}%` : d.proof === 'low' ? 'أقل سعر شفناه' : `أقل من متوسطه ${Math.round(d.pct)}%`} — ${d.storeAr}`, { body: `${d.t.slice(0, 90)}\n${Math.round(d.p).toLocaleString('en-US')} ج.م بدل ${Math.round(d.was).toLocaleString('en-US')}`, icon: d.img ?? '/icon-192.png', tag: `live-${d.key}`, lang: 'ar', dir: 'rtl' });
+    const n = new Notification(`⚡ ${d.proof === 'drop' ? `نزل ${Math.round(d.pct)}%` : d.proof === 'low' ? 'أقل سعر شفناه' : `أقل من متوسطه ${Math.round(d.pct)}%`} — ${d.storeAr}`, { body: `${d.t.slice(0, 90)}\n${Math.round(d.p).toLocaleString('en-US')} ج.م بدل ${Math.round(d.was).toLocaleString('en-US')}`, icon: d.img ?? '/icon-192.png', tag: `live-${d.key}`, lang: 'ar', dir: 'rtl', data: { url: d.id ? `/p/${d.id}` : d.url } });
     n.onclick = () => { window.focus(); location.href = d.id ? `/p/${d.id}` : d.url; };
+  } catch { /* some browsers only allow notifications from a service worker */ }
+}
+
+/** The same auto-written note as a system notification when the page is in the background (opted in only). */
+function noteNotify(txt: string, url?: string) {
+  if (!notifyOptIn() || !document.hidden) return;
+  try {
+    const n = new Notification('⚡ صفقة', { body: txt, icon: '/icon-192.png', lang: 'ar', dir: 'rtl', data: { url: url ?? '/' } });
+    n.onclick = () => { window.focus(); if (url) location.href = url; };
   } catch { /* some browsers only allow notifications from a service worker */ }
 }
 
@@ -112,8 +121,8 @@ export function useLiveDeals() {
       ws.onopen = () => { fails = 0; if (poll) { clearInterval(poll); poll = null; } setS('live'); ws?.send(`since:${seqRef.current}`); ping = setInterval(() => { try { ws?.send('ping'); } catch { /* closed */ } }, 45_000); };
       ws.onmessage = (e) => {
         if (typeof e.data !== 'string' || e.data === 'pong') return;
-        // Auto notes are notifications: only visitors who opted in with the 🔔 button see them.
-        try { const n = JSON.parse(e.data) as { t: string; txt?: string; url?: string }; if (n.t === 'note' && n.txt) { if (notifyOptIn()) toast(n.txt, n.url); return; } } catch { /* not a note */ }
+        // Auto notes are notifications: only visitors who opted in with the 🔔 button see them (in the background: a system notification).
+        try { const n = JSON.parse(e.data) as { t: string; txt?: string; url?: string }; if (n.t === 'note' && n.txt) { if (notifyOptIn()) { toast(n.txt, n.url); noteNotify(n.txt, n.url); } return; } } catch { /* not a note */ }
         try { const m = JSON.parse(e.data) as { t: string; seq: number; deals?: LiveDeal[] }; if (m.t === 'deals' || m.t === 'sync') apply(m.seq, m.deals ?? [], m.t === 'deals'); } catch { /* ignore */ }
       };
       ws.onclose = () => {
