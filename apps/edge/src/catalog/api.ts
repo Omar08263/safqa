@@ -326,7 +326,8 @@ export async function search(env: Env, sp: URLSearchParams) {
       if (short.length) rows = rows.filter((r) => short.every((s) => normAr(`${r.title} ${r.title_ar ?? ''}`).split(' ').some((w) => w.startsWith(s))));
       if (rows.length < 5) {
         // Typo tolerance: OR of every trigram, ranked by bm25, then re-scored by trigram overlap.
-        const grams = [...new Set(words.flatMap(trigrams))].slice(0, 40);
+        // Strict D1 budget (2026-12-17): an OR of 40 trigrams read ~55k FTS rows for one Arabic query; 12 keeps typo tolerance at a fraction of the reads.
+        const grams = [...new Set(words.flatMap(trigrams))].slice(0, 12);
         const loose = (await env.DB.prepare(`SELECT ${CARD_COLS.split(',').map((x) => `c.${x}`).join(',')} FROM catalog_fts f JOIN catalog c ON c.rowid=f.rowid WHERE catalog_fts MATCH ?${where} ORDER BY rank LIMIT 200`).bind(grams.map(ftsQuote).join(' OR '), ...binds).all<Row>()).results;
         const seen = new Set(rows.map((r) => r.id));
         const extra = loose.map((r) => ({ r, s: scoreSim(q, `${searchText(r.title, r.title_ar, r.brand)}`) })).filter((x) => x.s >= 0.5 && !seen.has(x.r.id)).sort((a, b) => b.s - a.s).map((x) => x.r);
