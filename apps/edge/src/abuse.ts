@@ -1,3 +1,4 @@
+import { hubPing } from './live/routes';
 // «دفتر الحارس» + «الغرفة المظلمة» — محرك مكافحة استغلال البوابة والألعاب.
 //
 // الوقاية صامتة: كل نتيجة تُحسم في الخادم؛ بصمة متصفح مجهولة الهوية + IP مهشّش
@@ -65,6 +66,7 @@ export async function logEvent(env: Env, fp: string, ip: string, kind: AbuseKind
   try {
     await env.DB.prepare('INSERT INTO abuse_events (id, fp_hash, ip_hash, kind, detail, created_at) VALUES (?,?,?,?,?,?)')
       .bind(uid('ae'), fp, ip, kind, detail.slice(0, 500), now).run();
+    await hubPing(env, 'shield');
   } catch { /* best effort: abuse logging must never break the game */ }
 }
 

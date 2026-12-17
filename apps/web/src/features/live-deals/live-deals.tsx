@@ -8,7 +8,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { imgSrc } from '../../lib/early';
 import { usePrefs } from '../../lib/prefs';
 import { useTr } from '../../lib/tr';
-import { isNewDeal, notifyOptIn, setNotify, useLiveDeals, type LiveDeal } from './live-feed';
+import { earlyInfo, earlyListeners, isNewDeal, notifyOptIn, setNotify, useLiveDeals, type LiveDeal } from './live-feed';
 import './live-deals.css';
 
 function ago(iso: string, tr: (a: string, e: string) => string, now: number) {
@@ -69,6 +69,8 @@ export function LiveDeals() {
   const dot = status === 'live' ? '' : status === 'polling' ? 'is-poll' : status === 'offline' ? 'is-off' : 'is-poll';
   const statusTxt = status === 'live' ? tr('لايف', 'LIVE') : status === 'polling' ? tr('بيتحدث كل 20 ثانية', 'updates every 20 s') : status === 'offline' ? tr('مفيش اتصال', 'offline') : tr('بيتوصل…', 'connecting…');
   const canNotify = typeof window !== 'undefined' && 'Notification' in window;
+  const [early, setEarly] = useState(() => earlyInfo());
+  useEffect(() => { const l = (on: boolean, min: number) => setEarly({ on, min }); earlyListeners.add(l); setEarly(earlyInfo()); return () => { earlyListeners.delete(l); }; }, []);
   return (
     <section aria-labelledby="live-deals-h" data-qa="live-deals" data-status={status} className="relative">
       <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
@@ -76,6 +78,7 @@ export function LiveDeals() {
           <h2 id="live-deals-h" className="flex items-center gap-2 text-xl font-extrabold sm:text-2xl">
             ⚡ {tr('عروض لايف', 'Live deals')}
             <span className="inline-flex items-center gap-1.5 rounded-full border border-border px-2 py-0.5 text-[11px] font-bold" role="status" aria-live="polite"><i className={`ld-dot ${dot}`} aria-hidden="true" />{statusTxt}</span>
+            {early.on ? <span data-qa="live-early" className="rounded-full border border-amber-400/70 px-2 py-0.5 text-[11px] font-bold text-amber-300">⚡ {tr(`دخول مبكر${early.min ? ` — قبلك بـ${early.min} دقايق` : ''}`, `Early access${early.min ? ` — ${early.min} min head start` : ''}`)}</span> : null}
           </h2>
           <p className="text-xs text-muted">{tr('بتظهر هنا لحظة ما الصياد يلاقي سعر نزل فعلًا — من غير ما تعمل تحديث للصفحة', 'Appear here the moment the hunter sees a real price fall — no reload needed')}{stats?.today ? tr(` · ${stats.today} عرض النهارده`, ` · ${stats.today} today`) : ''}</p>
         </div>

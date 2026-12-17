@@ -1,5 +1,7 @@
 // Safqa Hub → «⚡ التحكم السريع»: security events, appeals, pending-ban queue (one tap), scan + Turnstile toggles, invites shortcut.
-// Live: re-polls every 30 s while the page is open and visible (no KV writes on reads; 30 s since the strict D1 budget, 2026-12-17).
+// Live: a WebSocket to the LiveDeals Durable Object pushes a «hub» ping whenever Hub-visible state changes (security events,
+// appeals, bans, settings, budget, notes); the page then reloads once (coalesced). No periodic polling while the socket is up;
+// fallback poll every 5 min only while the socket is down, plus a 10-min safety refresh (budget numbers move on their own).
 // 🧮 Strict D1 budget card: today's reads/writes vs the caps, this hour, level, throttled tiers + owner controls.
 import { play } from './asmr.js';
 export function installQuickControl({ PAGES, VIEWS, api, post, esc, toast }) {
@@ -7,12 +9,12 @@ export function installQuickControl({ PAGES, VIEWS, api, post, esc, toast }) {
   const when = (t) => { try { return new Date(t * 1000).toLocaleString('ar-EG', { timeZone: 'Africa/Cairo', dateStyle: 'short', timeStyle: 'short' }); } catch { return ''; } };
   const OUT = { innocent: '✅ بريء — اتفك', guilty: '⛔ مذنب — اتشدد', clear: '— مفيش تقييد' };
   VIEWS.quick = async (v) => {
-    let S, G, N, B, timer;
-    const load = async () => { [S, G, N, B] = await Promise.all([api('/api/v2/admin/shield'), api('/api/v2/admin/gate3').catch(() => null), api('/api/v2/admin/notes').catch(() => null), api('/api/v2/admin/budget').catch(() => null)]); };
+    let S, G, N, B, E, timer;
+    const load = async () => { [S, G, N, B, E] = await Promise.all([api('/api/v2/admin/shield'), api('/api/v2/admin/gate3').catch(() => null), api('/api/v2/admin/notes').catch(() => null), api('/api/v2/admin/budget').catch(() => null), api('/api/v2/admin/live-early').catch(() => null)]); };
     const draw = () => {
       const pend = S.bans.filter((b) => b.status === 'pending');
       v.innerHTML = `
-      <div class="card"><h3 class="cn-h2">⚡ التحكم السريع</h3>
+      <div class="card"><h3 class="cn-h2">⚡ التحكم السريع <small class="muted" data-qa="qc-sync" id="qsync"></small></h3>
         <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="qscan" ${S.scan ? 'checked' : ''}/> 🛡️ كشف الاختراق على السيرفر (فحص المسارات والحقن والسكانرز)</label>
         ${G ? `<label style="display:flex;gap:8px;align-items:center;margin-top:8px">🔐 Turnstile: <select id="qts">${['auto', 'off', 'monitor', 'enforce'].map((m) => `<option ${G.cfg.tsMode === m ? 'selected' : ''} value="${m}">${{ auto: 'حسب السيرفر', off: 'مقفول', monitor: 'مراقبة', enforce: 'إجباري' }[m]}</option>`).join('')}</select></label>` : ''}
         <p style="margin-top:10px"><a href="#named">💌 الدعوات بالاسم</a> · <a href="#gate3">🚪 الدخول والدعوات</a></p>
@@ -35,6 +37,9 @@ export function installQuickControl({ PAGES, VIEWS, api, post, esc, toast }) {
           <button class="btn" id="bsave">حفظ</button><button class="btn" id="breset">رجوع للافتراضي</button></div>
         ${B.topReads && B.topReads.length ? `<p class="muted" style="margin-top:8px">أكتر استهلاك قراءة النهارده: ${B.topReads.slice(0, 5).map((j) => `${esc(j.job)} ${f(j.rows)}`).join(' · ')}</p>` : ''}
       </div>`; })() : ''}
+      ${E && E.ok ? `<div class="card" data-qa="live-early-cfg"><h3 class="cn-h2">⚡ دخول مبكر للعروض اللايف</h3>
+        <p class="muted">اللي كسب شارة «دخول مبكر» من «اتظلمت؟» بيشوف العرض اللايف الجديد قبل باقي الناس بالمدة دي.</p>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:8px"><label>الأسبقية (دقايق، 0 = مقفول) <input id="emin" type="number" min="0" max="120" value="${E.headStartMin}" style="width:70px"/></label><button class="btn" id="esave">حفظ</button></div></div>` : ''}
       ${N && N.cfg ? `<div class="card"><h3 class="cn-h2">🔔 إشعارات العروض اللايف</h3>
         <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="non" ${N.cfg.on ? 'checked' : ''}/> تشغيل الرسائل التلقائية (قوالب عربي — عروض حقيقية بس)</label>
         <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:8px">
@@ -58,6 +63,7 @@ export function installQuickControl({ PAGES, VIEWS, api, post, esc, toast }) {
       v.querySelector('#non')?.addEventListener('change', async (e) => { try { await post('/api/v2/admin/notes', { on: e.target.checked }); play('ok'); toast('✅ اتسجّل'); } catch (er) { toast(`⚠️ ${er.message}`); } });
       v.querySelector('#nsave')?.addEventListener('click', async () => { try { await post('/api/v2/admin/notes', { minPct: Number(v.querySelector('#nmin').value), perHour: Number(v.querySelector('#nph').value) }); play('ok'); toast('✅ اتحفظ'); await load(); draw(); } catch (er) { toast(`⚠️ ${er.message}`); } });
       v.querySelector('#ntest')?.addEventListener('click', async () => { try { const r = await post('/api/v2/admin/notes', { test: true }); play('ok'); toast(r.test.txt); await load(); draw(); } catch (er) { toast(`⚠️ ${er.message}`); } });
+      v.querySelector('#esave')?.addEventListener('click', async () => { try { const r = await post('/api/v2/admin/live-early', { headStartMin: Number(v.querySelector('#emin').value) }); E = r; play('ok'); toast('✅ اتحفظ'); draw(); } catch (er) { toast(`⚠️ ${er.message}`); } });
       const bsave = async (body) => { try { const r = await post('/api/v2/admin/budget', body); play('ok'); toast('✅ الميزانية اتحدثت'); B = { ...B, state: r.state }; draw(); } catch (er) { toast(`⚠️ ${er.message}`); } };
       v.querySelector('#bsave')?.addEventListener('click', () => bsave({ readPct: Number(v.querySelector('#brp').value), writePct: Number(v.querySelector('#bwp').value), bgPct: Number(v.querySelector('#bbg').value), hourMult: Number(v.querySelector('#bhm').value), cacheTtl: Number(v.querySelector('#bct').value), enforce: v.querySelector('#ben').checked }));
       v.querySelector('#breset')?.addEventListener('click', () => { if (confirm('ترجع للأرقام الافتراضية (70% / 70% / 60%)؟')) bsave({ reset: true }); });
@@ -68,10 +74,36 @@ export function installQuickControl({ PAGES, VIEWS, api, post, esc, toast }) {
     v.innerHTML = '<div class="card">…</div>';
     try { await load(); draw(); } catch (e) { v.innerHTML = `<div class="card">⚠️ ${esc(e.message)}</div>`; return; }
     clearInterval(window.__qcTimer);
-    window.__qcTimer = timer = setInterval(async () => {
-      if (!document.body.contains(v)) { clearInterval(timer); return; }
-      if (document.hidden || v.contains(document.activeElement) && document.activeElement.tagName === 'SELECT') return;
-      try { const old = JSON.stringify(S); await load(); if (JSON.stringify(S) !== old) draw(); } catch { /* keep last */ }
-    }, 30000);
+    try { window.__qcWS?.close(1000); } catch { /* */ }
+    let wsLive = false; let pending = null; let lastLoad = Date.now();
+    const sync = (txt) => { const el = v.querySelector('#qsync'); if (el) el.textContent = txt; };
+    const refresh = async () => {
+      if (!document.body.contains(v)) return;
+      if (v.contains(document.activeElement) && ['SELECT', 'INPUT'].includes(document.activeElement.tagName)) { pending = pending || setTimeout(() => { pending = null; refresh(); }, 5000); return; }
+      try { const old = JSON.stringify([S, G, N, B, E]); await load(); lastLoad = Date.now(); if (JSON.stringify([S, G, N, B, E]) !== old) draw(); } catch { /* keep last */ }
+      sync(wsLive ? '🟢 لايف' : '🟠 تحديث كل 5 دقايق');
+    };
+    const pinged = () => { if (pending) return; pending = setTimeout(() => { pending = null; refresh(); }, 700); };
+    let backoff = 2000;
+    const connect = async () => {
+      if (!document.body.contains(v)) return;
+      try {
+        const t = await post('/api/v2/admin/live-ws-ticket', {});
+        const ws = new WebSocket(`${location.origin.startsWith('http://localhost') ? 'ws://localhost' : 'wss://safqa-api.safqaeg.workers.dev'}/api/v2/admin/live-ws?t=${encodeURIComponent(t.ticket)}`);
+        window.__qcWS = ws;
+        const pi = setInterval(() => { try { ws.send('ping'); } catch { /* closed */ } }, 45_000);
+        ws.onopen = () => { wsLive = true; backoff = 2000; sync('🟢 لايف'); if (Date.now() - lastLoad > 5000) refresh(); };
+        ws.onmessage = (e) => { try { const m = JSON.parse(e.data); if (m.t === 'hub') pinged(); } catch { /* */ } };
+        ws.onclose = () => { clearInterval(pi); wsLive = false; sync('🟠 تحديث كل 5 دقايق'); if (document.body.contains(v)) setTimeout(connect, backoff); backoff = Math.min(60_000, backoff * 2); };
+        ws.onerror = () => { try { ws.close(); } catch { /* */ } };
+      } catch { wsLive = false; setTimeout(connect, backoff); backoff = Math.min(60_000, backoff * 2); }
+    };
+    connect();
+    window.__qcTimer = timer = setInterval(() => {
+      if (!document.body.contains(v)) { clearInterval(timer); try { window.__qcWS?.close(1000); } catch { /* */ } return; }
+      if (document.hidden) return;
+      if (!wsLive || Date.now() - lastLoad >= 600_000) refresh();
+    }, 300_000);
+    sync('… بيتوصل');
   };
 }

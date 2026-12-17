@@ -41,7 +41,7 @@ import { registerNews } from './news/news';
 import * as Mod from './moderation';
 export { ChatDO } from './chat/e2e';
 export { LiveDealsDO } from './live/do';
-import { registerLive } from './live/routes';
+import { hubPing, registerHubLive, registerLive } from './live/routes';
 import { flushLive, pendingLive } from './live/deals';
 import { registerTrust } from './trust/api';
 import { agg, registerFeatures30 } from './features30';
@@ -118,6 +118,7 @@ registerOrg(on as never, { needAdmin: needAdmin as never, body: body as never })
 registerAgentRoom(on as never, { needAdmin: needAdmin as never }); // غرفة مستقلة للوكلاء بدعوات وقبول صريح
 registerFeatures30(on, { need, body });
 registerLive(on as never); // ⚡ عروض لايف (src/live)
+registerHubLive(on as never, needAdmin as never); // 🖥️ Hub live sync socket + early-live head-start setting
 
 // ---------------- meta ----------------
 // Health must never 503 on D1 quota: it is the liveness probe every page and monitor calls.
@@ -156,6 +157,7 @@ on('POST', '/api/v2/admin/budget', async (c) => {
   const b = (await c.req.json().catch(() => ({}))) as Partial<Strict.StrictCfg> & { reset?: boolean };
   const cfg = await Strict.setCfg(c.env, b.reset ? Strict.DEFAULT_CFG : b);
   await admin.audit(c.env, who, 'budget.cfg', cfg).catch(() => undefined);
+  await hubPing(c.env, 'budget');
   return { ok: true, cfg, state: await Strict.state(c.env) };
 });
 on('GET', '/api/health', async (c) => { const u = await D1G.usage(c.env).catch(() => null); const down = u?.level === 'critical'; const turso = isTursoPrimary(c.env); return { ok: true, db: turso ? (down ? 'turso_down' : 'turso') : down ? 'd1_quota' : u?.level === 'unknown' || !u ? 'unknown' : 'd1', edge: true, ...(turso && tursoBlockedRecently() ? { turso: 'quota_blocked', fallback: 'd1_backup_reads' } : {}), budget: await budgetSummary(c.env), at: nowIso(), ai: (await aiBudgetLeft(c.env).catch(() => 0)) > 0, d1: u ? { readPct: u.readPct, writePct: u.writePct, level: u.level } : null }; });

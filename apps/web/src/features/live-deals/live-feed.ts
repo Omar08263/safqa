@@ -11,6 +11,32 @@ export { isNewDeal, mergeDeals, NEW_BADGE_H, type LiveDeal, type LiveProof, type
 
 const CACHE = 'safqa.live.v1';
 const NOTIFY = 'safqa.live.notify';
+// ⚡ early-live badge holders: a short signed ticket (GET /api/v5/live-deals/early, asked only when signed in)
+// lets this browser see new live deals during the head start, before everyone else.
+const EARLY = 'safqa.live.early';
+export const earlyListeners = new Set<(on: boolean, min: number) => void>();
+let earlyState = { on: false, min: 0 };
+export const earlyInfo = () => earlyState;
+function earlyTicket(): string | null {
+  try { const v = JSON.parse(localStorage.getItem(EARLY) ?? 'null'); return v?.ticket && Number(v.exp) > Date.now() + 60_000 ? String(v.ticket) : null; } catch { return null; }
+}
+async function loadEarly(): Promise<string | null> {
+  const have = earlyTicket();
+  if (have) { earlyState = { on: true, min: earlyState.min }; return have; }
+  let tok: string | null = null; try { tok = localStorage.getItem('safqa.access'); } catch { /* */ }
+  if (!tok) return null;
+  try {
+    const r = await fetch(`${EDGE_URL}/api/v5/live-deals/early`, { headers: { authorization: `Bearer ${tok}` }, credentials: 'omit', signal: AbortSignal.timeout?.(8000) });
+    if (!r.ok) return null;
+    const j = (await r.json()) as { early: boolean; ticket?: string; headStartMin?: number };
+    if (!j.early || !j.ticket) { try { localStorage.removeItem(EARLY); } catch { /* */ } return null; }
+    const exp = Number(j.ticket.split('.')[0]) || Date.now() + 3_600_000;
+    try { localStorage.setItem(EARLY, JSON.stringify({ ticket: j.ticket, exp })); } catch { /* */ }
+    earlyState = { on: true, min: Number(j.headStartMin ?? 10) };
+    for (const l of earlyListeners) l(true, earlyState.min);
+    return j.ticket;
+  } catch { return null; }
+}
 const read = (): { seq: number; deals: LiveDeal[] } | null => { try { const v = JSON.parse(localStorage.getItem(CACHE) ?? 'null'); return v?.deals ? v : null; } catch { return null; } };
 const save = (seq: number, deals: LiveDeal[]) => { try { localStorage.setItem(CACHE, JSON.stringify({ seq, deals: deals.slice(0, 30).map(({ arrivedAt: _a, ...d }) => d) })); } catch { /* quota */ } };
 
@@ -66,7 +92,8 @@ export function useLiveDeals() {
     const fetchFeed = async (since: number) => {
       // cache:'no-cache' = the browser revalidates with If-None-Match itself (ETag from the edge → 304, no body) —
       // no custom request header, so no CORS preflight on every poll.
-      const r = await fetch(`${EDGE_URL}/api/v5/live-deals?since=${since}`, { credentials: 'omit', cache: 'no-cache', signal: AbortSignal.timeout?.(8000) });
+      const et = earlyTicket();
+      const r = await fetch(`${EDGE_URL}/api/v5/live-deals?since=${since}${et ? `&early=${encodeURIComponent(et)}` : ''}`, { credentials: 'omit', cache: 'no-cache', signal: AbortSignal.timeout?.(8000) });
       if (!r.ok) throw new Error(`live ${r.status}`);
       const j = (await r.json()) as { seq: number; deals: LiveDeal[]; stats?: { today?: number; total?: number } | null };
       if (j.stats) setStats(j.stats);
@@ -79,12 +106,14 @@ export function useLiveDeals() {
     };
     const connect = () => {
       if (dead || typeof WebSocket === 'undefined') { startPoll(); return; }
-      try { ws = new WebSocket(wsUrl()); } catch { startPoll(); return; }
+      const et = earlyTicket();
+      try { ws = new WebSocket(wsUrl() + (et ? `?early=${encodeURIComponent(et)}` : '')); } catch { startPoll(); return; }
       let ping: ReturnType<typeof setInterval> | null = null;
       ws.onopen = () => { fails = 0; if (poll) { clearInterval(poll); poll = null; } setS('live'); ws?.send(`since:${seqRef.current}`); ping = setInterval(() => { try { ws?.send('ping'); } catch { /* closed */ } }, 45_000); };
       ws.onmessage = (e) => {
         if (typeof e.data !== 'string' || e.data === 'pong') return;
-        try { const n = JSON.parse(e.data) as { t: string; txt?: string; url?: string }; if (n.t === 'note' && n.txt) { toast(n.txt, n.url); return; } } catch { /* not a note */ }
+        // Auto notes are notifications: only visitors who opted in with the 🔔 button see them.
+        try { const n = JSON.parse(e.data) as { t: string; txt?: string; url?: string }; if (n.t === 'note' && n.txt) { if (notifyOptIn()) toast(n.txt, n.url); return; } } catch { /* not a note */ }
         try { const m = JSON.parse(e.data) as { t: string; seq: number; deals?: LiveDeal[] }; if (m.t === 'deals' || m.t === 'sync') apply(m.seq, m.deals ?? [], m.t === 'deals'); } catch { /* ignore */ }
       };
       ws.onclose = () => {
@@ -95,7 +124,7 @@ export function useLiveDeals() {
       };
       ws.onerror = () => { try { ws?.close(); } catch { /* */ } };
     };
-    fetchFeed(0).catch(() => setS('offline')).finally(connect);
+    loadEarly().catch(() => null).then(() => fetchFeed(0).catch(() => setS('offline')).finally(connect));
     const onVis = () => { if (!document.hidden && status !== 'live') fetchFeed(seqRef.current).catch(() => undefined); };
     document.addEventListener('visibilitychange', onVis);
     return () => { dead = true; document.removeEventListener('visibilitychange', onVis); if (poll) clearInterval(poll); if (retry) clearTimeout(retry); try { ws?.close(1000); } catch { /* */ } };

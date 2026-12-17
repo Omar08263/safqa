@@ -30,6 +30,8 @@ export interface LiveDeal {
   via: 'edge' | 'hunter';
   /** Set by the Durable Object. */
   seq?: number; publishedAt?: string;
+  /** Early-live head start: when the deal becomes visible to everyone (absent = immediately). */
+  publicAt?: string;
 }
 
 export interface LiveInput {
@@ -114,3 +116,5 @@ export async function flushLive(env: Env): Promise<{ added: number; seq: number 
   if (!s) return null;
   try { return await s.publish(batch); } catch (e) { console.log('live flush', String(e).slice(0, 160)); return null; }
 }
+
+export const LIVE_KV_KEY = 'live-deals';

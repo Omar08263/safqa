@@ -10,6 +10,7 @@ import { COOLDOWN_FOREVER, fpValid, getFlag, logEvent, looksLikeHack, recordViol
 import { authenticate } from './auth';
 import { ipKey } from './gate';
 import { liveStub } from './live/deals';
+import { hubPing } from './live/routes';
 import { fail, readJson, uid, type Env } from './util';
 
 type Ctx = { env: Env; req: Request; url: URL; p: string[] };
@@ -95,6 +96,7 @@ export function registerShield(on: On, d: { needAdmin: (c: Ctx) => Promise<unkno
     }
     await c.env.DB.prepare('INSERT INTO shield_appeals (id, fp_hash, ip_hash, outcome, reason, evidence, reward, message, created_at) VALUES (?,?,?,?,?,?,?,?,?)')
       .bind(uid('sa'), fp, ik, outcome, v.reason, JSON.stringify(v.evidence), reward, String(b.message ?? '').replace(/[<>]/g, '').slice(0, 300), now).run();
+    await hubPing(c.env, 'appeal');
     let credited = false;
     if (reward) {
       const a = await authenticate(c.env, c.req).catch(() => null);
@@ -103,10 +105,10 @@ export function registerShield(on: On, d: { needAdmin: (c: Ctx) => Promise<unkno
         try {
           if (rid === 'points') await c.env.DB.prepare('UPDATE users SET xp = xp + 50 WHERE id=?').bind(a.user.id).run();
           else {
-            const tag = rid === 'badge' ? 'innocent' : 'early-live';
+            const tag = rid === 'badge' ? 'innocent' : `early-live:${now * 1000 + 24 * 3_600_000}`; // 24 h of early live access
             const row = await c.env.DB.prepare('SELECT badges FROM users WHERE id=?').bind(a.user.id).first<{ badges: string }>();
             let arr: string[] = []; try { arr = JSON.parse(row?.badges || '[]'); } catch { /* reset */ }
-            if (!arr.includes(tag)) { arr.push(tag); await c.env.DB.prepare('UPDATE users SET badges=? WHERE id=?').bind(JSON.stringify(arr), a.user.id).run(); }
+            if (!arr.includes(tag) && !(rid === 'early' && arr.some((x) => x === 'early-live' || (x.startsWith('early-live:') && Number(x.slice(11)) > now * 1000)))) { arr.push(tag); await c.env.DB.prepare('UPDATE users SET badges=? WHERE id=?').bind(JSON.stringify(arr), a.user.id).run(); }
           }
           credited = true;
         } catch { /* reward stays recorded only */ }
@@ -125,7 +127,7 @@ export function registerShield(on: On, d: { needAdmin: (c: Ctx) => Promise<unkno
     if (!s) fail(503, 'no_do', 'مش متاح دلوقتي');
     const b = await readJson<{ on?: boolean; minPct?: number; perHour?: number; test?: boolean }>(c.req);
     if (b.test) return { ok: true, test: await s!.testNote() };
-    return { ok: true, cfg: await s!.setNoteCfg(b) };
+    const ncfg = await s!.setNoteCfg(b); await hubPing(c.env, 'notes'); return { ok: true, cfg: ncfg };
   });
   on('GET', '/api/v2/admin/shield', async (c) => {
     await d.needAdmin(c); await ensure(c.env);
@@ -141,6 +143,7 @@ export function registerShield(on: On, d: { needAdmin: (c: Ctx) => Promise<unkno
     await d.needAdmin(c); await ensure(c.env);
     const b = await readJson<{ scan?: boolean }>(c.req);
     await c.env.DB.prepare("INSERT INTO shield_cfg (k, v) VALUES ('scan', ?) ON CONFLICT(k) DO UPDATE SET v=excluded.v").bind(b.scan === false ? 'off' : 'on').run();
+    await hubPing(c.env, 'shield-cfg');
     cfgCache = null; return { ok: true, scan: b.scan !== false };
   });
   /** One-tap: approve (permanent ban) or reject a queued ban. Only Omar. */
@@ -155,6 +158,7 @@ export function registerShield(on: On, d: { needAdmin: (c: Ctx) => Promise<unkno
       await c.env.DB.prepare('UPDATE abuse_flags SET level=4, banned_until=? WHERE fp_hash=?').bind(now + COOLDOWN_FOREVER, row!.fp_hash).run().catch(() => undefined);
     }
     await c.env.DB.prepare('UPDATE shield_bans SET status=?, decided_at=? WHERE id=?').bind(b.approve ? 'approved' : 'rejected', now, String(b.id)).run();
+    await hubPing(c.env, 'ban');
     return { ok: true };
   });
 }

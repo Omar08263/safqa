@@ -1,3 +1,4 @@
+import { hubPing } from './live/routes';
 /**
  * 🚪 Gate v3 — progressive trust on top of the invite gate.
  *
@@ -326,6 +327,7 @@ export function registerGateV3(on: On, d: { needAdmin: (c: Ctx) => Promise<unkno
     const next = parseV3Cfg({ ...b, sessEpoch: cur.sessEpoch }, cur);
     if (b.endAllSessions === true) next.sessEpoch = Math.floor(Date.now() / 1000);
     await saveV3(c.env, next);
+    await hubPing(c.env, 'gate3');
     return { ok: true, cfg: next };
   });
   on('GET', '/api/v2/admin/invites', async (c) => {

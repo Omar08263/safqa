@@ -4,6 +4,7 @@ export interface LiveDeal {
   key: string; id: string | null; url: string; store: string; storeAr: string; t: string; img: string | null; cat: string | null;
   p: number; was: number; pct: number; proof: LiveProof; score: number; detectedAt: string; via: 'edge' | 'hunter';
   seq?: number; publishedAt?: string;
+  publicAt?: string;
   /** Client-only: when this tab received it over the socket (drives the arrival animation). */
   arrivedAt?: number;
 }
