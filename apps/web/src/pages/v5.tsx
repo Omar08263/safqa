@@ -70,7 +70,7 @@ export function HotPage({ cat, sort = 'heat' }: { cat?: string; sort?: string })
   const sorts = [['heat', '🔥 الأسخن', '🔥 Hottest'], ['drop', '📉 نزل حالًا', '📉 Just dropped'], ['new', '🆕 جديد', '🆕 New'], ['price', '💸 الأرخص', '💸 Cheapest']] as const;
   return (
     <div className="space-y-4">
-      <PageHeader kicker={tr('صفقة v5', 'Safqa v5')} title={tr('الصفقات السخنة 🔥', 'Hot deals 🔥')} lede={tr('سخونة كل صفقة = تصويت الناس + نزول حقيقي في السعر مقارنة بتاريخه. صوّت 🔥 للحلوة و❄️ للي مش مستاهلة.', 'Heat = community votes + real price drops vs history. Vote 🔥 or ❄️.')} icon={<Flame className="h-6 w-6" />} />
+      <PageHeader kicker={tr('محدّثة لحظة بلحظة', 'Updated live')} title={tr('الصفقات السخنة 🔥', 'Hot deals 🔥')} lede={tr('السخونة = تصويت الناس + نزول حقيقي في السعر. صوّت 🔥 أو ❄️.', 'Heat = community votes + real price drops vs history. Vote 🔥 or ❄️.')} icon={<Flame className="h-6 w-6" />} />
       <div className="flex flex-wrap gap-2" role="tablist">
         {sorts.map(([id, a, e]) => <button key={id} type="button" role="tab" aria-selected={sort === id} onClick={() => set({ sort: id })} className={`press rounded-full px-3.5 py-1.5 text-sm font-bold ${sort === id ? 'bg-primary text-primary-foreground' : 'bg-accent'}`}>{tr(a, e)}</button>)}
       </div>
@@ -176,8 +176,8 @@ export function V5ProductPage({ id }: { id: string }) {
         <Link to="/hot" search={{ cat: cat.slug }} className="hover:text-primary">{CAT_EMOJI[cat.slug] ?? ''} {ar ? cat.nameAr : cat.nameEn}</Link>
       </nav>
       <div className="grid gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
-        <div className="relative lg:sticky lg:top-24 lg:self-start">
-          <RemoteThumb src={p.image} alt={title} slug={cat.slug} className="w-full rounded-3xl" priority />
+        <div className="s3d-pd relative lg:sticky lg:top-24 lg:self-start">
+          <RemoteThumb src={p.image} alt={title} slug={cat.slug} className="s3d-pd-photo w-full rounded-3xl" priority />
           {/* Nothing sits on the photo: heat lives in the vote bar, provenance + live status below the image. */}
           <div className="mt-2 flex flex-wrap items-center justify-between gap-2 px-1">
             <LivePill />
@@ -192,7 +192,7 @@ export function V5ProductPage({ id }: { id: string }) {
             <h1 className="mt-1 text-2xl font-bold leading-tight sm:text-3xl">{title}</h1>
             {p.titleAr !== p.titleEn ? <p className="t-meta mt-1" dir="auto">{localized(ar ? 'en' : 'ar', { ar: p.titleAr, en: p.titleEn })}</p> : null}
           </div>
-          <div className="flex flex-wrap items-end justify-between gap-3 rounded-3xl border border-border bg-card p-4">
+          <div className="s3d-price flex flex-wrap items-end justify-between gap-3 rounded-3xl border border-border bg-card p-4">
             <div className="min-w-0 flex-[1_1_18rem]">
               <p className="t-meta">{tr(`أحسن سعر في ${offer.store.nameAr}`, `Best price at ${offer.store.nameEn}`)}</p>
               <p key={offer.priceEgp} className="num price-flip text-4xl font-black tracking-tight"><Money v={offer.priceEgp} locale={locale} /></p>

@@ -22,7 +22,9 @@ import { greeting, useDevice } from '../lib/device';
 import { usePrefs } from '../lib/prefs';
 import { useSession } from '../lib/session';
 import { useTr } from '../lib/tr';
-import { HeroArt, Lattice, Ornament, StoreMark } from '../design/art';
+import { Ornament, StoreMark } from '../design/art';
+import { HeroStage, StoreRing } from '../fx3d/home3d';
+import { Later } from '../fx3d/Later';
 
 export function HomePage() {
   const { client, user } = useSession();
@@ -74,66 +76,15 @@ export function HomePage() {
   return (
     <div className="space-y-16">
       <SimpleHome />
+      {/* 6.4 «صفقة العنقاء»: the living 3D phoenix stage (static art first, WebGL after idle on capable devices) */}
+      <div className="space-y-5">
+      <HeroStage />
       {/* BEST DEALS FIRST (2026-12-09): ranked by real evidence on the edge, first thing on the page */}
       <TopDeals />
+      </div>
       {/* ⚡ LIVE DEALS (2026-12-09): pushed over a WebSocket the moment the hunter/edge detect a real drop */}
       <LiveDeals />
-      {/* HERO */}
-      <section className="bleed relative -mt-8 overflow-hidden px-4 pb-6 pt-10 sm:pt-16">
-        <div className="mesh" aria-hidden="true" />
-        <div className="grid-bg pointer-events-none absolute inset-0" aria-hidden="true" />
-        <Lattice className="ds-hero-lattice" />
-        {device === 'phone' ? (<><HeroArt className="ds-hero-mobile-art ds-light-only" /><img src="/art/gold-hero-480.webp" alt="" decoding="async" loading="lazy" fetchPriority="low" width={480} height={480} className="ds-gold-hero is-mobile ds-dark-only" /></>) : null}
-        <div className="relative mx-auto grid max-w-[var(--layout-max)] items-center gap-10 grid-cols-[minmax(0,1fr)] md:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]">
-          <div className="relative">
-            <span className="glass inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-xs font-semibold">
-                <span className="pulse-dot h-2 w-2 rounded-full bg-[var(--palm)] text-[var(--palm)]" />
-                {/* 2026-12-04 (counter race fix): the badge shows a number ONLY from real meta
-                    (seeded from this device's last good meta — see useV5Meta). It must never
-                    fall back to the bundled snapshot count (229) while meta is in flight;
-                    until a real count exists, neutral text without any number. */}
-                {v5meta?.products ? tr(`بنتابع ${v5meta.products.toLocaleString('en')} منتج و${(v5meta.offers ?? 0).toLocaleString('en')} عرض في ${(v5meta.stores ?? []).filter((s) => s.products).length} متاجر مصرية`, `Tracking ${v5meta.products.toLocaleString('en')} products and ${(v5meta.offers ?? 0).toLocaleString('en')} offers across ${(v5meta.stores ?? []).filter((s) => s.products).length} Egyptian stores`) : tr('بنتابع أسعار المنتجات في متاجر مصرية', 'Tracking product prices across Egyptian stores')}
-              </span>
-              <PriceFreshness className="ms-2 mt-2 sm:mt-0" />
-            <p className="mt-5 text-[15px] font-semibold text-muted" data-testid="greeting">
-                {(() => {
-                  const g = greeting();
-                  const name = user?.name && !/demo/i.test(user.name) ? `، ${user.name.split(' ')[0]}` : '';
-                  return tr(`${g.ar}${name} ${g.emoji} · خلّينا نلاقيلك صفقة النهارده`, `${g.en} ${g.emoji} · let's find today's deal`);
-                })()}
-              </p>
-            <h1 className="mt-2 text-4xl font-bold leading-[1.15] sm:text-6xl">
-                <span className="text-gradient">{tr('اعرف السعر العادل', 'Know the fair price')}</span>
-                <br />
-                {tr('قبل ما تدفع جنيه.', 'before you pay a pound.')}
-              </h1>
-            <p className="mt-5 max-w-xl text-lg leading-8 text-muted">{t('home.lede')}</p>
-            <form onSubmit={onSearch} className="glass mt-7 flex max-w-xl items-center gap-2 rounded-full p-1.5 ps-4 shadow-xl">
-                <Search className="h-5 w-5 text-muted" />
-                <input name="q" enterKeyHint="search" aria-label={tr('ابحث', 'Search')} placeholder={tr('جرّب: آيفون، بلايستيشن، سماعة…', 'Try: iPhone, PlayStation, headphones…')} className="h-11 min-w-0 flex-1 bg-transparent outline-none" />
-                {/* min-w-0: the input no longer pushes «دوّر» off the edge at 360–390px */}
-                <Button type="submit" size="lg" className="shine">{tr('دوّر', 'Search')}</Button>
-              </form>
-              <div className="mt-3 flex flex-wrap gap-2 text-xs">
-                {[tr('آيفون', 'iPhone'), tr('بلايستيشن', 'PlayStation'), tr('سماعات', 'headphones'), tr('غسالة', 'washer')].map((q) => (
-                  <Link key={q} to="/search" search={{ q }} className="rounded-full border border-border bg-card/70 px-3 py-1 hover:border-primary">{q}</Link>
-                ))}
-              </div>
-            <div className="mt-8 flex flex-wrap gap-3">
-                <Link to={user ? '/dashboard' : '/login'}><Button size="lg">{user ? tr('لوحة التحكم', 'My dashboard') : tr('ابدأ مجانًا', 'Start free')} <Arrow className="h-4 w-4" /></Button></Link>
-                <Link to="/features"><Button size="lg" variant="outline"><Sparkles className="h-4 w-4 text-primary" /> {tr(`شوف الـ ${features.length} ميزة`, `See all ${features.length} features`)}</Button></Link>
-              </div>
-          </div>
-          {/* floating live cards */}
-          {device !== 'phone' ? (
-            <div className="ds-hero-side relative hidden md:block" aria-hidden="true">
-              <HeroArt className="ds-hero-big ds-light-only mx-auto" />
-              <img src="/art/gold-hero-720.webp" srcSet="/art/gold-hero-480.webp 480w, /art/gold-hero-720.webp 720w" sizes="(max-width: 1100px) 40vw, 480px" alt="" decoding="async" fetchPriority="low" width={720} height={720} className="ds-gold-hero ds-dark-only" />
-            </div>
-          ) : null}
-        </div>
-      </section>
-
+      <Later minHeight={44}>
       {/* TICKER — wrapper is always reserved so late catalog data cannot shift the page */}
       <div ref={tickerRef} className="ticker-wrap ds-marquee glass -mt-8 rounded-full py-2.5" style={{ minHeight: 44 }} aria-label={tr('شريط الأسعار', 'Price ticker')} aria-hidden={!tickerItems.length}>
           <div className="ticker text-sm">
@@ -147,8 +98,10 @@ export function HomePage() {
           </div>
       </div>
 
-      <FeaturedDeals />
-      <HomeV5 />
+      </Later>
+      <Later minHeight={600}><FeaturedDeals /></Later>
+      <Later minHeight={600}><HomeV5 /></Later>
+      <Later minHeight={400}>
 
       {/* STATS (live catalog meta + home-deals snapshot, 2026-12-06) */}
       <section className="grid grid-cols-2 gap-3 md:grid-cols-4">
@@ -246,6 +199,7 @@ export function HomePage() {
       <section>
         <SectionTitle title={t('stores.title')} to="/stores" more={tr('مقارنة المتاجر', 'Compare stores')} />
         <p className="-mt-2 mb-4 max-w-3xl text-sm leading-6 text-muted">{t('stores.note')}</p>
+        <StoreRing stores={storeChips} />
         <div className="flex flex-wrap gap-2">
           {storeChips.map((store) => (
             <Link key={store.slug} to="/search" search={{ store: store.slug }} className="glass lift inline-flex items-center gap-2 rounded-full py-2 pe-4 ps-2 text-sm">
@@ -275,6 +229,7 @@ export function HomePage() {
           </div>
         </section>
       </Reveal>
+      </Later>
     </div>
   );
 }

@@ -25,6 +25,7 @@ import './styles-v5.css';
 import './styles-fx.css';
 import './design/ds.css';
 import './styles-app.css';
+import './styles-3d.css';
 import { installPremiumFx } from './fx/premium';
 import { installRemote } from './lib/remote';
 import { installTapSounds } from './lib/sound';
@@ -64,6 +65,10 @@ void import('./lib/rum').then((m) => m.installRum()); // Wave 2: sampled real-us
 installTapSounds();
 installPremiumFx();
 void import('./fx/ambient').then((m) => m.installAmbient());
+// 6.4: card depth (3D tilt + gold glint) for every card on the site — one delegated listener, after idle.
+void import('./fx3d/tilt').then((m) => setTimeout(m.installTilt, 1500));
+// TanStack's View Transition rejects with AbortError when a second navigation starts mid-transition (redirect routes): harmless, not a page error.
+window.addEventListener('unhandledrejection', (e) => { const r = e.reason as { name?: string; message?: string } | undefined; if (r?.name === 'AbortError' && /transition/i.test(r.message || '')) e.preventDefault(); });
 const { router } = await routerModule;
 if (afterBoot) router.history.replace(afterBoot);
 

@@ -320,16 +320,18 @@ export function GradientText({ text, className, gradient = 'text-gradient' }: { 
 
 export function PageHeader({ kicker, title, lede, icon, children }: { kicker?: string; title: string; lede?: string; icon?: ReactNode; children?: ReactNode }) {
   return (
-    <header className="page-hero accent-wash relative mb-8 overflow-hidden rounded-[2rem] border border-border p-6 sm:p-8">
+    <header className="page-hero s3d-page accent-wash relative mb-6 overflow-hidden rounded-[2rem] border border-border p-5 sm:mb-8 sm:p-8">
       <div className="mesh" aria-hidden="true" />
+      {/* 3D: Safqa's spinning gold coin (CSS 3D, two faces) — every page carries the brand */}
+      <div className="s3d-coin" aria-hidden="true"><i className="s3d-coin-f" /><i className="s3d-coin-b">ص</i></div>
       <div className="relative flex flex-wrap items-end justify-between gap-4">
         <div className="max-w-2xl">
           {kicker ? <p className="text-sm font-semibold text-primary">{kicker}</p> : null}
-          <h1 className="mt-1 flex items-center gap-3 text-3xl font-bold leading-tight sm:text-4xl">
-            {icon ? <span className="section-icon grid h-12 w-12 flex-none place-items-center rounded-2xl">{icon}</span> : null}
+          <h1 className="mt-1 flex items-center gap-3 text-[26px] font-bold leading-tight sm:text-4xl">
+            {icon ? <span className="section-icon grid h-11 w-11 flex-none place-items-center rounded-2xl sm:h-12 sm:w-12">{icon}</span> : null}
             <GradientText text={title} />
           </h1>
-          {lede ? <p className="mt-3 leading-7 text-muted">{lede}</p> : null}
+          {lede ? <p className="mt-3 text-[15px] leading-7 text-muted sm:text-base">{lede}</p> : null}
         </div>
         {children}
       </div>

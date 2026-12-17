@@ -1,0 +1,163 @@
+/* ==========================================================================
+   Safqa 7.0 «صفقة العنقاء» — 3D layer: phoenix stage, card depth, glints,
+   3D store ring, transitions, route polish. Compositor-friendly (transform /
+   opacity only in loops); everything static under reduced motion / calm.
+   ========================================================================== */
+
+/* ---------- 3D phoenix hero (night stage in every theme) ---------- */
+.s3d-hero { position: relative; isolation: isolate; overflow: hidden; margin-top: -0.5rem; min-height: 236px; padding: 18px 16px 18px; color: #f6efe2;
+  background: radial-gradient(120% 90% at 18% 40%, #2a1c08 0%, #120d07 45%, #0a0908 100%); border-bottom: 1px solid rgb(201 132 10 / .28); contain: layout paint; }
+.s3d-sky { position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: radial-gradient(2px 2px at 12% 22%, #ffd98a 50%, transparent 51%), radial-gradient(1.5px 1.5px at 72% 14%, #ffe7b0 50%, transparent 51%), radial-gradient(1.5px 1.5px at 38% 78%, #f5b544 50%, transparent 51%), radial-gradient(2px 2px at 88% 64%, #ffcf70 50%, transparent 51%), radial-gradient(60% 70% at 22% 50%, rgb(245 181 68 / .16), transparent 70%); }
+.s3d-stage { position: absolute; z-index: 0; inset-block: -4%; inset-inline-end: -8%; width: 68%; max-width: 560px; pointer-events: auto; }
+.s3d-art, .s3d-canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.s3d-art { object-fit: contain; object-position: center; opacity: .95; filter: drop-shadow(0 0 28px rgb(245 160 40 / .35)); transition: opacity .9s ease; }
+.s3d-canvas { opacity: 0; transition: opacity 1.1s ease; touch-action: pan-y; }
+.s3d-stage.is-live .s3d-canvas { opacity: 1; }
+.s3d-stage.is-live .s3d-art { opacity: .5; animation: none; transform: perspective(700px) rotateX(var(--srx, 0rad)) rotateY(var(--sry, 0rad)); transition: opacity .9s ease; }
+.s3d-tilt { position: absolute; bottom: 10%; inset-inline-start: 50%; transform: translateX(50%); z-index: 2; border-radius: 999px; border: 1px solid rgb(245 181 68 / .5); background: rgb(10 9 8 / .7); color: #ffd98a; font-size: 11px; font-weight: 700; padding: 4px 10px; }
+.s3d-copy { position: relative; z-index: 1; max-width: min(64%, 560px); pointer-events: none; }
+.s3d-copy > * { pointer-events: auto; }
+.s3d-badge { display: inline-flex; align-items: center; gap: 6px; border-radius: 999px; padding: 4px 10px; font-size: 11px; font-weight: 600; background: rgb(255 255 255 / .07); border: 1px solid rgb(245 181 68 / .25); backdrop-filter: blur(6px); }
+.s3d-badge b { color: #ffd98a; }
+.s3d-greet { margin-top: 8px; font-size: 12px; color: #cdbfa6; }
+.s3d-title { margin-top: 4px; font-size: clamp(25px, 7.4vw, 56px); line-height: 1.18; font-weight: 800; letter-spacing: -.01em; text-shadow: 0 2px 18px rgb(0 0 0 / .6); }
+.s3d-gold { background: linear-gradient(100deg, #b8730a 0%, #ffd98a 28%, #fff4d6 40%, #f5b544 55%, #b8730a 100%); background-size: 220% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; }
+.s3d-search { margin-top: 12px; display: flex; align-items: center; gap: 8px; height: 44px; border-radius: 999px; padding-inline: 14px 5px; background: rgb(255 255 255 / .09); border: 1px solid rgb(245 181 68 / .35); backdrop-filter: blur(10px); max-width: 440px; }
+.s3d-search input { flex: 1; min-width: 0; background: transparent; outline: none; color: inherit; font-size: 14px; }
+.s3d-search input::placeholder { color: #b9ab93; }
+.s3d-search button { height: 34px; padding-inline: 16px; border-radius: 999px; font-weight: 800; font-size: 14px; color: #1c1206; background: linear-gradient(135deg, #ffd98a, #f5b544 45%, #c9840a); box-shadow: 0 6px 18px -8px rgb(245 181 68 / .9); }
+.s3d-search:focus-within { border-color: #ffd98a; box-shadow: 0 0 0 3px rgb(245 181 68 / .25); }
+@media (min-width: 768px) {
+  .s3d-hero { min-height: 340px; padding: 36px max(24px, calc(50vw - var(--layout-max, 1200px) / 2)) 36px; border-radius: 0 0 32px 32px; }
+  .s3d-stage { inset-inline-end: 0; width: 46%; }
+  .s3d-greet { font-size: 14px; }
+  .s3d-copy { max-width: 56%; }
+  .s3d-title { font-size: clamp(30px, 4.6vw, 56px); }
+}
+[data-device="tablet"] .s3d-hero { margin-inline: -1rem; }
+@media (prefers-reduced-motion: no-preference) {
+  html:not(.calm) .s3d-gold { animation: s3d-shine 5s ease-in-out 1.5s 2; }
+  html:not(.calm) .s3d-art { animation: s3d-float 7s ease-in-out infinite; }
+}
+@keyframes s3d-shine { 0%, 100% { background-position: 100% 0; } 50% { background-position: 0 0; } }
+@keyframes s3d-float { 50% { transform: translateY(-6px) rotate(-1deg); } }
+
+/* ---------- Card depth: 3D tilt + gold glint (driven by fx3d/tilt.ts) ---------- */
+.top-deal, .v5-card, .deal-card, .s3d-card, [data-tilt] { transition: transform .5s var(--ease, ease), box-shadow .4s ease; }
+/* 3D only while a card is actually being tilted (no idle 3D layers on every card) */
+.is-tilting { transform: perspective(800px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)); transform-style: preserve-3d; transition: transform .08s linear, box-shadow .3s ease; box-shadow: 0 22px 44px -26px rgb(201 132 10 / .65); }
+.top-deal, .v5-card, .s3d-card { position: relative; }
+.top-deal::after, .v5-card::after, .s3d-card::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: 0; transition: opacity .3s ease;
+  background: radial-gradient(240px circle at var(--gx, 50%) var(--gy, 0%), rgb(255 217 138 / .22), transparent 60%); mix-blend-mode: screen; }
+.is-tilting::after { opacity: 1; }
+/* depth: the deal photo floats above the card */
+.is-tilting img { transform: translateZ(18px); transition: transform .3s ease; }
+/* first top deal: a slow gold glint sweep (one element only = cheap) */
+@media (prefers-reduced-motion: no-preference) {
+  html:not(.calm) [data-qa="top-deal"]:first-child { overflow: hidden; }
+  html:not(.calm) [data-qa="top-deal"]:first-child::before { content: ''; position: absolute; top: 0; bottom: 0; left: 0; width: 60%; pointer-events: none; z-index: 3;
+    background: linear-gradient(105deg, transparent, rgb(255 236 180 / .34) 50%, transparent); transform: translateX(-120%); animation: s3d-glint 5s ease-in-out 3s infinite; }
+}
+@keyframes s3d-glint { 0% { transform: translateX(-120%); } 35%, 100% { transform: translateX(260%); } }
+.top-deal { border-color: rgb(201 132 10 / .22); }
+.dark .top-deal { background: linear-gradient(180deg, #17130e, #100d09); }
+
+/* ---------- 3D store ring ---------- */
+.s3d-ring-wrap { --r: min(42vw, 330px); position: relative; height: 170px; margin: 6px 0 18px; perspective: 900px; overflow: hidden; touch-action: pan-y; cursor: grab; user-select: none; -webkit-user-select: none;
+  mask-image: linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent); -webkit-mask-image: linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent); }
+.s3d-ring { position: absolute; inset-inline-start: 50%; top: 22px; width: 0; height: 0; transform-style: preserve-3d; transform: translateZ(calc(-1 * var(--r))) rotateY(var(--a, 0deg)); }
+.s3d-ring-item { position: absolute; width: 112px; margin-inline-start: -56px; height: 110px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; border-radius: 22px; text-align: center;
+  background: linear-gradient(160deg, color-mix(in srgb, var(--elev) 92%, #f5b544), var(--elev)); border: 1px solid rgb(201 132 10 / .35); box-shadow: 0 16px 30px -20px rgb(201 132 10 / .7); backface-visibility: hidden; }
+.s3d-ring-item b { font-size: 13px; }
+.s3d-ring-item span { font-size: 10px; color: var(--muted); }
+.s3d-ring-floor { position: absolute; inset-inline: 10%; bottom: 8px; height: 26px; border-radius: 50%; background: radial-gradient(closest-side, rgb(245 181 68 / .28), transparent); }
+.s3d-ring-wrap.is-still { height: auto; perspective: none; mask-image: none; -webkit-mask-image: none; cursor: auto; }
+.s3d-ring-wrap.is-still .s3d-ring { position: static; width: auto; height: auto; transform: none; display: flex; gap: 8px; overflow-x: auto; }
+.s3d-ring-wrap.is-still .s3d-ring-item { position: relative; transform: none !important; margin: 0; flex: none; }
+
+/* ---------- Page transitions: depth cross-fade (compositor only) ---------- */
+@media (prefers-reduced-motion: no-preference) {
+  html:not(.calm)::view-transition-old(root) { animation: s3d-vt-out .2s ease both; }
+  html:not(.calm)::view-transition-new(root) { animation: s3d-vt-in .34s cubic-bezier(.22, 1, .36, 1) both; }
+}
+@keyframes s3d-vt-out { to { opacity: 0; transform: scale(.985); } }
+@keyframes s3d-vt-in { from { opacity: 0; transform: translateY(10px) scale(1.01); } }
+
+/* ---------- Route polish (every page) ---------- */
+/* page heroes get the night-gold depth treatment + a gold edge */
+.page-hero { box-shadow: inset 0 1px 0 rgb(255 217 138 / .12), 0 24px 50px -36px rgb(201 132 10 / .55); }
+.dark .page-hero { background-image: radial-gradient(90% 120% at 100% 0%, rgb(245 181 68 / .12), transparent 60%); }
+.ds-title, main h1 { text-wrap: balance; }
+/* gold shimmer skeletons */
+.animate-pulse:empty { background-image: linear-gradient(100deg, transparent 30%, rgb(245 181 68 / .10) 50%, transparent 70%); background-size: 220% 100%; }
+@media (prefers-reduced-motion: no-preference) { html:not(.calm) .animate-pulse:empty { animation: s3d-skel 1.4s ease-in-out infinite; } }
+@keyframes s3d-skel { from { background-position: 120% 0; } to { background-position: -120% 0; } }
+/* inputs + focus: gold ring everywhere */
+main input:focus-visible, main textarea:focus-visible, main select:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 70%, transparent); outline-offset: 2px; }
+/* chips / pills press depth */
+@media (hover: hover) { .lift:hover { transform: translateY(-3px); box-shadow: 0 18px 36px -24px rgb(201 132 10 / .6); } }
+.lift { transition: transform .3s var(--ease, ease), box-shadow .3s ease; }
+/* tables (compare / legal / systems) */
+main table { border-collapse: separate; border-spacing: 0; }
+main th { background: color-mix(in srgb, var(--accent) 8%, transparent); }
+/* legal & long text pages: readable measure */
+.legal-doc, article.prose { max-width: 72ch; }
+/* chat bubbles depth */
+.chat-bubble, [data-chat-bubble] { box-shadow: 0 10px 24px -20px rgb(0 0 0 / .5); }
+
+/* ---------- Spinning gold coin on every page header ---------- */
+.s3d-page { padding-inline-end: max(1.25rem, 92px); }
+.s3d-coin { position: absolute; top: 18px; inset-inline-end: 16px; width: 64px; height: 64px; perspective: 400px; transform-style: preserve-3d; pointer-events: none; z-index: 0; }
+.s3d-coin i { position: absolute; inset: 0; border-radius: 50%; backface-visibility: hidden; display: grid; place-items: center; font-style: normal;
+  background: radial-gradient(circle at 35% 30%, #fff1c4, #f5b544 38%, #a8650a 75%, #6b3f05); box-shadow: inset 0 0 0 3px rgb(255 230 160 / .55), inset 0 -6px 12px rgb(80 40 0 / .5), 0 10px 26px -10px rgb(201 132 10 / .8); }
+.s3d-coin-f::after { content: ''; position: absolute; inset: 9px; border-radius: 50%; background: url(/brand/safqa-mark-small-128.webp) center / contain no-repeat; filter: drop-shadow(0 1px 1px rgb(60 30 0 / .5)); }
+.s3d-coin-b { transform: rotateY(180deg); color: #5a3404; font-weight: 900; font-size: 30px; text-shadow: 0 1px 0 rgb(255 240 200 / .7); }
+.s3d-coin { transform: rotateY(-22deg); }
+@media (prefers-reduced-motion: no-preference) { html:not(.calm) .s3d-coin { animation: s3d-coin 9s cubic-bezier(.45, 0, .2, 1) infinite; } }
+@keyframes s3d-coin { 0%, 30% { transform: rotateY(-22deg) translateY(0); } 50% { transform: rotateY(158deg) translateY(-4px); } 80%, 100% { transform: rotateY(338deg) translateY(0); } }
+@media (min-width: 640px) { .s3d-coin { width: 84px; height: 84px; top: 24px; inset-inline-end: 24px; } .s3d-page { padding-inline-end: 130px; } .s3d-coin-b { font-size: 40px; } }
+
+/* ==========================================================================
+   7.0 depth pass for touch phones (no hover on phones: depth must be visible
+   without a pointer). Static shadows + transform-only motion; nothing here
+   reads layout or runs JS.
+   ========================================================================== */
+/* every deal card: lit top edge + deep soft shadow = it sits above the page */
+.dark .v5-card, .dark .top-deal, .dark .ld-tile { box-shadow: inset 0 1px 0 rgb(255 228 160 / .10), 0 22px 40px -28px rgb(0 0 0 / .9), 0 10px 30px -26px rgb(201 132 10 / .55); }
+/* press: the card sinks under your finger (tactile depth on touch) */
+@media (prefers-reduced-motion: no-preference) {
+  html:not(.calm) .v5-card:active, html:not(.calm) .top-deal:active, html:not(.calm) .ld-tile:active { scale: .965; translate: 0 3px; transition: scale .12s ease, translate .12s ease; } /* individual props: they stack on top of the cards' own entrance transform */
+}
+/* hero parallax: the phoenix sinks slower than the page while you scroll (scroll-driven, compositor only) */
+@supports (animation-timeline: scroll()) {
+  @media (prefers-reduced-motion: no-preference) {
+    html:not(.calm) .s3d-hero .s3d-stage { animation: s3d-par linear both; animation-timeline: scroll(root); animation-range: 0 420px; }
+    html:not(.calm) .s3d-hero .s3d-copy { animation: s3d-par-copy linear both; animation-timeline: scroll(root); animation-range: 0 420px; }
+  }
+}
+@keyframes s3d-par { to { transform: translate3d(0, 90px, 0) scale(.92); opacity: .55; } }
+@keyframes s3d-par-copy { to { transform: translate3d(0, 36px, 0); } }
+
+/* ---------- Product page: the photo on a lit gold stage ---------- */
+.s3d-pd { perspective: 1100px; }
+.s3d-pd-photo { position: relative; box-shadow: 0 30px 60px -34px rgb(201 132 10 / .55), 0 12px 24px -18px rgb(0 0 0 / .45); }
+.dark .s3d-pd-photo { box-shadow: 0 0 0 1px rgb(245 181 68 / .35), 0 34px 70px -30px rgb(245 181 68 / .5), 0 0 90px -40px rgb(245 181 68 / .45); }
+@media (prefers-reduced-motion: no-preference) {
+  html:not(.calm) .s3d-pd-photo { animation: s3d-rise .8s cubic-bezier(.22, 1, .36, 1) both; transform-origin: 50% 100%; }
+}
+@keyframes s3d-rise { from { transform: rotateX(10deg) translateY(14px) scale(.97); } }
+/* best-price card: gold glass with a lit rim */
+.s3d-price { position: relative; isolation: isolate; overflow: hidden; }
+.s3d-price::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: radial-gradient(120% 90% at 100% 0%, rgb(245 181 68 / .16), transparent 55%), radial-gradient(80% 80% at 0% 100%, rgb(14 107 82 / .12), transparent 60%); }
+.dark .s3d-price { border-color: rgb(245 181 68 / .3); box-shadow: inset 0 1px 0 rgb(255 228 160 / .14), 0 24px 48px -32px rgb(201 132 10 / .6); }
+
+/* ---------- Live deals: new arrivals glow like they just landed ---------- */
+.dark .ld-tile:has([data-qa="live-new"]) { box-shadow: inset 0 1px 0 rgb(255 200 160 / .14), 0 0 0 1px rgb(239 68 68 / .35), 0 20px 40px -26px rgb(239 68 68 / .55); }
+
+/* ---------- Search: the search bar glows gold while you type ---------- */
+main form:focus-within:has(input[name="q"]) { box-shadow: 0 0 0 3px rgb(245 181 68 / .22), 0 18px 40px -24px rgb(245 181 68 / .55); }
+
+@media (prefers-reduced-motion: reduce) {
+  .s3d-pd-photo, .s3d-hero .s3d-stage, .s3d-hero .s3d-copy { animation: none !important; }
+}
