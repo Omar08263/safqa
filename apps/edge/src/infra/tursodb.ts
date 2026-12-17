@@ -220,6 +220,21 @@ export function tursoAdapter(env: Env): D1Database {
   return db as unknown as D1Database;
 }
 
+// ---------------------------------------------------------------- quota block (2026-12-17)
+// Turso's free plan answers «Operation was blocked: SQL read operations are forbidden
+// (reads are blocked …)» once the monthly read quota is gone, until it resets. In
+// turso mode that took every D1-twinned read (users, settings, announcements, catalog,
+// admin tables…) down with it, although D1 holds the silent-backup copy of exactly
+// those tables. Reads of mirrorable tables now fall back to that copy ONLY for this
+// specific quota block; writes still go to Turso alone (fail honestly) and any other
+// Turso error still throws. Health keeps reporting the serving DB as down.
+const TURSO_BLOCKED = /reads are blocked|read operations are forbidden|operation was blocked/i;
+export const isTursoQuotaBlock = (e: unknown): boolean => TURSO_BLOCKED.test(String((e as { message?: string })?.message ?? e));
+let tursoBlockedAt = 0;
+/** True when a Turso quota block was seen in this isolate within the last 10 minutes. */
+export const tursoBlockedRecently = (now = Date.now()): boolean => tursoBlockedAt > 0 && now - tursoBlockedAt < 600_000;
+export const __resetTursoBlocked = () => { tursoBlockedAt = 0; };
+
 // ---------------------------------------------------------------- dual router
 export type DbMode = 'd1' | 'dual' | 'turso';
 export function dbMode(env: Env): DbMode {
@@ -242,6 +257,14 @@ class RoutedStmt {
   bind(...a: unknown[]) { return new RoutedStmt(this.primary, this.secondary, this.sql, a, this.tursoOnly); }
   private p() { return this.primary.prepare(this.sql).bind(...this.args); }
   private s() { return this.secondary!.prepare(this.sql).bind(...this.args); }
+  /** Read fallback to the secondary: always in dual mode; in turso mode only on the quota block. */
+  private readFallbackOk(e: unknown): boolean {
+    if (!this.secondary || !mirrorable(this.sql)) return false;
+    if (!this.tursoOnly) return true;
+    if (!isTursoQuotaBlock(e)) return false;
+    tursoBlockedAt = Date.now();
+    return true;
+  }
 
   async first<T = Row>(col?: string): Promise<T | null> {
     if (classify(this.sql) === 'write') { // e.g. INSERT … RETURNING
@@ -259,7 +282,7 @@ class RoutedStmt {
     }
     try { return await this.p().first<T>(col); }
     catch (e) {
-      if (this.tursoOnly || !this.secondary || !mirrorable(this.sql)) throw e;
+      if (!this.readFallbackOk(e)) throw e;
       const r = await this.s().first<T>(col).catch(() => null);
       if (r === null && NO_FAKE_EMPTY.test(this.sql)) throw e;
       return r;
@@ -273,7 +296,7 @@ class RoutedStmt {
     }
     try { return await this.p().all<T>(); }
     catch (e) {
-      if (this.tursoOnly || !this.secondary || !mirrorable(this.sql)) throw e;
+      if (!this.readFallbackOk(e)) throw e;
       const r = await this.s().all<T>().catch(() => null);
       if (!r || (!r.results.length && NO_FAKE_EMPTY.test(this.sql))) throw e;
       return r;
@@ -298,7 +321,7 @@ class RoutedStmt {
   async raw<T = unknown[]>() {
     try { return await this.p().raw<T>(); }
     catch (e) {
-      if (this.tursoOnly || !this.secondary || !mirrorable(this.sql)) throw e;
+      if (!this.readFallbackOk(e)) throw e;
       return this.s().raw<T>();
     }
   }

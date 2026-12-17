@@ -7,7 +7,7 @@
 import type { Env } from '../util';
 import * as Budget from './budget';
 import { sget, sput } from './state';
-import { isTursoPrimary } from './tursodb';
+import { isTursoPrimary, tursoBlockedRecently } from './tursodb';
 
 export const READ_CAP = 5_000_000;
 export const WRITE_CAP = Budget.CAP;
@@ -63,6 +63,8 @@ export async function usage(env: Env): Promise<Usage> {
   if (isTursoPrimary(env)) {
     let tursoOk = false;
     try { await env.DB.prepare('SELECT key FROM settings LIMIT 1').first(); tursoOk = true; } catch { /* serving DB down */ }
+    // A quota-blocked Turso answered via the D1 backup copy is still a down serving DB.
+    if (tursoBlockedRecently()) tursoOk = false;
     const [mw, mr] = await Promise.all([Budget.usedToday(env).catch(() => 0), Budget.readsToday(env).catch(() => 0)]);
     // Honest percentages (2026-12-07): D1 is a silent backup now, but its metered numbers are
     // displayed as information on /status — a hardcoded 0% next to 29M/5M reads was false data.

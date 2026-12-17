@@ -1,6 +1,6 @@
 // Unit tests for the Turso D1-adapter codec + dual-router classification (full-move 2026-12-04).
 import { describe, expect, it } from 'vitest';
-import { classify, decodeVal, encodeArg, mirrorable } from './tursodb';
+import { __resetTursoBlocked, classify, decodeVal, encodeArg, isTursoQuotaBlock, mirrorable, routedDb, tursoBlockedRecently } from './tursodb';
 
 describe('encodeArg / decodeVal', () => {
   it('round-trips scalar types', () => {
@@ -101,5 +101,40 @@ describe('request coalescing (one subrequest per tick)', () => {
     } finally {
       globalThis.fetch = realFetch;
     }
+  });
+});
+
+// 2026-12-17 incident: Turso free-plan read quota block took every turso-mode read down.
+describe('turso quota block → D1 backup reads', () => {
+  const blocked = new Error('turso: Operation was blocked: SQL read operations are forbidden (reads are blocked, do you need to upgrade your plan?)');
+  const mkDb = (impl: { first?: () => Promise<unknown>; all?: () => Promise<unknown>; run?: () => Promise<unknown> }) => ({
+    prepare: () => ({ bind: () => ({ first: impl.first ?? (async () => null), all: impl.all ?? (async () => ({ results: [] })), run: impl.run ?? (async () => ({})), raw: async () => [] }) }),
+  });
+  const mkEnv = (turso: 'blocked' | 'other', d1Row: unknown) => {
+    const d1 = mkDb({ first: async () => d1Row, all: async () => ({ results: [d1Row] }), run: async () => ({ d1: true }) });
+    return { d1, env: { DB: d1, TURSO_DB_URL: 'https://t.example', TURSO_DB_TOKEN: 'x', DB_PRIMARY: 'turso' }, err: turso === 'blocked' ? blocked : new Error('turso http 500: boom') };
+  };
+  it('detects the quota block text', () => {
+    expect(isTursoQuotaBlock(blocked)).toBe(true);
+    expect(isTursoQuotaBlock(new Error('turso http 500: boom'))).toBe(false);
+  });
+  it('falls back for reads only on the quota block, never for writes or other errors', async () => {
+    __resetTursoBlocked();
+    const realFetch = globalThis.fetch;
+    for (const kind of ['blocked', 'other'] as const) {
+      const { env, err } = mkEnv(kind, { key: 'k' });
+      globalThis.fetch = (async () => new Response(JSON.stringify({ results: [{ type: 'error', error: { message: err.message.replace(/^turso: /, '') } }, { type: 'ok' }] }), { status: kind === 'blocked' ? 200 : 200 })) as typeof fetch;
+      const db = routedDb(env as never);
+      const read = db.prepare('SELECT key FROM settings LIMIT 1').first();
+      if (kind === 'blocked') {
+        await expect(read).resolves.toEqual({ key: 'k' });
+        expect(tursoBlockedRecently()).toBe(true);
+        await expect(db.prepare('UPDATE settings SET v=1').run()).rejects.toThrow(/blocked/);
+      } else {
+        await expect(read).rejects.toThrow();
+      }
+      __resetTursoBlocked();
+    }
+    globalThis.fetch = realFetch;
   });
 });
