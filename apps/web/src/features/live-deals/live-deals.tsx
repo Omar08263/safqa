@@ -6,7 +6,7 @@ import { Money } from '../../lib/money';
 import { formatEGP } from '@safqa/shared';
 import { Link } from '@tanstack/react-router';
 import { useEffect, useMemo, useState } from 'react';
-import { imgSrc } from '../../lib/early';
+import { useCardImage } from '../../lib/card-image';
 import { usePrefs } from '../../lib/prefs';
 import { useTr } from '../../lib/tr';
 import { earlyInfo, earlyListeners, isNewDeal, notifyOptIn, setNotify, useLiveDeals, type LiveDeal } from './live-feed';
@@ -28,14 +28,14 @@ function Why({ d }: { d: LiveDeal }) {
 
 function Tile({ d, now }: { d: LiveDeal; now: number }) {
   const { locale } = usePrefs(); const tr = useTr();
-  const [bad, setBad] = useState(false);
-  const src = imgSrc(d.img, 400);
+  
+  const { url: src, onError } = useCardImage(d.img, 400);
   const fresh = isNewDeal(d, now);
   const arrived = d.arrivedAt && now - d.arrivedAt < 15_000;
   const inner = (
     <>
       <div className="relative aspect-square overflow-hidden rounded-2xl bg-white">
-        {src && !bad ? <img src={src} alt="" width={400} height={400} loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={() => setBad(true)} className="h-full w-full object-contain" /> : <div className="grid h-full place-items-center text-4xl" aria-hidden="true">🛍️</div>}
+        {src ? <img src={src} alt="" width={400} height={400} loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={onError} className="h-full w-full object-contain" /> : <div className="grid h-full place-items-center text-4xl" aria-hidden="true">🛍️</div>}
         <span className="absolute start-1.5 top-1.5"><Why d={d} /></span>
         {fresh ? <span data-qa="live-new" className="ld-new absolute end-1.5 top-1.5 rounded-full px-2 py-0.5 text-[11px] font-black leading-4 text-white shadow">{tr('جديد', 'NEW')}</span> : null}
       </div>

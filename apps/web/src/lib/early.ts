@@ -7,8 +7,30 @@ export const imgSrc = (u?: string | null, w = 400) => {
   if (!u) return null;
   u = u.replace(/^http:\/\//i, 'https://'); // kimostore & co: http answers 500, https works
   if (/cdn\.shopify\.com/.test(u)) return u.includes('?') ? `${u}&width=${w}` : `${u}?width=${w}`;
+  // 2026-12-17: card-size variants on other CDNs that resize on the fly (noon width=, IKEA _s4 = 500 px, Jumia fit-in).
+  if (/(^|\/\/)f\.nooncdn\.com\//.test(u) && /[?&]width=\d+/.test(u)) return u.replace(/([?&]width=)\d+/, `$1${w}`);
+  if (/^https:\/\/www\.ikea\.com\/.*_s[5-9]\.(jpe?g|png|webp)(\?.*)?$/i.test(u)) return u.replace(/_s[5-9]\.(jpe?g|png|webp)/i, '_s4.$1');
+  if (/^https:\/\/[a-z]+\.jumia\.is\/unsafe\/fit-in\/\d+x\d+\//.test(u)) return u.replace(/fit-in\/\d+x\d+/, `fit-in/${w}x${w}`);
   return u;
 };
+
+/**
+ * Smaller copy to try first for hosts without resize params: WordPress uploads usually ship a
+ * -300x300 thumbnail (almicrophone.net PNG 468 KB → 129 KB). Not guaranteed to exist, so callers
+ * fall back to imgSrc() when it errors (see useCardImage).
+ */
+export const imgSmall = (u?: string | null, w = 400): string | null => {
+  const base = imgSrc(u, w);
+  if (!base || w > 400) return base;
+  const m = /^(https:\/\/[^/]+\/wp-content\/uploads\/.+)\.(jpe?g|png|webp)(\?.*)?$/i.exec(base);
+  if (!m || /-\d+x\d+$/.test(m[1]!)) return base;
+  return `${m[1]}-300x300.${m[2]}${m[3] ?? ''}`;
+};
+
+// Card images that failed in this session: never requested again (no repeat 404s), so the placeholder shows at once.
+const failedImgs = new Set<string>();
+export const imgFailed = (u?: string | null) => !!u && failedImgs.has(u);
+export const markImgFailed = (u?: string | null) => { if (u) failedImgs.add(u); };
 
 const early = new Map<string, Promise<unknown>>();
 

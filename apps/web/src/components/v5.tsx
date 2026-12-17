@@ -11,17 +11,16 @@ import { usePrefs } from '../lib/prefs';
 import { useTr } from '../lib/tr';
 import { ago, noteInterest, useLiveDrops, v5, type Prediction, type V5Card } from '../lib/v5';
 import { haptic, play } from '../lib/sound';
-import { imgSrc } from '../lib/early';
+import { useCardImage } from '../lib/card-image';
 import { CategoryArt, StoreMark } from '../design/art';
 import { useAutoScroll } from '../design/marquee';
 
 export function RemoteThumb({ src, alt, slug, className = 'w-full', priority = false }: { src?: string | null; alt: string; slug?: string; className?: string; priority?: boolean }) {
-  const [bad, setBad] = useState(false);
-  const s = imgSrc(src, priority ? 800 : 400);
+  const { url: s, onError } = useCardImage(src, priority ? 800 : 400);
   return (
     <div className={`media-tile group/tile ${className}`}>
-      {s && !bad ? (
-        <img src={s} alt={alt} loading={priority ? 'eager' : 'lazy'} decoding={priority ? 'sync' : 'async'} {...{ fetchpriority: priority ? 'high' : 'auto' }} referrerPolicy="no-referrer" width={400} height={400} onError={() => setBad(true)} className="transition duration-500 group-hover:scale-[1.05]" />
+      {s ? (
+        <img src={s} alt={alt} loading={priority ? 'eager' : 'lazy'} decoding={priority ? 'sync' : 'async'} {...{ fetchpriority: priority ? 'high' : 'auto' }} referrerPolicy="no-referrer" width={400} height={400} sizes={priority ? undefined : '(max-width: 640px) 45vw, 240px'} onError={onError} className="transition duration-500 group-hover:scale-[1.05]" />
       ) : (
         <CategoryArt slug={slug} />
       )}

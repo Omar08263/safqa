@@ -8,7 +8,7 @@ import { formatEGP } from '@safqa/shared';
 import { Link } from '@tanstack/react-router';
 import { useState } from 'react';
 import { CategoryArt } from '../design/art';
-import { imgSrc } from '../lib/early';
+import { useCardImage } from '../lib/card-image';
 import { useHomeTop, type TopDeal } from '../lib/home-top';
 import { usePrefs } from '../lib/prefs';
 import { useTr } from '../lib/tr';
@@ -32,15 +32,15 @@ function Proof({ d }: { d: TopDeal }) {
 function Tile({ d, i }: { d: TopDeal; i: number }) {
   const { locale } = usePrefs();
   const tr = useTr();
-  const [bad, setBad] = useState(false);
+  
   const title = locale === 'ar' ? d.tAr || d.t : d.t || d.tAr;
-  const src = imgSrc(d.img, 400);
+  const { url: src, onError } = useCardImage(d.img, 400);
   const eager = i < 2;
   return (
     <Link to="/p/$id" params={{ id: d.id }} data-qa="top-deal" className="top-deal v5-card press flex w-[44vw] max-w-[190px] shrink-0 snap-start flex-col rounded-3xl border border-border bg-card p-2 sm:w-[180px]" aria-label={`${title} — ${formatEGP(d.p, locale)}`}>
       <div className="relative aspect-square overflow-hidden rounded-2xl bg-white">
-        {src && !bad ? (
-          <img src={src} alt="" width={400} height={400} loading={eager ? 'eager' : 'lazy'} decoding={eager ? 'sync' : 'async'} {...{ fetchpriority: eager ? 'high' : 'low' }} referrerPolicy="no-referrer" onError={() => setBad(true)} className="h-full w-full object-contain" />
+        {src ? (
+          <img src={src} alt="" width={400} height={400} loading={eager ? 'eager' : 'lazy'} decoding={eager ? 'sync' : 'async'} {...{ fetchpriority: eager ? 'high' : 'low' }} referrerPolicy="no-referrer" onError={onError} className="h-full w-full object-contain" />
         ) : <CategoryArt slug={d.cat} />}
         <span className="absolute start-1.5 top-1.5"><Proof d={d} /></span>
         <span className="absolute end-1.5 top-1.5 grid h-6 w-6 place-items-center rounded-full bg-black/60 text-[11px] font-extrabold text-white">{i + 1}</span>
