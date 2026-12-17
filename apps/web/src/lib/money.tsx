@@ -5,11 +5,13 @@ type Loc = 'ar' | 'en';
 const group = (n: number) => Math.round(n).toLocaleString('en-US');
 
 /** <Money v={6500} locale="ar" /> → «6,500 ج.م» as an isolated inline unit (currency never glued to digits). */
-export function Money({ v, locale, className = '' }: { v: number; locale: Loc; className?: string }) {
+export function Money({ v, locale, className = '', strike = false }: { v: number | null | undefined; locale: Loc; className?: string; strike?: boolean }) {
+  if (v == null || !Number.isFinite(v)) return <span className={`money ${className}`}>—</span>;
+  const Tag = strike ? 's' : 'span';
   return (
-    <span className={`money ${className}`} dir={locale === 'ar' ? 'rtl' : 'ltr'}>
+    <Tag className={`money ${className}`} dir={locale === 'ar' ? 'rtl' : 'ltr'}>
       {locale === 'ar' ? <><bdi className="money-n">{group(v)}</bdi><span className="money-c">ج.م</span></> : <><span className="money-c">EGP</span><bdi className="money-n">{group(v)}</bdi></>}
-    </span>
+    </Tag>
   );
 }
 

@@ -254,7 +254,7 @@ export function V5ProductPage({ id }: { id: string }) {
                 <p className="t-meta num">{o.inStock ? tr('متاح', 'In stock') : tr('خلصان', 'Out of stock')} · {ago(o.checkedAt, ar)}</p>
               </div>
               <div className="flex items-center gap-3">
-                <span className={`num text-lg font-bold ${o.inStock ? '' : 'text-muted line-through'}`}>{formatEGP(o.priceEgp, locale)}</span>
+                <span className={`num text-lg font-bold ${o.inStock ? '' : 'text-muted line-through'}`} data-qa="store-price"><Money v={o.priceEgp} locale={locale} /></span>
                 <a href={o.url} target="_blank" rel="noopener noreferrer nofollow" className="press rounded-full bg-accent px-3 py-1.5 text-sm font-bold">{tr('افتح', 'Open')}</a>
               </div>
             </li>

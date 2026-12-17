@@ -1,3 +1,4 @@
+import { Money } from '../lib/money';
 // Safqa v5 UI kit: deal cards with heat + votes, live drops ticker, prediction gauge, real price chart.
 import { NewBadge } from '../design/new-badge';
 import { formatEGP, localized } from '@safqa/shared';
@@ -116,9 +117,9 @@ export function V5DealCard({ product, index = 0, showVotes = true }: { product: 
         <h3 className="t-title mt-1" title={title}>{title}</h3>
         <div className="mt-auto flex flex-wrap items-end justify-between gap-x-2 gap-y-1.5 pt-2">
           <div className="min-w-0 flex-1 basis-[7.5rem]">
-            <p className="t-price">{formatEGP(offer.priceEgp, locale)}</p>
+            <p className="t-price"><Money v={offer.priceEgp} locale={locale} /></p>
             <p className="t-meta num mt-0.5 flex h-4 items-center gap-1.5 truncate">
-              {offer.listPriceEgp && offer.listPriceEgp > offer.priceEgp ? <span className="line-through">{formatEGP(offer.listPriceEgp, locale)}</span> : x?.checkedAt ? <span>{ago(x.checkedAt, ar)}</span> : null}
+              {offer.listPriceEgp && offer.listPriceEgp > offer.priceEgp ? <s><Money v={offer.listPriceEgp} locale={locale} strike /></s> : x?.checkedAt ? <span>{ago(x.checkedAt, ar)}</span> : null}
               {!offer.inStock ? <span className="text-destructive">{tr('خلصان', 'Out of stock')}</span> : null}
             </p>
           </div>
@@ -158,7 +159,7 @@ export function LiveTicker() {
             <TrendingDown className="h-4 w-4 text-palm" />
             <span className="max-w-[16rem] truncate">{localized(locale, { ar: d.product.titleAr, en: d.product.titleEn })}</span>
             <span className="num font-bold text-palm">-{d.pct}%</span>
-            <span className="num text-muted">{formatEGP(d.new, locale)}</span>
+            <span className="num text-muted"><Money v={d.new} locale={locale} /></span>
           </Link>
         ))}
       </div></div>
@@ -193,7 +194,7 @@ export function PredictionCard({ p }: { p: Prediction | null | undefined }) {
         <div className="mt-3">
           <div className="flex justify-between text-xs text-muted"><span>{tr('الثقة', 'Confidence')}</span><span className="num">{conf}%</span></div>
           <div className="mt-1 h-2 overflow-hidden rounded-full bg-accent"><div className="bar-grow h-full rounded-full" style={{ width: `${conf}%`, background: color }} /></div>
-          {p.low90 ? <p className="num mt-2 text-xs text-muted">{tr(`أقل سعر ٩٠ يوم: ${formatEGP(p.low90, locale)} · المتوسط: ${formatEGP(p.median ?? 0, locale)}`, `90-day low ${formatEGP(p.low90, locale)} · median ${formatEGP(p.median ?? 0, locale)}`)}</p> : null}
+          {p.low90 ? <p className="num mt-2 text-xs text-muted" data-qa="forecast-prices">{tr('أقل سعر ٩٠ يوم:', '90-day low')} <Money v={p.low90} locale={locale} /> · {tr('المتوسط:', 'median')} <Money v={p.median ?? 0} locale={locale} /></p> : null}
         </div>
       ) : null}
       <p className="mt-2 text-[11px] text-muted">{tr('تقدير إحصائي مش وعد — الأسعار ممكن تتغير في أي وقت.', 'A statistical estimate, not a promise.')}</p>

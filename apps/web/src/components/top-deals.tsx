@@ -1,3 +1,4 @@
+import { Money } from '../lib/money';
 // «أحسن الصفقات دلوقتي» — the first thing on Home (2026-12-09, Omar: the best deals must be the most
 // prominent and the fastest thing on the site). Light on purpose: no motion libs, fixed-size tiles
 // (no layout shift), first two photos eager + high priority, everything else lazy.
@@ -46,8 +47,8 @@ function Tile({ d, i }: { d: TopDeal; i: number }) {
       </div>
       <p className="mt-2 line-clamp-2 min-h-[2.5rem] text-[13px] font-semibold leading-5">{title}</p>
       <p className="mt-1 flex flex-wrap items-baseline gap-x-1.5">
-        <b className="num text-lg text-primary">{formatEGP(d.p, locale)}</b>
-        {d.was && d.was > d.p ? <s className="num text-xs text-muted">{formatEGP(d.was, locale)}</s> : null}
+        <b className="num text-lg text-primary"><Money v={d.p} locale={locale} /></b>
+        {d.was && d.was > d.p ? <s className="num text-xs text-muted"><Money v={d.was} locale={locale} strike /></s> : null}
       </p>
       <p className="mt-0.5 truncate text-[11px] text-muted">{locale === 'ar' ? d.store.nameAr : d.store.nameEn}{d.stores > 1 ? tr(` · أرخص من ${d.stores - 1} متجر`, ` · cheapest of ${d.stores}`) : ''}</p>
       <p className="truncate text-[10px] text-muted">{ageLabel(d.seenAt, tr)}</p>

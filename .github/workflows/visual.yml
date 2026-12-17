@@ -1,0 +1,62 @@
+# Visual regression + multi-route QA (T-7, 2026-12-17).
+# Runs ONLY on push to main: no cron, no matrix, one job, one Chromium.
+# Zero production API/D1 load: it builds apps/web, serves the build locally (vite preview) and answers
+# every API call from fixtures recorded in e2e-smoke/visual-fixtures (replay). Unrecorded API calls get a
+# 503 so the site's own static fallback path is exercised; nothing reaches safqa-api.
+# 6 key routes x 2 sizes (360x800 phone, 768x1024 tablet) = 12 screenshots, one route at a time with a pause,
+# compared with e2e-smoke/visual-baselines (pixelmatch). Fails on console errors, horizontal overflow and blank pages.
+# Refresh fixtures/baselines locally: see e2e-smoke/visual.mjs header.
+# Read-only token, no secrets. Free GitHub minutes only.
+name: visual
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'apps/web/**'
+      - 'packages/**'
+      - 'e2e-smoke/**'
+      - '.github/workflows/visual.yml'
+permissions: { contents: read }
+concurrency:
+  group: visual
+  cancel-in-progress: true
+jobs:
+  visual:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { persist-credentials: false }
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+        with:
+          version: 10.33.4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: Install and build the site
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm --filter @safqa/web build
+      - name: Install Playwright
+        working-directory: e2e-smoke
+        run: |
+          npm ci --ignore-scripts
+          npx playwright install --with-deps chromium
+      - name: Serve the build locally
+        run: |
+          pnpm --filter @safqa/web exec vite preview --host 127.0.0.1 --port 47321 &
+          for i in $(seq 1 30); do curl -sf -o /dev/null http://127.0.0.1:47321/ && break; sleep 1; done
+      - name: Screenshots + compare (API replayed from fixtures)
+        working-directory: e2e-smoke
+        env:
+          VISUAL_BASE_URL: http://127.0.0.1:47321
+          VISUAL_REPLAY: '1'
+        run: node visual.mjs
+      - name: Upload screenshots, diffs and report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: visual-qa
+          path: e2e-smoke/visual-out
+          retention-days: 7

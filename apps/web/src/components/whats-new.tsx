@@ -222,7 +222,7 @@ export function WhatsNewPage() {
         <article key={r.version} className="glass spring-in overflow-hidden rounded-3xl p-5" style={{ '--d': `${n * 80}ms` } as CSSProperties}>
           <div className="flex flex-wrap items-center gap-3">
             <span className="rounded-full px-3 py-1 text-sm font-extrabold text-[#2a1a00]" style={{ background: `linear-gradient(135deg,#ffe29a,${r.accent})` }}>v{r.version}</span>
-            <span className="text-sm text-muted">{new Date(r.date).toLocaleDateString('ar-EG', { dateStyle: 'long' })} · {r.codename}</span>
+            <span className="text-sm text-muted">{new Date(r.date).toLocaleDateString('ar-EG-u-nu-latn', { dateStyle: 'long' })} · {r.codename}</span>
             <button type="button" data-sfx="swell" className="press ms-auto rounded-full bg-primary px-4 py-2 text-sm font-bold text-primary-foreground" onClick={() => openWhatsNew(r.version)}>▶ شغّل العرض</button>
           </div>
           <h2 className="mt-3 text-xl font-extrabold">{r.headline}</h2>

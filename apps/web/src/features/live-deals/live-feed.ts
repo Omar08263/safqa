@@ -63,7 +63,7 @@ function toast(txt: string, url?: string) {
 function notify(d: LiveDeal) {
   if (!notifyOptIn() || !document.hidden) return;
   try {
-    const n = new Notification(`⚡ ${d.proof === 'drop' ? `نزل ${Math.round(d.pct)}%` : d.proof === 'low' ? 'أقل سعر شفناه' : `أقل من متوسطه ${Math.round(d.pct)}%`} — ${d.storeAr}`, { body: `${d.t.slice(0, 90)}\n${Math.round(d.p).toLocaleString('ar-EG')} ج.م بدل ${Math.round(d.was).toLocaleString('ar-EG')}`, icon: d.img ?? '/icon-192.png', tag: `live-${d.key}`, lang: 'ar', dir: 'rtl' });
+    const n = new Notification(`⚡ ${d.proof === 'drop' ? `نزل ${Math.round(d.pct)}%` : d.proof === 'low' ? 'أقل سعر شفناه' : `أقل من متوسطه ${Math.round(d.pct)}%`} — ${d.storeAr}`, { body: `${d.t.slice(0, 90)}\n${Math.round(d.p).toLocaleString('en-US')} ج.م بدل ${Math.round(d.was).toLocaleString('en-US')}`, icon: d.img ?? '/icon-192.png', tag: `live-${d.key}`, lang: 'ar', dir: 'rtl' });
     n.onclick = () => { window.focus(); location.href = d.id ? `/p/${d.id}` : d.url; };
   } catch { /* some browsers only allow notifications from a service worker */ }
 }

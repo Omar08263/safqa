@@ -77,7 +77,7 @@ export function PayPage() {
       const r = await edge<any>('/api/v2/codes/check', { body: { code, tier, months } });
       if (r.ok && r.kind === 'upgrade') {
         const u = await edge<any>('/api/v2/codes/redeem', { body: { code } });
-        setCodeMsg({ ok: true, text: `🎁 ${u.label} — باقتك بقت ${u.tier} لحد ${new Date(u.until).toLocaleDateString('ar-EG')}` });
+        setCodeMsg({ ok: true, text: `🎁 ${u.label} — باقتك بقت ${u.tier} لحد ${new Date(u.until).toLocaleDateString('ar-EG-u-nu-latn')}` });
       } else if (r.ok) setCodeMsg({ ok: true, text: `🎉 ${r.label}: هتدفع ${r.amount} ج بدل ${r.listAmount} ج`, amount: r.amount });
       else setCodeMsg({ ok: false, text: r.message });
     } catch (e) { setCodeMsg({ ok: false, text: (e as Error).message }); }

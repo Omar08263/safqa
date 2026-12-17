@@ -1,3 +1,4 @@
+import { Money } from '../../lib/money';
 // ⚡ «عروض لايف» row (2026-12-09, Omar t242u). Deals the hunter/edge detect appear here within seconds over a
 // WebSocket, animate in, and carry a «جديد» badge for 6 h. Honest by construction: every card says what we
 // observed (a real drop vs. its last price, below its 30-day median, or its lowest price we have seen).
@@ -40,8 +41,8 @@ function Tile({ d, now }: { d: LiveDeal; now: number }) {
       </div>
       <p className="mt-2 line-clamp-2 min-h-[2.5rem] text-[13px] font-semibold leading-5">{d.t}</p>
       <p className="mt-1 flex flex-wrap items-baseline gap-x-1.5">
-        <b className="num text-lg text-primary">{formatEGP(d.p, locale)}</b>
-        {d.was > d.p ? <s className="num text-xs text-muted">{formatEGP(d.was, locale)}</s> : null}
+        <b className="num text-lg text-primary"><Money v={d.p} locale={locale} /></b>
+        {d.was > d.p ? <s className="num text-xs text-muted"><Money v={d.was} locale={locale} strike /></s> : null}
       </p>
       <p className="truncate text-[11px] text-muted">{d.storeAr} · {ago(d.publishedAt ?? d.detectedAt, tr, now)}</p>
     </>
