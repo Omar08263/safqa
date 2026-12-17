@@ -19,7 +19,7 @@ export interface DnaFactor { key: string; points: number; ar: string; en: string
 export interface FakeInfo { flag: boolean; kind?: string; ar: string; en: string }
 export interface SeasonInfo { ar: string; en: string; days: number | null; active: { id: string; ar: string; en: string } | null; next?: { id: string; ar: string; en: string; from: string } }
 export type V5Product = V5Card & { dna?: { score: number; grade: string; factors: DnaFactor[] }; fake?: FakeInfo; season?: SeasonInfo; war?: { stores: number; drops: number } | null; specs: Record<string, unknown>; offers: V5Offer[]; history: { at: string; price: number; store: string }[]; series: { at: string; price: number }[]; prediction: Prediction | null; similar: V5Card[]; votes: { hot: number; cold: number } };
-export interface V5Meta { products?: number; offers?: number; stores: { slug: string; nameAr: string; nameEn: string; domain: string; kind: string; products: number; lastCrawl: string | null }[]; categories: { slug: string; nameAr: string; nameEn: string; emoji: string; n: number }[]; at?: string; drops24: number; amazon: boolean; noon: boolean }
+export interface V5Meta { products?: number; offers?: number; /** second-shard counts the API adds on top of products (see catalogProducts) */ shard?: { products: number; offers: number } | null; stores: { slug: string; nameAr: string; nameEn: string; domain: string; kind: string; products: number; lastCrawl: string | null }[]; categories: { slug: string; nameAr: string; nameEn: string; emoji: string; n: number }[]; at?: string; drops24: number; amazon: boolean; noon: boolean }
 export interface SearchRes { items: V5Card[]; page: number; more: boolean; total: number | null; fuzzy: boolean; query?: string; facets?: { categories: { id: string; n: number }[]; stores: { id: string; n: number }[] }; /** keyset cursor for the next browse page (2026-12-03); null = use page/OFFSET */ nextCursor?: string | null }
 export interface Drop { dropId: number; old: number; new: number; pct: number; at: string; store: { slug: string; nameAr: string; nameEn: string }; product: V5Card }
 /** Homepage real-deals snapshot (2026-12-06): built from the live catalog every ~15 min into KV. */
@@ -267,4 +267,14 @@ export function useDroppedSinceViewed() {
       return r.items.map((p) => ({ p, was: seen.get(p.id) ?? 0, now: p.bestOffer?.priceEgp ?? 0 })).filter((x) => x.now && x.was && x.now < x.was * 0.995).sort((a, b) => (b.was - b.now) / b.was - (a.was - a.now) / a.was);
     },
   });
+}
+
+/** Real catalog size for display (2026-12-17). Since D1 serves again, /api/v5/meta adds the
+ *  retired second-shard count on top of the D1 catalog (86,245 = 27,307 D1 + 58,938 shard).
+ *  The D1 catalog is the serving truth, so subtract the shard part when the API reports it.
+ *  Pure: reads the meta response the page already has, no extra request. */
+export function catalogProducts(m?: Pick<V5Meta, 'products' | 'shard'> | null): number {
+  const p = m?.products ?? 0;
+  const sh = m?.shard?.products ?? 0;
+  return sh > 0 && p > sh ? p - sh : p;
 }

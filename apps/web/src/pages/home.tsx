@@ -12,7 +12,7 @@ import { FeaturedDeals } from '../components/featured-deals';
 import { TopDeals } from '../components/top-deals';
 import { LiveDeals } from '../features/live-deals/live-deals';
 import { CardGrid, V5DealCard } from '../components/v5';
-import { useHomeDeals, useV5Meta } from '../lib/v5';
+import { catalogProducts, useHomeDeals, useV5Meta } from '../lib/v5';
 import { PriceFreshness } from '../components/price-freshness';
 import { Button } from '../components/ui/button';
 import { features } from '../features/registry';
@@ -106,7 +106,7 @@ export function HomePage() {
       {/* STATS (live catalog meta + home-deals snapshot, 2026-12-06) */}
       <section className="grid grid-cols-2 gap-3 md:grid-cols-4">
         {[
-          { v: v5meta?.products ?? 0, l: tr('منتج من متاجر مصرية', 'products from Egyptian stores'), icon: BadgeCheck },
+          { v: catalogProducts(v5meta), l: tr('منتج من متاجر مصرية', 'products from Egyptian stores'), icon: BadgeCheck },
           { v: v5meta?.offers ?? 0, l: tr('عرض من المتاجر', 'store offers'), icon: Layers },
           { v: v5meta?.drops24 ?? 0, l: tr('نزول سعر آخر 24 ساعة', 'price drops in 24h'), icon: ShieldAlert },
           { v: hd?.stats.maxDiscountPct ?? 0, l: tr('أكبر خصم معلن دلوقتي', 'biggest claimed discount now'), icon: TrendingDown, pct: true },

@@ -15,7 +15,7 @@ import { useSession } from '../lib/session';
 import { num } from '../lib/status-guards';
 import { Money, NumText } from '../lib/money';
 import { useTr } from '../lib/tr';
-import { ago, noteInterest, noteView, useLiveDrops, useV5Deals, useV5Meta, useV5Product, v5, type V5Card } from '../lib/v5';
+import { catalogProducts, ago, noteInterest, noteView, useLiveDrops, useV5Deals, useV5Meta, useV5Product, v5, type V5Card } from '../lib/v5';
 import { waLink } from '../components/social';
 import { TwinsCard } from '../v6/twins';
 import { ShareImageButton } from '../f30/share-card';
@@ -413,7 +413,7 @@ export function SourcesPage() {
       <PageHeader kicker={tr('شفافية', 'Transparency')} title={tr('الأسعار بتيجي منين؟', 'Where prices come from')} lede={tr('كل سعر على صفقة جاي من مصدر حقيقي ومعلن. ده الكتالوج النهارده:', 'Every price comes from a real, declared source. Today’s catalog:')} icon={<Sparkles className="h-6 w-6" />} />
       {m ? (
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          {[[m.products ?? 0, tr('منتج', 'products')], [m.offers ?? 0, tr('عرض سعر', 'offers')], [m.stores.filter((s) => s.products > 0).length, tr('متجر', 'stores')], [m.drops24, tr('نزول آخر 24 ساعة', 'drops (24h)')]].map(([n, l]) => (
+          {[[catalogProducts(m), tr('منتج', 'products')], [m.offers ?? 0, tr('عرض سعر', 'offers')], [m.stores.filter((s) => s.products > 0).length, tr('متجر', 'stores')], [m.drops24, tr('نزول آخر 24 ساعة', 'drops (24h)')]].map(([n, l]) => (
             <div key={String(l)} className="rounded-3xl border border-border bg-card p-4 text-center">{Number(n) > 0 ? <p className="num text-3xl font-black"><CountUp value={Number(n)} /></p> : <p className="py-1.5 text-lg font-bold text-muted">{tr('هادي لسه 😴', 'Quiet so far 😴')}</p>}<p className="t-meta">{l}</p></div>
           ))}
         </div>

@@ -10,7 +10,7 @@ import { greeting } from '../lib/device';
 import { usePrefs } from '../lib/prefs';
 import { useSession } from '../lib/session';
 import { useTr } from '../lib/tr';
-import { useV5Meta } from '../lib/v5';
+import { catalogProducts, useV5Meta } from '../lib/v5';
 import { canMotion } from './capable';
 import { Stage3D } from './Stage3D';
 
@@ -37,7 +37,7 @@ export function HeroStage() {
         <p className="s3d-badge">
           <span className="pulse-dot h-2 w-2 rounded-full bg-[var(--palm)] text-[var(--palm)]" />
           {meta?.products
-            ? <>{tr('بنتابع', 'Tracking')} <b className="num"><CountUp value={meta.products} /></b> {tr(`منتج في ${storesN} متجر`, `products in ${storesN} stores`)}</>
+            ? <>{tr('بنتابع', 'Tracking')} <b className="num"><CountUp value={catalogProducts(meta)} /></b> {tr(`منتج في ${storesN} متجر`, `products in ${storesN} stores`)}</>
             : tr('بنتابع أسعار متاجر مصر لحظة بلحظة', 'Tracking Egyptian store prices live')}
         </p>
         <p className="s3d-greet" data-testid="greeting">{tr(`${g.ar}${name} ${g.emoji}`, `${g.en} ${g.emoji}`)}</p>
