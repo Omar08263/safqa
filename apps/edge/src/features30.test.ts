@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clampStar, imgAllowed, monthRange, validRef, validTarget, weekStart } from './features30';
+import { clampStar, imgAllowed, leaderboardStale, monthRange, validRef, validTarget, weekStart } from './features30';
 
 describe('features30 helpers', () => {
   it('validates follow targets', () => {
@@ -33,5 +33,15 @@ describe('features30 helpers', () => {
   it('referral codes are server user ids only', () => {
     expect(validRef('u_c4d07ae62fd46fa615151e70')).toBe(true);
     expect(validRef('SAFQA-OMAR-AB12')).toBe(false); expect(validRef('u_x')).toBe(false); expect(validRef("u_abc' OR 1=1")).toBe(false);
+  });
+});
+
+describe('leaderboard stale copy', () => {
+  it('reads the KV stale key only (no D1), week by default', async () => {
+    const seen: string[] = [];
+    const env = { KV: { get: async (k: string) => { seen.push(k); return k.endsWith(':all') ? '{"period":"all"}' : null; } } } as any;
+    expect(await leaderboardStale(env, 'all')).toBe('{"period":"all"}');
+    expect(await leaderboardStale(env, 'bogus')).toBe(null);
+    expect(seen).toEqual(['f30:lb-stale:all', 'f30:lb-stale:week']);
   });
 });

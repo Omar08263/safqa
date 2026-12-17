@@ -44,7 +44,7 @@ export { LiveDealsDO } from './live/do';
 import { hubPing, registerHubLive, registerLive } from './live/routes';
 import { flushLive, pendingLive } from './live/deals';
 import { registerTrust } from './trust/api';
-import { agg, registerFeatures30 } from './features30';
+import { agg, leaderboardStale, registerFeatures30 } from './features30';
 import { uptimeTick } from './systems/uptime';
 import * as Sec from './security/audit';
 import * as Bodies from './security/bodies';
@@ -952,6 +952,8 @@ export default {
                 return new Response(rr.body, { status: 200, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-safqa-tier': 'replica', 'x-safqa-cache': 'replica; budget', 'x-safqa-data-at': rr.at, ...sh, ...ch } });
               }
             }
+            // Leaderboard (background tier): show the last real ranking from KV (its own «at» says when) instead of an empty page.
+            if (req.method === 'GET' && url.pathname === '/api/v6/leaderboard') { const s = await leaderboardStale(env, url.searchParams.get('period')).catch(() => null); if (s) { flush(); return new Response(s, { status: 200, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-safqa-cache': 'stale; budget', ...ch, ...sh } }); } }
             flush();
             const retry = sTier === 'background' ? 1800 : 600;
             return json({ error: { code: 'budget_limited', tier: sTier, message: 'صفقة بتوفّر في قاعدة البيانات دلوقتي — جرّب كمان شوية' } }, 503, { ...ch, ...sh, 'retry-after': String(retry) });

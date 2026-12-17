@@ -29,6 +29,12 @@ export async function agg<T>(env: Env, key: string, ttlSec: number, fn: () => Pr
 }
 const bust = (env: Env, key: string) => Promise.all([env.KV.delete(`f30:${key}`).catch(() => undefined), caches.default.delete(`https://cache.safqa.internal/${encodeURIComponent(`f30:${key}`)}`).catch(() => undefined)]);
 
+const LB_STALE = (period: string) => `f30:lb-stale:${period === 'all' ? 'all' : 'week'}`;
+/** Last computed leaderboard (KV only, no D1) for when the strict budget throttles the background tier. */
+export async function leaderboardStale(env: Env, period: string | null): Promise<string | null> {
+  return env.KV.get(LB_STALE(period === 'all' ? 'all' : 'week')).catch(() => null);
+}
+
 const KINDS = new Set(['user', 'store', 'brand']);
 export function validTarget(kind: string, target: string): boolean {
   if (!KINDS.has(kind) || !target || target.length > 80) return false;
@@ -187,7 +193,9 @@ export function registerFeatures30(on: On, d: Deps) {
   // ---------- #7 leaderboards ----------
   on('GET', '/api/v6/leaderboard', async (c) => {
     const period = c.url.searchParams.get('period') === 'all' ? 'all' : 'week';
-    return agg(c.env, `lb:${period}`, 3600, async () => {
+    let fresh = false;
+    const out = await agg(c.env, `lb:${period}`, 3600, async () => {
+      fresh = true;
       if (period === 'all') {
         const rows = (await c.env.DB.prepare('SELECT id,name,picture,handle,tier,tier_until,xp,badges,created_at FROM users ORDER BY xp DESC LIMIT 20').all<auth.UserRow>()).results;
         return { period, items: rows.map((r, i) => ({ rank: i + 1, points: r.xp, member: auth.memberCard(r) })), at: nowIso() };
@@ -200,6 +208,10 @@ export function registerFeatures30(on: On, d: Deps) {
       }
       return { period, items, from: weekStart(), at: nowIso() };
     });
+    // Keep a 3-day stale copy (one KV write per fresh compute, at most hourly) so the page still shows the last real
+    // ranking, with its own «at», when the strict D1 budget stops background reads (see leaderboardStale).
+    if (fresh) await c.env.KV.put(LB_STALE(period), JSON.stringify(out), { expirationTtl: 3 * 86400 }).catch(() => undefined);
+    return out;
   });
 
   // ---------- #29 monthly best-deals report ----------
