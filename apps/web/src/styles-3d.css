@@ -436,3 +436,51 @@ main form[role="search"], main form:has(input[name="q"]) { border-radius: 999px;
 @media (prefers-reduced-motion: reduce) {
   [role="dialog"][aria-label="القائمة الكاملة"] li, [role="dialog"][aria-label="Full menu"] li, .dark main .page-hero { animation: none !important; }
 }
+
+/* 7.3 increment 4b — inner pages must read as a new design: gold plinth frame around every hero,
+   a lit stage floor under the hero, raised gold-rimmed panels. CSS only, no layout change. */
+.dark main .page-hero {
+  border: 1px solid rgb(255 214 130 / .6);
+  border-bottom: 0;
+  border-radius: 30px;
+  background:
+    radial-gradient(90% 70% at 50% 110%, rgb(245 181 68 / .30), transparent 60%),
+    radial-gradient(80% 120% at 100% 0%, rgb(255 206 110 / .34), transparent 55%),
+    linear-gradient(165deg, #332818 0%, #1a140c 50%, #0b0907 100%);
+  box-shadow:
+    inset 0 2px 0 rgb(255 240 200 / .5),
+    inset 0 -30px 40px -30px rgb(245 181 68 / .35),
+    0 6px 0 #9a6810,
+    0 11px 0 #4a3106,
+    0 14px 0 -1px #1f1503,
+    0 40px 70px -30px rgb(0 0 0 / .95),
+    0 26px 70px -28px rgb(201 132 10 / .8);
+}
+.dark main .page-hero::after { height: 2px; background: linear-gradient(90deg, transparent, #ffe6a8, transparent); }
+/* panels below the hero: gold rim + visible plinth */
+.dark main section.rounded-3xl:not(.page-hero), .dark main div.rounded-3xl.border, .dark main div.rounded-3xl.bg-card, .dark main article.rounded-3xl {
+  border-color: rgb(255 206 110 / .38);
+  background-image: linear-gradient(180deg, rgb(245 181 68 / .10), transparent 40%);
+  box-shadow: inset 0 1px 0 rgb(255 236 180 / .3), 0 5px 0 #7a5008, 0 9px 0 #3a2604, 0 30px 56px -28px rgb(0 0 0 / .95);
+}
+/* deal cards: gold plinth visible under each card */
+.dark main a.group.rounded-3xl, .dark main .deal-card {
+  box-shadow: inset 0 1px 0 rgb(255 236 180 / .28), 0 5px 0 #8a5a06, 0 9px 0 #3a2604, 0 26px 44px -22px rgb(0 0 0 / .95);
+}
+
+/* 7.3 increment 4c — unmistakable stage: bright gold plinth under the hero and panels, gold frame */
+.dark main .page-hero {
+  border: 2px solid rgb(255 206 110 / .75) !important;
+  box-shadow:
+    inset 0 2px 0 rgb(255 244 210 / .6),
+    inset 0 -36px 44px -30px rgb(245 181 68 / .45),
+    0 7px 0 #d99a1f,
+    0 12px 0 #7a5208,
+    0 34px 60px -24px rgb(0 0 0 / .95),
+    0 20px 60px -20px rgb(245 181 68 / .55) !important;
+}
+.dark main section.rounded-3xl:not(.page-hero), .dark main div.rounded-3xl.border, .dark main div.rounded-3xl.bg-card, .dark main article.rounded-3xl,
+.dark main a.group.rounded-3xl, .dark main .deal-card, .dark main .overflow-x-auto.rounded-3xl {
+  border-color: rgb(255 206 110 / .5) !important;
+  box-shadow: inset 0 1px 0 rgb(255 240 200 / .35), 0 5px 0 #c98f1c, 0 9px 0 #6b4708, 0 28px 50px -26px rgb(0 0 0 / .95) !important;
+}
