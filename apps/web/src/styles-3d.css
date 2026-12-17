@@ -484,3 +484,20 @@ main form[role="search"], main form:has(input[name="q"]) { border-radius: 999px;
   border-color: rgb(255 206 110 / .5) !important;
   box-shadow: inset 0 1px 0 rgb(255 240 200 / .35), 0 5px 0 #c98f1c, 0 9px 0 #6b4708, 0 28px 50px -26px rgb(0 0 0 / .95) !important;
 }
+
+/* 7.3 increment 4d — search page has no .page-hero: give its capsule and the «فهمت قصدك» panel the same gold/violet stage */
+.dark main form:has(input[name="q"]) {
+  border: 2px solid rgb(255 206 110 / .7) !important;
+  box-shadow: inset 0 2px 0 rgb(255 244 210 / .45), 0 6px 0 #d99a1f, 0 10px 0 #7a5208, 0 26px 50px -22px rgb(201 132 10 / .7) !important;
+}
+.dark main section.border-violet-500\/20, .dark main div.border-violet-500\/20, .dark main .border-violet-500\/20 {
+  border: 2px solid rgb(167 139 250 / .7) !important;
+  box-shadow: inset 0 2px 0 rgb(221 214 254 / .4), 0 6px 0 #7c5ce0, 0 10px 0 #3b2a78, 0 30px 60px -26px rgb(139 92 246 / .75) !important;
+}
+
+/* search page capsule (its input has no name="q") */
+.dark main form.glass.rounded-full {
+  border: 2px solid rgb(255 206 110 / .7) !important;
+  background: linear-gradient(180deg, rgb(46 37 22 / .95), rgb(16 13 9 / .95)) !important;
+  box-shadow: inset 0 2px 0 rgb(255 244 210 / .45), 0 6px 0 #d99a1f, 0 10px 0 #7a5208, 0 26px 50px -22px rgb(201 132 10 / .7) !important;
+}
