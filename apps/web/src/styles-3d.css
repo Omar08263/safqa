@@ -298,3 +298,141 @@ main form[role="search"], main form:has(input[name="q"]) { border-radius: 999px;
 }
 @keyframes s3d-rise { from { opacity: 0; transform: perspective(900px) rotateX(6deg) translateY(10px); } }
 @media (prefers-reduced-motion: reduce) { .dark main .page-hero { animation: none !important; } }
+
+/* ==========================================================================
+   7.3 increment 4 — clearly new 3D design: «المزيد» menu list + inner pages
+   Pure CSS (gradients, shadows, transforms). No filters on lists, no JS, no requests,
+   nothing that changes layout boxes (no LCP shift). Motion only under no-preference.
+   ========================================================================== */
+/* ---- «المزيد» menu list: extruded tiles with a gold plinth, raised icon medallions ---- */
+[role="dialog"][aria-label="القائمة الكاملة"] section > ul > li > a,
+[role="dialog"][aria-label="Full menu"] section > ul > li > a {
+  position: relative;
+  border: 1px solid rgb(255 206 110 / .42);
+  border-radius: 18px;
+  background:
+    radial-gradient(120% 140% at 100% 0%, rgb(255 206 110 / .20), transparent 55%),
+    linear-gradient(180deg, #2a2216 0%, #1a150e 52%, #100d09 100%);
+  box-shadow:
+    inset 0 1px 0 rgb(255 240 200 / .38),
+    inset 0 -10px 16px -12px rgb(0 0 0 / .85),
+    0 3px 0 #6b4708,
+    0 5px 0 #3a2604,
+    0 14px 22px -10px rgb(0 0 0 / .95),
+    0 10px 26px -16px rgb(245 181 68 / .55);
+  color: #f6ecd8;
+}
+[role="dialog"][aria-label="القائمة الكاملة"] section > ul > li > a > svg,
+[role="dialog"][aria-label="Full menu"] section > ul > li > a > svg {
+  box-sizing: content-box;
+  padding: 7px;
+  border-radius: 12px;
+  color: #2a1a02;
+  background: radial-gradient(circle at 35% 28%, #fff1c4 0%, #f5c25a 38%, #c9840a 78%, #8a5a06 100%);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .7), inset 0 -2px 3px rgb(90 55 4 / .55), 0 2px 0 #5a3a04, 0 6px 10px -4px rgb(0 0 0 / .8);
+  filter: none;
+}
+[role="dialog"][aria-label="القائمة الكاملة"] section > ul > li > a:active,
+[role="dialog"][aria-label="Full menu"] section > ul > li > a:active {
+  translate: 0 3px;
+  box-shadow: inset 0 1px 0 rgb(255 240 200 / .3), 0 1px 0 #6b4708, 0 6px 12px -8px rgb(0 0 0 / .9);
+}
+/* current page: lifted, brighter gold face */
+[role="dialog"][aria-label="القائمة الكاملة"] section > ul > li > a.bg-primary\/10,
+[role="dialog"][aria-label="Full menu"] section > ul > li > a.bg-primary\/10 {
+  background: radial-gradient(120% 140% at 100% 0%, rgb(255 226 150 / .38), transparent 60%), linear-gradient(180deg, #4a3714 0%, #2c210c 60%, #1a1408 100%);
+  border-color: rgb(255 220 140 / .8);
+}
+/* group headings: engraved gold label with a fading gold rule */
+[role="dialog"][aria-label="القائمة الكاملة"] section > h2,
+[role="dialog"][aria-label="Full menu"] section > h2 {
+  display: flex; align-items: center; gap: 8px;
+  color: #f0c56a; font-weight: 800; letter-spacing: .02em;
+  text-shadow: 0 1px 0 rgb(0 0 0 / .8), 0 0 14px rgb(245 181 68 / .35);
+}
+[role="dialog"][aria-label="القائمة الكاملة"] section > h2::after,
+[role="dialog"][aria-label="Full menu"] section > h2::after {
+  content: ''; flex: 1; height: 2px; border-radius: 2px;
+  background: linear-gradient(to left, rgb(245 181 68 / .65), transparent);
+  box-shadow: 0 1px 0 rgb(255 236 180 / .18);
+}
+@media (prefers-reduced-motion: no-preference) {
+  html:not(.calm) [role="dialog"][aria-label="القائمة الكاملة"] section > ul > li,
+  html:not(.calm) [role="dialog"][aria-label="Full menu"] section > ul > li { animation: s3d-tile-in .42s cubic-bezier(.22, 1, .36, 1) both; }
+}
+@keyframes s3d-tile-in { from { opacity: 0; transform: perspective(700px) rotateX(-18deg) translateY(10px); } }
+
+/* ---- inner pages: a visible stage ---- */
+/* page background: warm gold spotlight from the top + a faint perspective floor grid at the bottom */
+.dark main {
+  background-image:
+    radial-gradient(120% 38% at 50% 0%, rgb(245 181 68 / .13), transparent 70%),
+    linear-gradient(rgb(245 181 68 / .045) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(245 181 68 / .045) 1px, transparent 1px);
+  background-size: auto, 36px 36px, 36px 36px;
+  background-position: 0 0, 0 100%, 0 100%;
+  background-repeat: no-repeat, repeat-x, repeat-x;
+}
+/* hero: thicker slab, gold bevel on the start edge, deeper stacked base */
+.dark main .page-hero {
+  border-color: rgb(255 210 120 / .55);
+  border-inline-start: 4px solid #e0a52e;
+  background:
+    radial-gradient(80% 120% at 100% 0%, rgb(255 206 110 / .32), transparent 55%),
+    radial-gradient(60% 80% at 0% 100%, rgb(201 132 10 / .20), transparent 60%),
+    linear-gradient(165deg, #2a2114 0%, #16120c 55%, #0b0907 100%);
+  box-shadow:
+    inset 0 2px 0 rgb(255 236 180 / .42),
+    inset 0 -22px 34px -26px rgb(0 0 0 / .95),
+    0 4px 0 #7a5008,
+    0 8px 0 #3d2804,
+    0 36px 70px -30px rgb(0 0 0 / .95),
+    0 24px 60px -30px rgb(201 132 10 / .7);
+}
+.dark main .page-hero h1 { text-shadow: 0 2px 0 rgb(90 55 4 / .7), 0 6px 18px rgb(0 0 0 / .7), 0 0 26px rgb(245 181 68 / .35); }
+/* hero emblems sit on a raised gold plinth */
+.dark main .page-hero .s3d-coin, .dark main .page-hero img { filter: drop-shadow(0 12px 10px rgb(0 0 0 / .7)) drop-shadow(0 0 22px rgb(245 181 68 / .45)); }
+
+/* deal cards (search / hot): chunky extruded base + glossy top face */
+.dark main a.group.rounded-3xl, .dark main .deal-card, .dark main article.rounded-3xl {
+  border-color: rgb(255 206 110 / .30);
+  box-shadow:
+    inset 0 1px 0 rgb(255 232 170 / .24),
+    0 4px 0 #5e3e06,
+    0 7px 0 #332105,
+    0 26px 44px -22px rgb(0 0 0 / .95);
+}
+/* search: AI panel gets a violet extruded base */
+.dark main section.border-violet-500\/20 {
+  border-inline-start: 4px solid #8b5cf6;
+  box-shadow: inset 0 1px 0 rgb(221 214 254 / .3), 0 4px 0 #3b2a78, 0 7px 0 #221848, 0 34px 64px -30px rgb(139 92 246 / .7);
+}
+/* search capsule: thicker base */
+.dark main form:has(input[name="q"]) {
+  box-shadow: inset 0 1px 0 rgb(255 232 170 / .3), 0 4px 0 #7a5008, 0 7px 0 #3d2804, 0 28px 54px -26px rgb(201 132 10 / .75) !important;
+}
+/* chips and tabs: raised buttons with a solid base */
+.dark main button.rounded-full.border, .dark main a.rounded-full.border, .dark main [role="tab"] {
+  box-shadow: inset 0 1px 0 rgb(255 236 180 / .22), 0 3px 0 rgb(80 52 6 / .75), 0 10px 18px -12px rgb(0 0 0 / .9);
+}
+.dark main [role="tab"][aria-selected="true"], .dark main [role="tablist"] button[aria-selected="true"] {
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .45), 0 3px 0 #8a5a06, 0 12px 26px -10px rgb(245 181 68 / .85);
+}
+
+/* community + radar: section slabs with a stacked base and gold rim */
+.dark main section.rounded-3xl, .dark main div.rounded-3xl.border, .dark main div.rounded-3xl.bg-card {
+  border-color: rgb(255 206 110 / .32);
+  box-shadow: inset 0 1px 0 rgb(255 232 170 / .24), 0 4px 0 #5e3e06, 0 7px 0 #332105, 0 30px 56px -30px rgb(0 0 0 / .95);
+}
+/* radar stat numbers: embossed gold */
+.dark main .text-2xl.font-bold, .dark main .text-3xl.font-black, .dark main .text-4xl.font-black { text-shadow: 0 2px 0 rgb(0 0 0 / .7), 0 0 18px rgb(245 181 68 / .25); }
+
+/* stores table: gold header band with a bevel, rows as separated raised strips */
+.dark main .overflow-x-auto.rounded-3xl { border-color: rgb(255 206 110 / .4); box-shadow: inset 0 1px 0 rgb(255 236 180 / .28), 0 5px 0 #6b4708, 0 9px 0 #3a2604, 0 34px 64px -32px rgb(0 0 0 / .95); }
+.dark main table thead { background: linear-gradient(180deg, #6a4a10, #3a2a0a) !important; color: #ffe6a8; box-shadow: inset 0 1px 0 rgb(255 236 180 / .45), 0 3px 0 rgb(0 0 0 / .45); }
+.dark main table tbody tr { background-image: linear-gradient(180deg, rgb(255 228 160 / .035), transparent); box-shadow: inset 0 -1px 0 rgb(245 181 68 / .12); }
+.dark main table tbody td.num, .dark main table tbody .num { text-shadow: 0 1px 0 rgb(0 0 0 / .8); }
+
+@media (prefers-reduced-motion: reduce) {
+  [role="dialog"][aria-label="القائمة الكاملة"] li, [role="dialog"][aria-label="Full menu"] li, .dark main .page-hero { animation: none !important; }
+}

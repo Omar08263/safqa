@@ -16,6 +16,7 @@ import { dealDna, fakeDiscount, seasonAdvice } from './insights';
 import { getHomeDeals, getHomeTop } from './home-deals';
 import { cleanPoints, plausibleDrop } from './price-sanity';
 import { diversifyByStore, enrichHot, mergeCardRows, mirrorProductToTurso, SHARD_STORES, shardMeta, shardProduct, shardSearch, tursoCards, tursoCatCounts, tursoCounts, tursoLikeSearch, tursoProductRow, tursoReadMode, tursoSearchRows, tursoStoreCounts, unionProductRows } from './shard';
+import { applyShardUnion } from './shard-union';
 import { d1BackupMirror, isTursoPrimary } from '../infra/tursodb';
 import { markDirty } from '../failover/dirty';
 import { bump, deltasForCreate, deltasForSave, readCounters, seedCounters } from './counters';
@@ -1046,7 +1047,7 @@ export async function meta(env: Env) {
     if (ts) { countByStore.clear(); for (const s of ts) countByStore.set(s.store, s.n); }
   }
   const catsFinal = useTursoCounts && !(liveCounts.fromCounters && liveCounts.cats?.length) ? ((await tursoCatCounts(env).catch(() => null)) ?? cats) : cats;
-  return {
+  const out = {
     ...m,
     products: useTursoCounts ? turso!.products : liveCounts.products,
     offers: useTursoCounts ? turso!.offers : liveCounts.offers,
@@ -1059,6 +1060,9 @@ export async function meta(env: Env) {
     stores: stores.map((s) => ({ ...storeInfo(s.id), kind: s.kind, products: countByStore.get(String(s.id)) ?? s.products ?? 0, lastCrawl: s.last_crawl })),
     categories: CATEGORIES.map((c) => ({ slug: c.slug, nameAr: c.ar, nameEn: c.en, emoji: c.emoji, n: catsFinal.find((x) => x.category === c.slug)?.n ?? 0 })),
   };
+  // Increment 4 (2026-12-17): counts = D1 ∪ shard products that search still merges, deduplicated by id
+  // (precomputed shard snapshot + measured overlap, see shard-union.ts). Only while D1 serves; Turso holds both.
+  return useTursoCounts || countersFromTurso ? out : applyShardUnion(out);
 }
 // ---------------- heat tiers (Phase 0, final plan 2026-12-02) ----------------
 // Nightly tiers seeded from REAL drop history: A = volatile (>=3 drops/30d) or top-3% heat,

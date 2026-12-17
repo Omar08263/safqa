@@ -17,6 +17,7 @@ import { parseJ } from '../util';
 import { CARD_COLS, observe, productView, submitLink, toCard, tursoEmptyFallback, vote } from '../catalog/api';
 import { normAr } from '../catalog/core';
 import { diversifyByStore, SHARD_STORES, shardMeta, shardProduct, shardSearch, unionProductRows } from '../catalog/shard';
+import { applyShardUnion } from '../catalog/shard-union';
 import * as amazon from '../catalog/amazon';
 import * as M from './memquery';
 import { takeDirty } from './dirty';
@@ -226,7 +227,8 @@ export class CatalogReplicaDO extends DurableObject<Env> {
     const base = this.metaView(m);
     // 2026-12-17: retired shard counts are never added (they inflated meta.products / per-store counts).
     const sm = null as Awaited<ReturnType<typeof shardMeta>>;
-    if (!sm) return base;
+    // Increment 4: same rule as the primary meta() — D1 ∪ merged shard products, deduplicated.
+    if (!sm) return applyShardUnion(base);
     const byStore = new Map(sm.stores.map((s) => [String(s.store), Number(s.n)]));
     return {
       ...base,
