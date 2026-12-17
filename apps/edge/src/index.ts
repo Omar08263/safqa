@@ -64,6 +64,7 @@ import { API_ROBOTS, _tarpitActive } from './security/threat';
 import { purgeGuardData } from './abuse';
 import * as SecAgents from './security/agents';
 import * as D1G from './infra/d1guard';
+import * as Strict from './infra/strict';
 import { open as openField } from './security/crypto';
 import { cairoDay, type Env, fail, HttpError, json, nowIso, parseJ, rateLimit, readJson, str, timingSafeEqual, uid, } from './util';
 
@@ -122,7 +123,42 @@ registerLive(on as never); // ⚡ عروض لايف (src/live)
 // Health must never 503 on D1 quota: it is the liveness probe every page and monitor calls.
 // ok=true means "the Worker answers users" (reads may come from failover tiers); the D1 state
 // stays honest in `db` + `d1` fields (the /status budget card shows the same numbers).
-on('GET', '/api/health', async (c) => { const u = await D1G.usage(c.env).catch(() => null); const down = u?.level === 'critical'; const turso = isTursoPrimary(c.env); return { ok: true, db: turso ? (down ? 'turso_down' : 'turso') : down ? 'd1_quota' : u?.level === 'unknown' || !u ? 'unknown' : 'd1', edge: true, ...(turso && tursoBlockedRecently() ? { turso: 'quota_blocked', fallback: 'd1_backup_reads' } : {}), at: nowIso(), ai: (await aiBudgetLeft(c.env).catch(() => 0)) > 0, d1: u ? { readPct: u.readPct, writePct: u.writePct, level: u.level } : null }; });
+const DEFERRED_IDX: [string, string][] = [
+  ['catalog_brand_heat', 'CREATE INDEX IF NOT EXISTS catalog_brand_heat ON catalog (brand, heat DESC)'],
+  ['catalog_cat_brand_heat', 'CREATE INDEX IF NOT EXISTS catalog_cat_brand_heat ON catalog (category, brand, heat DESC)'],
+];
+/** Builds at most ONE missing deferred index per call (the cron calls it once a day at 02:0x Cairo). */
+async function deferredIndex(env: Env) {
+  const have = new Set(((await env.DB.prepare("SELECT name FROM sqlite_master WHERE type='index' AND tbl_name='catalog'").all<{ name: string }>()).results ?? []).map((r) => r.name));
+  const next = DEFERRED_IDX.find(([n]) => !have.has(n));
+  if (!next) {
+    await env.DB.prepare("INSERT INTO d1_migrations (name, applied_at) SELECT '0020_read_economy_indexes.sql', CURRENT_TIMESTAMP WHERE NOT EXISTS (SELECT 1 FROM d1_migrations WHERE name='0020_read_economy_indexes.sql')").run().catch(() => undefined);
+    return null;
+  }
+  Budget.setJob('migration');
+  await env.DB.prepare(next[1]).run();
+  console.log('idx built', next[0]);
+  return next[0];
+}
+// 🧮 Strict D1 budget (2026-12-17): honest summary for /api/health and the Hub.
+async function budgetSummary(env: Env) {
+  const s = await FO.within(Strict.state(env), 1500).catch(() => null);
+  if (!s) return null;
+  return { system: 'strict-d1', level: s.level, throttled: s.throttled, enforce: s.cfg.enforce, today: { reads: s.used.readsDay, writes: s.used.writesDay }, hour: { reads: s.used.readsHour, writes: s.used.writesHour }, caps: s.caps, pct: s.pct, limits: Strict.LIMIT, backgroundStopsAtPct: s.cfg.bgPct, resetsAt: s.resetsAt, source: s.source };
+}
+on('GET', '/api/v2/admin/budget', async (c) => {
+  await needAdmin(c);
+  const [s, rep] = await Promise.all([Strict.state(c.env), Budget.report(c.env).catch(() => null)]);
+  return { ok: true, state: s, limits: Strict.LIMIT, defaults: Strict.DEFAULT_CFG, mem: Strict.memStats(), topWrites: (rep?.jobs ?? []).slice(0, 10), topReads: (rep?.reads.jobs ?? []).slice(0, 10) };
+});
+on('POST', '/api/v2/admin/budget', async (c) => {
+  const who = await needAdmin(c);
+  const b = (await c.req.json().catch(() => ({}))) as Partial<Strict.StrictCfg> & { reset?: boolean };
+  const cfg = await Strict.setCfg(c.env, b.reset ? Strict.DEFAULT_CFG : b);
+  await admin.audit(c.env, who, 'budget.cfg', cfg).catch(() => undefined);
+  return { ok: true, cfg, state: await Strict.state(c.env) };
+});
+on('GET', '/api/health', async (c) => { const u = await D1G.usage(c.env).catch(() => null); const down = u?.level === 'critical'; const turso = isTursoPrimary(c.env); return { ok: true, db: turso ? (down ? 'turso_down' : 'turso') : down ? 'd1_quota' : u?.level === 'unknown' || !u ? 'unknown' : 'd1', edge: true, ...(turso && tursoBlockedRecently() ? { turso: 'quota_blocked', fallback: 'd1_backup_reads' } : {}), budget: await budgetSummary(c.env), at: nowIso(), ai: (await aiBudgetLeft(c.env).catch(() => 0)) > 0, d1: u ? { readPct: u.readPct, writePct: u.writePct, level: u.level } : null }; });
 on('GET', '/api/v2/status', async (c) => ({
   ok: true, snapshot: parseJ((await c.env.DB.prepare("SELECT value FROM settings WHERE key='snapshot_meta'").first<{ value: string }>())?.value, null),
   aiAvailable: (await aiBudgetLeft(c.env).catch(() => 1)) > 0, telegram: T.tgEnabled(c.env) ? `https://t.me/${T.BOT_USERNAME}` : null, models: { chat: c.env.CHAT_MODEL, vision: c.env.VISION_MODEL },
@@ -891,6 +927,22 @@ export default {
         const match = url.pathname.match(re);
         if (!match) continue;
         const t0 = Date.now();
+        // 🧮 Strict budget gate (2026-12-17): normal = cache-first and stops at the daily/hourly cap,
+        // background stops first (bgPct); essential (auth, owner Hub, price push, live DO) is never stopped here.
+        const sTier = Strict.tierOf(req.method, url.pathname);
+        const memK = sTier === 'normal' ? Strict.memKey(req, url) : null;
+        if (sTier !== 'essential') {
+          const st = await FO.within(Strict.state(env), 400).catch(() => null);
+          const memResp = (hit: { body: string; ct: string; at: number }, why: string) => new Response(hit.body, { status: 200, headers: { 'content-type': hit.ct, 'cache-control': 'no-store', 'x-safqa-cache': why + '; at=' + new Date(hit.at).toISOString(), 'x-safqa-tier': 'mem', ...ch, ...sh } });
+          if (memK && st) { const hit = Strict.memGet(memK, st.cfg.cacheTtl * 1000); if (hit) { flush(); return memResp(hit, 'mem'); } }
+          if (st?.cfg.enforce && st.throttled.includes(sTier)) {
+            if (memK) { const stale = Strict.memGet(memK, 12 * 3600_000); if (stale) { flush(); return memResp(stale, 'mem-stale; budget'); } }
+            const lg = await lastGood('budget', 12 * 3600_000).catch(() => null); if (lg) { flush(); return lg; }
+            flush();
+            const retry = sTier === 'background' ? 1800 : 600;
+            return json({ error: { code: 'budget_limited', tier: sTier, message: 'صفقة بتوفّر في قاعدة البيانات دلوقتي — جرّب كمان شوية' } }, 503, { ...ch, ...sh, 'retry-after': String(retry) });
+          }
+        }
         let out: unknown;
         const jk = req.method === 'POST' && url.searchParams.get('async') === '1' ? jobKind(url.pathname) : null;
         if (jk) {
@@ -926,7 +978,7 @@ export default {
             out = await FO.serveRead(env, exec, url, async () => { const o = await h({ req, env, url, p: match.slice(1), exec }); return o instanceof Response ? o : json(o); });
           } else out = await h({ req, env, url, p: match.slice(1), exec });
           exec.waitUntil(FO.flushDirty(env).catch(() => 0));
-          if (req.method !== 'GET' && /^\/api\/v2\/(hub|admin|owner)/.test(url.pathname)) bustMicro(); // admin read caches never outlive a write
+          if (req.method !== 'GET' && /^\/api\/v2\/(hub|admin|owner)/.test(url.pathname)) { bustMicro(); Strict._clearMem(); } // admin read caches never outlive a write
         }
         if (out instanceof Response && out.status === 101) return out; // websocket upgrade (E2E chat) passes through untouched
         if (pendingLive()) exec.waitUntil(flushLive(env).then(() => undefined)); // ⚡ drops seen by refresh-on-view etc.
@@ -940,6 +992,7 @@ export default {
         // Audit C-5.2/C-5.3: never save event-stream bodies (SSE text later served as JSON),
         // and never save a meta body whose shard timed out ("shard":null undercounts).
         if (lgKey && res.status === 200 && !(res.headers.get('content-type') ?? '').includes('text/event-stream')) { const tier = res.headers.get('x-safqa-tier'); if (!tier || tier === 'd1' || tier === 'd1-probe') { const copy = res.clone(); exec.waitUntil(copy.text().then((t) => (url.pathname === '/api/v5/meta' && t.includes('"shard":null') ? undefined : D1G.saveLastGood(env, lgKey, t))).catch(() => undefined)); } }
+        if (memK && res.status === 200 && !res.headers.get('set-cookie') && (res.headers.get('content-type') ?? '').includes('application/json')) { const ct = res.headers.get('content-type') ?? 'application/json; charset=utf-8'; const copy = res.clone(); exec.waitUntil(copy.text().then((t) => Strict.memPut(memK, t, ct)).catch(() => undefined)); }
         const headers = new Headers(res.headers);
         headers.set('server-timing', `app;dur=${Date.now() - t0}`);
         for (const [k, v] of Object.entries(sh)) if (!headers.has(k)) headers.set(k, v);
@@ -991,6 +1044,8 @@ export default {
       // the Turso move the brain's sensing takes longer than that — it was silently cut before saving (last tick
       // 2026-12-08 08:02 Cairo while every invocation still reported "success"). A cron handler may run for minutes.
       if (!(await D1G.backgroundAllowed(env))) { console.log('d1guard: brain skipped'); return; }
+      // Strict budget (2026-12-17): on D1 the brain senses once an hour (:02), not every 15 min — it read ~3.2 M rows/day.
+      if (!isTursoPrimary(env) && d.getUTCMinutes() > 10) { console.log('strict: brain hourly only'); return; }
       Budget.setJob('brain'); await brainTick(env).catch((e) => console.log('brain', String(e)));
       await flushLive(env).catch(() => null);
       await Budget.flush(env, true);
@@ -1056,6 +1111,8 @@ export default {
           if (cairoH === 4) await purgeGuardData(env).catch(() => undefined);
         });
       }
+      // Deferred D1 indexes (migration 0020, ~27k rows written each): one per day right after the 02:00 Cairo reset.
+      if (!isTursoPrimary(env) && d.getUTCHours() === 0 && d.getUTCMinutes() < 10) await step('idx', 3, () => deferredIndex(env).catch((e) => console.log('idx', String(e).slice(0, 160))));
       if (T.tgEnabled(env) && cairoH === 9 && d.getUTCMinutes() >= 30 && d.getUTCMinutes() < 40) await step('digests', 6, () => T.queueDigests(env));
       await step('events', 6, () => eventsTick(env, d.getTime()).catch((e) => console.log('events', String(e))));
       const bgOk = await D1G.backgroundAllowed(env);
@@ -1067,7 +1124,7 @@ export default {
       // Homepage real-deals snapshot (2026-12-06): rebuild at most every ~14 min (KV-gated inside).
       if (bgOk) await step('catfix', 5, () => categoryPass(env).then((r) => { if (r) console.log('catfix', JSON.stringify(r)); }).catch((e) => console.log('catfix', String(e).slice(0, 160))));
       if (bgOk) await step('home-deals', 8, () => maybeBuildHomeDeals(env).catch((e) => console.log('home-deals', String(e))));
-      if (d.getUTCMinutes() % 30 < 10) await step('org', 4, () => orgTick(rawEnv)); // AI organisation heartbeat (the OrgDO also self-schedules)
+      if (bgOk && d.getUTCMinutes() % 30 < 10) await step('org', 4, () => orgTick(rawEnv)); // AI organisation heartbeat (the OrgDO also self-schedules)
       await step('outbox', 3, () => T.drainOutbox(env));
       // Last: priority recrawl of hot/watched products uses the remaining subrequest budget of this invocation.
       if (bgOk) await step('recrawl', 8, () => Ingest.adaptiveRecrawl(env, 3).catch((e) => console.log('recrawl', String(e))));

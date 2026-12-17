@@ -5,6 +5,7 @@
 // So: meter every write (D1 returns meta.rows_written), keep background jobs far below the cap, and never
 // block user actions with the guard.
 import { isTursoPrimary } from './tursodb';
+import * as Strict from './strict';
 import type { Env } from '../util';
 
 export const CAP = 100_000;
@@ -18,6 +19,8 @@ let current = 'api';
 let lastFlush = Date.now();
 export const setJob = (j: string) => { current = j; };
 export const day = (d = new Date()) => d.toISOString().slice(0, 10); // UTC day = D1's reset boundary
+/** UTC hour bucket (wbudget rows with day='YYYY-MM-DDTHH' hold per-hour totals for the strict budget). */
+export const hourKey = (d = new Date()) => d.toISOString().slice(0, 13);
 
 export function meter(job: string, res: unknown) {
   const m = (res as { meta?: { rows_written?: number; rows_read?: number; changes?: number } } | null)?.meta;
@@ -81,6 +84,19 @@ export async function readsToday(env: Env): Promise<number> {
   await usedToday(env);
   return (readCache?.day === day() ? readCache.rows : 0) + pendingReads();
 }
+let hourCache: { at: number; hour: string; reads: number; writes: number } | null = null;
+/** Metered rows read/written in the current UTC hour (strict budget's hourly cap). Cached 60 s per isolate. */
+export async function hourToday(env: Env): Promise<{ reads: number; writes: number }> {
+  const h = hourKey();
+  if (!hourCache || hourCache.hour !== h || Date.now() - hourCache.at > 60_000) {
+    try {
+      const raw = (env.DB as unknown as { [RAW]?: D1Database })[RAW] ?? env.DB;
+      const rows = (await raw.prepare("SELECT job, rows FROM wbudget WHERE day=? AND job IN ('h:r','h:w')").bind(h).all<{ job: string; rows: number }>()).results ?? [];
+      hourCache = { at: Date.now(), hour: h, reads: Number(rows.find((x) => x.job === 'h:r')?.rows ?? 0), writes: Number(rows.find((x) => x.job === 'h:w')?.rows ?? 0) };
+    } catch (e) { noteLimit(e); hourCache = { at: Date.now(), hour: h, reads: hourCache?.hour === h ? hourCache.reads : 0, writes: hourCache?.hour === h ? hourCache.writes : 0 }; }
+  }
+  return { reads: hourCache.reads + pendingReads(), writes: hourCache.writes + pending() };
+}
 /** Metered rows written today (Worker + box/hunter pushes that report in). Cached 60 s per isolate. */
 export async function usedToday(env: Env): Promise<number> {
   const d = day();
@@ -97,6 +113,8 @@ export async function usedToday(env: Env): Promise<number> {
  * in turso mode the metered cap (Omar's BG_CAP) is the only budget gate. */
 export async function allow(env: Env, need = 50, cap = BG_CAP): Promise<boolean> {
   if (!isTursoPrimary(env) && exhausted()) return false;
+  // Strict budget (2026-12-17): background work also stops at the owner's daily/hourly background line.
+  if (!(await Strict.allow(env, 'background').catch(() => true))) return false;
   return (await usedToday(env)) + need <= cap;
 }
 
@@ -109,7 +127,13 @@ export async function flush(env: Env, force = false) {
   try {
     const raw = (env.DB as unknown as { [RAW]?: D1Database })[RAW] ?? env.DB;
     const up = 'INSERT INTO wbudget (day,job,rows,ops) VALUES (?,?,?,?) ON CONFLICT(day,job) DO UPDATE SET rows=rows+excluded.rows, ops=ops+excluded.ops';
-    await raw.batch([...items.map(([job, a]) => raw.prepare(up).bind(d, job, a.rows + 1, a.ops)), ...reads.map(([job, a]) => raw.prepare(up).bind(d, job, a.rows, a.ops))]);
+    const h = hourKey(), hw = items.reduce((x, [, a]) => x + a.rows + 1, 0) + 2, hr = reads.reduce((x, [, a]) => x + a.rows, 0);
+    await raw.batch([
+      ...items.map(([job, a]) => raw.prepare(up).bind(d, job, a.rows + 1, a.ops)), ...reads.map(([job, a]) => raw.prepare(up).bind(d, job, a.rows, a.ops)),
+      // per-hour totals for the strict budget (2 extra rows per flush; day column holds the hour bucket)
+      raw.prepare(up).bind(h, 'h:w', hw, 1), raw.prepare(up).bind(h, 'h:r', hr, 1),
+    ]);
+    if (hourCache?.hour === h) { hourCache.writes += hw; hourCache.reads += hr; }
     if (usedCache?.day === d) usedCache.rows += items.reduce((s, [, a]) => s + a.rows + 1, 0);
     if (readCache?.day === d) readCache.rows += reads.reduce((s, [, a]) => s + a.rows, 0);
   } catch {
@@ -133,7 +157,7 @@ export async function report(env: Env) {
   let week: { day: string; rows: number }[] = [];
   try {
     jobs = (await env.DB.prepare('SELECT job, rows, ops FROM wbudget WHERE day=? ORDER BY rows DESC').bind(d).all<{ job: string; rows: number; ops: number }>()).results;
-    week = (await env.DB.prepare("SELECT day, SUM(rows) AS rows FROM wbudget WHERE job NOT LIKE 'read:%' GROUP BY day ORDER BY day DESC LIMIT 7").all<{ day: string; rows: number }>()).results;
+    week = (await env.DB.prepare("SELECT day, SUM(rows) AS rows FROM wbudget WHERE job NOT LIKE 'read:%' AND length(day)=10 GROUP BY day ORDER BY day DESC LIMIT 7").all<{ day: string; rows: number }>()).results;
   } catch { /* not migrated yet */ }
   const readJobs = jobs.filter((j) => j.job.startsWith('read:'));
   jobs = jobs.filter((j) => !j.job.startsWith('read:'));

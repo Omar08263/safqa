@@ -8,6 +8,7 @@ import type { Env } from '../util';
 import * as Budget from './budget';
 import { sget, sput } from './state';
 import { isTursoPrimary, tursoBlockedRecently } from './tursodb';
+import * as Strict from './strict';
 
 export const READ_CAP = 5_000_000;
 export const WRITE_CAP = Budget.CAP;
@@ -90,7 +91,7 @@ export async function usage(env: Env): Promise<Usage> {
   return u;
 }
 /** Non-essential background jobs (ingest, recrawl, smart, brain, autopilot) run only below 80%. */
-export async function backgroundAllowed(env: Env) { const u = await usage(env); return u.level === 'ok' || u.level === 'warn'; }
+export async function backgroundAllowed(env: Env) { const u = await usage(env); return (u.level === 'ok' || u.level === 'warn') && (await Strict.allow(env, 'background').catch(() => true)); }
 export const fmt = (n: number) => n.toLocaleString('en');
 
 /** One owner alert per level per UTC day (60% warn, 80% throttle, 95% critical). */

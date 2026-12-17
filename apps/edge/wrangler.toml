@@ -107,7 +107,9 @@ crons = ["*/10 * * * *", "5-55/10 * * * *", "2,17,32,47 * * * *", "1,21,41 * * *
 # sites; Cloudflare D1 is a silent backup only. MUST stay here — a deploy whose metadata
 # is built from this file without it silently drops the worker back to 'dual' (D1-first
 # reads → dead-quota errors in the Hub). Regression found 2026-12-04.
-DB_PRIMARY = "turso"
+# 2026-12-17 (Omar): Turso free quota (per account) exhausted until Jan 1 → D1 is the serving DB again,
+# under the strict daily budget in src/infra/strict.ts (70 % caps, hourly caps, tiers). Switch back = "turso".
+DB_PRIMARY = "d1"
 # Phase C (2026-12-03): Neon write-overflow when D1 budget is dead. 'auto' = overflow only;
 # 'mirror-test' also dual-writes D1-accepted items (live verification only); 'off' disables.
 NEON_OVERFLOW_MODE = "auto"
