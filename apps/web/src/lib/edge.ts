@@ -7,6 +7,7 @@
 // snapshot (instant). If the backend is unreachable the call falls back to the
 // in-browser demo engine.
 import { EDGE_URL, refreshAccess, setNativeFetch } from './auth-tokens';
+import { getClearanceToken, inspectSentinelPayload } from './sentinel';
 export { EDGE_URL };
 export const TELEGRAM_BOT_URL = `https://t.me/${import.meta.env.VITE_TELEGRAM_BOT || 'SafqaDealsBot'}`;
 
@@ -51,9 +52,11 @@ export class EdgeError extends Error {
 export async function edge<T = any>(path: string, opts: { method?: string; body?: unknown; raw?: BodyInit; headers?: Record<string, string> } = {}, retried = false): Promise<T> {
   const f = realFetch ?? fetch;
   const token = localStorage.getItem(ACCESS);
+  const clearance = getClearanceToken();
   const res = await f(EDGE_URL + path, {
     method: opts.method ?? (opts.body !== undefined || opts.raw ? 'POST' : 'GET'),
-    headers: { ...(opts.raw ? {} : { 'content-type': 'application/json' }), ...(isEdgeToken(token) ? { authorization: `Bearer ${token}` } : {}), ...(opts.headers ?? {}) },
+    headers: { ...(opts.raw ? {} : { 'content-type': 'application/json' }), ...(isEdgeToken(token) ? { authorization: `Bearer ${token}` } : {}),
+      ...(clearance ? { 'x-safqa-clearance': clearance } : {}), ...(opts.headers ?? {}) },
     body: opts.raw ?? (opts.body !== undefined ? JSON.stringify(opts.body) : undefined),
   });
   if (res.status === 401 && !retried && (await refreshTokens())) return edge(path, opts, true);

@@ -1,116 +1,97 @@
-import { Link } from '@tanstack/react-router';
-import { Gavel, Scale, ShieldCheck } from 'lucide-react';
-import { useState } from 'react';
-import { AgentAvatar } from '../components/agent-avatar';
-import { timeAgo, useCommunityBoot, useGuard } from '../components/community-kit';
-import { Button } from '../components/ui/button';
-import { Card, PageHeader, Reveal, useToast } from '../fx/fx';
-import { agentById } from '../lib/agents';
-import { analyze, fileAppeal, hasAccepted, loadMod, MOD_KEY, type ModState } from '../lib/moderation';
-import { useLocal } from '../lib/local';
-import { usePrefs } from '../lib/prefs';
-import { escalation, RULES_VERSION, ruleById, ruleSections } from '../lib/rules';
-import { useTr } from '../lib/tr';
+import { Scale, ShieldAlert, ShieldCheck, Zap } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { fetchSentinelRules, type SentinelRuleClient } from '../lib/sentinel';
+
+const ACTION_AR: Record<string, string> = {
+  warn: 'تحذير فوري',
+  ai_verify: 'تحقق فوري مع خبير AI',
+  cooldown: 'تهدئة مؤقتة فورية',
+  feature_restrict: 'تقييد ميزة فوري',
+  temp_suspend: 'إيقاف مؤقت فوري',
+  perm_ban_queue: 'إيقاف وقائي + إحالة للـ Hub',
+};
+
+const SEV_STYLE: Record<string, string> = {
+  low: 'border-sky-400/35 bg-sky-500/10 text-sky-300',
+  medium: 'border-amber-400/35 bg-amber-500/10 text-amber-300',
+  high: 'border-orange-400/40 bg-orange-500/10 text-orange-300',
+  critical: 'border-red-500/45 bg-red-500/15 text-red-300',
+};
 
 export function RulesPage() {
-  const tr = useTr();
-  const { locale } = usePrefs();
-  const toast = useToast();
-  useCommunityBoot();
-  const guard = useGuard();
-  const [mod] = useLocal<ModState>(MOD_KEY, loadMod());
-  const [test, setTest] = useState('');
-  const [appealFor, setAppealFor] = useState<string | null>(null);
-  const [appealText, setAppealText] = useState('');
-  const accepted = guard.meId ? hasAccepted(guard.meId, RULES_VERSION) : false;
-  const mine = mod.penalties.filter((p) => p.memberId === guard.meId);
-  const trial = test.trim() ? analyze(test) : [];
+  const [rules, setRules] = useState<SentinelRuleClient[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let alive = true;
+    fetchSentinelRules()
+      .then((list) => { if (alive) setRules(list); })
+      .finally(() => { if (alive) setLoading(false); });
+    return () => { alive = false; };
+  }, []);
+
+  const grouped = rules.reduce<Record<string, SentinelRuleClient[]>>((acc, r) => {
+    (acc[r.categoryAr] ??= []).push(r);
+    return acc;
+  }, {});
 
   return (
-    <div className="space-y-8">
-      {guard.dialog}
-      <PageHeader kicker={tr(`الإصدار ${RULES_VERSION}`, `Version ${RULES_VERSION}`)} title={tr('القوانين والشروط والإشراف', 'Rules, terms & moderation')} lede={tr('قوانين مكتوبة بدقة، كل عضو بيوافق عليها قبل ما يشارك. الوكلاء القانونيين بيطبقوها تلقائي بجدول تصعيد واضح، وكل عقوبة بتذكر رقم المادة، وتقدر تتظلم.', 'Precise rules every member accepts before taking part. Legal agents enforce them automatically with a clear escalation table; every penalty cites the rule and can be appealed.')} icon={<Scale className="h-6 w-6" />}>
-        {guard.me && accepted ? <span className="inline-flex items-center gap-1 rounded-full bg-[var(--palm)]/15 px-3 py-1.5 text-sm font-semibold text-palm"><ShieldCheck className="h-4 w-4" />{tr('إنت موافق على الإصدار ده', 'You accepted this version')}</span> : <Button onClick={() => void guard.check('مرحبا', [], 'rules')}><ShieldCheck className="h-4 w-4" />{tr('اقرا ووافق', 'Read & accept')}</Button>}
-      </PageHeader>
-
-      <div className="grid gap-6 grid-cols-[minmax(0,1fr)] lg:grid-cols-[1.3fr_1fr] [&>*]:min-w-0">
-        <div className="space-y-4">
-          {ruleSections.map((s, i) => (
-            <Reveal key={s.id} delay={i * 60}>
-              <Card>
-                <h2 className="text-lg font-bold">{s.id}. {locale === 'ar' ? s.ar : s.en}</h2>
-                <div className="mt-3 space-y-3">
-                  {s.rules.map((r) => {
-                    const a = agentById(r.agent);
-                    return (
-                      <div key={r.id} id={`rule-${r.id}`} className="flex scroll-mt-24 gap-3 rounded-2xl bg-accent/60 p-3">
-                        <span className="num grid h-10 w-12 flex-none place-items-center rounded-xl bg-card font-bold text-primary">{r.id}</span>
-                        <div className="flex-1">
-                          <p className="font-semibold">{locale === 'ar' ? r.ar : r.en}</p>
-                          {locale === 'ar' ? <p className="mt-0.5 text-sm text-muted">{r.detail}</p> : null}
-                          <p className="mt-1 text-[11px] text-muted">{tr('الخطورة', 'Severity')}: <span className="num font-bold">{r.severity}</span> {tr('نقطة', 'pts')} · {tr('بيطبّقها', 'Enforced by')} <Link to="/agents/$id" params={{ id: r.agent }} className="font-semibold text-primary">{locale === 'ar' ? a?.name : a?.nameEn}</Link></p>
-                        </div>
-                        {a ? <AgentAvatar agent={a} size={40} /> : null}
-                      </div>
-                    );
-                  })}
-                </div>
-              </Card>
-            </Reveal>
-          ))}
+    <div className="mx-auto max-w-4xl space-y-6 py-4" dir="rtl">
+      <section className="rounded-3xl border border-[#e6ba56]/30 bg-card/90 p-5 sm:p-7">
+        <div className="flex flex-wrap items-center gap-3">
+          <span className="grid h-12 w-12 place-items-center rounded-2xl bg-[#e6ba56]/15 text-[#e6ba56]">
+            <Scale className="h-6 w-6" />
+          </span>
+          <div>
+            <h1 className="text-xl font-extrabold text-foreground sm:text-2xl">
+              قوانين صفقة ونظام الحماية الذكي اللحظي
+            </h1>
+            <p className="mt-0.5 text-xs text-muted sm:text-sm">
+              {rules.length || 30} قاعدة دقيقة ومترابطة تعمل عبر الذكاء الاصطناعي لحظيًا لمنع أي أذى أو غش قبل وقوعه.
+            </p>
+          </div>
         </div>
-        <div className="space-y-4">
-          <Card>
-            <h2 className="flex items-center gap-2 text-lg font-bold"><Gavel className="h-5 w-5 text-primary" />{tr('جدول التصعيد', 'Escalation table')}</h2>
-            <table className="mt-3 w-full text-sm">
-              <thead><tr className="text-xs text-muted"><th className="py-1 text-start">{tr('النقاط في 30 يوم', 'Points / 30 days')}</th><th className="text-start">{tr('العقوبة', 'Penalty')}</th></tr></thead>
-              <tbody>{escalation.map((e) => <tr key={e.min} className="border-t border-border"><td className="num py-2">{e.min}+</td><td>{locale === 'ar' ? e.ar : e.en}</td></tr>)}</tbody>
-            </table>
-            <p className="mt-2 text-xs text-muted">{tr('المواد بخطورة 5 (محتوى جنسي، ممنوعات، نصب) = حظر 24 ساعة فوري. المحتوى اللي عليه نقطتين أو أكتر مش بيتنشر. نقطة واحدة = بيتنشر مع إنذار.', 'Severity-5 rules (sexual content, illegal goods, scams) = immediate 24-hour ban. Content scoring 2+ points is blocked; 1 point publishes with a warning.')}</p>
-          </Card>
-          <Card>
-            <h2 className="text-lg font-bold">{tr('جرّب الفاحص', 'Try the checker')}</h2>
-            <p className="text-xs text-muted">{tr('اكتب أي رسالة وشوف الوكلاء هيحكموا عليها إزاي (من غير ما تتسجل عليك).', 'Type any message to see how the agents would judge it (not recorded).')}</p>
-            <textarea value={test} onChange={(e) => setTest(e.target.value)} rows={3} className="mt-2 w-full rounded-2xl border border-border bg-background px-3 py-2 text-sm" placeholder={tr('مثال: ابعتلي عربون على فودافون كاش', 'e.g. send a deposit via Vodafone Cash')} />
-            {test.trim() ? (trial.length ? <ul className="mt-2 space-y-1 text-sm">{trial.map((v) => <li key={v.rule} className="rounded-xl bg-destructive/10 px-3 py-1.5"><span className="num font-bold">{v.rule}</span> {ruleById(v.rule)?.ar} — {v.reason}</li>)}</ul> : <p className="mt-2 rounded-xl bg-[var(--palm)]/15 px-3 py-1.5 text-sm text-palm">✅ {tr('سليمة — هتتنشر عادي', 'Clean — would publish')}</p>) : null}
-          </Card>
-          <Card>
-            <h2 className="text-lg font-bold">{tr('عقوباتي وتظلماتي', 'My penalties & appeals')}</h2>
-            {mine.length === 0 ? <p className="mt-2 text-sm text-muted">{tr('سجلك نضيف 👏', 'Clean record 👏')}</p> : null}
-            {mine.map((p) => (
-              <div key={p.id} className="mt-3 rounded-2xl border border-border p-3 text-sm">
-                <p className="font-semibold">{p.action === 'warning' ? tr('إنذار', 'Warning') : p.action === 'mute' ? tr('كتم', 'Mute') : tr('حظر مؤقت', 'Temporary ban')} · {tr('المادة', 'Rule')} {p.rules.join('، ')}</p>
-                <p className="text-xs text-muted">{timeAgo(p.at, locale)}{p.until ? ` · ${tr('لحد', 'until')} ${new Intl.DateTimeFormat(locale === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', { timeZone: 'Africa/Cairo', dateStyle: 'short', timeStyle: 'short' }).format(new Date(p.until))} (${tr('القاهرة', 'Cairo')})` : ''}</p>
-                <p className="mt-1 text-xs">{p.reasons.join(' · ')}</p>
-                {p.appeal ? <p className={`mt-2 rounded-xl px-2 py-1 text-xs ${p.appeal.status === 'accepted' ? 'bg-[var(--palm)]/15 text-palm' : p.appeal.status === 'rejected' ? 'bg-destructive/10 text-destructive' : 'bg-accent'}`}>{p.appeal.status === 'pending' ? tr('⏳ التظلم قيد المراجعة عند القاضية سلمى', '⏳ Appeal under review by Judge Salma') : p.appeal.decisionAr}</p> : appealFor === p.id ? (
-                  <div className="mt-2 space-y-2"><textarea value={appealText} onChange={(e) => setAppealText(e.target.value)} rows={2} className="w-full rounded-xl border border-border bg-background px-2 py-1 text-sm" placeholder={tr('اشرح ليه العقوبة غلط…', 'Explain why the penalty is wrong…')} /><Button size="sm" onClick={() => { fileAppeal(p.id, appealText); setAppealFor(null); setAppealText(''); toast(tr('اتقدم التظلم ✅ الحكم خلال ثواني', 'Appeal filed ✅')); }}>{tr('قدّم التظلم', 'File appeal')}</Button></div>
-                ) : <Button size="sm" variant="outline" className="mt-2" onClick={() => setAppealFor(p.id)}>⚖️ {tr('تظلّم', 'Appeal')}</Button>}
-              </div>
-            ))}
-          </Card>
+        <div className="mt-4 grid gap-2.5 sm:grid-cols-3">
+          <div className="rounded-2xl border border-border/70 bg-background/60 p-3 text-xs">
+            <p className="flex items-center gap-1.5 font-bold text-[#e6ba56]"><Zap className="h-4 w-4" />تنفيذ في نفس اللحظة</p>
+            <p className="mt-1 text-muted">أي مخالفة تُطبّق عقوبتها فورًا: تحذير، تهدئة، تقييد ميزة، أو إيقاف مؤقت.</p>
+          </div>
+          <div className="rounded-2xl border border-border/70 bg-background/60 p-3 text-xs">
+            <p className="flex items-center gap-1.5 font-bold text-emerald-400"><ShieldCheck className="h-4 w-4" />خبير AI فوري</p>
+            <p className="mt-1 text-muted">عند الاشتباه تُفتح شاشة تحقق فورية مع خبير ذكاء اصطناعي؛ ورفضها يفعّل العقوبة فورًا.</p>
+          </div>
+          <div className="rounded-2xl border border-border/70 bg-background/60 p-3 text-xs">
+            <p className="flex items-center gap-1.5 font-bold text-red-400"><ShieldAlert className="h-4 w-4" />حظر نهائي بموافقة المالك</p>
+            <p className="mt-1 text-muted">المخالفات الجسيمة المتكررة توقف الجلسة وقائيًا وتُحال لـ Safqa Hub لموافقة المالك.</p>
+          </div>
         </div>
-      </div>
-
-      <section>
-        <h2 className="mb-3 text-xl font-bold">{tr('سجل الإشراف (على الجهاز ده)', 'Moderation log (this device)')}</h2>
-        <div className="overflow-hidden rounded-3xl border border-border">
-          {mod.penalties.length === 0 ? <p className="bg-card p-6 text-center text-sm text-muted">{tr('مفيش عقوبات متسجلة لسه', 'No penalties recorded yet')}</p> : null}
-          {mod.penalties.slice(0, 100).map((p) => {
-            const a = agentById(p.agentId);
-            return (
-              <div key={p.id} className="grid gap-2 border-b border-border bg-card p-3 text-sm last:border-0 md:grid-cols-[auto_1fr_auto] md:items-center">
-                {a ? <AgentAvatar agent={a} size={36} /> : null}
-                <div>
-                  <p><span className="font-semibold">{a?.name}</span> → <span className="font-semibold">{p.memberName}</span>: {p.action} · {tr('المادة', 'rule')} <span className="num">{p.rules.join('، ')}</span> · {p.where}</p>
-                  <p className="text-xs text-muted">«{p.excerpt.replace(/\S{3,}/g, (w) => (p.reasons.some((r) => r.includes(w)) ? '•••' : w))}» — {p.reasons.join(' · ')}</p>
-                </div>
-                <span className="text-xs text-muted">{timeAgo(p.at, locale)}{p.appeal ? ` · ${tr('تظلم', 'appeal')}: ${p.appeal.status}` : ''}</span>
-              </div>
-            );
-          })}
-        </div>
-        <p className="mt-2 text-[11px] text-muted">{tr('النسخة الثابتة: الإشراف بيشتغل على متصفحك، فالسجل ده بيعرض العقوبات اللي حصلت على الجهاز ده بس.', 'Static edition: moderation runs in your browser, so this log shows penalties on this device only.')} <Link to="/terms" className="underline">{tr('الشروط والأحكام', 'Terms')}</Link> · <Link to="/privacy" className="underline">{tr('الخصوصية', 'Privacy')}</Link></p>
       </section>
+
+      {loading ? (
+        <p className="py-8 text-center text-sm text-muted">بنحمّل القوانين الحية…</p>
+      ) : (
+        Object.entries(grouped).map(([cat, list]) => (
+          <section key={cat} className="space-y-3">
+            <h2 className="text-base font-extrabold text-[#f4d078] sm:text-lg">{cat} ({list.length})</h2>
+            <div className="grid gap-3 sm:grid-cols-2">
+              {list.map((r) => (
+                <article key={r.id} className="rounded-2xl border border-border/80 bg-card/85 p-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono text-xs font-extrabold text-[#e6ba56]">{r.id}</span>
+                    <span className={'rounded-full border px-2.5 py-0.5 text-[11px] font-bold ' + (SEV_STYLE[r.severity] ?? SEV_STYLE.medium)}>
+                      {ACTION_AR[r.defaultAction] ?? r.defaultAction}
+                    </span>
+                  </div>
+                  <h3 className="mt-2 text-sm font-bold text-foreground">{r.titleAr}</h3>
+                  <p className="mt-1 text-xs leading-5 text-muted">{r.descriptionAr}</p>
+                </article>
+              ))}
+            </div>
+          </section>
+        ))
+      )}
     </div>
   );
 }
+
+export default RulesPage;

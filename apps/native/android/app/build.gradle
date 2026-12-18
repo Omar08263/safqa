@@ -32,8 +32,8 @@ android {
         safqa {
             dimension 'site'
             applicationId 'app.safqa.mobile'
-            versionCode 73
-            versionName '7.2.1'
+            versionCode 74
+            versionName '7.2.2'
             manifestPlaceholders = [host: 'safqaeg.pages.dev']
             resValue 'string', 'app_name', 'صفقة'
             resValue 'string', 'title_activity_main', 'صفقة'

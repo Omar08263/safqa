@@ -16,6 +16,9 @@ import { POINTS_TARGET, addPoints, listIdentities, markPathUsed, pointsForGame, 
 import { riddleById, riddleMatches, riddleOfDay } from './riddles';
 import { cairoDay, fail, readJson, signJwt, uid, type Env } from './util';
 import { checkTurnstile, stats as tsStats, SITEKEY as TS_SITEKEY, tsMode, verifyToken } from './security/turnstile';
+import { clientIp, ipBucket } from './security/guard';
+import { checkActiveEnforcement, evaluateRuleViolation, makeActorKey, sentinelResponse } from './security/sentinel';
+import { issueGameSessionToken, verifyGameSessionToken } from './security/sentinel-routes';
 
 type Ctx = { env: Env; req: Request; url: URL; p: string[] };
 type On = (method: string, path: string, h: (c: any) => unknown) => void;
@@ -95,8 +98,8 @@ async function mintGiftCode(env: Env): Promise<{ id: string; code: string }> {
   throw new Error('gift mint failed');
 }
 
-type WheelBody = { fp?: string; prize?: unknown; outcome?: unknown; segment?: unknown; force?: unknown; win?: unknown; signals?: { webdriver?: boolean } };
-const TAMPER_FIELDS = ['prize', 'outcome', 'segment', 'force', 'win'];
+type WheelBody = { fp?: string; sessionToken?: string; prize?: unknown; outcome?: unknown; segment?: unknown; force?: unknown; win?: unknown; score?: unknown; signals?: { webdriver?: boolean } };
+const TAMPER_FIELDS = ['prize', 'outcome', 'segment', 'force', 'win', 'score'];
 
 async function wheel(c: Ctx) {
   const b = await readJson<WheelBody>(c.req, 4000).catch(() => ({}) as WheelBody);
@@ -107,6 +110,8 @@ async function wheel(c: Ctx) {
   // Tampering: the client dictating the win (fields the real UI never sends).
   const claimed = TAMPER_FIELDS.map((f) => (b as Record<string, unknown>)[f]).find((v) => v !== undefined);
   if (claimed !== undefined) {
+    const ip = clientIp(c.req); const bucket = ipBucket(ip); const actor = await makeActorKey(c.env, bucket, fp);
+    const sentinel = await evaluateRuleViolation(c.env, actor, bucket, 'GAME-01', `wheel_tamper:${String(claimed).slice(0, 60)}`, '/api/v6/access/wheel').catch(() => undefined);
     const f2 = await recordViolation(c.env, fp, ik, 'tamper', `wheel claim: ${String(claimed).slice(0, 80)}`);
     const demon = await summonDemon(c.env, 'wheel-tamper', ik, { n: f2?.seq_no }).catch(() => null);
     if (demon) await logDemon(c.env, fp, ik, 'wheel-tamper', demon.line, demon.live);
@@ -114,7 +119,7 @@ async function wheel(c: Ctx) {
     return {
       ok: true, granted: false, segment: segmentForPrize('lose', Math.random), prize: 'lose',
       line: villainLine('cheat', f2?.violations ?? 1, { n: f2?.seq_no }),
-      demon: demon ?? undefined, ...expelFields(f2),
+      demon: demon ?? undefined, ...(sentinel ? { sentinel } : {}), ...expelFields(f2),
     };
   }
   if (expelMode(flag) === 'restricted') {
@@ -129,7 +134,18 @@ async function wheel(c: Ctx) {
   if (!pg.ok) return { ok: false, code: pg.code, path: pg.path };
   await markPathUsed(c.env, fp, ik); // the first spin hardens the lock
   // Automation signal (headless): silent rigged loss, no announcement.
+  const ipW = clientIp(c.req); const bucketW = ipBucket(ipW); const actorW = await makeActorKey(c.env, bucketW, fp);
+  const activeW = await checkActiveEnforcement(c.env, actorW, 'games', c.req.headers.get('x-safqa-clearance')).catch(() => null);
+  if (activeW) return sentinelResponse(activeW);
+  if (typeof b.sessionToken === 'string' && b.sessionToken.length > 0) {
+    const v = await verifyGameSessionToken(c.env, b.sessionToken, 'wheel', fp, 400);
+    if (!v.ok) {
+      const dec = await evaluateRuleViolation(c.env, actorW, bucketW, v.ruleId, v.reason, '/api/v6/access/wheel');
+      return sentinelResponse(dec);
+    }
+  }
   if (b.signals?.webdriver === true) {
+    await evaluateRuleViolation(c.env, actorW, bucketW, 'GAME-05', 'webdriver_on_wheel', '/api/v6/access/wheel').catch(() => undefined);
     await recordViolation(c.env, fp, ik, 'automation', 'webdriver signal on wheel').catch(() => undefined);
     return { ok: true, segment: segmentForPrize('lose', Math.random), prize: 'lose', line: hostLine('wheelLose') };
   }
@@ -354,8 +370,8 @@ async function priceGuess(c: Ctx) {
     const g = Number(b.guessPrice);
     if (Number.isFinite(g) && g > 0) {
       const diff = Math.abs(g - payload.lowest) / payload.lowest;
-      correct = diff <= 0.1;
-      exact = diff <= 0.01;
+      correct = diff <= 0.18;
+      exact = diff <= 0.02;
     }
   }
   if (correct) {
@@ -374,11 +390,13 @@ async function honeypot(c: Ctx, what: string) {
   const b = await readJson<{ fp?: string; prize?: unknown }>(c.req, 4000).catch(() => ({} as { fp?: string; prize?: unknown }));
   const fp = typeof b.fp === 'string' ? b.fp : (c.url.searchParams.get('fp') ?? '');
   const ik = await ipKey(c.env, c.req);
+  const ipH = clientIp(c.req); const bucketH = ipBucket(ipH); const actorH = await makeActorKey(c.env, bucketH, fp);
+  const sentinelH = await evaluateRuleViolation(c.env, actorH, bucketH, 'GAME-06', `honeypot:${what}`, `/api/v6/access/${what}`).catch(() => undefined);
   const f2 = await recordViolation(c.env, fp, ik, 'honeypot', `${what}: ${JSON.stringify(b).slice(0, 120)}`);
   const demon = await summonDemon(c.env, 'honeypot', ik, { n: f2?.seq_no }).catch(() => null);
   if (demon) await logDemon(c.env, fp, ik, 'honeypot', demon.line, demon.live);
   // Honest refusal: the endpoint is not for visitors (no fake prize).
-  return { ok: false, granted: false, code: 'not_for_visitors', note: demon?.line ?? villainLine('honeypot', f2?.violations ?? 1, { n: f2?.seq_no }), demon: demon ?? undefined, ...expelFields(f2) };
+  return { ok: false, granted: false, code: 'not_for_visitors', note: demon?.line ?? villainLine('honeypot', f2?.violations ?? 1, { n: f2?.seq_no }), demon: demon ?? undefined, ...(sentinelH ? { sentinel: sentinelH } : {}), ...expelFields(f2) };
 }
 
 // ---------------- notebook / appeal / stats / admin ----------------
@@ -497,6 +515,11 @@ async function darkroomGone(_c: Ctx) {
 }
 
 export function registerGames(on: On, d: Deps) {
+  on('GET', '/api/v6/access/wheel/session', async (c: Ctx) => {
+    const fp = c.url.searchParams.get('fp') ?? '';
+    const s = await issueGameSessionToken(c.env, 'wheel', fp);
+    return { ok: true, sessionToken: s.token, issuedAt: s.issuedAt };
+  });
   on('POST', '/api/v6/access/wheel', wheel);
   on('GET', '/api/v6/access/riddle', riddleIssue);
   on('POST', '/api/v6/access/riddle', riddleAnswer);

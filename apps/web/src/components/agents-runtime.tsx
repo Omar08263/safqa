@@ -153,7 +153,7 @@ export function AgentsRuntime() {
   if (!banner) return null;
   const agent = agentById(banner.exceptional ? 'barq' : 'jaras');
   return (
-    <div className="no-print fixed inset-x-0 top-20 z-[70] mx-auto w-[min(92vw,640px)]" role="status">
+    <div className="no-print fixed inset-x-0 bottom-[calc(var(--bottom-bar,0px)+12px)] z-[55] mx-auto w-[min(94vw,560px)] md:bottom-6" role="status">
       <div className={`page-enter relative overflow-hidden rounded-3xl border p-4 shadow-2xl backdrop-blur ${banner.exceptional ? 'border-primary bg-gradient-to-r from-primary/30 via-card/95 to-[var(--palm)]/25' : 'border-border bg-card/95'}`}>
         {banner.exceptional ? <span className="shine absolute inset-0" aria-hidden /> : null}
         <div className="relative flex items-start gap-3">

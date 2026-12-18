@@ -9,7 +9,10 @@ import './gate.css';
 import './games/games.css';
 import { clearTempSession, formatHMS, isExpiringSoon, readTempSession, writeTempSession } from './session';
 import { appealUrl, onRestriction, type ExpelMode, type Restriction } from './expel';
-import { turnstileToken } from '../lib/turnstile';
+import { mountEmbeddedTurnstile, turnstileToken } from '../lib/turnstile';
+import { solveEdgePow } from '../lib/pow';
+import { getClearanceToken, inspectSentinelPayload } from '../lib/sentinel';
+import { SentinelHost } from '../components/SentinelHost';
 import { DemonOverlay, type DemonLine } from './games/Demon';
 import { RestrictedPage } from './games/Expel';
 import { GamesPanel } from './games/GamesPanel';
@@ -33,6 +36,8 @@ type Welcome = { via: 'code' | 'guard' | 'game' | 'fast' | 'invite'; ttlMin: num
 
 async function call<T>(path: string, body: unknown, auth = false, timeoutMs = 25_000): Promise<T> {
   const headers: Record<string, string> = { 'content-type': 'application/json' };
+  const clr = getClearanceToken();
+  if (clr) headers['x-safqa-clearance'] = clr;
   const at = auth ? localStorage.getItem('safqa.access') : null;
   if (at) headers.authorization = `Bearer ${at}`;
   const ctl = new AbortController();
@@ -40,6 +45,7 @@ async function call<T>(path: string, body: unknown, auth = false, timeoutMs = 25
   try {
     const r = await rawFetch(`${EDGE_URL}${path}`, { method: 'POST', headers, body: JSON.stringify(body), signal: ctl.signal });
     const j = (await r.json().catch(() => ({}))) as T & { error?: { message?: string }; message?: string };
+    inspectSentinelPayload(j);
     if (!r.ok) throw new Error(j?.error?.message || j?.message || 'جرّب تاني');
     return j;
   } finally { clearTimeout(t); }
@@ -298,16 +304,8 @@ export function Gate({ children }: { children: ReactNode }) {
     // Invite link: verify behind the calm check screen; only a bad/expired link falls back to the code tab with the error.
     if (inv) { setCode(inv); if (!(await verify(inv, true))) { lock(); setChoosing(false); setTab('code'); } return; }
     if (restrictedNow) { lock(); return; }
-    const f = await tryFastPass(getFingerprint(), (s) => setChk({ s }));
-    chkDone(f.ok ? 'pass' : `fail:${f.reason ?? '?'}`);
-    if (!f.ok && f.reason) setChk({ s: 'session', why: f.reason });
-    if (f.ok && f.token && f.expiresAt) {
-      localStorage.setItem(TOKEN, f.token);
-      writeTempSession({ exp: f.expiresAt, via: 'code' });
-      setTempExp(f.expiresAt);
-      openWith({ via: 'fast', ttlMin: f.ttlMin ?? null, expiresAt: f.expiresAt });
-      return;
-    }
+    // Omar policy: NEVER auto-grant free visitor entry. Always present the Gate card cleanly.
+    chkDone('gate');
     lock();
   };
   const redeem = async (c: string): Promise<boolean> => {
@@ -386,6 +384,25 @@ export function Gate({ children }: { children: ReactNode }) {
 
   // Honest restriction: a clear Arabic page replaces the site for a level-2+
   // flagged visitor — general reason, end time, appeal. Nothing fake.
+  // Embedded Cloudflare Turnstile inside Gate card (consistent Obsidian & Gold slot, zero floating box, zero errors)
+  const tsSlotRef = useRef<HTMLDivElement | null>(null);
+  const [tsState, setTsState] = useState<'loading' | 'ready' | 'verified' | 'shield'>('loading');
+  useEffect(() => {
+    if (step !== 'locked' || !tsSlotRef.current) return;
+    let alive = true;
+    setTsState('loading');
+    const unmount = mountEmbeddedTurnstile(tsSlotRef.current, 'gate', {
+      onReady: () => { if (alive) setTsState('ready'); },
+      onVerified: () => { if (alive) setTsState('verified'); },
+      onFallback: () => {
+        if (!alive) return;
+        setTsState('shield');
+        void solveEdgePow(4000).catch(() => null);
+      },
+    });
+    return () => { alive = false; unmount(); };
+  }, [step]);
+
   if (restricted !== false && !skip) {
     return <RestrictedPage fp={getFingerprint()} restriction={restricted} />;
   }
@@ -395,6 +412,7 @@ export function Gate({ children }: { children: ReactNode }) {
         {tempExp != null && <SessionTimer exp={tempExp} now={nowTick} />}
         {children}
         {demonOverlay}
+        <SentinelHost />
       </>
     );
   }
@@ -429,7 +447,7 @@ export function Gate({ children }: { children: ReactNode }) {
     );
   }
   return (
-    <Shell cls={possessed ? 'gt-possessed' : ''} overlay={demonOverlay}>
+    <Shell cls={possessed ? 'gt-possessed' : ''} overlay={<>{demonOverlay}<SentinelHost /></>}>
       <div className="gt-card">
         <div className="gt-head">
           {logo}
@@ -501,6 +519,23 @@ export function Gate({ children }: { children: ReactNode }) {
           </div>
         )}
         </>)}
+        <div className="gt-ts-box" data-state={tsState} aria-label="التحقق البشري">
+          <div className="gt-ts-head">
+            <span className="gt-ts-dot" aria-hidden="true" />
+            <span>
+              {tsState === 'verified'
+                ? 'تم التحقق البشري عبر Cloudflare ✓'
+                : tsState === 'shield'
+                  ? 'درع صفقة المشفّر مفعّل ✓'
+                  : 'التحقق البشري عبر Cloudflare'}
+            </span>
+          </div>
+          <div
+            ref={tsSlotRef}
+            id="gt-ts-slot"
+            className={tsState === 'shield' ? 'gt-ts-slot hidden' : 'gt-ts-slot'}
+          />
+        </div>
         <WaitlistBox onInvite={(c) => { setChoosing(false); setTab('code'); setCode(c); void verify(c, true); }} />
         <p className="gt-privacy">حماية متعددة الطبقات ضد البوتات · الدخول مؤقت للجميع · <a href="/privacy#gate-protection" target="_blank" rel="noreferrer">الخصوصية</a></p>
         {flagged && (

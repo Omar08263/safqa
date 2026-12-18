@@ -42,7 +42,7 @@ const slides = [
 export function WelcomeTour() {
   const tr = useTr();
   const { locale, theme, setTheme, design, setDesign } = usePrefs();
-  const [done, setDone] = useLocal<boolean>('safqa.welcome.v4', false);
+  const [done, setDone] = useLocal<boolean>('safqa.welcome.v4', true);
   const [legacyDone] = useLocal<boolean>('safqa.tourDone.v1', false);
   const [sound] = useSound();
   const [haptics, setHaptics] = useHaptics();

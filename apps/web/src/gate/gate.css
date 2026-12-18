@@ -70,3 +70,13 @@
 .gt-choose-card:hover,.gt-choose-card:active{background:rgba(230,186,86,.11);border-color:rgba(230,186,86,.48)}
 .gt-choose-card b{font-size:.96rem;color:#f5d98a}
 .gt-choose-card span{font-size:.82rem;color:#b2a484}
+
+
+/* Embedded Cloudflare Turnstile slot inside Gate card — consistent Obsidian & Gold, zero layout jump, zero white box */
+.gt-ts-box{margin:14px 0 6px;padding:10px 12px;border-radius:14px;border:1px solid rgba(230,186,86,.24);background:rgba(14,12,9,.86);display:flex;flex-direction:column;align-items:center;gap:8px}
+.gt-ts-head{display:flex;align-items:center;gap:7px;font-size:12px;font-weight:600;color:#d6c7a9}
+.gt-ts-dot{width:8px;height:8px;border-radius:50%;background:#e6ba56;flex-shrink:0}
+.gt-ts-box[data-state="verified"] .gt-ts-dot,.gt-ts-box[data-state="shield"] .gt-ts-dot{background:#34d399;box-shadow:0 0 8px rgba(52,211,153,.55)}
+.gt-ts-box[data-state="verified"] .gt-ts-head,.gt-ts-box[data-state="shield"] .gt-ts-head{color:#a7f3d0}
+.gt-ts-slot{width:100%;min-height:66px;display:flex;align-items:center;justify-content:center;overflow:hidden;border-radius:10px}
+.gt-ts-slot.hidden{display:none;min-height:0}

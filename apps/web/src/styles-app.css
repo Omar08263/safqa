@@ -16,3 +16,23 @@ html[data-app] .app-footer a { min-height: 44px; display: inline-flex; align-ite
 @media (prefers-reduced-motion: reduce) {
   html[data-app] .bottom-bar a:active, html[data-app] header button:active, html[data-app] header a:active { transform: none; }
 }
+
+
+/* Safqa Mobile Polish v7.3.2 — consistent spacing, safe-area insets, >=44px touch targets, zero overflow */
+html, body { overflow-x: clip; max-width: 100%; }
+header.ds-brand { padding-top: env(safe-area-inset-top, 0px); }
+.bottom-bar { padding-bottom: env(safe-area-inset-bottom, 0px); }
+@media (max-width: 767px) {
+  header.ds-brand .ds-container { gap: 6px; padding-block: 8px; }
+  header.ds-brand button,
+  header.ds-brand a[href="/login"],
+  header.ds-brand a[href="/account"] {
+    min-height: 44px;
+    min-width: 44px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .bottom-bar a { min-height: 48px; }
+  main { padding-inline: 12px; }
+}

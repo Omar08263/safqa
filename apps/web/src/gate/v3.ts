@@ -32,16 +32,9 @@ export function inviteFromUrl(): string | null {
 
 export type FastPass = { ok: boolean; token?: string; ttlMin?: number; expiresAt?: number; reason?: string };
 /** Invisible Turnstile + adaptive edge-verified Proof-of-Work fallback (works cleanly on Android WebView & strict browsers). */
-export async function tryFastPass(fp: string, onStage?: (s: 'turnstile' | 'server') => void): Promise<FastPass> {
-  try {
-    onStage?.('turnstile');
-    const isApp = /SafqaApp\//i.test(navigator.userAgent);
-    // In native WebView Turnstile often challenges; use a snappy probe then seamlessly solve edge PoW.
-    const cf = await turnstileToken('fastpass', isApp ? 2800 : 4800).catch(() => '');
-    onStage?.('server');
-    const pow = cf ? undefined : (await solveEdgePow(5500).catch(() => null)) ?? undefined;
-    return await post<FastPass>('/api/v6/access/fastpass', { fp, cf, ...(pow ? { pow } : {}) }, 10_000);
-  } catch { return { ok: false, reason: 'network' }; }
+/** Disabled per owner policy: Turnstile/PoW only verifies human identity and NEVER grants automatic free entry. */
+export async function tryFastPass(_fp: string, _onStage?: (s: 'turnstile' | 'server') => void): Promise<FastPass> {
+  return { ok: false, reason: 'disabled' };
 }
 
 export type WlView = { ok?: boolean; status?: string; position?: number; ahead?: number; inviteLink?: string; ticket?: string; already?: boolean; optIn?: boolean };

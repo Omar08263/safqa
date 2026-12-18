@@ -156,7 +156,7 @@ export function Shell({ children }: { children: ReactNode }) {
             ))}
           </nav>
           <div className="ms-auto flex items-center gap-1" data-tour="prefs">
-            <button type="button" className="only-phone h-9 w-9 place-items-center rounded-full hover:bg-accent" onClick={() => setPalette(true)} aria-label={tr('دوّر على منتج', 'Search products')} title={tr('دوّر على منتج', 'Search products')}><Search className="h-[18px] w-[18px]" /></button>
+            <button type="button" className="only-phone h-11 w-11 place-items-center rounded-full hover:bg-accent" onClick={() => setPalette(true)} aria-label={tr('دوّر على منتج', 'Search products')} title={tr('دوّر على منتج', 'Search products')}><Search className="h-[18px] w-[18px]" /></button>
             <Button variant="ghost" size="sm" onClick={() => setLocale(locale === 'ar' ? 'en' : 'ar')} aria-label={locale === 'ar' ? 'EN — English' : 'ع — العربية'}>{locale === 'ar' ? 'EN' : 'ع'}</Button>
             <AppearanceMenu>
               <Type className="h-4 w-4" />

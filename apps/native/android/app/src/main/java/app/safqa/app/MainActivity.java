@@ -3,7 +3,9 @@ package app.safqa.app;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Build;
+import android.graphics.Color;
 import android.os.Bundle;
+import android.view.Window;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import com.getcapacitor.BridgeActivity;
@@ -18,6 +20,12 @@ public class MainActivity extends BridgeActivity {
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(SafqaShellPlugin.class);
         super.onCreate(savedInstanceState);
+        Window win = getWindow();
+        if (win != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+            int bg = Color.parseColor("#0A0908");
+            win.setStatusBarColor(bg);
+            win.setNavigationBarColor(bg);
+        }
         WebView wv = bridge.getWebView();
         bridge.setWebViewClient(new SafqaWebViewClient(bridge, getAssets(), getString(R.string.site_host)));
         WebSettings s = wv.getSettings();
