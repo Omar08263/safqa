@@ -1,3 +1,4 @@
+import { bumpHubSync } from './hub-sync';
 import { logEvent } from './abuse';
 // «بوابة صفقة»: invite gate with a strict AI doorman. Hub config lives in one KV JSON (`gate:cfg`, 15 s cache).
 // DeepSeek (Omar's «الربط والمفاتيح» connection, or the official provider) never has its key logged or returned.
@@ -440,7 +441,8 @@ export function registerGate(on: On, d: Deps) {
     const cur = await loadCfg(c.env, true);
     const b = await readJson<Record<string, unknown>>(c.req, 8000);
     const cfg = await saveCfg(c.env, parseCfg(b, cur));
-    return { ok: true, enabled: cfg.enabled, cfg };
+    const sync = await bumpHubSync(c.env, 'gate', 'owner').catch(() => null);
+    return { ok: true, enabled: cfg.enabled, cfg, syncVersion: sync?.syncVersion };
   });
   on('POST', '/api/v2/admin/gate/codes', async (c: Ctx) => {
     await d.needAdmin(c);

@@ -16,6 +16,18 @@
   Cache-Control: no-cache
 /app.js
   Cache-Control: no-cache
+/unified-centers.js
+  Cache-Control: no-cache
+/gate-center.js
+  Cache-Control: no-cache
+/hub-sync-client.js
+  Cache-Control: no-cache
+/unified-hub.css
+  Cache-Control: no-cache
+/governance.js
+  Cache-Control: no-cache
+/governance.css
+  Cache-Control: no-cache
 /org.js
   Cache-Control: no-cache
 /org.css

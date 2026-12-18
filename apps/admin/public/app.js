@@ -6,11 +6,8 @@ import { installBrain } from './brain.js';
 import { installOpsTeam } from './opsteam.js?v=1';
 import { installSystems } from './systems.js';
 import { installConnections } from './connections.js?v=1';
-import { installGate } from './gate.js?v=3';
-import { installGateV3 } from './gate-v3.js?v=1';
-import { installNamedInvites } from './invites-named.js?v=2';
-import { installQuickControl } from './quick-control.js?v=3';
-import { installAccessCodes } from './access-codes.js?v=1';
+import { UNIFIED_PAGES, LEGACY_REDIRECTS, installUnifiedCenters } from './unified-centers.js?v=1';
+import { fetchLiveSync } from './hub-sync-client.js?v=1';
 import { installCommunity } from './community.js';
 import { installGovernance } from './governance.js?v=1';
 import { installOrg } from './org.js?v=8';
@@ -105,11 +102,11 @@ const PAGES = [
   ['moderation', '⚖️', 'الإشراف والتظلمات'], ['content', '💬', 'المحتوى'], ['catalog', '🛒', 'الأسعار'], ['settings', '⚙️', 'الإعدادات'],
 ];
 let counts = {};
-const page = () => (location.hash.replace(/^#\/?/, '').split('?')[0] || 'hub');
+const page = () => (location.hash.replace(/^#\/?/, '').split('?')[0] || 'overview');
 window.addEventListener('hashchange', () => render());
 
 // Same section hues as the site and the app (packages/brand/tokens.json).
-const SECTION = { dashboard: 'account', hub: 'account', payments: 'plans', codes: 'coupons', ops: 'ai', agents: 'ai', members: 'community', governance: 'community', moderation: 'community', content: 'community', catalog: 'deals', broadcast: 'radar', settings: 'tools', connections: 'tools', gate: 'tools', 'access-codes': 'tools', events: 'deals', chats: 'community', aiorg: 'ai', agentroom: 'ai', agentcenter: 'ai', agentlab: 'ai', offai: 'ai', nexus: 'ai', opsteam: 'ai' };
+const SECTION = { overview: 'account', 'gate-center': 'tools', 'governance-center': 'community', 'ai-hub': 'ai', 'commerce-center': 'deals', 'site-sync-center': 'tools', dashboard: 'account', hub: 'account', payments: 'plans', codes: 'coupons', ops: 'ai', agents: 'ai', members: 'community', governance: 'community', moderation: 'community', content: 'community', catalog: 'deals', broadcast: 'radar', settings: 'tools', connections: 'tools', gate: 'tools', 'access-codes': 'tools', events: 'deals', chats: 'community', aiorg: 'ai', agentroom: 'ai', agentcenter: 'ai', agentlab: 'ai', offai: 'ai', nexus: 'ai', opsteam: 'ai' };
 function lookHtml() {
   const th = window.SafqaTheme?.getDesign?.() || window.SafqaTheme?.get?.() || { label: 'أوبسيديان وذهب', icon: '🌙' };
   return `<div class="look-wrap"><button class="btn s look-btn" id="lookBtn" type="button" title="الخط والتصميم" aria-haspopup="dialog" aria-expanded="false">${th.icon} ${th.label} · خط</button><div class="look-panel" id="lookPanel" role="dialog" aria-label="الخط والتصميم"></div></div>`;
@@ -174,14 +171,11 @@ async function hydrateNexusHud() {
 }
 function shell(title, body) {
   document.documentElement.dataset.section = SECTION[page()] || 'account';
-  const cur = page();
+  const rawCur = page();
+  const cur = (LEGACY_REDIRECTS[rawCur]?.[0]) || rawCur;
   hubMarkSeen(cur, post);
-  const savedCat = localStorage.getItem('adm.navcat') || 'all';
-  const activeCat = NAV_CATS.some(([k]) => k === savedCat) ? savedCat : 'all';
-  const visiblePages = activeCat === 'all' ? PAGES : PAGES.filter(([id]) => (TAB_CAT[id] || 'sys') === activeCat || id === cur);
-  const catBar = `<div class="nav-cats">${NAV_CATS.map(([k, label]) => `<button type="button" class="nav-cat ${activeCat === k ? 'on' : ''}" data-navcat="${k}">${label}</button>`).join('')}</div>`;
-  const nav = visiblePages.map(([id, e, t]) => `<a href="#/${id}" class="${cur === id ? 'on' : ''}" title="${t}"><span class="nav-ico">${e}</span><span class="nav-lab">${t}</span>${counts[id] ? `<span class="badge">${counts[id]}</span>` : ''}${hubNewTag(id)}</a>`).join('');
-  $('#app').innerHTML = `<div class="layout"><header class="topbar"><div class="topbar-row"><div class="brand"><img src="/icons/admin-192.png" alt=""><div><b>Safqa Hub</b><small>الموقع + التطبيق + الإدارة</small></div></div><a href="#/nexus" class="nx-hud" id="nxHud" title="Safqa Nexus OS"><span class="nx-dot"></span><span>⚡ Nexus</span></a><span class="sp"></span>${cmd.slotHtml()}${lookHtml()}<div class="me">${me?.picture ? `<img src="${esc(me.picture)}" alt="">` : ''}<span>${esc(me?.name || '')}</span><button class="btn s" id="logout">خروج</button></div></div>${catBar}<nav class="nav">${nav}</nav></header>
+  const nav = PAGES.map(([id, e, t]) => `<a href="#/${id}" class="${cur === id ? 'on' : ''}" title="${t}"><span class="nav-ico">${e}</span><span class="nav-lab">${t}</span>${counts[id] ? `<span class="badge">${counts[id]}</span>` : ''}${hubNewTag(id)}</a>`).join('');
+  $('#app').innerHTML = `<div class="layout"><header class="topbar"><div class="topbar-row"><div class="brand"><img src="/icons/admin-192.png" alt=""><div><b>Safqa Hub</b><small>مركز القيادة الموحّد</small></div></div><a href="#/site-sync-center" class="uh-sync-pill" id="hubSyncPill" title="المزامنة الحية مع الموقع"><span class="uh-dot ok"></span><span>متزامن لايف</span></a><a href="#/ai-hub" class="nx-hud" id="nxHud" title="Safqa Nexus OS"><span class="nx-dot"></span><span>⚡ Nexus</span></a><span class="sp"></span>${cmd.slotHtml()}${lookHtml()}<div class="me">${me?.picture ? `<img src="${esc(me.picture)}" alt="">` : ''}<span>${esc(me?.name || '')}</span><button class="btn s" id="logout">خروج</button></div></div><nav class="nav">${nav}</nav></header>
   <main class="main"><div class="top"><h1>${title}</h1></div><div id="view">${body}</div></main></div>`;
   $('#logout').onclick = async () => { await post('/api/auth/logout', { refreshToken: store.r }).catch(() => 0); store.set(null, null); render(); };
   for (const b of document.querySelectorAll('[data-navcat]')) {
@@ -209,9 +203,14 @@ async function render() {
     const rb = $('#retry'); if (rb) rb.onclick = () => { adminOkAt = 0; render(); };
     return;
   }
-  const p = PAGES.find((x) => x[0] === page()) ?? PAGES[0];
+  const raw = page();
+  const redir = LEGACY_REDIRECTS[raw];
+  const targetId = redir ? redir[0] : raw;
+  const initialSub = redir ? redir[1] : undefined;
+  const p = PAGES.find((x) => x[0] === targetId) ?? PAGES[0];
   shell(`${p[1]} ${p[2]}`, loading);
-  try { await VIEWS[p[0]]($('#view')); } catch (e) { $('#view').innerHTML = `<div class="card">⚠️ ${esc(e.message)}</div>`; }
+  fetchLiveSync(api, false).catch(() => 0);
+  try { await VIEWS[p[0]]($('#view'), initialSub); } catch (e) { $('#view').innerHTML = `<div class="card">⚠️ ${esc(e.message)}</div>`; }
 }
 function loginView(err) {
   $('#app').innerHTML = `<div class="login ds-login"><div class="login-look">${lookHtml()}</div><aside class="ds-login-side" aria-hidden="true"><img class="ds-login-img ds-light-only" src="/art/login-arch-768.webp" srcset="/art/login-arch-480.webp 480w, /art/login-arch-768.webp 768w" sizes="50vw" alt="" decoding="async" width="768" height="1024"><img class="ds-login-img ds-dark-only" src="/art/gold-arch-768.webp" srcset="/art/gold-arch-480.webp 480w, /art/gold-arch-768.webp 768w" sizes="50vw" alt="" decoding="async" width="768" height="1024"><div class="ds-login-side-txt"><b>صفقة Hub</b><span>مركز قيادة صفقة — نفس التصميم، نفس الألوان، في الموقع والتطبيق.</span></div></aside><div class="card ds-login-card"><div class="ds-login-brand"><img src="/icons/admin-192.png" alt=""><div><b>صفقة</b><small>Safqa Hub</small></div></div><h2>لوحة إدارة صفقة</h2><p class="muted">الدخول بحساب Google المسموح له بس. كل العمليات بتتسجل في سجل الإدارة.</p>
@@ -400,26 +399,25 @@ VIEWS.ops = async (v) => {
   draw();
 };
 
-installHub({ PAGES, VIEWS, api, post, esc, fmt, ago, toast });
-installOwner({ PAGES, VIEWS, api, post, esc, fmt, ago, toast });
-installBrain({ PAGES, VIEWS, api, post, esc, ago, toast });
-installOpsTeam({ PAGES, VIEWS, api, post, esc, ago, toast });
-installOrg({ PAGES, VIEWS, api, post, esc, ago, toast });
-installNexus({ PAGES, VIEWS, api, post, esc, ago, toast });
-installAgentRoom({ PAGES, VIEWS, api, post, esc, ago, toast });
-installOffline({ PAGES, VIEWS, api, post, esc, ago, toast });
-installSystems({ PAGES, VIEWS, api, post, esc, ago, toast });
-installConnections({ PAGES, VIEWS, api, post, esc, ago, toast });
-installGate({ PAGES, VIEWS, api, post, esc, toast });
-installGateV3({ PAGES, VIEWS, api, post, esc, toast });
-installNamedInvites({ PAGES, VIEWS, api, post, esc, toast });
-installQuickControl({ PAGES, VIEWS, api, post, esc, toast });
-installAccessCodes({ PAGES, VIEWS, api, post, esc, toast });
-installGovernance({ PAGES, VIEWS, api, post, esc, fmt, ago, toast });
-installCommunity({ PAGES, VIEWS, api, post, esc, ago, toast });
-installNews({ PAGES, VIEWS, api, post, esc, toast });
-installSecurity({ PAGES, VIEWS, api, post, esc, ago, toast });
-installTrust({ PAGES, VIEWS, api, post, esc, ago, toast });
+const LEGACY_PAGES = [];
+installHub({ PAGES: LEGACY_PAGES, VIEWS, api, post, esc, fmt, ago, toast });
+installOwner({ PAGES: LEGACY_PAGES, VIEWS, api, post, esc, fmt, ago, toast });
+installBrain({ PAGES: LEGACY_PAGES, VIEWS, api, post, esc, ago, toast });
+installOpsTeam({ PAGES: LEGACY_PAGES, VIEWS, api, post, esc, ago, toast });
+installOrg({ PAGES: LEGACY_PAGES, VIEWS, api, post, esc, ago, toast });
+installNexus({ PAGES: LEGACY_PAGES, VIEWS, api, post, esc, ago, toast });
+installAgentRoom({ PAGES: LEGACY_PAGES, VIEWS, api, post, esc, ago, toast });
+installOffline({ PAGES: LEGACY_PAGES, VIEWS, api, post, esc, ago, toast });
+installSystems({ PAGES: LEGACY_PAGES, VIEWS, api, post, esc, ago, toast });
+installConnections({ PAGES: LEGACY_PAGES, VIEWS, api, post, esc, ago, toast });
+installGovernance({ PAGES: LEGACY_PAGES, VIEWS, api, post, esc, fmt, ago, toast });
+installCommunity({ PAGES: LEGACY_PAGES, VIEWS, api, post, esc, ago, toast });
+installNews({ PAGES: LEGACY_PAGES, VIEWS, api, post, esc, toast });
+installSecurity({ PAGES: LEGACY_PAGES, VIEWS, api, post, esc, ago, toast });
+installTrust({ PAGES: LEGACY_PAGES, VIEWS, api, post, esc, ago, toast });
+PAGES.length = 0;
+PAGES.push(...UNIFIED_PAGES);
+installUnifiedCenters({ VIEWS, api, post, esc, fmt, toast });
 // Tabs use data-href instead of inline onclick (strict CSP: no inline script).
 document.addEventListener('click', (e) => { const t = e.target.closest?.('[data-href]'); if (t) location.hash = t.dataset.href; });
 installTaps();

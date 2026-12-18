@@ -1,7 +1,32 @@
 {
   "schema": 2,
-  "latest": "7.3.3",
+  "latest": "7.3.4",
   "releases": [
+    {
+      "version": "7.3.4",
+      "date": "2026-12-18",
+      "codename": "مزامنة لحظية شاملة مع Safqa Hub بدون أي تكرار",
+      "headline": "مزامنة لحظية Zero-D1 بين Safqa Hub والموقع ⚡",
+      "lede": "تحديث شامل لمحرك المزامنة اللحظية: أي تعديل في البوابة أو الإعلانات أو إعدادات المجتمع من Safqa Hub ينعكس على الموقع خلال ثوانٍ تلقائياً بدون أي استهلاك لـ D1.",
+      "accent": "#e6ba56",
+      "audience": [
+        "web",
+        "app",
+        "hub"
+      ],
+      "slides": [
+        {
+          "id": "hub-live-sync-v2",
+          "emoji": "🔄",
+          "title": "مزامنة لحظية فورية مع لوحة التحكم",
+          "body": "ربط مباشر عبر KV بين Safqa Hub وEdge والموقع برقم إصدار مزامنة فوري (syncVersion) وبانر إعلاني حي وتحديث تلقائي عند فتح التبويب.",
+          "cue": "pop",
+          "color": "#e6ba56",
+          "kind": "new",
+          "image": "whats-new/art/7.3.1-smooth-60fps.jpg"
+        }
+      ]
+    },
     {
       "version": "7.3.3",
       "date": "2026-12-18",

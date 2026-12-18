@@ -11,6 +11,7 @@ import { categoryPass, revertCategoryFixes } from './catalog/catfix';
 import { loadSnapshot, maybeRebuildSnapshot, searchSnapshot, storeSnapshot } from './snapshot';
 import * as T from './telegram';
 import { registerHub, statsCached } from './hub';
+import { registerHubSync } from './hub-sync';
 import { bustMicro, d1QuotaMessage, isD1Quota, jobKind, startJob } from './jobs';
 import { registerOwnerTools } from './owner-tools';
 import { registerGate } from './gate';
@@ -103,6 +104,7 @@ async function needOwner(c: Ctx): Promise<Authed> {
 }
 const body = (c: Ctx, max?: number) => readJson<Record<string, any>>(c.req, max);
 registerHub(on, { need, needAdmin, body });
+registerHubSync(on, { needAdmin });
 registerRum(on, { needAdmin });
 registerOwnerTools(on, { needAdmin, body });
 registerGate(on, { needAdmin });
@@ -961,7 +963,7 @@ export default {
         const t0 = Date.now();
         // 🧮 Strict budget gate (2026-12-17): normal = cache-first and stops at the daily/hourly cap,
         // background stops first (bgPct); essential (auth, owner Hub, price push, live DO) is never stopped here.
-        const sTier = (url.pathname.startsWith('/api/v6/sentinel/') || url.pathname.startsWith('/api/v6/community/') || url.pathname === '/api/v6/access/wheel/session' || url.pathname === '/api/v6/access/verify-human') ? 'essential' : Strict.tierOf(req.method, url.pathname);
+        const sTier = (url.pathname.startsWith('/api/v6/sentinel/') || url.pathname.startsWith('/api/v6/community/') || url.pathname.startsWith('/api/v6/hub/sync') || url.pathname === '/api/v6/access/wheel/session' || url.pathname === '/api/v6/access/verify-human') ? 'essential' : Strict.tierOf(req.method, url.pathname);
         const memK = sTier === 'normal' ? Strict.memKey(req, url) : null;
         if (sTier !== 'essential') {
           const st = await FO.within(Strict.state(env), 400).catch(() => null);
