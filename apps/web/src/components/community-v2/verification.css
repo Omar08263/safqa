@@ -1,0 +1,90 @@
+/* Exclusive Founder Luxury Verification & Multi-Type Badges
+   Respects prefers-reduced-motion and stays crisp on dark/light themes & 360px mobile. */
+
+@keyframes safqaFounderShimmer {
+  0% { background-position: 200% 50%; }
+  100% { background-position: -200% 50%; }
+}
+
+@keyframes safqaFounderHalo {
+  0%, 100% { box-shadow: 0 0 10px rgba(245, 185, 66, 0.45), 0 0 22px rgba(251, 191, 36, 0.22); }
+  50% { box-shadow: 0 0 18px rgba(255, 215, 102, 0.8), 0 0 32px rgba(245, 158, 11, 0.35); }
+}
+
+@keyframes safqaFounderGlint {
+  0%, 100% { opacity: 0.25; transform: scale(0.8) rotate(0deg); }
+  50% { opacity: 1; transform: scale(1.18) rotate(22deg); }
+}
+
+@keyframes safqaBadgeSweep {
+  0% { transform: translateX(-140%) skewX(-22deg); }
+  45%, 100% { transform: translateX(240%) skewX(-22deg); }
+}
+
+.safqa-founder-name {
+  display: inline-block;
+  font-weight: 900;
+  background: linear-gradient(
+    110deg,
+    #d99324 0%,
+    #fde68a 22%,
+    #fff7d6 36%,
+    #f59e0b 52%,
+    #fef08a 72%,
+    #d99324 100%
+  );
+  background-size: 240% auto;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 0 10px rgba(245, 185, 66, 0.38));
+  animation: safqaFounderShimmer 4.8s linear infinite;
+}
+
+.safqa-founder-crest {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+  background: radial-gradient(circle at 30% 25%, #2e2412 0%, #0d0b08 70%);
+  border: 1.5px solid rgba(251, 191, 36, 0.85);
+  overflow: hidden;
+  animation: safqaFounderHalo 3.2s ease-in-out infinite;
+}
+
+.safqa-founder-crest::after {
+  content: '';
+  position: absolute;
+  inset: -40%;
+  width: 45%;
+  background: linear-gradient(90deg, transparent, rgba(255, 248, 214, 0.85), transparent);
+  animation: safqaBadgeSweep 3.8s ease-in-out infinite;
+  pointer-events: none;
+}
+
+.safqa-founder-glint {
+  animation: safqaFounderGlint 2.6s ease-in-out infinite;
+}
+
+.safqa-founder-ring {
+  background: conic-gradient(from 0deg, #f59e0b, #fef08a, #18181b, #fbbf24, #fffbeb, #b45309, #f59e0b);
+  animation: safqaFounderHalo 3.4s ease-in-out infinite;
+}
+
+.safqa-founder-pill {
+  background: linear-gradient(120deg, rgba(245, 185, 66, 0.2), rgba(24, 24, 27, 0.85), rgba(251, 191, 36, 0.25));
+  border: 1px solid rgba(251, 191, 36, 0.55);
+  color: #fde68a;
+  box-shadow: 0 0 12px rgba(245, 185, 66, 0.2);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .safqa-founder-name,
+  .safqa-founder-crest,
+  .safqa-founder-crest::after,
+  .safqa-founder-glint,
+  .safqa-founder-ring {
+    animation: none !important;
+  }
+}

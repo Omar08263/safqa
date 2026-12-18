@@ -1,14 +1,37 @@
 import { formatEGP, localized, type ProductCard } from '@safqa/shared';
 import { Link } from '@tanstack/react-router';
-import { Crown, FlaskConical, MessageSquare, Pin, Search, Trophy, Users } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { Crown, MessageSquare, Pin, ShieldCheck, Trophy, Users } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
 import { Composer, MemberAvatar, MemberName, ReactionBar, RuleChip, timeAgo, useCommunityBoot, useCommunityState, useGuard } from '../components/community-kit';
+import { ChannelsView } from '../components/community-v2/channels-view';
+import { DealFeed } from '../components/community-v2/deal-feed';
+import { GovernancePassportView, QuickComplaintModal, SafqaIdPill } from '../components/community-v2/governance-passport';
+import { GuardFeedbackBanner } from '../components/community-v2/guard-feedback';
+import { NotificationsCenterButton } from '../components/community-v2/notifications-center';
+import { RewardsCollabHub } from '../components/community-v2/rewards-collab';
+import { StoriesBar } from '../components/community-v2/stories-bar';
+import { TierRoadmapModal, TierStrip } from '../components/community-v2/tier-roadmap';
+import { VerificationCenter } from '../components/community-v2/verification-center';
 import { ProductThumb } from '../features/visuals';
 import { Card, PageHeader, Reveal, useToast } from '../fx/fx';
 import { agentById } from '../lib/agents';
 import { think } from '../lib/agent-brain';
 import { normalizeAr } from '../lib/arabic';
 import { communityBadges, type CommunityState, dmKey, ensureMember, grantBadge, grantXp, type Member, rankOf, ranks, readCommunity, toggleReaction, writeCommunity, XP } from '../lib/community';
+import {
+  c2Api,
+  type ChannelItem,
+  type ComplaintDraft,
+  type DealEmbed,
+  type DealStory,
+  DEFAULT_CHANNELS_CLIENT,
+  DEFAULT_LADDER,
+  type GuardAlertPayload,
+  type HunterTierState,
+  type TierLadderItem,
+  type VerificationCatalogItem,
+  type VerificationSummary,
+} from '../lib/community-v2';
 import { logAgent } from '../lib/agent-log';
 import { usePrefs } from '../lib/prefs';
 import { useSession } from '../lib/session';
@@ -16,124 +39,211 @@ import { useTr } from '../lib/tr';
 import { Attachments } from '../components/uploader';
 import { Button } from '../components/ui/button';
 
-type Tab = 'feed' | 'groups' | 'leaderboard' | 'members';
+type Tab = 'feed' | 'channels' | 'rewards' | 'verification' | 'governance' | 'leaderboard' | 'members';
 
 export function CommunityPage() {
   const tr = useTr();
-  const { locale } = usePrefs();
-  const toast = useToast();
   const { user } = useSession();
   const products = useCommunityBoot();
   const state = useCommunityState();
   const guard = useGuard();
+
   const [tab, setTab] = useState<Tab>('feed');
-  const [group, setGroup] = useState('all');
-  const [q, setQ] = useState('');
-  const [sort, setSort] = useState<'new' | 'hot'>('hot');
+  const [stories, setStories] = useState<DealStory[]>([]);
+  const [channels, setChannels] = useState<ChannelItem[]>(DEFAULT_CHANNELS_CLIENT);
+  const [liveDeals, setLiveDeals] = useState<DealEmbed[]>([]);
+  const [tier, setTier] = useState<HunterTierState | null>(null);
+  const [tierLadder, setTierLadder] = useState<TierLadderItem[]>(DEFAULT_LADDER);
+  const [verification, setVerification] = useState<VerificationSummary | null>(null);
+  const [verifCatalog, setVerifCatalog] = useState<VerificationCatalogItem[]>([]);
+  const [safqaId, setSafqaId] = useState<string | null>(null);
+  const [complaintDraft, setComplaintDraft] = useState<ComplaintDraft | null>(null);
+  const [roadmapOpen, setRoadmapOpen] = useState(false);
+  const [guardAlert, setGuardAlert] = useState<GuardAlertPayload | null>(null);
+
+  // Fallback live deals from real loaded products if edge API is unreachable in static mode
+  const fallbackDeals = useMemo<DealEmbed[]>(() => {
+    return products.slice(0, 12).map((p) => ({
+      id: p.id,
+      title: p.titleAr || p.titleEn || p.id,
+      price: p.lowestPriceEgp ?? p.bestOffer?.priceEgp ?? 0,
+      wasPrice: null,
+      discountPct: null,
+      store: p.bestOffer?.store?.slug ?? 'safqa',
+      storeAr: p.bestOffer?.store?.nameAr ?? 'صفقة',
+      image: null,
+      url: `/product/${p.id}`,
+    })).filter((d) => d.price > 0);
+  }, [products]);
+
+  useEffect(() => {
+    let alive = true;
+    c2Api
+      .overview()
+      .then((ov) => {
+        if (!alive) return;
+        setStories(ov.stories ?? []);
+        if (ov.channels?.length) setChannels(ov.channels);
+        setLiveDeals(ov.liveDeals?.length ? ov.liveDeals : fallbackDeals);
+        setTier(ov.tier ?? null);
+        if (ov.tierLadder?.length) setTierLadder(ov.tierLadder);
+        if (ov.verification !== undefined) setVerification(ov.verification ?? null);
+        if (ov.safqaId !== undefined) setSafqaId(ov.safqaId ?? null);
+        if (ov.verificationCatalog?.length) setVerifCatalog(ov.verificationCatalog);
+      })
+      .catch(() => {
+        if (!alive) return;
+        setLiveDeals(fallbackDeals);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [user?.email, fallbackDeals.length]);
+
+  const effectiveDeals = liveDeals.length ? liveDeals : fallbackDeals;
+
   if (!state) return <div className="skeleton h-96 rounded-3xl" />;
-  const me = guard.meId ? state.members[guard.meId] : null;
-
-  const posts = state.posts
-    .filter((p) => group === 'all' || p.groupId === group)
-    .filter((p) => !q || normalizeAr(p.text).includes(normalizeAr(q)))
-    .sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)) || (sort === 'new' ? b.at.localeCompare(a.at) : score(b) - score(a)));
-
-  async function publish(text: string, files: import('../lib/uploads').Attachment[]) {
-    const v = await guard.check(text, files, 'community');
-    if (!v.ok || !user) return false;
-    const s = readCommunity();
-    if (!s) return false;
-    const m = ensureMember(s, user);
-    const gid = group === 'all' ? 'general' : group;
-    const first = !s.posts.some((p) => p.authorId === m.id);
-    const post = { id: crypto.randomUUID(), authorId: m.id, groupId: gid, text, attachments: files, at: new Date().toISOString(), reactions: {}, comments: [] as CommunityState['posts'][number]['comments'], kind: 'post' as const, warned: v.warned };
-    // Group host agent replies when the post asks something.
-    const host = agentById(s.groups.find((g) => g.id === gid)?.host ?? 'sherif');
-    if (host && /[؟?]|ازاي|فين|مين|كام|احسن|ارخص|انهي/.test(normalizeAr(text))) {
-      const r = think(host, text, { products, mood: host.baseMood, userName: m.name, seed: post.id });
-      post.comments.push({ id: crypto.randomUUID(), authorId: `agent:${host.id}`, text: r.text, attachments: [], at: new Date(Date.now() + 1000).toISOString(), reactions: {} });
-      logAgent({ agentId: host.id, kind: 'community', ar: `رد على سؤال ${m.name} في جروب ${gid}`, en: `Answered ${m.name}'s question in ${gid}` });
-    }
-    s.posts.unshift(post);
-    grantXp(s, m.id, XP.post, 'منشور');
-    if (first) grantBadge(s, m.id, 'first-post');
-    writeCommunity(s);
-    toast(tr(`اتنشر! +${XP.post} XP`, `Posted! +${XP.post} XP`));
-    return true;
-  }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       {guard.dialog}
-      <PageHeader kicker={tr('مجتمع صفقة', 'Safqa community')} title={tr('المجتمع', 'Community')} lede={tr('اسأل، قارن، شارك صور وفيديو، واكسب XP ورتب. الوكلاء الأذكياء بيرحبوا ويجاوبوا ويطبّقوا القوانين على مدار الساعة.', 'Ask, compare, share photos and videos, earn XP and ranks. AI agents greet, answer and enforce the rules around the clock.')} icon={<Users className="h-6 w-6" />}>
-        <div className="flex gap-2">
-          <Link to="/chat"><Button variant="outline"><MessageSquare className="h-4 w-4" />{tr('الدردشة', 'Chat')}</Button></Link>
-          <Link to="/rules"><Button variant="outline">⚖️ {tr('القوانين', 'Rules')}</Button></Link>
+      <PageHeader
+        kicker={tr('مجتمع صفقة v2', 'Safqa Community v2')}
+        title={tr('مجتمع صفقة', 'Safqa Community')}
+        lede={tr(
+          'ستوري الصفقات، قنوات وغرف الفئات، استطلاعات «تسوى ولا لأ؟»، فيد الصفقات البصري، ومركز التوثيق — 100% مخصص لصفقات صفقة وبحماية فورية من حارس القوانين.',
+          'Deal Stories, Category Channels, Live Polls, Visual Deal Feed, and Verification Center — 100% Safqa-native with real-time rules protection.',
+        )}
+        icon={<Users className="h-6 w-6" />}
+      >
+        <div className="flex flex-wrap gap-2">
+          <Link to="/chat">
+            <Button variant="outline">
+              <MessageSquare className="h-4 w-4" />
+              {tr('الدردشة المطورة', 'Hunter Chat')}
+            </Button>
+          </Link>
+          <SafqaIdPill safqaId={safqaId} />
+          <NotificationsCenterButton signedIn={Boolean(user)} verification={verification} onGuardAlert={setGuardAlert} />
+          <Button variant="outline" onClick={() => setTab('verification')}>
+            <ShieldCheck className="h-4 w-4 text-amber-400" />
+            {tr('مركز التوثيق', 'Verification')}
+          </Button>
+          <Link to="/rules">
+            <Button variant="outline">⚖️ {tr('القوانين', 'Rules')}</Button>
+          </Link>
         </div>
       </PageHeader>
-      <p className="flex items-center gap-1.5 rounded-2xl bg-accent px-4 py-2 text-xs text-muted"><FlaskConical className="h-3.5 w-3.5" />{tr('النسخة الثابتة المجانية: المجتمع بيتحفظ على جهازك بس (localStorage + IndexedDB)، ومش هيتزامن مع الموقع لما يرجع. الأعضاء المكتوب جنبهم «عضو تجريبي» محتوى تجريبي، والوكلاء بوتات ذكية واضحة.', 'Free static edition: the community is stored on this device only and will not sync with the site later. Members marked “Demo member” are sample content; agents are clearly marked AI bots.')}</p>
 
-      <div className="flex flex-wrap gap-1 rounded-full bg-accent p-1 text-sm" role="tablist">
-        {([['feed', tr('المنشورات', 'Feed')], ['groups', tr('الجروبات', 'Groups')], ['leaderboard', tr('الترتيب', 'Leaderboard')], ['members', tr('الأعضاء', 'Members')]] as [Tab, string][]).map(([id, label]) => (
-          <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)} className={`rounded-full px-4 py-1.5 font-semibold ${tab === id ? 'bg-card shadow' : 'text-muted'}`}>{label}</button>
+      <GuardFeedbackBanner alert={guardAlert} onDismiss={() => setGuardAlert(null)} />
+
+      {/* 1. «ستوري الصفقات» Top Story Rings Bar */}
+      <StoriesBar
+        stories={stories}
+        liveDeals={effectiveDeals}
+        tier={tier}
+        signedIn={Boolean(user)}
+        onStoryCreated={(st) => setStories((prev) => [st, ...prev])}
+        onStoryReacted={(storyId, reactions) =>
+          setStories((prev) => prev.map((s) => (s.id === storyId ? { ...s, reactions } : s)))
+        }
+        onGuardAlert={setGuardAlert}
+        onOpenRoadmap={() => setRoadmapOpen(true)}
+      />
+
+      {/* 2. Progressive Unlocks & Hunter Tiers Strip */}
+      <TierStrip tier={tier} onOpen={() => setRoadmapOpen(true)} />
+      <TierRoadmapModal
+        open={roadmapOpen}
+        onClose={() => setRoadmapOpen(false)}
+        tier={tier}
+        ladder={tierLadder}
+      />
+
+      {/* Main Community Navigation Tabs */}
+      <div className="flex flex-wrap gap-1 rounded-full bg-accent p-1 text-xs sm:text-sm" role="tablist">
+        {([
+          ['feed', tr('📸 فيد المجتمع', 'Visual Feed')],
+          ['channels', tr('📡 قنوات وغرف الصفقات', 'Deal Channels')],
+          ['rewards', tr('🎁 المكافآت والتعاون', 'Rewards & Lab')],
+          ['verification', tr('👑 مركز التوثيق', 'Verification')],
+          ['governance', tr('🛡️ الباسبور والشكاوى', 'Governance & Reports')],
+          ['leaderboard', tr('🏆 الترتيب', 'Leaderboard')],
+          ['members', tr('👥 الأعضاء', 'Members')],
+        ] as [Tab, string][]).map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            aria-selected={tab === id}
+            onClick={() => setTab(id)}
+            className={`rounded-full px-3.5 py-1.5 font-bold transition ${
+              tab === id ? 'bg-card text-foreground shadow-sm' : 'text-muted hover:text-foreground'
+            }`}
+          >
+            {label}
+          </button>
         ))}
       </div>
 
       {tab === 'feed' ? (
-        <div className="grid gap-6 lg:grid-cols-[240px_1fr_280px] [&>*]:min-w-0">
-          <aside className="space-y-1">
-            <button type="button" onClick={() => setGroup('all')} className={`w-full rounded-2xl px-3 py-2 text-start text-sm font-semibold ${group === 'all' ? 'bg-primary/15 text-primary' : 'hover:bg-accent'}`}>🌐 {tr('كل الجروبات', 'All groups')}</button>
-            {state.groups.map((g) => (
-              <button key={g.id} type="button" onClick={() => setGroup(g.id)} className={`flex w-full items-center gap-2 rounded-2xl px-3 py-2 text-start text-sm ${group === g.id ? 'bg-primary/15 font-semibold text-primary' : 'hover:bg-accent'}`}>
-                <span className="grid h-7 w-7 place-items-center rounded-lg text-base" style={{ background: `${g.color}22` }}>{g.emoji}</span>
-                <span className="flex-1">{locale === 'ar' ? g.name : g.nameEn}</span>
-                <span className="num text-[11px] text-muted">{state.posts.filter((p) => p.groupId === g.id).length}</span>
-              </button>
-            ))}
-          </aside>
-          <div className="space-y-4">
-            <Card>
-              <div className="flex items-center gap-3">
-                <MemberAvatar m={me ?? undefined} size={40} />
-                <p className="text-sm text-muted">{me ? tr(`بتنشر في: ${group === 'all' ? 'العام' : state.groups.find((g) => g.id === group)?.name}`, 'Posting to the selected group') : tr('سجّل دخول علشان تنشر', 'Sign in to post')}</p>
-              </div>
-              <div className="mt-3"><Composer placeholder={tr('اكتب سؤال أو عرض لقيته أو تجربة… (الوكلاء بيردوا على الأسئلة)', 'Ask, share a deal or an experience… (agents answer questions)')} onSubmit={publish} /></div>
-            </Card>
-            <div className="flex flex-wrap items-center gap-2">
-              <label className="flex flex-1 items-center gap-2 rounded-full border border-border bg-card px-3"><Search className="h-4 w-4 text-muted" /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder={tr('دوّر في المنشورات', 'Search posts')} className="h-9 flex-1 bg-transparent text-sm outline-none" /></label>
-              <select aria-label={tr('ترتيب المنشورات', 'Sort posts')} value={sort} onChange={(e) => setSort(e.target.value as 'new')} className="h-9 rounded-full border border-border bg-card px-3 text-sm"><option value="hot">{tr('الأكثر تفاعل 🔥', 'Hot 🔥')}</option><option value="new">{tr('الأحدث', 'Newest')}</option></select>
-            </div>
-            {posts.map((p, i) => <PostCard key={p.id} postId={p.id} state={state} products={products} me={me ?? null} index={i} />)}
-            {posts.length === 0 ? <p className="py-10 text-center text-muted">{tr('مفيش منشورات هنا لسه', 'No posts yet')}</p> : null}
-          </div>
-          <aside className="space-y-4">
-            {me ? <MyRankCard m={me} /> : null}
-            <MiniLeaderboard state={state} />
-          </aside>
-        </div>
+        <DealFeed
+          liveDeals={effectiveDeals}
+          tier={tier}
+          verification={verification}
+          signedIn={Boolean(user)}
+          onGuardAlert={setGuardAlert}
+          onOpenRoadmap={() => setRoadmapOpen(true)}
+          onQuickReport={setComplaintDraft}
+        />
       ) : null}
 
-      {tab === 'groups' ? (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {state.groups.map((g, i) => {
-            const joined = me ? g.members.includes(me.id) : false;
-            const host = agentById(g.host ?? '');
-            return (
-              <Reveal key={g.id} delay={i * 50}>
-                <Card className="h-full">
-                  <div className="flex items-center gap-3"><span className="grid h-12 w-12 place-items-center rounded-2xl text-2xl" style={{ background: `${g.color}26` }}>{g.emoji}</span><div><p className="font-bold">{locale === 'ar' ? g.name : g.nameEn}</p><p className="text-xs text-muted">{g.members.length} {tr('عضو', 'members')} · {state.posts.filter((p) => p.groupId === g.id).length} {tr('منشور', 'posts')}</p></div></div>
-                  <p className="mt-2 text-sm text-muted">{g.desc}</p>
-                  {host ? <p className="mt-2 text-xs">{tr('المشرف:', 'Host:')} <Link to="/agents/$id" params={{ id: host.id }} className="font-semibold text-primary">{host.name} 🤖</Link></p> : null}
-                  <div className="mt-3 flex gap-2">
-                    <Button size="sm" variant={joined ? 'outline' : 'default'} onClick={() => { if (!user) return toast(tr('سجّل دخول الأول', 'Sign in first'), 'error'); const s = readCommunity(); if (!s) return; const m = ensureMember(s, user); const gg = s.groups.find((x) => x.id === g.id); if (!gg) return; gg.members = joined ? gg.members.filter((x) => x !== m.id) : [...gg.members, m.id]; writeCommunity(s); }}>{joined ? tr('خروج', 'Leave') : tr('انضم', 'Join')}</Button>
-                    <Button size="sm" variant="ghost" onClick={() => { setGroup(g.id); setTab('feed'); }}>{tr('افتح', 'Open')}</Button>
-                  </div>
-                </Card>
-              </Reveal>
-            );
-          })}
-        </div>
+      {tab === 'channels' ? (
+        <ChannelsView
+          channels={channels}
+          liveDeals={effectiveDeals}
+          tier={tier}
+          verification={verification}
+          signedIn={Boolean(user)}
+          onChannelsChange={setChannels}
+          onGuardAlert={setGuardAlert}
+          onOpenRoadmap={() => setRoadmapOpen(true)}
+          onQuickReport={setComplaintDraft}
+        />
       ) : null}
+
+      {tab === 'rewards' ? (
+        <RewardsCollabHub
+          signedIn={Boolean(user)}
+          verification={verification}
+          onGuardAlert={setGuardAlert}
+        />
+      ) : null}
+
+      {tab === 'verification' ? (
+        <VerificationCenter
+          catalog={verifCatalog}
+          summary={verification}
+          signedIn={Boolean(user)}
+          userName={user?.name}
+          onUpdated={setVerification}
+          onGuardAlert={setGuardAlert}
+        />
+      ) : null}
+
+      {tab === 'governance' ? (
+        <GovernancePassportView
+          signedIn={Boolean(user)}
+          userName={user?.name}
+          onGuardAlert={setGuardAlert}
+        />
+      ) : null}
+
+      <QuickComplaintModal
+        draft={complaintDraft}
+        onClose={() => setComplaintDraft(null)}
+        onGuardAlert={setGuardAlert}
+      />
 
       {tab === 'leaderboard' ? <Leaderboard state={state} /> : null}
       {tab === 'members' ? <Members state={state} /> : null}

@@ -4,6 +4,7 @@ import { agentReply, agents, agentById, aiBudgetLeft, allRules, escalation } fro
 import * as auth from './auth';
 import type { Authed } from './auth';
 import * as C from './community';
+import { registerCommunityV2 } from './community-v2';
 import * as pay from './payments';
 import { categoryPass, revertCategoryFixes } from './catalog/catfix';
 import { loadSnapshot, maybeRebuildSnapshot, searchSnapshot, storeSnapshot } from './snapshot';
@@ -117,6 +118,7 @@ registerTrust(on, { need, needAdmin, body, auth: auth.authenticate });
 registerOrg(on as never, { needAdmin: needAdmin as never, body: body as never }); // «🤖 فريق الذكاء الاصطناعي» (src/org)
 registerAgentRoom(on as never, { needAdmin: needAdmin as never }); // غرفة مستقلة للوكلاء بدعوات وقبول صريح
 registerFeatures30(on, { need, body });
+registerCommunityV2(on, { need, needAdmin, body, auth: auth.authenticate });
 registerLive(on as never); // ⚡ عروض لايف (src/live)
 registerHubLive(on as never, needAdmin as never); // 🖥️ Hub live sync socket + early-live head-start setting
 
