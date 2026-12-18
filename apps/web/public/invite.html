@@ -101,7 +101,7 @@ body{min-height:100svh;display:grid;place-items:center;overflow-x:hidden;overflo
 .ready .enter{opacity:1;pointer-events:auto;transform:scale(1);animation:pulse 2.4s ease-in-out 1s infinite}
 @keyframes pulse{50%{box-shadow:0 0 0 10px rgba(255,241,196,.08),0 0 60px rgba(246,196,83,.85)}}
 .silent .scene,.silent .hint,.silent .cta{display:none!important}
-.sv[hidden]{display:none}
+.sv[hidden],.enter[hidden]{display:none}
 @media (max-width:500px){.sv .beam{filter:blur(10px)}}
 
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}.dust{display:none}}
