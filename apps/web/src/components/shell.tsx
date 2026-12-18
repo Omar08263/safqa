@@ -238,7 +238,7 @@ export function Shell({ children }: { children: ReactNode }) {
           <Link to="/privacy" className="hover:text-foreground">{tr('الخصوصية داخل الموقع', 'In-app privacy')}</Link>
           <a href="/terms.html" className="hover:text-foreground">{tr('الشروط والأحكام', 'Terms of Service')}</a>
           <Link to="/terms" className="hover:text-foreground">{tr('قواعد المجتمع', 'Community rules')}</Link>
-          <Link to="/live" className="hover:text-foreground">{tr('المجتمع المباشر', 'Live community')}</Link>
+          <Link to="/community" className="hover:text-foreground">{tr('مجتمع صفقة', 'Safqa community')}</Link>
           <Link to="/pay" className="hover:text-foreground">{tr('الباقات والدفع', 'Plans & payment')}</Link>
           <Link to="/status" className="hover:text-foreground">{tr('🟢 حالة الأنظمة', '🟢 Status')}</Link>
           <Link to="/roadmap" className="hover:text-foreground">{tr('خارطة صفقة', 'Roadmap')}</Link>

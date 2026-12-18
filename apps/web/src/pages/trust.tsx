@@ -341,7 +341,7 @@ export function UploadPage() {
                   <p className="font-bold">{res.status === 'published' ? tr('✅ اتنشر!', 'Published!') : res.status === 'held' ? tr('⏳ مستني مراجعة إنسان', 'Held for review') : tr('⛔ اترفض', 'Rejected')}</p>
                   <p className="mt-1 break-words text-sm">{res.reason}</p>
                   {res.strike ? <p className="mt-2 text-sm font-semibold">{res.strike.messageAr}</p> : null}
-                  {res.status === 'published' ? <Link to="/live" className="btn-secondary mt-3 inline-flex">{tr('شوفه في المجتمع', 'See it')}</Link> : null}
+                  {res.status === 'published' ? <Link to="/community" className="btn-secondary mt-3 inline-flex">{tr('شوفه في المجتمع', 'See it')}</Link> : null}
                   {res.status === 'rejected' ? <Button variant="outline" className="mt-3" onClick={() => setAppeal({ id: res.id })}>{tr('قدّم تظلم', 'Appeal')}</Button> : null}
                 </div>
               ) : null}

@@ -91,10 +91,65 @@ function Shell({ children, cls = '', overlay }: { children: ReactNode; cls?: str
 
 const TIMER_HIDDEN_KEY = 'safqa.timer.hidden';
 
+/**
+ * Dock the invite countdown just BELOW the site header (and any promo bar above it)
+ * instead of at the very top of the viewport, where it used to cover the yellow promo
+ * bar and the «صفقة» header logo / «دخول» button on phones.
+ * Publishes --gt-timer-top on <html>; gate.css falls back to a safe offset.
+ */
+function useTimerDock() {
+  useEffect(() => {
+    const root = document.documentElement;
+    let raf = 0;
+    const measure = () => {
+      raf = 0;
+      let bottom = 0;
+      const header = document.querySelector<HTMLElement>('header.ds-brand');
+      if (header) {
+        const r = header.getBoundingClientRect();
+        if (r.height > 0 && r.bottom > 0) bottom = Math.max(bottom, r.bottom);
+      }
+      // Any other bar pinned to the very top (promo / offline banners) that ends below the header.
+      for (const el of Array.from(document.body.querySelectorAll<HTMLElement>('[role="status"], [role="alert"]'))) {
+        const cs = getComputedStyle(el);
+        if (cs.position !== 'fixed' && cs.position !== 'sticky') continue;
+        const r = el.getBoundingClientRect();
+        if (r.height > 0 && r.height < 160 && r.top <= bottom + 1 && r.bottom > bottom && r.top < 200) bottom = r.bottom;
+      }
+      const top = bottom > 0 ? Math.round(bottom + 8) : 10;
+      root.style.setProperty('--gt-timer-top', `${top}px`);
+    };
+    const schedule = () => { if (!raf) raf = requestAnimationFrame(measure); };
+    measure();
+    window.addEventListener('scroll', schedule, { passive: true, capture: true });
+    window.addEventListener('resize', schedule);
+    window.visualViewport?.addEventListener('resize', schedule);
+    const mo = new MutationObserver(schedule);
+    mo.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style', 'hidden'] });
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(schedule) : null;
+    const header = document.querySelector('header.ds-brand');
+    if (header && ro) ro.observe(header);
+    // Late-loading header (lazy route) / fonts.
+    const t1 = window.setTimeout(schedule, 300);
+    const t2 = window.setTimeout(schedule, 1500);
+    return () => {
+      window.removeEventListener('scroll', schedule, { capture: true } as EventListenerOptions);
+      window.removeEventListener('resize', schedule);
+      window.visualViewport?.removeEventListener('resize', schedule);
+      mo.disconnect();
+      ro?.disconnect();
+      if (raf) cancelAnimationFrame(raf);
+      clearTimeout(t1); clearTimeout(t2);
+      root.style.removeProperty('--gt-timer-top');
+    };
+  }, []);
+}
+
 function SessionTimer({ exp, now }: { exp: number; now: number }) {
   const [hidden, setHidden] = useState(() => {
     try { return sessionStorage.getItem(TIMER_HIDDEN_KEY) === '1'; } catch { return false; }
   });
+  useTimerDock();
   const left = exp - now;
   const leftSec = Math.ceil(left / 1000);
   const lastTickRef = useRef(0);

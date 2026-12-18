@@ -21,7 +21,7 @@ export const primaryNav: NavItem[] = [
   { to: '/hot', ar: 'السخن 🔥', en: 'Hot', icon: Flame, key: 'y' },
   { to: '/coupons', ar: 'كوبونات', en: 'Coupons', icon: Tag, key: 'k' },
   { to: '/compare', ar: 'مقارنة', en: 'Compare', icon: GitCompare, key: 'c' },
-  { to: '/live', ar: 'المجتمع', en: 'Community', icon: Users, key: 'u' },
+  { to: '/community', ar: 'المجتمع', en: 'Community', icon: Users, key: 'u' },
   { to: '/plans', ar: 'الباقات', en: 'Plans', icon: Crown, key: 'v' },
 ];
 
@@ -30,7 +30,7 @@ export const bottomNav: NavItem[] = [
   { to: '/', ar: 'الرئيسية', en: 'Home', icon: Home },
   { to: '/search', ar: 'بحث', en: 'Search', icon: Search },
   { to: '/hot', ar: 'السخن', en: 'Hot', icon: Flame },
-  { to: '/live', ar: 'المجتمع', en: 'Community', icon: Users },
+  { to: '/community', ar: 'المجتمع', en: 'Community', icon: Users },
 ];
 
 export const allNav: NavItem[] = [

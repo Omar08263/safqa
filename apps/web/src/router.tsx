@@ -33,7 +33,6 @@ const AboutPage = lz(() => import('./pages/help'), 'AboutPage');
 const PlansPage = lz(() => import('./pages/plans'), 'PlansPage');
 const ChannelsPage = lz(() => import('./pages/channels'), 'ChannelsPage');
 const PayPage = lz(() => import('./pages/pay'), 'PayPage');
-const LivePage = lz(() => import('./pages/live'), 'LivePage');
 const CommunityPage = lz(() => import('./pages/community'), 'CommunityPage');
 const StatusPage = lz(() => import('./v6/status'), 'StatusPage');
 const RoadmapPage = lz(() => import('./pages/roadmap'), 'RoadmapPage');
@@ -249,7 +248,7 @@ const chatRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/chat',
   validateSearch: (s: Record<string, unknown>): { dm?: string } => ({ dm: str(s.dm) }),
-  // One community: the old in-browser chat now lives on the server-backed #/live.
+  // One community: the old in-browser chat now lives in Community v2 (#/community).
   component: () => <ToLive tab="chat" />,
 });
 const memberRoute = createRoute({
@@ -313,7 +312,8 @@ const extraRoutes = [
   simple('/channels', () => <ChannelsPage />),
   simple('/pay', () => <PayPage />),
   simple('/auth/callback', () => <AuthCallback />),
-  simple('/live', () => <LivePage />),
+  // Old «المجتمع المباشر» links/bookmarks at /live now open Community v2 at /community.
+  simple('/live', () => <LiveToCommunity />),
   simple('/status', () => <StatusPage />),
   simple('/roadmap', () => <RoadmapPage />),
   simple('/systems', () => <SystemsPage />),
@@ -350,11 +350,20 @@ const routeTree = rootRoute.addChildren([
   ...extraRoutes,
 ]);
 
-/** /community, /chat and /u/:id all open the single server-synced community at /live. */
+/** Old /live → Community v2 (/community), rendering it immediately while the URL is replaced. */
+function LiveToCommunity() {
+  const navigate = useNavigate();
+  useEffect(() => {
+    void navigate({ to: '/community', replace: true });
+  }, [navigate]);
+  return <CommunityPage />;
+}
+
+/** /chat opens the single community (Community v2 at /community). */
 function ToLive({ tab }: { tab: 'chat' | 'feed' }) {
   const navigate = useNavigate();
   useEffect(() => {
-    void navigate({ to: '/live', search: { tab } as never, replace: true });
+    void navigate({ to: '/community', search: { tab } as never, replace: true });
   }, [navigate, tab]);
   return null;
 }

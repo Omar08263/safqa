@@ -43,13 +43,13 @@
 .gt-wel h1{font-size:1.75rem}
 .gt-wel .gt-card{animation:gt-in .55s cubic-bezier(.2,.8,.2,1) both}
 /* Temporary-session countdown: lightweight fixed pill (no backdrop-filter jank). */
-.gt-timer{position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:2147482000;display:flex;align-items:center;gap:6px;padding:5px 10px;border-radius:999px;background:rgba(12,11,8,.94);border:1px solid rgba(230,186,86,.45);box-shadow:0 8px 24px rgba(0,0,0,.5);color:#f4ead2;font-family:'IBM Plex Sans Arabic',system-ui,sans-serif;font-size:.82rem;font-weight:600;direction:rtl;white-space:nowrap}
+.gt-timer{position:fixed;top:var(--gt-timer-top,calc(env(safe-area-inset-top, 0px) + 72px));left:50%;transform:translateX(-50%);z-index:2147482000;display:flex;align-items:center;gap:6px;padding:5px 10px;border-radius:999px;background:rgba(12,11,8,.94);border:1px solid rgba(230,186,86,.45);box-shadow:0 8px 24px rgba(0,0,0,.5);color:#f4ead2;font-family:'IBM Plex Sans Arabic',system-ui,sans-serif;font-size:.82rem;font-weight:600;direction:rtl;white-space:nowrap}
 .gt-timer-num{color:#ff6b5e;font-variant-numeric:tabular-nums;font-weight:800;letter-spacing:.06em;font-size:.95rem}
 .gt-timer-dot{width:8px;height:8px;border-radius:50%;background:#ff6b5e}
 .gt-timer-x{appearance:none;background:none;border:0;color:#cdbf9c;font:inherit;font-size:.8rem;line-height:1;cursor:pointer;padding:2px 5px;border-radius:6px;opacity:.75;transition:opacity .2s}
 .gt-timer-x:hover{opacity:1;background:rgba(255,255,255,.08)}
 .gt-timer-x:focus-visible{outline:2px solid rgba(245,217,138,.7);outline-offset:1px}
-.gt-timer-mini{position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:2147482000;appearance:none;padding:5px 10px;border-radius:999px;background:rgba(12,11,8,.94);border:1px solid rgba(230,186,86,.45);box-shadow:0 8px 24px rgba(0,0,0,.5);color:#f4ead2;font-size:.85rem;line-height:1;cursor:pointer}
+.gt-timer-mini{position:fixed;top:var(--gt-timer-top,calc(env(safe-area-inset-top, 0px) + 72px));left:50%;transform:translateX(-50%);z-index:2147482000;appearance:none;padding:5px 10px;border-radius:999px;background:rgba(12,11,8,.94);border:1px solid rgba(230,186,86,.45);box-shadow:0 8px 24px rgba(0,0,0,.5);color:#f4ead2;font-size:.85rem;line-height:1;cursor:pointer}
 .gt-timer-mini:focus-visible{outline:2px solid rgba(245,217,138,.7);outline-offset:1px}
 .gt-timer.soon{border-color:#ff6b5e;animation:gt-blink 1s ease-in-out infinite}
 .gt-timer.soon .gt-timer-dot{animation:gt-blink 1s ease-in-out infinite}

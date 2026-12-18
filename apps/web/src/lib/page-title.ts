@@ -8,7 +8,7 @@ const T: Record<string, [string, string]> = {
   '/compare': ['مقارنة المنتجات', 'Compare products'],
   '/toolbox': ['صندوق الأدوات', 'Toolbox'],
   '/smart': ['الذكاء والإشعارات', 'Smart alerts'],
-  '/live': ['مباشر', 'Live'],
+  '/live': ['مجتمع صفقة', 'Community'],
   '/plans': ['الباقات', 'Plans'],
   '/pay': ['الدفع', 'Payment'],
   '/app': ['التطبيق', 'The app'],
