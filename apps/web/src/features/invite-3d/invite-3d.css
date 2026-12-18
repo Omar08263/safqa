@@ -1,0 +1,789 @@
+/* Ultra-Luxury 3D Named Invite Experience (/invite/:code) */
+/* Engineered for 60fps mobile & tablet rendering, zero horizontal overflow at 360x800 and 768x1024 */
+
+.inv3d-root {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  width: 100%;
+  min-height: 100dvh;
+  overflow-x: hidden;
+  overflow-y: auto;
+  color: #f8f1e0;
+  font-family: 'IBM Plex Sans Arabic', 'Cairo', system-ui, -apple-system, sans-serif;
+  display: flex;
+  flex-direction: column;
+  isolation: isolate;
+  -webkit-font-smoothing: antialiased;
+}
+
+.inv3d-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 0;
+  pointer-events: none;
+  display: block;
+}
+
+.inv3d-vignette {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 85% 70% at 50% 45%, transparent 32%, rgba(0, 0, 0, 0.56) 100%);
+}
+
+.inv3d-portal-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(circle at 50% 50%, #fffaf0 0%, var(--inv-accent, #f0c45c) 45%, transparent 82%);
+  transition: opacity 0.6s ease;
+}
+
+.inv3d-root.phase-opening .inv3d-portal-veil {
+  animation: inv3dPortalFlash 1.25s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* Top Prestige Bar */
+.inv3d-topbar {
+  position: relative;
+  z-index: 10;
+  width: 100%;
+  max-width: 760px;
+  margin: 0 auto;
+  padding: max(12px, env(safe-area-inset-top)) 14px 6px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  transition: opacity 0.45s ease, transform 0.45s ease;
+}
+
+.inv3d-root.phase-opening .inv3d-topbar {
+  opacity: 0;
+  transform: translateY(-14px);
+}
+
+.inv3d-scene-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(10, 10, 14, 0.52);
+  border: 1px solid var(--inv-border, rgba(240, 196, 92, 0.34));
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--inv-accent-2, #fff0bc);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+  max-width: 62%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.inv3d-scene-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--inv-accent, #f0c45c);
+  box-shadow: 0 0 10px var(--inv-accent, #f0c45c);
+  flex-shrink: 0;
+}
+
+.inv3d-scene-switch {
+  appearance: none;
+  border: 1px solid var(--inv-border, rgba(240, 196, 92, 0.34));
+  background: rgba(14, 14, 18, 0.55);
+  color: var(--inv-accent-2, #fff0bc);
+  padding: 6px 12px;
+  border-radius: 999px;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  transition: transform 0.2s ease, border-color 0.2s ease, background 0.2s ease;
+  white-space: nowrap;
+}
+
+.inv3d-scene-switch:hover:not(:disabled) {
+  transform: translateY(-1px);
+  border-color: var(--inv-accent, #f0c45c);
+  background: rgba(24, 22, 28, 0.72);
+}
+
+.inv3d-scene-switch:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+/* Main Stage & 3D Perspective Container */
+.inv3d-main {
+  position: relative;
+  z-index: 5;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 14px max(18px, env(safe-area-inset-bottom));
+  perspective: 1200px;
+}
+
+.inv3d-stage {
+  width: 100%;
+  max-width: 470px;
+  transform-style: preserve-3d;
+  transform: rotateX(var(--inv-rx, 0deg)) rotateY(var(--inv-ry, 0deg));
+  transition: transform 0.14s ease-out;
+  will-change: transform;
+}
+
+.inv3d-root.is-switching .inv3d-stage {
+  animation: inv3dThemePulse 0.38s ease;
+}
+
+.inv3d-root.phase-opening .inv3d-card {
+  animation: inv3dCardAscend 1.2s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* Luxury 3D Beveled Card */
+.inv3d-card {
+  position: relative;
+  width: 100%;
+  border-radius: 28px;
+  padding: 20px 20px 18px;
+  background:
+    linear-gradient(155deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0.01) 36%, transparent 100%),
+    var(--inv-card-bg, rgba(18, 14, 8, 0.72));
+  border: 1.5px solid var(--inv-border, rgba(240, 196, 92, 0.34));
+  box-shadow:
+    0 28px 70px rgba(0, 0, 0, 0.68),
+    0 0 48px var(--inv-glow, rgba(240, 196, 92, 0.25)),
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.5);
+  backdrop-filter: blur(18px) saturate(1.3);
+  -webkit-backdrop-filter: blur(18px) saturate(1.3);
+  text-align: center;
+  transform-style: preserve-3d;
+  overflow: hidden;
+}
+
+.inv3d-card-glare {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(
+    circle at var(--inv-glare-x, 50%) var(--inv-glare-y, 30%),
+    rgba(255, 255, 255, 0.14) 0%,
+    transparent 55%
+  );
+  mix-blend-mode: screen;
+}
+
+/* Gilded Corner Filigree Accents */
+.inv3d-corner {
+  position: absolute;
+  width: 22px;
+  height: 22px;
+  pointer-events: none;
+  border-color: var(--inv-accent, #f0c45c);
+  opacity: 0.72;
+}
+.inv3d-corner.c-tl { top: 10px; left: 10px; border-top: 2px solid; border-left: 2px solid; border-top-left-radius: 10px; }
+.inv3d-corner.c-tr { top: 10px; right: 10px; border-top: 2px solid; border-right: 2px solid; border-top-right-radius: 10px; }
+.inv3d-corner.c-bl { bottom: 10px; left: 10px; border-bottom: 2px solid; border-left: 2px solid; border-bottom-left-radius: 10px; }
+.inv3d-corner.c-br { bottom: 10px; right: 10px; border-bottom: 2px solid; border-right: 2px solid; border-bottom-right-radius: 10px; }
+
+/* =========================================================
+   LEGENDARY MULTI-LAYERED 3D SAFQA METALLIC CREST
+   ========================================================= */
+.inv3d-emblem-wrap {
+  display: flex;
+  justify-content: center;
+  margin: 2px auto 12px;
+  transform: translateZ(26px);
+  transform-style: preserve-3d;
+}
+
+.inv3d-crest {
+  position: relative;
+  width: 126px;
+  height: 126px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  transform-style: preserve-3d;
+  transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+  outline: none;
+}
+
+.inv3d-crest:hover {
+  transform: scale(1.06) translateZ(10px);
+}
+
+.inv3d-crest:focus-visible {
+  box-shadow: 0 0 0 3px var(--inv-accent, #f0c45c);
+  border-radius: 50%;
+}
+
+.inv3d-crest.is-ignited {
+  animation: inv3dCrestIgnite 1.15s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.inv3d-crest-aura {
+  position: absolute;
+  inset: -16px;
+  border-radius: 50%;
+  background: radial-gradient(circle, var(--inv-aura, rgba(246, 206, 102, 0.55)) 0%, transparent 68%);
+  filter: blur(10px);
+  transform: translateZ(-24px);
+  animation: inv3dAuraPulse 3.6s ease-in-out infinite;
+}
+
+.inv3d-crest-ring-outer {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 2px dashed var(--inv-accent, #f0c45c);
+  box-shadow:
+    0 0 22px var(--inv-glow, rgba(240, 196, 92, 0.4)),
+    inset 0 0 18px var(--inv-glow, rgba(240, 196, 92, 0.25));
+  transform: translateZ(-8px);
+  animation: inv3dSpinSlow 18s linear infinite;
+}
+
+.inv3d-crest.is-ignited .inv3d-crest-ring-outer {
+  animation: inv3dSpinSlow 0.9s linear infinite;
+}
+
+.inv3d-crest-gem {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  background: var(--inv-accent-2, #fff0bc);
+  box-shadow: 0 0 10px var(--inv-accent, #f0c45c);
+  transform: rotate(45deg);
+}
+.inv3d-crest-gem.g-n { top: -5px; left: calc(50% - 4px); }
+.inv3d-crest-gem.g-s { bottom: -5px; left: calc(50% - 4px); }
+.inv3d-crest-gem.g-e { right: -5px; top: calc(50% - 4px); }
+.inv3d-crest-gem.g-w { left: -5px; top: calc(50% - 4px); }
+
+.inv3d-crest-orbit {
+  position: absolute;
+  inset: -6px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 255, 255, 0.24);
+  border-top-color: var(--inv-accent-2, #fff0bc);
+  border-right-color: var(--inv-accent, #f0c45c);
+  transform-style: preserve-3d;
+}
+
+.inv3d-crest-orbit.orbit-a {
+  animation: inv3dOrbitA 6.5s linear infinite;
+}
+
+.inv3d-crest-orbit.orbit-b {
+  inset: -10px;
+  border-color: rgba(255, 255, 255, 0.14);
+  border-bottom-color: var(--inv-accent, #f0c45c);
+  animation: inv3dOrbitB 8.5s linear infinite reverse;
+}
+
+.inv3d-crest.is-ignited .inv3d-crest-orbit {
+  animation-duration: 0.7s;
+}
+
+.inv3d-comet {
+  position: absolute;
+  top: -3px;
+  left: 50%;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 0 12px 3px var(--inv-accent, #f0c45c);
+}
+
+/* 3D Extruded Metallic Rim Stack */
+.inv3d-crest-rim {
+  position: absolute;
+  width: 96px;
+  height: 96px;
+  border-radius: 50%;
+  background: linear-gradient(145deg, var(--inv-accent-2, #fff0bc), var(--inv-accent, #f0c45c), #5a3c0c);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.55);
+}
+.inv3d-crest-rim.rim-1 { transform: translateZ(4px); }
+.inv3d-crest-rim.rim-2 { transform: translateZ(9px); }
+.inv3d-crest-rim.rim-3 { transform: translateZ(14px); }
+
+/* Embossed Metallic Core + Holographic Foil Sweep */
+.inv3d-crest-core {
+  position: relative;
+  width: 92px;
+  height: 92px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background:
+    radial-gradient(circle at 30% 25%, rgba(255, 255, 255, 0.25) 0%, transparent 50%),
+    linear-gradient(145deg, #21180b 0%, #0d0a06 58%, #261b0a 100%);
+  border: 2px solid var(--inv-accent-2, #fff0bc);
+  box-shadow:
+    inset 0 0 18px var(--inv-glow, rgba(240, 196, 92, 0.45)),
+    0 10px 26px rgba(0, 0, 0, 0.65);
+  transform: translateZ(20px);
+  overflow: hidden;
+}
+
+.inv3d-crest-mark {
+  width: 68px;
+  height: 68px;
+  object-fit: contain;
+  filter: drop-shadow(0 4px 12px var(--inv-aura, rgba(246, 206, 102, 0.65)));
+  position: relative;
+  z-index: 2;
+}
+
+.inv3d-crest-shimmer {
+  position: absolute;
+  inset: -40%;
+  z-index: 3;
+  background: linear-gradient(
+    115deg,
+    transparent 34%,
+    rgba(255, 255, 255, 0.55) 48%,
+    rgba(255, 240, 190, 0.25) 54%,
+    transparent 68%
+  );
+  animation: inv3dFoilSweep 3.8s ease-in-out infinite;
+}
+
+.inv3d-crest-crown {
+  position: absolute;
+  bottom: -6px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, var(--inv-cta-from, #f6d374), var(--inv-cta-to, #b47818));
+  color: var(--inv-cta-text, #140d03);
+  font-size: 12px;
+  line-height: 1.3;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.55);
+  transform: translateZ(34px);
+}
+
+/* Typography */
+.inv3d-kicker {
+  display: inline-block;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--inv-accent, #f0c45c);
+  text-transform: uppercase;
+  margin-bottom: 4px;
+}
+
+.inv3d-guest-name {
+  margin: 0 0 6px;
+  font-size: clamp(28px, 7.2vw, 40px);
+  font-weight: 800;
+  line-height: 1.18;
+  background: linear-gradient(180deg, #ffffff 0%, var(--inv-accent-2, #fff0bc) 48%, var(--inv-accent, #f0c45c) 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 4px 16px var(--inv-glow, rgba(240, 196, 92, 0.42)));
+}
+
+.inv3d-welcome-quote {
+  margin: 0 0 10px;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.5;
+  color: #f8efd9;
+}
+
+.inv3d-explain {
+  margin: 0 0 12px;
+  font-size: 13px;
+  line-height: 1.55;
+  color: rgba(248, 241, 224, 0.82);
+}
+
+/* 3 Luxury Glass Value Pills */
+.inv3d-pills {
+  list-style: none;
+  margin: 0 0 14px;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 7px;
+}
+
+.inv3d-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 10px;
+  border-radius: 999px;
+  background: var(--inv-pill-bg, rgba(240, 196, 92, 0.11));
+  border: 1px solid var(--inv-border, rgba(240, 196, 92, 0.3));
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--inv-accent-2, #fff0bc);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+
+.inv3d-pill-icon {
+  font-size: 13px;
+  line-height: 1;
+}
+
+/* Engraved Metallic VIP Code Plaque */
+.inv3d-plaque {
+  margin: 0 0 15px;
+  padding: 11px 13px 10px;
+  border-radius: 16px;
+  background:
+    linear-gradient(135deg, rgba(255, 255, 255, 0.08) 0%, transparent 50%),
+    var(--inv-plaque-bg, rgba(34, 25, 11, 0.82));
+  border: 1px solid var(--inv-border, rgba(240, 196, 92, 0.36));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.18),
+    inset 0 -2px 8px rgba(0, 0, 0, 0.45);
+}
+
+.inv3d-plaque-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.inv3d-verified-seal {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--inv-accent, #f0c45c);
+}
+
+.inv3d-seal-check {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  display: inline-grid;
+  place-items: center;
+  font-size: 10px;
+  font-weight: 900;
+  background: var(--inv-accent, #f0c45c);
+  color: var(--inv-cta-text, #140d03);
+}
+
+.inv3d-copy-btn {
+  appearance: none;
+  border: 1px solid var(--inv-border, rgba(240, 196, 92, 0.35));
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--inv-accent-2, #fff0bc);
+  border-radius: 8px;
+  padding: 3px 9px;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.inv3d-plaque-code {
+  font-family: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+  font-size: clamp(14px, 4.1vw, 17px);
+  font-weight: 800;
+  letter-spacing: 0.09em;
+  color: var(--inv-accent-2, #fff0bc);
+  text-shadow: 0 2px 10px var(--inv-glow, rgba(240, 196, 92, 0.45));
+  word-break: break-all;
+}
+
+.inv3d-plaque-validity {
+  margin: 5px 0 0;
+  font-size: 11.5px;
+  color: rgba(248, 241, 224, 0.72);
+}
+
+/* Glowing 3D Gold CTA Button */
+.inv3d-cta {
+  position: relative;
+  width: 100%;
+  border: 0;
+  border-radius: 16px;
+  padding: 14px 18px;
+  font-family: inherit;
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--inv-cta-text, #140d03);
+  background: linear-gradient(
+    135deg,
+    var(--inv-cta-from, #f6d374) 0%,
+    var(--inv-cta-mid, #d99f33) 52%,
+    var(--inv-cta-to, #b47818) 100%
+  );
+  box-shadow:
+    0 12px 30px var(--inv-glow, rgba(240, 196, 92, 0.42)),
+    0 4px 0 rgba(0, 0, 0, 0.35),
+    inset 0 1px 0 rgba(255, 255, 255, 0.65);
+  cursor: pointer;
+  overflow: hidden;
+  transition: transform 0.2s ease, box-shadow 0.2s ease, filter 0.2s ease;
+}
+
+.inv3d-cta:hover:not(:disabled) {
+  transform: translateY(-2px);
+  filter: brightness(1.06);
+  box-shadow:
+    0 16px 38px var(--inv-glow, rgba(240, 196, 92, 0.55)),
+    0 5px 0 rgba(0, 0, 0, 0.35),
+    inset 0 1px 0 rgba(255, 255, 255, 0.75);
+}
+
+.inv3d-cta:active:not(:disabled) {
+  transform: translateY(1px) scale(0.985);
+}
+
+.inv3d-cta:disabled {
+  opacity: 0.75;
+  cursor: wait;
+}
+
+.inv3d-cta-shine {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    110deg,
+    transparent 20%,
+    rgba(255, 255, 255, 0.55) 48%,
+    transparent 74%
+  );
+  transform: translateX(-120%);
+  animation: inv3dCtaSweep 3.2s ease-in-out infinite;
+}
+
+.inv3d-cta-label {
+  position: relative;
+  z-index: 2;
+}
+
+.inv3d-tap-hint {
+  margin: 9px 0 0;
+  font-size: 11.5px;
+  color: rgba(248, 241, 224, 0.62);
+}
+
+/* Error & Loading States */
+.inv3d-error-title {
+  margin: 4px 0 8px;
+  font-size: 22px;
+  font-weight: 800;
+  color: var(--inv-accent-2, #fff0bc);
+}
+
+.inv3d-error-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.inv3d-ghost-btn {
+  width: 100%;
+  border-radius: 14px;
+  padding: 12px 16px;
+  border: 1px solid var(--inv-border, rgba(240, 196, 92, 0.35));
+  background: rgba(255, 255, 255, 0.06);
+  color: #f8f1e0;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.inv3d-loading-block {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0 12px;
+}
+
+.inv3d-shimmer-line {
+  height: 16px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0.18), rgba(255, 255, 255, 0.06));
+  background-size: 200% 100%;
+  animation: inv3dShimmer 1.4s infinite linear;
+}
+.inv3d-shimmer-line.w-lg { width: 58%; height: 28px; }
+.inv3d-shimmer-line.w-md { width: 78%; }
+
+/* Keyframes */
+@keyframes inv3dSpinSlow {
+  from { transform: translateZ(-8px) rotate(0deg); }
+  to { transform: translateZ(-8px) rotate(360deg); }
+}
+
+@keyframes inv3dOrbitA {
+  from { transform: rotateX(64deg) rotateY(22deg) rotateZ(0deg); }
+  to { transform: rotateX(64deg) rotateY(22deg) rotateZ(360deg); }
+}
+
+@keyframes inv3dOrbitB {
+  from { transform: rotateX(-58deg) rotateY(-32deg) rotateZ(0deg); }
+  to { transform: rotateX(-58deg) rotateY(-32deg) rotateZ(360deg); }
+}
+
+@keyframes inv3dAuraPulse {
+  0%, 100% { transform: translateZ(-24px) scale(0.95); opacity: 0.72; }
+  50% { transform: translateZ(-24px) scale(1.1); opacity: 1; }
+}
+
+@keyframes inv3dFoilSweep {
+  0%, 60% { transform: translateX(-125%) rotate(12deg); }
+  100% { transform: translateX(135%) rotate(12deg); }
+}
+
+@keyframes inv3dCtaSweep {
+  0%, 58% { transform: translateX(-125%); }
+  100% { transform: translateX(135%); }
+}
+
+@keyframes inv3dCrestIgnite {
+  0% { transform: scale(1) translateZ(20px) rotateY(0deg); }
+  45% { transform: scale(1.32) translateZ(90px) rotateY(180deg); filter: brightness(1.65); }
+  100% { transform: scale(2.1) translateZ(180px) rotateY(360deg); filter: brightness(2.4); opacity: 0; }
+}
+
+@keyframes inv3dCardAscend {
+  0% { transform: scale(1) translateZ(0); opacity: 1; }
+  55% { transform: scale(1.06) translateZ(60px); opacity: 0.92; }
+  100% { transform: scale(1.42) translateZ(240px); opacity: 0; }
+}
+
+@keyframes inv3dPortalFlash {
+  0% { opacity: 0; transform: scale(0.6); }
+  55% { opacity: 0.42; transform: scale(1.05); }
+  100% { opacity: 0.96; transform: scale(1.35); }
+}
+
+@keyframes inv3dThemePulse {
+  0% { transform: rotateX(var(--inv-rx, 0deg)) rotateY(var(--inv-ry, 0deg)) scale(0.97); }
+  50% { transform: rotateX(var(--inv-rx, 0deg)) rotateY(var(--inv-ry, 0deg)) scale(1.02); }
+  100% { transform: rotateX(var(--inv-rx, 0deg)) rotateY(var(--inv-ry, 0deg)) scale(1); }
+}
+
+@keyframes inv3dShimmer {
+  from { background-position: 200% 0; }
+  to { background-position: -200% 0; }
+}
+
+/* Compact phone tuning (360x800) */
+@media (max-width: 420px) {
+  .inv3d-card {
+    padding: 16px 15px 15px;
+    border-radius: 24px;
+  }
+  .inv3d-crest {
+    width: 112px;
+    height: 112px;
+  }
+  .inv3d-crest-rim {
+    width: 86px;
+    height: 86px;
+  }
+  .inv3d-crest-core {
+    width: 82px;
+    height: 82px;
+  }
+  .inv3d-crest-mark {
+    width: 60px;
+    height: 60px;
+  }
+  .inv3d-emblem-wrap {
+    margin-bottom: 9px;
+  }
+  .inv3d-welcome-quote {
+    font-size: 14px;
+    margin-bottom: 8px;
+  }
+  .inv3d-explain {
+    font-size: 12.5px;
+    margin-bottom: 10px;
+  }
+  .inv3d-pill {
+    font-size: 11px;
+    padding: 5px 9px;
+  }
+  .inv3d-plaque {
+    padding: 9px 11px 8px;
+    margin-bottom: 12px;
+  }
+  .inv3d-cta {
+    padding: 13px 14px;
+    font-size: 15px;
+  }
+}
+
+/* Tablet & Desktop spacious luxury tuning (768x1024+) */
+@media (min-width: 700px) {
+  .inv3d-stage {
+    max-width: 520px;
+  }
+  .inv3d-card {
+    padding: 28px 30px 24px;
+    border-radius: 32px;
+  }
+  .inv3d-crest {
+    width: 142px;
+    height: 142px;
+  }
+  .inv3d-crest-rim {
+    width: 108px;
+    height: 108px;
+  }
+  .inv3d-crest-core {
+    width: 104px;
+    height: 104px;
+  }
+  .inv3d-crest-mark {
+    width: 76px;
+    height: 76px;
+  }
+}
+
+/* Respect prefers-reduced-motion */
+@media (prefers-reduced-motion: reduce) {
+  .inv3d-crest-aura,
+  .inv3d-crest-ring-outer,
+  .inv3d-crest-orbit,
+  .inv3d-crest-shimmer,
+  .inv3d-cta-shine,
+  .inv3d-shimmer-line {
+    animation: none !important;
+  }
+  .inv3d-stage {
+    transform: none !important;
+  }
+}

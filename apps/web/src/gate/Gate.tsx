@@ -3,7 +3,9 @@
 // switch (KV gate_enabled) always let you through. If the API is unreachable we fail OPEN so the site never breaks.
 // New paths: POST /api/v6/access/verify (temporary codes) + POST /api/v6/access/gatekeeper (AI guard, 30-min session).
 // Legacy /api/gate/redeem + /api/gate/chat stay as fallbacks only (old codes / old guard).
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, type ReactNode, useEffect, useRef, useState } from 'react';
+import { isInvitePath } from '../features/invite-3d/redeem';
+const Invite3DExperience = lazy(() => import('../features/invite-3d/Invite3DExperience').then((m) => ({ default: m.Invite3DExperience })));
 import { EDGE_URL } from '../lib/auth-tokens';
 import './gate.css';
 import './games/games.css';
@@ -185,7 +187,8 @@ const FAIL_WHY: Record<string, string> = {
   rate: 'محاولات كتير النهارده من نفس الشبكة — ادخل بكود دعوة أو جرّب بكرة.',
 };
 export function Gate({ children }: { children: ReactNode }) {
-  const skip = BOT.test(navigator.userAgent) || EXEMPT_PATH.test(location.pathname);
+  const [inviteActive, setInviteActive] = useState(() => isInvitePath(location.pathname));
+  const skip = inviteActive || BOT.test(navigator.userAgent) || EXEMPT_PATH.test(location.pathname);
   const cached = (() => { auditLocalGateState(); return !!localStorage.getItem(TOKEN) || !!localStorage.getItem('safqa.access'); })();
   const [step, setStep] = useState<Step>(skip || cached ? 'open' : 'check');
   const [tab, setTab] = useState<Tab>('code');
@@ -458,6 +461,21 @@ export function Gate({ children }: { children: ReactNode }) {
     return () => { alive = false; unmount(); };
   }, [step]);
 
+  if (inviteActive) {
+    return (
+      <Suspense fallback={<div className="gt" aria-busy="true"><div className="gt-glow" style={{ top: '50%' }} /></div>}>
+        <Invite3DExperience
+          onUnlocked={({ expiresAt }) => {
+            if (expiresAt) setTempExp(expiresAt);
+            try { history.replaceState(null, '', '/'); } catch { /* ignore */ }
+            setInviteActive(false);
+            setStep('open');
+            try { window.dispatchEvent(new PopStateEvent('popstate')); } catch { /* ignore */ }
+          }}
+        />
+      </Suspense>
+    );
+  }
   if (restricted !== false && !skip) {
     return <RestrictedPage fp={getFingerprint()} restriction={restricted} />;
   }
