@@ -6,11 +6,14 @@
 //   enforce — missing/invalid token → 403 turnstile_required (siteverify outage → allowed, counted)
 // Daily outcome counters: rate table keys ts:<cairo day>:<route>:<outcome> (GET /api/v2/admin/turnstile).
 import type { Env } from '../util';
+import { checkTurnstileReplay } from './tamper';
 
 export const SITEKEY = '0x4AAAAAAGm4GKdLqWxjHlFl';
 export type TsMode = 'off' | 'monitor' | 'enforce';
 export type TsOutcome = 'ok' | 'missing' | 'invalid' | 'error' | 'off';
 const VERIFY = 'https://challenges.cloudflare.com/turnstile/v0/siteverify';
+const ALLOWED_TS_HOSTS = new Set(['safqaeg.pages.dev', 'safqa-admin.pages.dev', 'localhost', '127.0.0.1']);
+const isAllowedTsHost = (h: string) => ALLOWED_TS_HOSTS.has(h) || /^[a-z0-9-]+\.safqaeg\.pages\.dev$/.test(h) || /^[a-z0-9-]+\.safqa-admin\.pages\.dev$/.test(h);
 
 export function tsMode(env: Env): TsMode {
   const m = String((env as unknown as Record<string, unknown>).TURNSTILE_MODE ?? 'monitor');
@@ -21,15 +24,17 @@ export function tsMode(env: Env): TsMode {
 export async function verifyToken(secret: string | undefined, token: string, ip: string | null, action?: string, fetcher: typeof fetch = fetch): Promise<{ outcome: TsOutcome; codes: string[] }> {
   if (!token) return { outcome: 'missing', codes: [] };
   if (!secret || token.length > 2048) return { outcome: secret ? 'invalid' : 'error', codes: secret ? ['token-too-long'] : ['no-secret'] };
+  if (await checkTurnstileReplay(token)) return { outcome: 'invalid', codes: ['token-replayed'] };
   try {
     const form = new FormData();
     form.set('secret', secret); form.set('response', token);
     if (ip) form.set('remoteip', ip);
-    const r = await fetcher(VERIFY, { method: 'POST', body: form, signal: AbortSignal.timeout(4000) });
+    const r = await fetcher(VERIFY, { method: 'POST', body: form, signal: AbortSignal.timeout(5000) });
     if (!r.ok) return { outcome: 'error', codes: [`http-${r.status}`] };
-    const d = (await r.json()) as { success?: boolean; action?: string; 'error-codes'?: string[] };
+    const d = (await r.json()) as { success?: boolean; action?: string; hostname?: string; 'error-codes'?: string[] };
     if (!d.success) return { outcome: 'invalid', codes: d['error-codes'] ?? [] };
     if (action && d.action && d.action !== action) return { outcome: 'invalid', codes: ['action-mismatch'] };
+    if (d.hostname && !isAllowedTsHost(d.hostname)) return { outcome: 'invalid', codes: ['hostname-mismatch'] };
     return { outcome: 'ok', codes: [] };
   } catch {
     return { outcome: 'error', codes: ['network'] };

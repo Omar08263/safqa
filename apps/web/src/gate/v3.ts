@@ -1,6 +1,7 @@
 // Gate v3 client helpers: fast pass for low-risk visitors, invite links (?invite=CODE), honest waitlist.
 // Access is TEMPORARY ONLY — every pass carries an expiry the server enforces (/api/gate/status checks iat/exp).
 import { EDGE_URL } from '../lib/auth-tokens';
+import { solveEdgePow } from '../lib/pow';
 import { turnstileToken } from '../lib/turnstile';
 
 const rawFetch: typeof fetch = window.fetch.bind(window);
@@ -30,13 +31,16 @@ export function inviteFromUrl(): string | null {
 }
 
 export type FastPass = { ok: boolean; token?: string; ttlMin?: number; expiresAt?: number; reason?: string };
-/** Invisible Turnstile + server risk score. Resolves `{ok:false}` on any trouble so the normal gate shows. */
+/** Invisible Turnstile + adaptive edge-verified Proof-of-Work fallback (works cleanly on Android WebView & strict browsers). */
 export async function tryFastPass(fp: string, onStage?: (s: 'turnstile' | 'server') => void): Promise<FastPass> {
   try {
     onStage?.('turnstile');
-    const cf = await turnstileToken('fastpass', 6000).catch(() => '');
+    const isApp = /SafqaApp\//i.test(navigator.userAgent);
+    // In native WebView Turnstile often challenges; use a snappy probe then seamlessly solve edge PoW.
+    const cf = await turnstileToken('fastpass', isApp ? 2800 : 4800).catch(() => '');
     onStage?.('server');
-    return await post<FastPass>('/api/v6/access/fastpass', { fp, cf }, 10000);
+    const pow = cf ? undefined : (await solveEdgePow(5500).catch(() => null)) ?? undefined;
+    return await post<FastPass>('/api/v6/access/fastpass', { fp, cf, ...(pow ? { pow } : {}) }, 10_000);
   } catch { return { ok: false, reason: 'network' }; }
 }
 
@@ -47,7 +51,7 @@ export const wlTicket = {
   clear: () => { try { localStorage.removeItem(WL_KEY); } catch { /* ignore */ } },
 };
 export async function joinWaitlist(email: string, optIn: boolean, fp: string): Promise<WlView> {
-  const cf = await turnstileToken('gate', 8000).catch(() => '');
+  const cf = await turnstileToken('gate', 7000).catch(() => '');
   const r = await post<WlView>('/api/v6/access/waitlist', { email, optIn, fp, cf });
   if (r.ticket) wlTicket.set(r.ticket);
   return r;

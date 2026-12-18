@@ -33,9 +33,10 @@
 @keyframes float-y { 50% { transform: translateY(-8px); } }
 .shimmer-text { background: linear-gradient(100deg, var(--gold) 0%, #fff6d8 45%, var(--gold) 55%, #e08e0b 100%); background-size: 220% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: shimmer 4s linear infinite; }
 @keyframes shimmer { to { background-position: -220% 0; } }
-.aurora { position: absolute; inset: -20%; filter: blur(60px); opacity: .55; pointer-events: none;
+.aurora { position: absolute; inset: -12%; opacity: .45; pointer-events: none; contain: strict;
   background: radial-gradient(40% 40% at 20% 30%, var(--a1, #8b5cf6), transparent 70%), radial-gradient(35% 35% at 80% 20%, var(--a2, #f5b544), transparent 70%), radial-gradient(45% 45% at 60% 85%, var(--a3, #10b981), transparent 70%);
-  animation: aurora 14s ease-in-out infinite alternate; }
+  animation: aurora 18s ease-in-out infinite alternate; will-change: transform; }
+@media (max-width: 900px) { .aurora { animation: none; opacity: .35; } }
 @keyframes aurora { to { transform: rotate(18deg) scale(1.15); } }
 
 /* What's New */

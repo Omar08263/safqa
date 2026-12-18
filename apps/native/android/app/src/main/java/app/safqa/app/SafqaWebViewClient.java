@@ -1,8 +1,9 @@
 package app.safqa.app;
 
+import android.app.Activity;
+import android.content.Intent;
 import android.content.res.AssetManager;
 import android.net.Uri;
-import android.app.Activity;
 import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
@@ -11,14 +12,25 @@ import com.getcapacitor.Bridge;
 import com.getcapacitor.BridgeWebViewClient;
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Bundle first, network second: a request to the site's host is answered from the APK when the file is bundled
- * (instant, works offline). Files that are deliberately NOT bundled (very large on-device-AI models, 4K artwork,
- * the failover snapshot /fb/...) go to the real site over the network instead of a 404.
+ * Bundle first, network second + restricted navigation hosts:
+ * - Requests to the site's host are answered from the APK when bundled (instant, offline-first).
+ * - Navigation inside the WebView is restricted to trusted Safqa / Google Auth / Cloudflare Turnstile hosts;
+ *   external store links open safely in the system browser.
  */
 public class SafqaWebViewClient extends BridgeWebViewClient {
+    private static final Set<String> ALLOWED_HOSTS = new HashSet<>(Arrays.asList(
+        "safqaeg.pages.dev",
+        "safqa-admin.pages.dev",
+        "safqa-api.safqaeg.workers.dev",
+        "accounts.google.com",
+        "challenges.cloudflare.com"
+    ));
     private final Bridge br;
     private static long lastRecreate = 0;
     private final AssetManager assets;
@@ -30,6 +42,30 @@ public class SafqaWebViewClient extends BridgeWebViewClient {
         this.br = bridge;
         this.assets = assets;
         this.host = host;
+    }
+
+    @Override
+    public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+        Uri u = request.getUrl();
+        if (u != null && request.isForMainFrame()) {
+            String scheme = u.getScheme();
+            String h = u.getHost();
+            if ("https".equalsIgnoreCase(scheme) && h != null) {
+                if (host.equalsIgnoreCase(h) || ALLOWED_HOSTS.contains(h.toLowerCase())) {
+                    return false;
+                }
+                // External link: open outside the privileged WebView in the system browser
+                Activity a = br.getActivity();
+                if (a != null) {
+                    try { a.startActivity(new Intent(Intent.ACTION_VIEW, u)); } catch (Exception ignored) {}
+                }
+                return true;
+            }
+            if (!"https".equalsIgnoreCase(scheme)) {
+                return true; // block insecure http://, file://, javascript: main-frame navigations
+            }
+        }
+        return super.shouldOverrideUrlLoading(view, request);
     }
 
     @Override

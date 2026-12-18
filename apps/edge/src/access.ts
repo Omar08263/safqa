@@ -14,6 +14,8 @@ import { summonDemon } from './demon';
 import { villainLine } from './guard-lines';
 import { cairoDay, fail, hmacHex, readJson, signJwt, uid, verifyJwt, type Env } from './util';
 import { checkTurnstile } from './security/turnstile';
+import { clientIp, ipBucket } from './security/guard';
+import { backoffRemainingSec, clearFailedAttempts, detectAttackPayload, noteFailedAttempt, recordTamperEvent } from './security/tamper';
 import { sessionCapSec } from './gate-v3';
 
 type Ctx = { env: Env; req: Request; url: URL; p: string[] };
@@ -101,13 +103,29 @@ const BAD_CODE_MSG = 'الكود غلط أو منتهي أو مستخدم';
 const TEMP_MSG = 'في مشكلة مؤقتة — جرّب تاني بعد 5 دقائق';
 
 async function verifyCode(c: Ctx) {
+  const ip = clientIp(c.req);
+  const bucket = ipBucket(ip);
+  const wait = backoffRemainingSec(bucket);
+  if (wait > 0) fail(429, 'rate_limited', `محاولات كتير — استنى ${wait} ثانية وجرّب تاني`);
+  const { code, fp: vFp } = await readJson<{ code?: string; fp?: string }>(c.req, 2000).catch(() => ({ code: '', fp: '' }));
+  const payloadHit = detectAttackPayload({ code, fp: vFp });
+  if (payloadHit) {
+    await recordTamperEvent(c.env, 'attack_payload', ip, bucket, '/api/v6/access/verify', payloadHit);
+    fail(400, 'bad_code', BAD_CODE_MSG);
+  }
   const ik = await ipKey(c.env, c.req);
   const rl = await strictRateLimit(c.env, `access:verify:${ik}`, VERIFY_LIMIT, 3600);
   if (rl === 'down') fail(503, 'temp', TEMP_MSG);
-  if (rl === 'limited') fail(429, 'rate_limited', 'محاولات كتير — جرّب بعد شوية');
-  const { code, fp: vFp } = await readJson<{ code?: string; fp?: string }>(c.req, 2000).catch(() => ({ code: '', fp: '' }));
+  if (rl === 'limited') {
+    await recordTamperEvent(c.env, 'code_bruteforce', ip, bucket, '/api/v6/access/verify', 'hourly_cap');
+    fail(429, 'rate_limited', 'محاولات كتير — جرّب بعد شوية');
+  }
   const n = normalizeCode(String(code ?? ''));
-  if (n.length < 8) fail(400, 'bad_code', BAD_CODE_MSG);
+  if (n.length < 8) {
+    const f = noteFailedAttempt(bucket);
+    if (f.lockSec > 0) await recordTamperEvent(c.env, 'code_bruteforce', ip, bucket, '/api/v6/access/verify', `fails:${f.fails}`);
+    fail(400, 'bad_code', BAD_CODE_MSG);
+  }
   // Honest restriction: never mint from a code for a level-2+ flagged
   // fingerprint/IP (level 1 only pauses games/guard — codes still work).
   const vFlag = await getFlag(c.env, typeof vFp === 'string' ? vFp : '', ik).catch(() => null);

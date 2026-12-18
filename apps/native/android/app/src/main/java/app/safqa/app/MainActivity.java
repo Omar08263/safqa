@@ -2,6 +2,7 @@ package app.safqa.app;
 
 import android.content.Intent;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
@@ -21,6 +22,16 @@ public class MainActivity extends BridgeActivity {
         bridge.setWebViewClient(new SafqaWebViewClient(bridge, getAssets(), getString(R.string.site_host)));
         WebSettings s = wv.getSettings();
         s.setTextZoom(100); // the site does its own font sizing; the system font scale would break the layout
+        // Seamless system audio on app launch (Web Audio API opening chime without needing a tap or toggle button)
+        s.setMediaPlaybackRequiresUserGesture(false);
+        // Defensive WebView hardening: block file-URL cross-origin access and mixed HTTP content
+        s.setAllowFileAccess(false);
+        s.setAllowFileAccessFromFileURLs(false);
+        s.setAllowUniversalAccessFromFileURLs(false);
+        s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            s.setSafeBrowsingEnabled(true);
+        }
         wv.setOverScrollMode(WebView.OVER_SCROLL_NEVER); // our own pull-to-refresh draws the glow
         handleIntent(getIntent());
     }

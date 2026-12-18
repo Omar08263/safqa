@@ -14,8 +14,8 @@ import { DemonOverlay, type DemonLine } from './games/Demon';
 import { RestrictedPage } from './games/Expel';
 import { GamesPanel } from './games/GamesPanel';
 import { getFingerprint, detectPrivateMode } from './games/fingerprint';
-import { playClick, playCountdownTick, playGrant } from './games/sounds';
-import { SoundToggle } from './games/SoundToggle';
+import { armLaunchAudio, playClick, playCountdownTick, playGrant } from './games/sounds';
+import { auditLocalGateState, runStartupIntegrityCheck } from '../lib/integrity';
 import { inviteFromUrl, tryFastPass } from './v3';
 import { WaitlistBox } from './Waitlist';
 
@@ -44,7 +44,7 @@ async function call<T>(path: string, body: unknown, auth = false, timeoutMs = 25
     return j;
   } finally { clearTimeout(t); }
 }
-const PARTS = Array.from({ length: 16 }, (_, i) => ({ x: `${(i * 37 + 8) % 100}%`, s: `${2 + (i % 3)}px`, d: `${7 + (i % 5) * 1.6}s`, w: `${(i * 0.9) % 7}s`, dx: `${(i % 2 ? 1 : -1) * (10 + (i % 4) * 8)}px` }));
+const PARTS = Array.from({ length: 6 }, (_, i) => ({ x: `${(i * 19 + 11) % 92}%`, s: `${2 + (i % 2)}px`, d: `${9 + (i % 3) * 2.2}s`, w: `${(i * 1.3) % 6}s`, dx: `${(i % 2 ? 1 : -1) * 12}px` }));
 
 function getSid(): string {
   try {
@@ -75,8 +75,7 @@ const cairoClock = (ms: number) => {
 function Shell({ children, cls = '', overlay }: { children: ReactNode; cls?: string; overlay?: ReactNode }) {
   return (
     <div className={`gt ${cls}`} role="dialog" aria-modal="true" aria-label="بوابة صفقة">
-      <div className="gt-glow" />
-      <div className="gt-aurora" aria-hidden="true" />
+      <div className="gt-glow" aria-hidden="true" />
       {PARTS.map((p, i) => <span key={i} className="gt-p" style={{ '--x': p.x, '--s': p.s, '--d': p.d, '--w': p.w, '--dx': p.dx } as React.CSSProperties} />)}
       {children}
       {overlay}
@@ -116,23 +115,17 @@ function SessionTimer({ exp, now }: { exp: number; now: number }) {
 }
 
 const CHK_LINE = {
-  session: 'بنراجع جلستك على السيرفر…',
-  turnstile: 'تحقق Cloudflare Turnstile شغّال…',
-  server: 'السيرفر بيتأكد من التحقق والحدود وبصمة الجهاز…',
-  error: 'مقدرناش نكمّل التحقق من الزيارة دلوقتي — مش هندخلك من غير تحقق.',
+  session: 'بنتأكد من سلامة الجلسة…',
+  turnstile: 'تحقق الأمان شغّال…',
+  server: 'بنكمّل التحقق الذكي…',
+  error: 'مقدرناش نكمّل التحقق دلوقتي — جرّب تاني.',
 } as const;
 const FAIL_WHY: Record<string, string> = {
-  ts_invalid: 'تحقق Cloudflare ما نجحش، فالدخول السريع اتقفل. ادخل بكود دعوة أو جرّب تاني بعد شوية.',
-  ts_missing: 'تحقق Cloudflare ما اكتملش على جهازك (ممكن مانع إعلانات)، فالدخول السريع اتقفل.',
-  ts_error: 'خدمة تحقق Cloudflare مش متاحة دلوقتي، فالدخول السريع اتقفل مؤقتًا.',
-  rate: 'محاولات كتير النهارده من نفس الشبكة — الدخول السريع اتقفل لحد بكرة.',
-  integrity: 'الطلب ما عدّاش فحص السلامة، فالدخول السريع اتقفل.',
-  challenge: 'الزيارة محتاجة تحقق إضافي — ادخل بكود دعوة أو كمّل مع الحارس.',
-  network: 'مقدرناش نوصل لسيرفر التحقق — جرّب تاني.',
+  rate: 'محاولات كتير النهارده من نفس الشبكة — ادخل بكود دعوة أو جرّب بكرة.',
 };
 export function Gate({ children }: { children: ReactNode }) {
   const skip = BOT.test(navigator.userAgent) || EXEMPT_PATH.test(location.pathname);
-  const cached = !!localStorage.getItem(TOKEN) || !!localStorage.getItem('safqa.access');
+  const cached = (() => { auditLocalGateState(); return !!localStorage.getItem(TOKEN) || !!localStorage.getItem('safqa.access'); })();
   const [step, setStep] = useState<Step>(skip || cached ? 'open' : 'check');
   const [tab, setTab] = useState<Tab>('code');
   // Guard v2: one chosen path per identity (server-enforced), 0–20 points.
@@ -208,6 +201,10 @@ export function Gate({ children }: { children: ReactNode }) {
   const chkT0 = useRef(typeof performance !== 'undefined' ? performance.now() : 0);
   const chkDone = (result: string) => { try { const ms = Math.round(performance.now() - chkT0.current); (window as unknown as { __safqaGateCheck?: unknown }).__safqaGateCheck = { ms, result }; console.info(`[gate] visit check ${result} in ${ms} ms`); } catch { /* noop */ } };
 
+  useEffect(() => {
+    armLaunchAudio();
+    void runStartupIntegrityCheck();
+  }, []);
   useEffect(() => {
     if (skip) return;
     let live = true;
@@ -434,34 +431,35 @@ export function Gate({ children }: { children: ReactNode }) {
   return (
     <Shell cls={possessed ? 'gt-possessed' : ''} overlay={demonOverlay}>
       <div className="gt-card">
-        {logo}
-        <span className="gt-badge">دعوة مؤقتة · INVITE ONLY</span>
-        <h1>صفقة بالدعوة بس</h1>
-        <div className="gm-sound-row"><SoundToggle /></div>
-        <p>الموقع مقفول مؤقتًا. ادخل بكود دعوة، أو أقنع حارس البوابة إنك تستاهل.</p>
-        {chk.why && FAIL_WHY[chk.why] && <p className="gt-note" role="alert">🛡️ {FAIL_WHY[chk.why]}</p>}
-        {privateMode && <p className="gt-note">👀 تصفح مخفي؟ الحارس شايفك برضه — نقاطك محفوظة ومش هتتصفّر.</p>}
+        <div className="gt-head">
+          {logo}
+          <span className="gt-badge">دعوة مؤقتة · INVITE ONLY</span>
+          <h1>صفقة بالدعوة بس</h1>
+          <p className="gt-sub">ادخل بكود الدعوة، أو أقنع حارس البوابة.</p>
+        </div>
+        {chk.why && FAIL_WHY[chk.why] && <p className="gt-note" role="alert">{FAIL_WHY[chk.why]}</p>}
+        {privateMode && <p className="gt-meta-line">👀 تصفح مخفي؟ نقاطك محفوظة ومش هتتصفّر.</p>}
         {choosing ? (
           <div className="gt-choose" role="group" aria-label="اختر طريقك">
-            <p className="gt-hint">اختار طريقك للدخول — تقدر تغيّره مرة في اليوم، ونقاطك بتفضل محفوظة.</p>
+            <p className="gt-hint">اختار طريقة الدخول — نقاطك بتفضل محفوظة.</p>
             {(['code', 'guard', 'games'] as Tab[]).map((p) => (
-              <button key={p} type="button" className="gt-choose-card" onClick={() => void choosePath(p)}>
-                <b>{p === 'code' ? '🔑 معايا كود' : p === 'guard' ? '🛡️ أقنع الحارس' : '🎮 ألعاب الحارس'}</b>
-                <span>{p === 'code' ? 'كود دعوة من عمر — دخول فوري' : p === 'guard' ? 'اقنع الحارس بكلامك — كل رسالة مقنعة بتكسب نقاط' : 'العجلة واللغز وتحدي السعر — كل فوز بنقاط'}</span>
+              <button key={p} type="button" className="gt-choose-card" onClick={() => { playClick(); void choosePath(p); }}>
+                <b>{p === 'code' ? '🔑 معايا كود دعوة' : p === 'guard' ? '🛡️ أقنع الحارس' : '🎮 ألعاب الحارس'}</b>
+                <span>{p === 'code' ? 'دخول فوري بكود الدعوة' : p === 'guard' ? 'اكسب نقاط بكلامك مع الحارس' : 'العجلة واللغز وتحدي السعر'}</span>
               </button>
             ))}
-            <p className="gm-note">ممكن تغيّر رأيك بحرية خلال أول 5 دقايق، وبعدها مرة واحدة في اليوم. ولو معاك كود دعوة من عمر، الكود بيشتغل في أي وقت.</p>
           </div>
         ) : (<>
         <div className="gt-tabs" role="tablist" aria-label="طريقة الدخول">
-          <button type="button" role="tab" aria-selected={tab === 'code'} aria-controls="gt-panel-code" id="gt-tab-code" className={tab === 'code' ? 'on' : ''} onClick={() => { playClick(); setTab('code'); }}>🔑 معايا كود</button>
-          <button type="button" role="tab" aria-selected={tab === 'guard'} aria-controls="gt-panel-guard" id="gt-tab-guard" className={tab === 'guard' ? 'on' : ''} disabled={path !== null && path !== 'guard'} onClick={() => { playClick(); setTab('guard'); }}>🛡️ أقنع الحارس{path !== null && path !== 'guard' ? ' 🔒' : ''}</button>
-          <button type="button" role="tab" aria-selected={tab === 'games'} aria-controls="gt-panel-games" id="gt-tab-games" className={tab === 'games' ? 'on' : ''} disabled={path !== null && path !== 'games'} onClick={() => { playClick(); setTab('games'); }}>🎮 ألعاب الحارس{path !== null && path !== 'games' ? ' 🔒' : ''}</button>
+          <button type="button" role="tab" aria-selected={tab === 'code'} aria-controls="gt-panel-code" id="gt-tab-code" className={tab === 'code' ? 'on' : ''} onClick={() => { playClick(); setTab('code'); }}><span>🔑</span><span>الكود</span></button>
+          <button type="button" role="tab" aria-selected={tab === 'guard'} aria-controls="gt-panel-guard" id="gt-tab-guard" className={tab === 'guard' ? 'on' : ''} disabled={path !== null && path !== 'guard'} onClick={() => { playClick(); setTab('guard'); }}><span>🛡️</span><span>الحارس</span>{path !== null && path !== 'guard' && <span className="gt-lock" aria-hidden="true">🔒</span>}</button>
+          <button type="button" role="tab" aria-selected={tab === 'games'} aria-controls="gt-panel-games" id="gt-tab-games" className={tab === 'games' ? 'on' : ''} disabled={path !== null && path !== 'games'} onClick={() => { playClick(); setTab('games'); }}><span>🎮</span><span>الألعاب</span>{path !== null && path !== 'games' && <span className="gt-lock" aria-hidden="true">🔒</span>}</button>
         </div>
         {path && (
-          <p className="gt-note">
-            اخترت طريق {PATH_AR[path]}.{' '}
-            <button type="button" className="gt-link" onClick={() => { playClick(); setPathNote(''); setChoosing(true); }}>غيّر طريقك</button>
+          <p className="gt-path-switch">
+            <span>طريقك الحالي: {PATH_AR[path]}</span>
+            <span aria-hidden="true">·</span>
+            <button type="button" className="gt-link" onClick={() => { playClick(); setPathNote(''); setChoosing(true); }}>غيّر الطريق</button>
           </p>
         )}
         {pathNote && <p className="gt-note" role="status">{pathNote}</p>}
@@ -504,7 +502,7 @@ export function Gate({ children }: { children: ReactNode }) {
         )}
         </>)}
         <WaitlistBox onInvite={(c) => { setChoosing(false); setTab('code'); setCode(c); void verify(c, true); }} />
-        <p className="gt-privacy">لحماية الموقع من البوتات بنستخدم تحقق Cloudflare Turnstile وبصمة جهاز مجهولة وعنوان IP مشفّر — مش بنبيعهم ولا بنستخدمهم لإعلانات. الدخول مؤقت للجميع. <a href="/privacy#gate-protection" target="_blank" rel="noreferrer">التفاصيل</a></p>
+        <p className="gt-privacy">حماية متعددة الطبقات ضد البوتات · الدخول مؤقت للجميع · <a href="/privacy#gate-protection" target="_blank" rel="noreferrer">الخصوصية</a></p>
         {flagged && (
           <p className="gm-note" style={{ textAlign: 'center' }}>
             شايف إن ده غلط؟ <a href={appealUrl(getFingerprint())} target="_blank" rel="noreferrer">أنا مش روبوت — قدّم تظلم</a>

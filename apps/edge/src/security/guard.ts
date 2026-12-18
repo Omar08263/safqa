@@ -6,6 +6,7 @@ import { hasValidSession, strike } from './defense';
 import { scoreRequest, tarpit } from './threat';
 import { allow } from './ratelimit';
 import { verifySignature } from './signing';
+import { detectAttackPayload, recordTamperEvent } from './tamper';
 
 export const MAX_BODY = 13_000_000; // largest legit body: 12 MB video upload
 const MUTATING = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
@@ -32,8 +33,9 @@ export function securityHeaders(path: string): Record<string, string> {
   const h: Record<string, string> = {
     'x-content-type-options': 'nosniff',
     'x-frame-options': 'DENY',
-    'referrer-policy': 'no-referrer',
-    'strict-transport-security': 'max-age=63072000; includeSubDomains',
+    'referrer-policy': 'strict-origin-when-cross-origin',
+    'strict-transport-security': 'max-age=63072000; includeSubDomains; preload',
+    'permissions-policy': 'camera=(), microphone=(), geolocation=(), payment=(), usb=()',
     'cross-origin-resource-policy': path.startsWith('/api/v2/media/') || path === '/api/v2/csp-report' ? 'cross-origin' : 'same-site',
     'content-security-policy': "default-src 'none'; frame-ancestors 'none'; base-uri 'none'",
   };
@@ -68,6 +70,11 @@ export async function guard(env: Env, req: Request, url: URL, ch: Record<string,
     secEvent('trap_hit', ip, { path, detail: `${v.reasons.join(',')} · ${ua.slice(0, 80)}` });
     await strike(env, ip, 100, `trap:${v.trap}`, { path, ua });
     return tarpit(v.trap, { ...ch, ...securityHeaders('/') });
+  }
+  const payloadHit = detectAttackPayload(`${url.pathname}${url.search}`);
+  if (payloadHit) {
+    await recordTamperEvent(env, 'attack_payload', ip, bucket, path, `url:${payloadHit}`);
+    return reject(403, 'blocked', 'Request blocked', ch);
   }
   if (v.score > 0) {
     secEvent(v.scanner ? 'scanner' : 'attack_sig', ip, { path, detail: `${v.reasons.join(',')} · ${(url.search || '').slice(0, 120)}` });

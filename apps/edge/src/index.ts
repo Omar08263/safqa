@@ -160,7 +160,7 @@ on('POST', '/api/v2/admin/budget', async (c) => {
   await hubPing(c.env, 'budget');
   return { ok: true, cfg, state: await Strict.state(c.env) };
 });
-on('GET', '/api/health', async (c) => { const u = await D1G.usage(c.env).catch(() => null); const down = u?.level === 'critical'; const turso = isTursoPrimary(c.env); return { ok: true, db: turso ? (down ? 'turso_down' : 'turso') : down ? 'd1_quota' : u?.level === 'unknown' || !u ? 'unknown' : 'd1', edge: true, ...(turso && tursoBlockedRecently() ? { turso: 'quota_blocked', fallback: 'd1_backup_reads' } : {}), budget: await budgetSummary(c.env), at: nowIso(), ai: (await aiBudgetLeft(c.env).catch(() => 0)) > 0, d1: u ? { readPct: u.readPct, writePct: u.writePct, level: u.level } : null }; });
+on('GET', '/api/health', async (c) => { const u = await D1G.usage(c.env).catch(() => null); const down = u?.level === 'critical'; const turso = isTursoPrimary(c.env); return { ok: true, db: turso ? (down ? 'turso_down' : 'turso') : down ? 'd1_quota' : u?.level === 'unknown' || !u ? 'unknown' : 'd1', edge: true, ...(turso && tursoBlockedRecently() ? { turso: 'quota_blocked', fallback: 'd1_backup_reads' } : {}), budget: await budgetSummary(c.env), at: nowIso(), ts: Date.now(), v: '7.3.1', ai: (await aiBudgetLeft(c.env).catch(() => 0)) > 0, d1: u ? { readPct: u.readPct, writePct: u.writePct, level: u.level } : null }; });
 on('GET', '/api/v2/status', async (c) => ({
   ok: true, snapshot: parseJ((await c.env.DB.prepare("SELECT value FROM settings WHERE key='snapshot_meta'").first<{ value: string }>())?.value, null),
   aiAvailable: (await aiBudgetLeft(c.env).catch(() => 1)) > 0, telegram: T.tgEnabled(c.env) ? `https://t.me/${T.BOT_USERNAME}` : null, models: { chat: c.env.CHAT_MODEL, vision: c.env.VISION_MODEL },

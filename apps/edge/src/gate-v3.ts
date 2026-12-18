@@ -19,6 +19,9 @@ import { bump, codePrefix, countOf, ipKey, newCode, stat } from './gate';
 import { getConnection } from './connections';
 import { open, seal } from './security/crypto';
 import { verifyToken, type TsOutcome } from './security/turnstile';
+import { issueChallenge, verifyChallenge } from './security/pow';
+import { backoffRemainingSec, clearFailedAttempts, detectAttackPayload, noteFailedAttempt, readTamperHubView, recommendedDifficulty, recordTamperEvent } from './security/tamper';
+import { clientIp, ipBucket } from './security/guard';
 import { cairoDay, fail, hmacHex, readJson, signJwt, uid, verifyJwt, type Env } from './util';
 
 type Ctx = { env: Env; req: Request; url: URL; p: string[] };
@@ -185,16 +188,45 @@ async function sendInviteEmail(env: Env, to: string, link: string): Promise<bool
 const secsToMidnight = () => 86400 - ((Math.floor(Date.now() / 1000) + 7200) % 86400) + 60;
 
 export function registerGateV3(on: On, d: { needAdmin: (c: Ctx) => Promise<unknown> }) {
+  /** Adaptive Proof-of-Work challenge (zero D1 reads): seamless fallback when Turnstile is blocked/unavailable (e.g. Android WebView). */
+  const issuePow = async (c: Ctx) => {
+    const ip = clientIp(c.req);
+    const bucket = ipBucket(ip);
+    const wait = backoffRemainingSec(bucket);
+    if (wait > 0) fail(429, 'rate_backoff', `استنى ${wait} ثانية وجرّب تاني`);
+    const ik = await ipKey(c.env, c.req);
+    const diff = recommendedDifficulty(bucket);
+    const challenge = await issueChallenge(c.env.JWT_SECRET, ik, diff);
+    return { ok: true, challenge };
+  };
+  on('GET', '/api/v6/access/challenge', issuePow);
+  on('POST', '/api/v6/access/challenge', issuePow);
+
   /** Fast pass for low-risk visitors. Never throws for a "no": the client simply shows the normal challenge. */
   on('POST', '/api/v6/access/fastpass', async (c) => {
     const cfg = await loadV3(c.env);
     if (!cfg.fastPass) return { ok: false, reason: 'off' };
     const t0 = Date.now();
+    const ip = clientIp(c.req);
+    const bucket = ipBucket(ip);
+    const wait = backoffRemainingSec(bucket);
+    if (wait > 0) return { ok: false, reason: 'rate' };
     // 1) Request integrity: JSON POST from the site's own origin only.
     const origin = c.req.headers.get('origin') ?? '';
     const ctype = c.req.headers.get('content-type') ?? '';
-    if (!ALLOWED_ORIGINS.has(origin) || !ctype.includes('application/json')) { await stat(c.env, 'fast_integrity'); return { ok: false, reason: 'integrity' }; }
-    const b = await readJson<{ fp?: string; cf?: string }>(c.req).catch(() => ({} as { fp?: string; cf?: string }));
+    if (!ALLOWED_ORIGINS.has(origin) || !ctype.includes('application/json')) {
+      if (origin && !ALLOWED_ORIGINS.has(origin)) {
+        await recordTamperEvent(c.env, 'origin_spoof', ip, bucket, '/api/v6/access/fastpass', origin);
+      }
+      await stat(c.env, 'fast_integrity');
+      return { ok: false, reason: 'integrity' };
+    }
+    const b = await readJson<{ fp?: string; cf?: string; pow?: unknown }>(c.req).catch(() => ({} as { fp?: string; cf?: string; pow?: unknown }));
+    const badPayload = detectAttackPayload(b);
+    if (badPayload) {
+      await recordTamperEvent(c.env, 'attack_payload', ip, bucket, '/api/v6/access/fastpass', badPayload);
+      return { ok: false, reason: 'integrity' };
+    }
     if (!fpValid(b.fp)) return { ok: false, reason: 'integrity' };
     const ik = await ipKey(c.env, c.req);
     const day = cairoDay();
@@ -203,24 +235,49 @@ export function registerGateV3(on: On, d: { needAdmin: (c: Ctx) => Promise<unkno
     if (attempts > FAST_DAILY_CAP) return { ok: false, reason: 'rate' };
     const flag = await getFlag(c.env, b.fp, ik).catch(() => null);
     const restricted = Boolean(expelMode(flag));
-    const ts = cfg.tsMode === 'off' ? 'off' as TsOutcome
-      : (await verifyToken(c.env.TURNSTILE_SECRET, typeof b.cf === 'string' ? b.cf : '', c.req.headers.get('cf-connecting-ip'), 'fastpass')).outcome;
-    bump(c.env, `ts:${day}:fast:${ts}`, 3 * 86400).catch(() => 0);
+    let ts: TsOutcome = 'off';
+    let verifiedVia: 'turnstile' | 'pow' | 'off' = 'off';
+    if (cfg.tsMode !== 'off') {
+      const tsRes = await verifyToken(c.env.TURNSTILE_SECRET, typeof b.cf === 'string' ? b.cf : '', c.req.headers.get('cf-connecting-ip'), 'fastpass');
+      ts = tsRes.outcome;
+      if (tsRes.codes.includes('token-replayed')) {
+        await recordTamperEvent(c.env, 'turnstile_replay', ip, bucket, '/api/v6/access/fastpass', 'replayed_cf');
+      }
+      if (ts === 'ok') {
+        verifiedVia = 'turnstile';
+      } else if (b.pow) {
+        // Layer 1 cryptographic Proof-of-Work fallback (zero D1 reads): protects native app & strict browsers cleanly.
+        const minDiff = recommendedDifficulty(bucket);
+        const powRes = await verifyChallenge(c.env.JWT_SECRET, ik, b.pow, minDiff);
+        if (powRes.ok) {
+          ts = 'ok';
+          verifiedVia = 'pow';
+        } else if (powRes.reason === 'pow_forged' || powRes.reason === 'pow_replayed' || powRes.reason === 'inhuman_timing' || powRes.reason === 'pow_expired') {
+          await recordTamperEvent(c.env, powRes.reason, ip, bucket, '/api/v6/access/fastpass', `diff>=${minDiff}`);
+        }
+      }
+    }
+    bump(c.env, `ts:${day}:fast:${verifiedVia === 'pow' ? 'pow' : ts}`, 3 * 86400).catch(() => 0);
     const asOrg = String((c.req as unknown as { cf?: { asOrganization?: string } }).cf?.asOrganization ?? '');
     const sig: Signals = {
       restricted, violations: Number(flag?.violations ?? 0), ts, fpOk: fpValid(b.fp),
       ua: c.req.headers.get('user-agent') ?? '', acceptLang: Boolean(c.req.headers.get('accept-language')),
       attemptsToday: attempts, hostingAsn: HOSTING_ASN.test(asOrg),
     };
-    // 3) Turnstile must be verified by siteverify (unless the owner switched Turnstile off in the Hub).
-    if (cfg.tsMode !== 'off' && ts !== 'ok') { await stat(c.env, 'fast_challenge'); return { ok: false, reason: `ts_${ts}` }; }
+    // 3) Turnstile or edge-verified PoW must pass (unless Turnstile is switched off in the Hub).
+    if (cfg.tsMode !== 'off' && ts !== 'ok') {
+      noteFailedAttempt(bucket);
+      await stat(c.env, 'fast_challenge');
+      return { ok: false, reason: `ts_${ts}` };
+    }
     const { pass, risk } = fastDecision(cfg.level, sig);
     if (!pass) { await stat(c.env, 'fast_challenge'); return { ok: false, reason: restricted ? 'restricted' : 'challenge', risk }; }
+    clearFailedAttempts(bucket);
     await stat(c.env, 'fast_ok');
     const ttl = cfg.sessionHours * 3600;
     // 4) Signed session bound to this device: the fp hash rides in the JWT and /api/gate/status re-checks it.
     const token = await signJwt({ typ: 'gate', src: 'fast', fph: await fpHash(c.env, String(b.fp)), jti: uid('fp') }, c.env.JWT_SECRET, ttl);
-    return { ok: true, token, ttlMin: ttl / 60, expiresAt: Date.now() + ttl * 1000, risk, checks: { integrity: true, rate: attempts, turnstile: ts, bound: true }, serverMs: Date.now() - t0 };
+    return { ok: true, token, ttlMin: ttl / 60, expiresAt: Date.now() + ttl * 1000, risk, checks: { integrity: true, rate: attempts, turnstile: verifiedVia === 'pow' ? 'pow' : ts, bound: true }, serverMs: Date.now() - t0 };
   });
 
   // ── waitlist (public) ──
@@ -387,6 +444,11 @@ export function registerGateV3(on: On, d: { needAdmin: (c: Ctx) => Promise<unkno
       out.push({ id: r.id, link: inv.link, emailed });
     }
     return { ok: true, invited: out.length, emailed: out.filter((o) => o.emailed).length, results: out };
+  });
+  /** Hub defensive tamper events & pending ban approvals (KV-only, zero D1 reads). */
+  on('GET', '/api/v2/admin/security/tamper', async (c) => {
+    await d.needAdmin(c);
+    return { ok: true, ...(await readTamperHubView(c.env)) };
   });
 }
 
