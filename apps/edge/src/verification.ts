@@ -257,6 +257,32 @@ export async function enqueueVerificationApplication(
   return app;
 }
 
+
+export async function resolveVerificationApplication(
+  env: Env,
+  applicationId: string,
+  approve: boolean,
+): Promise<{ ok: boolean; application?: VerificationApplication; record?: UserVerificationRecord }> {
+  const apps = await listVerificationApplications(env);
+  const idx = apps.findIndex((x) => x.id === applicationId);
+  if (idx < 0) return { ok: false };
+  const target = apps[idx];
+  if (approve && target.type === 'founder') return { ok: false };
+  const updated: VerificationApplication = {
+    ...target,
+    status: approve ? 'approved' : 'rejected',
+  };
+  apps[idx] = updated;
+  await env.KV.put(KV_VERIF_APPS, JSON.stringify(apps.slice(0, 120)), { expirationTtl: 90 * 24 * 3600 }).catch(
+    () => undefined,
+  );
+  let record: UserVerificationRecord | undefined;
+  if (approve) {
+    record = await grantUserVerification(env, target.userId, target.type);
+  }
+  return { ok: true, application: updated, record };
+}
+
 export function pickPrimaryVerification(types: VerificationType[]): VerificationType | null {
   if (!types.length) return null;
   const byPrio = new Map(VERIFICATION_CATALOG.map((c) => [c.type, c.priority]));

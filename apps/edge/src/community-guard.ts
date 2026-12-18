@@ -111,6 +111,7 @@ export interface GuardInspectInput {
  * evaluation, telemetry, and cross-surface strike escalation with zero merge conflicts.
  */
 export type CommunitySentinelHook = (input: {
+  env: Env;
   userId: string;
   actionKind: CommunityActionKind;
   text: string;
@@ -498,7 +499,7 @@ export async function inspectCommunityAction(input: GuardInspectInput): Promise<
       });
     }
     if (sentinelHook) {
-      const overridden = await sentinelHook({ userId, actionKind, text, guardResult: res }).catch(() => null);
+      const overridden = await sentinelHook({ env, userId, actionKind, text, guardResult: res }).catch(() => null);
       if (overridden) return overridden;
     }
     return res;

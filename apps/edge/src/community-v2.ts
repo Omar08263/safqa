@@ -23,6 +23,7 @@ import {
   listVerificationApplications,
   pickPrimaryVerification,
   readUserVerifications,
+  resolveVerificationApplication,
   resolveUserVerificationSummary,
   VERIFICATION_CATALOG,
   type VerificationType,
@@ -1613,20 +1614,64 @@ export function registerCommunityV2(
     };
   });
 
+
+  const requireHubOrFounder = async (
+    c: Parameters<typeof need>[0],
+    allowGuardian = false,
+  ): Promise<{ actorId: string; email: string; isAdmin: boolean; isFounder: boolean }> => {
+    try {
+      const adminEmail = await needAdmin(c);
+      return { actorId: 'hub_admin', email: adminEmail || 'owner@safqa.app', isAdmin: true, isFounder: true };
+    } catch {
+      const a = await need(c);
+      const founder = isFounderIdentity(c.env, a);
+      if (founder) return { actorId: a.user.id, email: a.user.email || 'founder@safqa.app', isAdmin: true, isFounder: true };
+      if (allowGuardian) {
+        const rec = await readUserVerifications(c.env, a.user.id);
+        if (rec.types.includes('community_guardian')) {
+          return { actorId: a.user.id, email: a.user.email || a.user.id, isAdmin: false, isFounder: false };
+        }
+      }
+      fail(403, 'hub_or_founder_only', 'هذا الإجراء متاح لمؤسس صفقة أو لوحة القيادة Hub فقط.');
+    }
+  };
+
   on('GET', '/api/v6/community/governance/hub', async (c) => {
-    await needAdmin(c);
-    const [complaints, banRecommendations, verificationApplications, recentGuardEvents, inspections] = await Promise.all([
+    await requireHubOrFounder(c);
+    const [complaints, banRecommendations, verificationApplications, recentGuardEvents, inspections, proposals] = await Promise.all([
       listComplaints(c.env),
       listBanRecommendations(c.env),
       listVerificationApplications(c.env),
       listRecentGuardEvents(c.env),
       listInspectionReports(c.env),
+      listProposals(c.env),
     ]);
-    return { complaints, banRecommendations, verificationApplications, recentGuardEvents, inspections };
+    return { complaints, banRecommendations, verificationApplications, recentGuardEvents, inspections, proposals };
+  });
+
+  on('POST', '/api/v6/community/verification/applications/:id/decision', async (c) => {
+    await requireHubOrFounder(c);
+    const appId = decodeURIComponent(c.p[0] ?? '');
+    const b = await body(c, 1024);
+    const approve = b.approve === true;
+    const res = await resolveVerificationApplication(c.env, appId, approve);
+    if (!res.ok) fail(404, 'application_not_found', 'طلب التوثيق غير موجود أو غير صالح');
+    if (res.application) {
+      await pushUserNotification(c.env, res.application.userId, {
+        category: 'rewards',
+        titleAr: approve ? '✅ تمت الموافقة على توثيقك في صفقة' : 'ℹ️ تحديث حول طلب التوثيق',
+        bodyAr: approve
+          ? `مبروك! تم اعتماد شارة التوثيق (${res.application.type}) لحسابك من لوحة قيادة صفقة.`
+          : `لم يتم قبول طلب التوثيق (${res.application.type}) حالياً. يمكنك استكمال الشروط وإعادة التقديم لاحقاً.`,
+        link: '/community',
+      });
+    }
+    return res;
   });
 
   on('POST', '/api/v6/community/complaints/:id/resolve', async (c) => {
-    const adminEmail = await needAdmin(c);
+    const who = await requireHubOrFounder(c);
+    const adminEmail = who.email;
     const ticketId = decodeURIComponent(c.p[0] ?? '');
     const b = await body(c, 2048);
     const status =
@@ -1645,32 +1690,22 @@ export function registerCommunityV2(
 
   // ---- 8. Multi-Complaint Target Lookup & Live Surprise Inspection System ----
   on('GET', '/api/v6/community/complaints/target/:safqaId', async (c) => {
-    const a = await need(c);
-    const founder = isFounderIdentity(c.env, a);
-    const rec = await readUserVerifications(c.env, a.user.id);
-    if (!founder && !rec.types.includes('community_guardian')) {
-      fail(403, 'inspector_only', 'متابعة ملفات الشكاوى المتعددة متاحة للمؤسس ومراقبي المجتمع الموثقين فقط.');
-    }
+    await requireHubOrFounder(c, true);
     const targetSafqaId = decodeURIComponent(c.p[0] ?? '').toUpperCase();
     return getTargetComplaintSummary(c.env, targetSafqaId);
   });
 
   on('POST', '/api/v6/community/inspect/sweep', async (c) => {
-    const a = await need(c);
-    const founder = isFounderIdentity(c.env, a);
-    const rec = await readUserVerifications(c.env, a.user.id);
-    if (!founder && !rec.types.includes('community_guardian')) {
-      fail(403, 'inspector_only', 'التفتيش المفاجئ الفوري حصري لمؤسس صفقة ومراقبي المجتمع الموثقين فقط.');
-    }
+    const who = await requireHubOrFounder(c, true);
     const b = await body(c, 2048);
     const validTargets = ['user', 'channel', 'feed', 'stories'] as const;
     const targetType = validTargets.includes(b.targetType) ? b.targetType : 'feed';
     const targetId = str(b.targetId, 80) || (targetType === 'channel' ? 'flash' : 'all');
-    const inspectorSafqaId = await deriveSafqaId(a.user.id, founder);
+    const inspectorSafqaId = await deriveSafqaId(who.actorId, who.isFounder);
     const channels = await loadAllChannels(c.env);
     const report = await runSurpriseInspectionSweep({
       env: c.env,
-      inspectorId: a.user.id,
+      inspectorId: who.actorId,
       inspectorSafqaId,
       targetType,
       targetId,
@@ -1680,12 +1715,7 @@ export function registerCommunityV2(
   });
 
   on('GET', '/api/v6/community/inspect/reports', async (c) => {
-    const a = await need(c);
-    const founder = isFounderIdentity(c.env, a);
-    const rec = await readUserVerifications(c.env, a.user.id);
-    if (!founder && !rec.types.includes('community_guardian')) {
-      fail(403, 'inspector_only', 'تقارير التفتيش المفاجئ متاحة للمؤسس ومراقبي المجتمع فقط.');
-    }
+    await requireHubOrFounder(c, true);
     return { items: await listInspectionReports(c.env) };
   });
 
@@ -1810,7 +1840,7 @@ export function registerCommunityV2(
   });
 
   on('POST', '/api/v6/community/proposals/:id/status', async (c) => {
-    await needAdmin(c);
+    await requireHubOrFounder(c);
     const id = decodeURIComponent(c.p[0] ?? '');
     const b = await body(c, 1024);
     const valid: CoDevProposal['status'][] = ['open', 'planned', 'shipped', 'declined'];
@@ -1847,10 +1877,7 @@ export function registerCommunityV2(
   });
 
   on('POST', '/api/v6/community/notifications/broadcast', async (c) => {
-    const a = await need(c);
-    if (!isFounderIdentity(c.env, a)) {
-      fail(403, 'founder_only', 'إرسال الإشعارات الجماعية للجميع حصري لمؤسس ومالك موقع صفقة فقط.');
-    }
+    await requireHubOrFounder(c);
     const b = await body(c, 4096);
     const titleAr = str(b.titleAr, 120);
     const bodyAr = str(b.bodyAr, 500);

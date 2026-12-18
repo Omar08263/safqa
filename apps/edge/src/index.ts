@@ -5,6 +5,7 @@ import * as auth from './auth';
 import type { Authed } from './auth';
 import * as C from './community';
 import { registerCommunityV2 } from './community-v2';
+import { registerCommunitySentinelHook } from './community-guard';
 import * as pay from './payments';
 import { categoryPass, revertCategoryFixes } from './catalog/catfix';
 import { loadSnapshot, maybeRebuildSnapshot, searchSnapshot, storeSnapshot } from './snapshot';
@@ -123,6 +124,29 @@ registerOrg(on as never, { needAdmin: needAdmin as never, body: body as never })
 registerAgentRoom(on as never, { needAdmin: needAdmin as never }); // غرفة مستقلة للوكلاء بدعوات وقبول صريح
 registerFeatures30(on, { need, body });
 registerCommunityV2(on, { need, needAdmin, body, auth: auth.authenticate });
+// Bridge Community v2 real-time guard into Sentinel 30-rule SHA-256 hash-chained audit & Hub telemetry (Zero D1)
+registerCommunitySentinelHook(async ({ env, userId, actionKind, guardResult }) => {
+  if (guardResult.enforcement === 'allow') return null;
+  const cg = guardResult.violation?.ruleId ?? guardResult.restriction?.ruleId ?? 'CG-00';
+  const mapRule = (id: string): string => {
+    if (id === 'CG-01' || id === 'CG-04') return 'CONT-02'; // hate / harassment / threats
+    if (id === 'CG-02' || id === 'CG-03') return 'CONT-03'; // scam / phishing / fraud
+    if (id === 'CG-05' || id === 'CG-06') return 'CONT-01'; // flood / spam
+    if (id === 'CG-07' || id === 'CG-08') return 'CONT-04'; // PII / illegal content
+    if (id === 'CG-09' || id === 'CG-10') return 'CONT-05'; // impersonation / fake discount
+    if (id === 'CG-11' || id === 'CG-12') return 'SEC-01';  // media / malicious URL / payload
+    return 'ENF-01';
+  };
+  await evaluateRuleViolation(
+    env,
+    `community:${userId}`,
+    'community',
+    mapRule(cg),
+    `${cg}:${actionKind}:${guardResult.enforcement}`,
+    `/api/v6/community/${actionKind}`,
+  ).catch(() => undefined);
+  return null;
+});
 registerLive(on as never); // ⚡ عروض لايف (src/live)
 registerHubLive(on as never, needAdmin as never); // 🖥️ Hub live sync socket + early-live head-start setting
 
@@ -937,7 +961,7 @@ export default {
         const t0 = Date.now();
         // 🧮 Strict budget gate (2026-12-17): normal = cache-first and stops at the daily/hourly cap,
         // background stops first (bgPct); essential (auth, owner Hub, price push, live DO) is never stopped here.
-        const sTier = (url.pathname.startsWith('/api/v6/sentinel/') || url.pathname === '/api/v6/access/wheel/session' || url.pathname === '/api/v6/access/verify-human') ? 'essential' : Strict.tierOf(req.method, url.pathname);
+        const sTier = (url.pathname.startsWith('/api/v6/sentinel/') || url.pathname.startsWith('/api/v6/community/') || url.pathname === '/api/v6/access/wheel/session' || url.pathname === '/api/v6/access/verify-human') ? 'essential' : Strict.tierOf(req.method, url.pathname);
         const memK = sTier === 'normal' ? Strict.memKey(req, url) : null;
         if (sTier !== 'essential') {
           const st = await FO.within(Strict.state(env), 400).catch(() => null);

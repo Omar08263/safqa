@@ -1,0 +1,119 @@
+/* Safqa Hub — Unified Command & Governance Center («الحوكمة والمجتمع») */
+.gov-wrap { display: flex; flex-direction: column; gap: 16px; max-width: 100%; overflow-x: hidden; }
+.gov-hero {
+  background: linear-gradient(135deg, color-mix(in srgb, var(--gold) 14%, var(--card-bg)), var(--card-bg));
+  border: 1px solid color-mix(in srgb, var(--gold) 30%, var(--soft-line));
+  border-radius: var(--r, 16px);
+  padding: 16px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.gov-hero h2 { margin: 0 0 4px; font-size: 18px; }
+.gov-hero p { margin: 0; font-size: 13px; color: var(--muted); }
+.gov-kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 10px;
+}
+.gov-kpi {
+  background: var(--card-bg);
+  border: 1px solid var(--soft-line);
+  border-radius: 14px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.gov-kpi .k-val { font-size: 20px; font-weight: 800; color: var(--text); }
+.gov-kpi .k-lab { font-size: 12px; color: var(--muted); }
+.gov-kpi.ok { border-color: color-mix(in srgb, var(--ok) 40%, var(--soft-line)); }
+.gov-kpi.warn { border-color: color-mix(in srgb, var(--warn) 45%, var(--soft-line)); }
+.gov-kpi.danger { border-color: color-mix(in srgb, var(--danger) 45%, var(--soft-line)); }
+
+.gov-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.gov-tab {
+  min-height: 44px;
+  padding: 8px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--soft-line);
+  background: var(--card-bg);
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  font-size: 13px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.gov-tab.on {
+  background: color-mix(in srgb, var(--gold) 20%, var(--card-bg));
+  border-color: var(--gold);
+  color: var(--gold);
+}
+
+.gov-list { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; }
+.gov-item {
+  background: var(--card-bg-2);
+  border: 1px solid var(--soft-line);
+  border-radius: 12px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.gov-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.gov-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.gov-actions .btn { min-height: 40px; }
+.gov-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  background: var(--soft);
+  border: 1px solid var(--soft-line);
+}
+.gov-pill.ok { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 40%, transparent); }
+.gov-pill.warn { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 40%, transparent); }
+.gov-pill.danger { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 40%, transparent); }
+.gov-pill.gold { color: var(--gold); border-color: color-mix(in srgb, var(--gold) 40%, transparent); }
+.gov-hash {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  color: var(--muted);
+  word-break: break-all;
+  background: var(--soft);
+  padding: 4px 8px;
+  border-radius: 8px;
+}
+.gov-form { display: grid; gap: 10px; margin-top: 10px; }
+.gov-form-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; }
+.gov-form input, .gov-form select, .gov-form textarea {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--soft-line);
+  background: var(--input-bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+}
+.gov-form textarea { min-height: 88px; resize: vertical; }
+.gov-empty { padding: 18px; text-align: center; color: var(--muted); font-size: 13px; background: var(--soft); border-radius: 12px; }
