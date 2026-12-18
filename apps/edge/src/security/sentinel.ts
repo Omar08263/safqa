@@ -4,6 +4,7 @@
 // temporary suspension AND enqueue a one-tap approval item in KV 'sec:pending_bans' for Omar in Hub.
 
 import { hmacHex, uid, type Env } from '../util';
+import { computeAuditHash, decryptSealed, encryptSealed, GENESIS_HASH, signDomainMac, verifyAuditChain, verifyDomainMac } from './crypto-vault';
 import {
   getRule,
   scanUserText,
@@ -70,6 +71,8 @@ export interface SentinelEventItem {
   strikes: number;
   path: string;
   detail: string;
+  prevHash?: string;
+  hash?: string;
 }
 
 export interface PendingPermBan {
@@ -157,11 +160,21 @@ export async function loadActorState(env: Env, actorKey: string, now = Date.now(
     return applyDecay(hit.state, now);
   }
   try {
-    const raw = (await env.KV.get(STATE_PREFIX + actorKey, 'json')) as ActorState | null;
-    if (raw && typeof raw.score === 'number') {
-      const decayed = applyDecay(raw, now);
-      cacheFor(env).set(actorKey, { at: now, state: decayed });
-      return decayed;
+    const rawStr = await env.KV.get(STATE_PREFIX + actorKey);
+    if (rawStr) {
+      const secret = env.JWT_SECRET || env.TURNSTILE_SECRET || 'safqa-sentinel-v1';
+      let parsed: ActorState | null = null;
+      if (rawStr.startsWith('v1.')) {
+        const pt = await decryptSealed(secret, 'sentinel-state', rawStr, actorKey);
+        if (pt) parsed = JSON.parse(pt) as ActorState;
+      } else {
+        parsed = JSON.parse(rawStr) as ActorState;
+      }
+      if (parsed && typeof parsed.score === 'number') {
+        const decayed = applyDecay(parsed, now);
+        cacheFor(env).set(actorKey, { at: now, state: decayed });
+        return decayed;
+      }
     }
   } catch { /* KV transient miss */ }
   return emptyState(actorKey, now);
@@ -171,13 +184,18 @@ async function saveActorState(env: Env, st: ActorState, now = Date.now()): Promi
   st.updatedAt = now;
   cacheFor(env).set(st.actorKey, { at: now, state: st });
   try {
-    await env.KV.put(STATE_PREFIX + st.actorKey, JSON.stringify(st), { expirationTtl: STATE_TTL_SEC });
+    const secret = env.JWT_SECRET || env.TURNSTILE_SECRET || 'safqa-sentinel-v1';
+    const sealed = await encryptSealed(secret, 'sentinel-state', JSON.stringify(st), st.actorKey);
+    await env.KV.put(STATE_PREFIX + st.actorKey, sealed, { expirationTtl: STATE_TTL_SEC });
   } catch { /* best effort */ }
 }
 
 async function appendEvent(env: Env, ev: SentinelEventItem): Promise<void> {
   try {
     const list = ((await env.KV.get(EVENTS_KEY, 'json')) as SentinelEventItem[] | null) ?? [];
+    const prevHash = list[0]?.hash || GENESIS_HASH;
+    ev.prevHash = prevHash;
+    ev.hash = await computeAuditHash(prevHash, ev);
     list.unshift(ev);
     if (list.length > 120) list.length = 120;
     await env.KV.put(EVENTS_KEY, JSON.stringify(list), { expirationTtl: 7 * 86_400 });
@@ -364,7 +382,7 @@ export async function issueClearanceToken(env: Env, actorKey: string, now = Date
   const secret = env.JWT_SECRET || env.TURNSTILE_SECRET || 'safqa-sentinel-v1';
   const exp = now + CLEARANCE_TTL_MS;
   const payload = actorKey + '.' + exp;
-  const sig = (await hmacHex(secret, 'clr:' + payload)).slice(0, 24);
+  const sig = await signDomainMac(secret, 'clearance-token', payload);
   return payload + '.' + sig;
 }
 
@@ -382,8 +400,7 @@ export async function verifyClearanceToken(
   const exp = Number(expStr);
   if (!Number.isFinite(exp) || exp < now) return false;
   const secret = env.JWT_SECRET || env.TURNSTILE_SECRET || 'safqa-sentinel-v1';
-  const expected = (await hmacHex(secret, 'clr:' + ak + '.' + expStr)).slice(0, 24);
-  return sig === expected;
+  return verifyDomainMac(secret, 'clearance-token', ak + '.' + expStr, sig!);
 }
 
 export async function checkActiveEnforcement(
@@ -702,6 +719,7 @@ export async function getSentinelAdminView(env: Env): Promise<{
   rulesCount: number;
   recentEvents: SentinelEventItem[];
   pendingPermBans: PendingPermBan[];
+  auditChain: { valid: boolean; checked: number; brokenAtIndex?: number };
   stats: {
     totalRecent: number;
     pendingBansCount: number;
@@ -712,10 +730,12 @@ export async function getSentinelAdminView(env: Env): Promise<{
   const bans = (((await env.KV.get(PENDING_BANS_KEY, 'json').catch(() => null)) as PendingPermBan[] | null) ?? []);
   const byAction: Record<string, number> = {};
   for (const e of events) byAction[e.action] = (byAction[e.action] ?? 0) + 1;
+  const auditChain = await verifyAuditChain(events);
   return {
     rulesCount: SENTINEL_RULES.length,
     recentEvents: events,
     pendingPermBans: bans,
+    auditChain,
     stats: {
       totalRecent: events.length,
       pendingBansCount: bans.filter((b) => b.status === 'pending').length,

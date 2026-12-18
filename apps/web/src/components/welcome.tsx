@@ -101,7 +101,9 @@ export function WelcomeTour() {
             )}
           </div>
           <div className="absolute end-3 top-3 flex gap-2">
-            
+            <button type="button" onClick={() => setSoundEnabled(!sound)} className="press grid h-9 w-9 place-items-center rounded-full bg-black/30 text-white backdrop-blur" aria-pressed={sound} aria-label={sound ? tr('اقفل الصوت', 'Mute') : tr('شغّل الصوت', 'Turn sound on')} title={sound ? tr('اقفل الصوت', 'Mute') : tr('شغّل الصوت', 'Turn sound on')}>
+              {sound ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
+            </button>
             <button type="button" onClick={finish} className="press grid h-9 w-9 place-items-center rounded-full bg-black/30 text-white backdrop-blur" aria-label={tr('تخطّي الجولة', 'Skip tour')}><X className="h-4 w-4" /></button>
           </div>
           {i === 0 ? <p className="absolute start-4 top-4 rounded-full bg-black/25 px-3 py-1 text-xs font-semibold text-white backdrop-blur">{g.emoji} {locale === 'ar' ? g.ar : g.en}</p> : null}
@@ -148,3 +150,15 @@ export function WelcomeTour() {
         <span className="sr-only" aria-live="polite">{`${i + 1} / ${last + 1}`}</span>
       </div>
       {legacyDone ? null : null}
+    </div>
+  );
+}
+
+function Choice({ on, onClick, label, emoji }: { on: boolean; onClick: () => void; label: string; emoji: string }) {
+  return (
+    <button type="button" onClick={onClick} aria-pressed={on} className={`press flex min-h-[72px] flex-col items-center justify-center gap-1 rounded-2xl border p-2 text-center ${on ? 'border-primary/50 bg-primary/10 font-semibold' : 'border-border bg-background'}`}>
+      <span className="text-xl" aria-hidden="true">{emoji}</span>
+      <span>{label}</span>
+    </button>
+  );
+}

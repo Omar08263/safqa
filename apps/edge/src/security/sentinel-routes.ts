@@ -2,7 +2,8 @@
 // ZERO D1 reads or writes — 100% KV + Workers AI + HMAC.
 
 import { clientIp, ipBucket } from './guard';
-import { hmacHex, readJson, uid, type Env } from '../util';
+import { readJson, uid, type Env } from '../util';
+import { signDomainMac, verifyDomainMac } from './crypto-vault';
 import { RULE_MAP, SENTINEL_RULES, scanUserText } from './rules-engine';
 import {
   checkActiveEnforcement,
@@ -40,7 +41,7 @@ export async function issueGameSessionToken(
   const nonce = uid('gn');
   const cleanFp = (fp || 'anon').slice(0, 64);
   const body = `${game}.${nonce}.${now}.${cleanFp}`;
-  const sig = (await hmacHex(secret, `gsec:${body}`)).slice(0, 24);
+  const sig = await signDomainMac(secret, 'game-session', body);
   return { token: `${body}.${sig}`, nonce, issuedAt: now };
 }
 
@@ -73,8 +74,8 @@ export async function verifyGameSessionToken(
     return { ok: false, ruleId: 'GAME-04', reason: 'expired_or_future_timestamp' };
   }
   const secret = env.JWT_SECRET || env.TURNSTILE_SECRET || 'safqa-game-v1';
-  const expectedSig = (await hmacHex(secret, `gsec:${game}.${nonce}.${issuedStr}.${fp}`)).slice(0, 24);
-  if (sig !== expectedSig) {
+  const sigOk = await verifyDomainMac(secret, 'game-session', `${game}.${nonce}.${issuedStr}.${fp}`, sig!);
+  if (!sigOk) {
     return { ok: false, ruleId: 'GAME-04', reason: 'invalid_signature' };
   }
   const elapsedMs = now - issuedAt;
