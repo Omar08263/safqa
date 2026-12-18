@@ -20,7 +20,6 @@ import { BottomNav, NavRail } from './bottom-nav';
 import { MenuSheet } from './menu-sheet';
 import { AppearanceMenu } from './appearance-picker';
 import { WelcomeTour } from './welcome';
-import { SentinelHost } from './SentinelHost';
 import { WhatsNew } from './whats-new';
 import { NewsButton, NewsHost } from '../news/host';
 import { NewBadge } from '../design/new-badge';
@@ -257,7 +256,6 @@ export function Shell({ children }: { children: ReactNode }) {
       <CommandPalette open={palette} onOpenChange={setPalette} />
       <ShortcutsDialog open={shortcuts} onOpenChange={setShortcuts} />
       <WelcomeTour />
-      <SentinelHost />
       <WhatsNew />
       <NewsHost />
       <AgentsRuntime />

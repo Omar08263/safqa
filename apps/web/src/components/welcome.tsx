@@ -42,7 +42,7 @@ const slides = [
 export function WelcomeTour() {
   const tr = useTr();
   const { locale, theme, setTheme, design, setDesign } = usePrefs();
-  const [done, setDone] = useLocal<boolean>('safqa.welcome.v4', false);
+  const [done, setDone] = useLocal<boolean>('safqa.welcome.v4', true);
   const [legacyDone] = useLocal<boolean>('safqa.tourDone.v1', false);
   const [sound] = useSound();
   const [haptics, setHaptics] = useHaptics();
@@ -148,15 +148,3 @@ export function WelcomeTour() {
         <span className="sr-only" aria-live="polite">{`${i + 1} / ${last + 1}`}</span>
       </div>
       {legacyDone ? null : null}
-    </div>
-  );
-}
-
-function Choice({ on, onClick, label, emoji }: { on: boolean; onClick: () => void; label: string; emoji: string }) {
-  return (
-    <button type="button" onClick={onClick} aria-pressed={on} className={`press flex min-h-[72px] flex-col items-center justify-center gap-1 rounded-2xl border p-2 text-center ${on ? 'border-primary/50 bg-primary/10 font-semibold' : 'border-border bg-background'}`}>
-      <span className="text-xl" aria-hidden="true">{emoji}</span>
-      <span>{label}</span>
-    </button>
-  );
-}
