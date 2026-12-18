@@ -17,6 +17,9 @@ import { registerGames } from './games';
 import { registerGateV3 } from './gate-v3';
 import { registerNamedInvites } from './gate-named';
 import { registerShield, shieldScan } from './shield';
+import { registerSentinel } from './security/sentinel-routes';
+import { evaluateRuleViolation, makeActorKey, sentinelResponse } from './security/sentinel';
+import { scanPayloadForAttack } from './security/rules-engine';
 import { brainTick, registerBrain } from './brain';
 import { opsTick, registerOps } from './ops';
 import { autopilotTick, notifyOwner } from './autopilot';
@@ -104,6 +107,7 @@ registerGate(on, { needAdmin });
 registerAccess(on, { needAdmin });
 registerGames(on, { needAdmin });
 registerGateV3(on, { needAdmin });
+registerSentinel(on, { needAdmin });
 registerNamedInvites(on, { needAdmin });
 registerShield(on, { needAdmin });
 registerBrain(on, { needAdmin, body });
@@ -890,9 +894,9 @@ function cors(env: Env, req: Request): Record<string, string> {
   return {
     ...(ok ? { 'access-control-allow-origin': origin } : {}), // disallowed origins get no CORS grant at all
     'access-control-allow-methods': 'GET,POST,PUT,PATCH,DELETE,OPTIONS',
-    'access-control-allow-headers': 'authorization,content-type,x-safqa-ops,x-safqa-2fa,x-safqa-ts,x-safqa-nonce,x-safqa-sig,x-safqa-client,x-safqa-gate,x-safqa-fp',
+    'access-control-allow-headers': 'authorization,content-type,x-safqa-ops,x-safqa-2fa,x-safqa-ts,x-safqa-nonce,x-safqa-sig,x-safqa-client,x-safqa-gate,x-safqa-fp,x-safqa-clearance',
     'access-control-max-age': '86400',
-    'access-control-expose-headers': 'server-timing,retry-after,etag',
+    'access-control-expose-headers': 'server-timing,retry-after,etag,x-safqa-sentinel,x-safqa-sentinel-action,x-safqa-rule',
     ...(ok ? { 'timing-allow-origin': origin } : {}),
     vary: 'origin',
   };

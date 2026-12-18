@@ -8,7 +8,6 @@ import { PriceChallenge } from './PriceChallenge';
 import { Riddle } from './Riddle';
 import { Wheel } from './Wheel';
 import { getGame } from './shared';
-import { SoundToggle } from './SoundToggle';
 
 type Tab = 'wheel' | 'riddle' | 'price';
 
@@ -31,7 +30,7 @@ export function GamesPanel({ onWin, onDemon, onExpel, points, onPoints }: {
   }, []);
   return (
     <div className="gm-panel">
-      <div className="gm-panel-head-row"><p className="gm-panel-head">🎮 ألعاب الحارس — اكسب دخولك بذكائك</p><SoundToggle /></div>
+      <div className="gm-panel-head-row"><p className="gm-panel-head">🎮 ألعاب الحارس — اكسب دخولك بذكائك</p></div>
       <p className="gm-panel-sub">الحارس هو المضيف هنا: يعلّق على كل حركة — فوز، خسارة، محاولة غش.</p>
       <p className="gm-note">رصيدك <b>{points} / 20 نقطة</b> — اجمع 20 نقطة وادخل. يوم لعب مثالي واحد يكفّي.</p>
       <div className="gm-tabs" role="tablist" aria-label="ألعاب الحارس">

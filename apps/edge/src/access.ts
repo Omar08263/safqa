@@ -1,3 +1,5 @@
+import { scanUserText } from './security/rules-engine';
+import { checkActiveEnforcement, evaluateRuleViolation, makeActorKey, sentinelResponse } from './security/sentinel';
 // «أكواد دخول مؤقتة» + «حارس صفقة» — temporary access codes + AI gatekeeper.
 //
 // Codes live in Turso `access_codes` (hash only, HMAC-SHA256 with a server pepper
@@ -275,6 +277,29 @@ async function gatekeeper(c: Ctx) {
   const cfg = await loadCfg(c.env);
   if (!cfg.enabled) return { ok: true, disabled: true };
   const b = await readJson<{ messages?: Msg[]; sid?: string; fp?: string; cf?: string }>(c.req, 8000).catch(() => ({ messages: [] as Msg[], sid: '', fp: '', cf: '' }));
+  // 🛡️ Real-time Sentinel AI chat protection (profanity, phishing, impersonation, active enforcement)
+  {
+    const fpS = typeof b.fp === 'string' ? b.fp : '';
+    const ipG = c.req?.headers ? clientIp(c.req) : '0.0.0.0';
+    const bucketG = ipBucket(ipG);
+    const actorG = await makeActorKey(c.env, bucketG, fpS);
+    const clearanceG = c.req?.headers?.get?.('x-safqa-clearance') ?? null;
+    const activeG = await checkActiveEnforcement(c.env, actorG, 'chat', clearanceG).catch(() => null);
+    if (activeG) return sentinelResponse(activeG);
+    const msgsArr = Array.isArray(b.messages) ? b.messages : [];
+    const lastUser = [...msgsArr].reverse().find((m: any) => m?.role === 'user')?.content;
+    if (typeof lastUser === 'string' && lastUser.trim()) {
+      const hit = scanUserText(lastUser, 'chat');
+      // For profanity/phishing/impersonation/gibberish, enforce immediately via Sentinel;
+      // for XSS/prompt-injection, record in Sentinel while allowing existing demon/expel handler to also run.
+      if (hit && (hit.ruleId === 'AI-04' || hit.ruleId === 'AI-05' || hit.ruleId === 'AI-06' || hit.ruleId === 'AI-03')) {
+        const dec = await evaluateRuleViolation(c.env, actorG, bucketG, hit.ruleId, hit.detail, '/api/v6/access/gatekeeper');
+        return sentinelResponse(dec);
+      } else if (hit) {
+        await evaluateRuleViolation(c.env, actorG, bucketG, hit.ruleId, hit.detail, '/api/v6/access/gatekeeper').catch(() => undefined);
+      }
+    }
+  }
   await checkTurnstile(c.env, c.req, 'gate', b.cf, fail);
   const gkFp = typeof b.fp === 'string' ? b.fp : '';
   const history: Msg[] = (Array.isArray(b.messages) ? b.messages : []).filter((m) => (m?.role === 'user' || m?.role === 'assistant') && typeof m.content === 'string').slice(-GK_MSG_MAX).map((m) => ({ role: m.role, content: m.content.slice(0, GK_MSG_CHARS) }));
