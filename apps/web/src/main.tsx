@@ -16,6 +16,7 @@ import { ToastProvider } from './fx/fx';
 import {
   captureGoogleRedirectFromLocation,
   completeGoogleRedirectLogin,
+  getNativeDeepLinkHandoff,
 } from './lib/google-oauth';
 import { Gate } from './gate/Gate';
 import { PrefsProvider } from './lib/prefs';
@@ -31,6 +32,33 @@ import { installRemote } from './lib/remote';
 import { installTapSounds } from './lib/sound';
 
 startEarlyProduct(window.location.pathname);
+
+// If Chrome Custom Tabs finished Google Sign-In for the Android app, bounce straight back into the app.
+const nativeDeepLink = getNativeDeepLinkHandoff();
+if (nativeDeepLink) {
+  const rootEl = document.getElementById('root');
+  if (rootEl) {
+    rootEl.textContent = '';
+    const box = document.createElement('div');
+    box.style.cssText = 'min-height:100svh;display:grid;place-items:center;padding:24px;text-align:center;background:#0a0908;color:#f4ead2;font-family:system-ui,sans-serif';
+    const card = document.createElement('div');
+    card.style.cssText = 'max-width:360px;padding:28px 22px;border-radius:24px;background:#17140f;border:1px solid rgba(230,186,86,.35)';
+    const h = document.createElement('h1');
+    h.textContent = 'جاري العودة لتطبيق صفقة…';
+    h.style.cssText = 'margin:0 0 10px;font-size:20px;font-weight:700';
+    const p = document.createElement('p');
+    p.textContent = 'تم التحقق من حساب جوجل بنجاح. لو التطبيق مفتحش تلقائياً، اضغط الزرار تحت.';
+    p.style.cssText = 'margin:0 0 20px;font-size:14px;line-height:1.6;color:#cdbf9f';
+    const a = document.createElement('a');
+    a.href = nativeDeepLink;
+    a.textContent = 'العودة إلى تطبيق صفقة';
+    a.style.cssText = 'display:inline-block;padding:13px 26px;border-radius:999px;background:#e6ba56;color:#1b1406;font-weight:700;text-decoration:none;font-size:15px';
+    card.append(h, p, a);
+    box.appendChild(card);
+    rootEl.appendChild(box);
+  }
+  window.location.replace(nativeDeepLink);
+}
 
 // Must run before the router is created: Google returns /auth/callback#id_token=...
 captureGoogleRedirectFromLocation();

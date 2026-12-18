@@ -6,6 +6,9 @@ import {
   GOOGLE_REDIRECT_URI,
   parseOAuthHash,
   redirectUriForOrigin,
+  buildNativeDeepLinkCallback,
+  isNativeOAuthState,
+  NATIVE_CALLBACK_SCHEME,
   verifyGoogleIdToken,
 } from './google-oauth';
 
@@ -154,5 +157,29 @@ describe('decodeJwtPayload', () => {
   it('returns null for garbage', () => {
     expect(decodeJwtPayload('not-a-jwt')).toBeNull();
     expect(decodeJwtPayload('')).toBeNull();
+  });
+});
+
+describe('native OAuth deep-link callback whitelist', () => {
+  it('recognizes only valid app_-prefixed native states', () => {
+    expect(isNativeOAuthState('app_1234567890abcdef')).toBe(true);
+    expect(isNativeOAuthState('web_1234567890abcdef')).toBe(false);
+    expect(isNativeOAuthState('app_short')).toBe(false);
+    expect(isNativeOAuthState(undefined)).toBe(false);
+  });
+
+  it('builds a strictly whitelisted safqa://auth/callback deep link for native OAuth responses', () => {
+    const link = buildNativeDeepLinkCallback('#id_token=a.b.c&state=app_1234567890abcdef&extra=ignored');
+    expect(link).not.toBeNull();
+    expect(link?.startsWith(NATIVE_CALLBACK_SCHEME + '#')).toBe(true);
+    expect(link).toContain('id_token=a.b.c');
+    expect(link).toContain('state=app_1234567890abcdef');
+    expect(link).not.toContain('extra=');
+  });
+
+  it('rejects non-native states and empty/router hashes', () => {
+    expect(buildNativeDeepLinkCallback('#id_token=a.b.c&state=regular_web_state_12345')).toBeNull();
+    expect(buildNativeDeepLinkCallback('#/login')).toBeNull();
+    expect(buildNativeDeepLinkCallback('')).toBeNull();
   });
 });

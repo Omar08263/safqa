@@ -62,7 +62,7 @@ export async function setCfg(env: Env, patch: Partial<StrictCfg>): Promise<Stric
 /** Request tier from method + path. Owner/auth/DO-only paths are essential; hunter pushes and telemetry are background. */
 export function tierOf(method: string, path: string): Tier {
   if (/^\/api\/(auth|gate)\//.test(path) || path === '/api/health' || path === '/api/v5/health') return 'essential';
-  if (/^\/api\/v2\/(admin|hub|owner)(\/|$)/.test(path) || /^\/api\/v6\/(hub|access|shield)(\/|$)/.test(path)) return 'essential';
+  if (/^\/api\/v2\/(admin|hub|owner)(\/|$)/.test(path) || /^\/api\/v6\/(hub|access|shield|invite-card)(\/|$)/.test(path)) return 'essential';
   if (/^\/api\/v5\/(hunter\/)?live-deals(\/|$)/.test(path)) return 'essential'; // Durable Object, no D1 rows
   if (/^\/api\/v2\/me$|^\/api\/v5\/me(\/|$)/.test(path) && method !== 'GET') return 'essential';
   if (/^\/api\/v5\/hunter\//.test(path)) return 'background';

@@ -8,6 +8,7 @@ import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebView;
+import androidx.browser.customtabs.CustomTabsIntent;
 import com.getcapacitor.Bridge;
 import com.getcapacitor.BridgeWebViewClient;
 import java.io.IOException;
@@ -20,15 +21,15 @@ import java.util.concurrent.ConcurrentHashMap;
 /**
  * Bundle first, network second + restricted navigation hosts:
  * - Requests to the site's host are answered from the APK when bundled (instant, offline-first).
- * - Navigation inside the WebView is restricted to trusted Safqa / Google Auth / Cloudflare Turnstile hosts;
- *   external store links open safely in the system browser.
+ * - Google OAuth (accounts.google.com) ALWAYS opens in Chrome Custom Tabs (never inside the isolated WebView)
+ *   so Android uses the user's already-signed-in Google account with 1-tap sign-in.
+ * - External store links open safely in the system browser.
  */
 public class SafqaWebViewClient extends BridgeWebViewClient {
     private static final Set<String> ALLOWED_HOSTS = new HashSet<>(Arrays.asList(
         "safqaeg.pages.dev",
         "safqa-admin.pages.dev",
         "safqa-api.safqaeg.workers.dev",
-        "accounts.google.com",
         "challenges.cloudflare.com"
     ));
     private final Bridge br;
@@ -51,7 +52,19 @@ public class SafqaWebViewClient extends BridgeWebViewClient {
             String scheme = u.getScheme();
             String h = u.getHost();
             if ("https".equalsIgnoreCase(scheme) && h != null) {
-                if (host.equalsIgnoreCase(h) || ALLOWED_HOSTS.contains(h.toLowerCase())) {
+                String lower = h.toLowerCase();
+                if ("accounts.google.com".equals(lower)) {
+                    Activity a = br.getActivity();
+                    if (a != null) {
+                        try {
+                            new CustomTabsIntent.Builder().setShowTitle(true).build().launchUrl(a, u);
+                        } catch (Exception ignored) {
+                            try { a.startActivity(new Intent(Intent.ACTION_VIEW, u)); } catch (Exception ignored2) {}
+                        }
+                    }
+                    return true;
+                }
+                if (host.equalsIgnoreCase(h) || ALLOWED_HOSTS.contains(lower)) {
                     return false;
                 }
                 // External link: open outside the privileged WebView in the system browser

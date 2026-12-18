@@ -1,16 +1,14 @@
 /**
  * Google sign-in (OpenID implicit redirect).
  *
- * Hugging Face Static Spaces send `Cross-Origin-Opener-Policy: same-origin`
- * (not something this app can change — it is not a meta tag, and Vite does
- * not set it). GIS popup / postMessage therefore never reaches the opener:
- * the popup sits on accounts.google.com/gsi/transform and the callback never
- * fires. The OpenID implicit redirect flow does not need the opener, so it
- * is the primary path.
- *
- * Google returns to `/auth/callback#id_token=...&state=...`; that fragment is
- * read and cleared before the router starts.
+ * Web: redirects to accounts.google.com and returns to /auth/callback#id_token=...&state=...
+ * Android native app (Capacitor): opens accounts.google.com in Chrome Custom Tabs via
+ * SafqaShell.openAuthTab() so Android uses the user's already-signed-in Google account
+ * (1-tap account chooser, no isolated WebView login wall). Google returns to the registered
+ * https://safqaeg.pages.dev/auth/callback#id_token=...&state=app_..., which hands off via the
+ * whitelisted custom scheme safqa://auth/callback#... straight back into the Safqa app.
  */
+import { isNativeApp } from './app-mode';
 
 export const GOOGLE_CLIENT_ID = String(
   import.meta.env.VITE_GOOGLE_CLIENT_ID ?? '',
@@ -20,9 +18,13 @@ export const GOOGLE_AUTHORIZE_URL =
 /** Must match a registered Authorized redirect URI exactly. */
 export const SITE_ORIGIN = 'https://safqaeg.pages.dev';
 export const GOOGLE_REDIRECT_URI = `${SITE_ORIGIN}/auth/callback`;
+export const NATIVE_STATE_PREFIX = 'app_';
+export const NATIVE_CALLBACK_SCHEME = 'safqa://auth/callback';
+const NATIVE_STATE_TTL_MS = 15 * 60_000;
 
 const STATE_KEY = 'safqa.google.oauth.state';
 const NONCE_KEY = 'safqa.google.oauth.nonce';
+const NATIVE_META_KEY = 'safqa.google.oauth.native.v1';
 const PENDING_KEY = 'safqa.google.oauth.pending';
 export const GOOGLE_OAUTH_ERROR_KEY = 'safqa.google.oauth.error';
 
@@ -50,10 +52,23 @@ export function randomOAuthToken(): string {
   return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
+export function isNativeOAuthState(state: string | undefined | null): boolean {
+  return typeof state === 'string' && state.startsWith(NATIVE_STATE_PREFIX) && state.length > NATIVE_STATE_PREFIX.length + 8;
+}
+
+/** Whitelisted deep-link builder: only ever produces safqa://auth/callback#<safe-oauth-params>. */
+export function buildNativeDeepLinkCallback(hash: string): string | null {
+  const parsed = parseOAuthHash(hash);
+  if (!parsed || !isNativeOAuthState(parsed.state)) return null;
+  const params = new URLSearchParams();
+  if (parsed.id_token) params.set('id_token', parsed.id_token);
+  if (parsed.state) params.set('state', parsed.state);
+  if (parsed.error) params.set('error', parsed.error);
+  if (parsed.error_description) params.set('error_description', parsed.error_description);
+  return `${NATIVE_CALLBACK_SCHEME}#${params.toString()}`;
+}
+
 export function redirectUriForOrigin(origin: string): string {
-  // location.origin never has a trailing slash. On the live Space this is
-  // exactly the registered URI. Elsewhere (local dev) use the current origin
-  // so a mismatch is obvious instead of silently bouncing to production.
   const o = origin.replace(/\/$/, '');
   if (!o) return GOOGLE_REDIRECT_URI;
   return `${o}/auth/callback`;
@@ -137,10 +152,58 @@ function storage(): Storage | null {
   }
 }
 
+function local(): Storage | null {
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+}
+
+function saveStateAndNonce(state: string, nonce: string): void {
+  const s = storage();
+  s?.setItem(STATE_KEY, state);
+  s?.setItem(NONCE_KEY, nonce);
+  // Also persist in localStorage with a short TTL so Android WebView backgrounding during Chrome Custom Tabs never loses state/nonce.
+  local()?.setItem(NATIVE_META_KEY, JSON.stringify({ state, nonce, at: Date.now() }));
+}
+
+function readAndClearStateAndNonce(): { state: string | null; nonce: string | null } {
+  const s = storage();
+  let state = s?.getItem(STATE_KEY) ?? null;
+  let nonce = s?.getItem(NONCE_KEY) ?? null;
+  s?.removeItem(STATE_KEY);
+  s?.removeItem(NONCE_KEY);
+  const l = local();
+  const raw = l?.getItem(NATIVE_META_KEY) ?? null;
+  l?.removeItem(NATIVE_META_KEY);
+  if ((!state || !nonce) && raw) {
+    try {
+      const parsed = JSON.parse(raw) as { state?: string; nonce?: string; at?: number };
+      if (parsed.state && parsed.nonce && typeof parsed.at === 'number' && Date.now() - parsed.at < NATIVE_STATE_TTL_MS) {
+        state = state || parsed.state;
+        nonce = nonce || parsed.nonce;
+      }
+    } catch { /* ignore corrupt backup */ }
+  }
+  return { state, nonce };
+}
+
+/**
+ * If Chrome Custom Tabs landed on https://safqaeg.pages.dev/auth/callback#...&state=app_...,
+ * return the whitelisted safqa://auth/callback#... deep link so the browser hands back to the Android app.
+ */
+export function getNativeDeepLinkHandoff(): string | null {
+  if (isNativeApp) return null;
+  return buildNativeDeepLinkCallback(window.location.hash);
+}
+
 /** Read `#id_token=...` (or a previously stashed pending hash) and clear the URL. */
 export function captureGoogleRedirectFromLocation(): boolean {
   const store = storage();
   const fromUrl = parseOAuthHash(window.location.hash);
+  // When Chrome Custom Tabs finishes OAuth for the native app, do NOT consume the token in Chrome.
+  if (fromUrl && !isNativeApp && isNativeOAuthState(fromUrl.state)) return false;
   let parsed = fromUrl;
   if (!parsed && store) {
     const stashed = store.getItem(PENDING_KEY);
@@ -174,18 +237,27 @@ export function startGoogleRedirectLogin(
   origin = window.location.origin,
 ): void {
   if (!GOOGLE_CLIENT_ID) throw new Error('Google Client ID is not configured');
-  const state = randomOAuthToken();
+  const rawState = randomOAuthToken();
+  const state = isNativeApp ? `${NATIVE_STATE_PREFIX}${rawState}` : rawState;
   const nonce = randomOAuthToken();
-  const store = storage();
-  store?.setItem(STATE_KEY, state);
-  store?.setItem(NONCE_KEY, nonce);
-  store?.removeItem(GOOGLE_OAUTH_ERROR_KEY);
+  saveStateAndNonce(state, nonce);
+  storage()?.removeItem(GOOGLE_OAUTH_ERROR_KEY);
   const url = buildGoogleAuthorizeUrl({
     clientId: GOOGLE_CLIENT_ID,
-    redirectUri: redirectUriForOrigin(origin),
+    redirectUri: isNativeApp ? GOOGLE_REDIRECT_URI : redirectUriForOrigin(origin),
     state,
     nonce,
   });
+  if (isNativeApp) {
+    const cap = (window as unknown as {
+      Capacitor?: { Plugins?: { SafqaShell?: { openAuthTab?: (opts: { url: string }) => Promise<void> } } };
+    }).Capacitor;
+    const openAuthTab = cap?.Plugins?.SafqaShell?.openAuthTab;
+    if (typeof openAuthTab === 'function') {
+      void openAuthTab({ url }).catch(() => window.location.assign(url));
+      return;
+    }
+  }
   window.location.assign(url);
 }
 
@@ -213,10 +285,7 @@ export function consumeGoogleRedirectResult(opts?: {
   } catch {
     parsed = parseOAuthHash(raw);
   }
-  const expectedState = store.getItem(STATE_KEY);
-  const expectedNonce = store.getItem(NONCE_KEY);
-  store.removeItem(STATE_KEY);
-  store.removeItem(NONCE_KEY);
+  const { state: expectedState, nonce: expectedNonce } = readAndClearStateAndNonce();
   if (!parsed) return { ok: false, error: 'invalid_callback' };
   if (parsed.error)
     return { ok: false, error: parsed.error_description || parsed.error };

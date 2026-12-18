@@ -57,7 +57,16 @@ public class MainActivity extends BridgeActivity {
         String target = null;
         if (Intent.ACTION_VIEW.equals(i.getAction()) && i.getData() != null) {
             Uri u = i.getData();
-            if ("https".equals(u.getScheme()) && host.equals(u.getHost())) target = u.toString();
+            if ("https".equals(u.getScheme()) && host.equals(u.getHost())) {
+                target = u.toString();
+            } else if ("safqa".equalsIgnoreCase(u.getScheme()) && "auth".equalsIgnoreCase(u.getHost())) {
+                String p = u.getPath();
+                if (p == null || p.isEmpty() || "/callback".equals(p)) {
+                    String q = u.getEncodedQuery() != null ? "?" + u.getEncodedQuery() : "";
+                    String f = u.getEncodedFragment() != null ? "#" + u.getEncodedFragment() : "";
+                    target = "https://" + host + "/auth" + (p == null || p.isEmpty() ? "/callback" : p) + q + f;
+                }
+            }
         } else if (Intent.ACTION_SEND.equals(i.getAction()) && "text/plain".equals(i.getType()) && getResources().getBoolean(R.bool.share_to_search)) {
             String t = i.getStringExtra(Intent.EXTRA_TEXT);
             if (t != null && !t.trim().isEmpty()) target = "https://" + host + "/search?q=" + Uri.encode(t.trim());
