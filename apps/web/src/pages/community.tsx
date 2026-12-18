@@ -102,7 +102,6 @@ export function CommunityPage() {
 
   const effectiveDeals = liveDeals.length ? liveDeals : fallbackDeals;
 
-  if (!state) return <div className="skeleton h-96 rounded-3xl" />;
 
   return (
     <div className="space-y-5">
@@ -245,8 +244,8 @@ export function CommunityPage() {
         onGuardAlert={setGuardAlert}
       />
 
-      {tab === 'leaderboard' ? <Leaderboard state={state} /> : null}
-      {tab === 'members' ? <Members state={state} /> : null}
+      {tab === 'leaderboard' ? (state ? <Leaderboard state={state} /> : <div className="skeleton h-48 rounded-2xl" />) : null}
+      {tab === 'members' ? (state ? <Members state={state} /> : <div className="skeleton h-48 rounded-2xl" />) : null}
     </div>
   );
 }
