@@ -935,7 +935,7 @@ export default {
         const t0 = Date.now();
         // 🧮 Strict budget gate (2026-12-17): normal = cache-first and stops at the daily/hourly cap,
         // background stops first (bgPct); essential (auth, owner Hub, price push, live DO) is never stopped here.
-        const sTier = Strict.tierOf(req.method, url.pathname);
+        const sTier = (url.pathname.startsWith('/api/v6/sentinel/') || url.pathname === '/api/v6/access/wheel/session' || url.pathname === '/api/v6/access/verify-human') ? 'essential' : Strict.tierOf(req.method, url.pathname);
         const memK = sTier === 'normal' ? Strict.memKey(req, url) : null;
         if (sTier !== 'essential') {
           const st = await FO.within(Strict.state(env), 400).catch(() => null);
