@@ -787,3 +787,24 @@
     transform: none !important;
   }
 }
+
+/* Hub control: finaleIntensity = 'fast' — shorter, snappier 3D finale */
+.inv3d-root.finale-fast.phase-opening .inv3d-portal-veil {
+  animation-duration: 0.56s;
+}
+.inv3d-root.finale-fast.phase-opening .inv3d-card {
+  animation-duration: 0.54s;
+}
+
+/* Hub control: enabled = false — clean static luxury card (no canvas animation) */
+.inv3d-root.is-static {
+  background:
+    radial-gradient(120% 80% at 50% 20%, var(--inv-glow, rgba(240, 196, 92, 0.28)) 0%, transparent 60%),
+    linear-gradient(180deg, #0b0906 0%, #050403 100%);
+}
+.inv3d-root.is-static .inv3d-stage {
+  transform: none !important;
+}
+.inv3d-root.is-static .inv3d-card-glare {
+  display: none;
+}

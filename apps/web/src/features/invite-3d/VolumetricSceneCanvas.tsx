@@ -11,6 +11,10 @@ interface Props {
   phase: InvitePhase;
   tiltRef: React.MutableRefObject<{ x: number; y: number }>;
   reducedMotion: boolean;
+  /** Hub control: draw the volumetric cloud layers + god-rays (default true). */
+  cloudsAndRays?: boolean;
+  /** Hub control: finale speed — 'fast' compresses the canvas finale to ~45% of its duration. */
+  finaleIntensity?: 'cinematic' | 'fast';
 }
 
 interface CloudPuff {
@@ -104,10 +108,14 @@ function makeCloudSprite(pal: CloudLayerPalette, seed: number): HTMLCanvasElemen
   return c;
 }
 
-export function VolumetricSceneCanvas({ theme, phase, tiltRef, reducedMotion }: Props) {
+export function VolumetricSceneCanvas({ theme, phase, tiltRef, reducedMotion, cloudsAndRays = true, finaleIntensity = 'cinematic' }: Props) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const phaseRef = useRef<InvitePhase>(phase);
   const openingStartRef = useRef<number>(0);
+  const cloudsRef = useRef<boolean>(cloudsAndRays);
+  const finaleRef = useRef<'cinematic' | 'fast'>(finaleIntensity);
+  cloudsRef.current = cloudsAndRays;
+  finaleRef.current = finaleIntensity;
 
   useEffect(() => {
     phaseRef.current = phase;
@@ -328,7 +336,7 @@ export function VolumetricSceneCanvas({ theme, phase, tiltRef, reducedMotion }: 
       const t = now * 0.001;
       const isOpening = phaseRef.current === 'opening';
       const openProgress = isOpening
-        ? Math.min(1, Math.max(0, (now - openingStartRef.current) / 1200))
+        ? Math.min(1, Math.max(0, (now - openingStartRef.current) / (finaleRef.current === 'fast' ? 540 : 1200)))
         : 0;
 
       const tiltX = tiltRef.current.x;
@@ -352,12 +360,12 @@ export function VolumetricSceneCanvas({ theme, phase, tiltRef, reducedMotion }: 
       ctx.fillStyle = zenith;
       ctx.fillRect(0, 0, width, height);
 
-      // 2. Volumetric god-rays behind mid/fore clouds
-      drawBeams(t, cx, cy, openProgress);
+      // 2. Volumetric god-rays behind mid/fore clouds (Hub: cloudsAndRays)
+      if (cloudsRef.current) drawBeams(t, cx, cy, openProgress);
 
       // 3. Multi-layered 3D volumetric clouds with depth parallax & dramatic parting on finale
       const partOffset = Math.pow(openProgress, 1.8) * width * 0.82;
-      for (const c of clouds) {
+      for (const c of cloudsRef.current ? clouds : []) {
         if (!reducedMotion) {
           c.x += c.speed * dt * (1 + openProgress * 2.5);
           if (c.x > 1.45) c.x = -0.45;

@@ -27,6 +27,24 @@ export interface SiteControls {
   fastPassLockedOff: true;
 }
 
+export type Invite3DThemeMode =
+  | 'random'
+  | 'royal-gold'
+  | 'celestial-sapphire'
+  | 'imperial-emerald'
+  | 'phoenix-ember';
+export type Invite3DFinale = 'cinematic' | 'fast';
+
+/** Hub controls for the luxury 3D Named Invite experience (/invite/:code). Stored in the same Zero-D1 KV record. */
+export interface Invite3DControls {
+  enabled: boolean;
+  themeMode: Invite3DThemeMode;
+  cloudsAndRays: boolean;
+  allowThemeSwitch: boolean;
+  finaleIntensity: Invite3DFinale;
+  customSubtitle: string;
+}
+
 export interface HubSyncState {
   syncVersion: number;
   configHash: string;
@@ -34,6 +52,7 @@ export interface HubSyncState {
   updatedBy: string;
   lastSource: string;
   controls: SiteControls;
+  invite3d: Invite3DControls;
 }
 
 export const DEFAULT_SITE_CONTROLS: SiteControls = {
@@ -56,6 +75,15 @@ export const DEFAULT_SITE_CONTROLS: SiteControls = {
   fastPassLockedOff: true,
 };
 
+export const DEFAULT_INVITE_3D: Invite3DControls = {
+  enabled: true,
+  themeMode: 'random',
+  cloudsAndRays: true,
+  allowThemeSwitch: true,
+  finaleIntensity: 'cinematic',
+  customSubtitle: '',
+};
+
 const KV_SYNC_KEY = 'hub:sync:state:v1';
 const CACHE_TTL_MS = 5_000;
 let memCache: { at: number; state: HubSyncState } | null = null;
@@ -65,8 +93,15 @@ export function _resetHubSyncCache() {
 }
 
 /** Deterministic FNV-1a 32-bit hex hash of the controls payload for fast parity checks. */
-export function computeConfigHash(controls: SiteControls, gateSnap?: Record<string, unknown>): string {
-  const input = JSON.stringify({ controls, gate: gateSnap ?? null });
+export function computeConfigHash(
+  controls: SiteControls,
+  gateSnap?: Record<string, unknown>,
+  invite3d?: Invite3DControls,
+): string {
+  // Keep the legacy hash input when invite3d is omitted; include it when provided so invite edits change the hash.
+  const input = JSON.stringify(
+    invite3d ? { controls, gate: gateSnap ?? null, invite3d } : { controls, gate: gateSnap ?? null },
+  );
   let h = 2166136261;
   for (let i = 0; i < input.length; i++) {
     h ^= input.charCodeAt(i);
@@ -121,6 +156,35 @@ export function sanitizeControls(raw: unknown, base: SiteControls = DEFAULT_SITE
   };
 }
 
+const INVITE_THEME_MODES: readonly Invite3DThemeMode[] = [
+  'random',
+  'royal-gold',
+  'celestial-sapphire',
+  'imperial-emerald',
+  'phoenix-ember',
+];
+const INVITE_FINALES: readonly Invite3DFinale[] = ['cinematic', 'fast'];
+
+export function sanitizeInvite3D(raw: unknown, base: Invite3DControls = DEFAULT_INVITE_3D): Invite3DControls {
+  const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  const bool = (v: unknown, fb: boolean) => (typeof v === 'boolean' ? v : fb);
+  return {
+    enabled: bool(r.enabled, base.enabled),
+    themeMode: INVITE_THEME_MODES.includes(r.themeMode as Invite3DThemeMode)
+      ? (r.themeMode as Invite3DThemeMode)
+      : base.themeMode,
+    cloudsAndRays: bool(r.cloudsAndRays, base.cloudsAndRays),
+    allowThemeSwitch: bool(r.allowThemeSwitch, base.allowThemeSwitch),
+    finaleIntensity: INVITE_FINALES.includes(r.finaleIntensity as Invite3DFinale)
+      ? (r.finaleIntensity as Invite3DFinale)
+      : base.finaleIntensity,
+    customSubtitle:
+      typeof r.customSubtitle === 'string'
+        ? r.customSubtitle.replace(/[<>\u0000-\u001f]/g, '').trim().slice(0, 160)
+        : base.customSubtitle,
+  };
+}
+
 export async function readHubSync(env: Env, fresh = false): Promise<HubSyncState> {
   if (!fresh && memCache && Date.now() - memCache.at < CACHE_TTL_MS) return memCache.state;
   let stored: Partial<HubSyncState> | null = null;
@@ -130,6 +194,7 @@ export async function readHubSync(env: Env, fresh = false): Promise<HubSyncState
     stored = null;
   }
   const controls = sanitizeControls(stored?.controls, DEFAULT_SITE_CONTROLS);
+  const invite3d = sanitizeInvite3D(stored?.invite3d, DEFAULT_INVITE_3D);
   const state: HubSyncState = {
     syncVersion: typeof stored?.syncVersion === 'number' && stored.syncVersion >= 1 ? Math.floor(stored.syncVersion) : 1,
     configHash: typeof stored?.configHash === 'string' && stored.configHash.length === 8 ? stored.configHash : computeConfigHash(controls),
@@ -137,6 +202,7 @@ export async function readHubSync(env: Env, fresh = false): Promise<HubSyncState
     updatedBy: typeof stored?.updatedBy === 'string' ? stored.updatedBy : 'system',
     lastSource: typeof stored?.lastSource === 'string' ? stored.lastSource : 'init',
     controls,
+    invite3d,
   };
   memCache = { at: Date.now(), state };
   return state;
@@ -163,17 +229,24 @@ export async function saveHubSync(
   patch: Partial<SiteControls> | null,
   source: string,
   actor = 'owner',
+  invitePatch?: unknown,
 ): Promise<HubSyncState> {
   const cur = await readHubSync(env, true);
   const controls = patch ? sanitizeControls(patch, cur.controls) : cur.controls;
+  // Merge invite3d onto the stored invite settings; omitted -> preserved (gate bumps never reset it).
+  const invite3d =
+    invitePatch && typeof invitePatch === 'object'
+      ? sanitizeInvite3D({ ...cur.invite3d, ...(invitePatch as Record<string, unknown>) }, cur.invite3d)
+      : cur.invite3d;
   const gateSnap = await readGateKvSummary(env);
   const next: HubSyncState = {
     syncVersion: cur.syncVersion + 1,
-    configHash: computeConfigHash(controls, gateSnap),
+    configHash: computeConfigHash(controls, gateSnap, invite3d),
     updatedAt: nowIso(),
     updatedBy: actor,
     lastSource: source,
     controls,
+    invite3d,
   };
   await env.KV.put(KV_SYNC_KEY, JSON.stringify(next));
   memCache = { at: Date.now(), state: next };
@@ -194,7 +267,7 @@ export function registerHubSync(on: On, d: { needAdmin: (c: Ctx) => Promise<stri
   on('GET', '/api/v6/hub/sync', async (c) => {
     const fresh = c.url.searchParams.get('fresh') === '1';
     const [state, gate] = await Promise.all([readHubSync(c.env, fresh), readGateKvSummary(c.env)]);
-    const hash = computeConfigHash(state.controls, gate);
+    const hash = computeConfigHash(state.controls, gate, state.invite3d);
     return {
       ok: true,
       syncVersion: state.syncVersion,
@@ -203,6 +276,7 @@ export function registerHubSync(on: On, d: { needAdmin: (c: Ctx) => Promise<stri
       updatedBy: state.updatedBy,
       lastSource: state.lastSource,
       controls: state.controls,
+      invite3d: state.invite3d,
       gate,
       zeroD1: true,
     };
@@ -212,17 +286,24 @@ export function registerHubSync(on: On, d: { needAdmin: (c: Ctx) => Promise<stri
   on('POST', '/api/v6/hub/sync', async (c) => {
     const actor = await d.needAdmin(c);
     const b = await readJson<Record<string, unknown>>(c.req, 8_000);
-    const patch = (b.controls && typeof b.controls === 'object' ? b.controls : b) as Partial<SiteControls>;
+    const invitePatch = b.invite3d && typeof b.invite3d === 'object' ? b.invite3d : undefined;
+    // Body without `controls` used to be treated as the controls patch; an invite3d-only body must not be.
+    const patch = (b.controls && typeof b.controls === 'object'
+      ? b.controls
+      : invitePatch && !b.controls
+        ? null
+        : b) as Partial<SiteControls> | null;
     const source = typeof b.source === 'string' ? b.source.slice(0, 40) : 'hub-controls';
-    const state = await saveHubSync(c.env, patch, source, actor);
+    const state = await saveHubSync(c.env, patch, source, actor, invitePatch);
     const gate = await readGateKvSummary(c.env);
     return {
       ok: true,
       syncVersion: state.syncVersion,
-      configHash: computeConfigHash(state.controls, gate),
+      configHash: computeConfigHash(state.controls, gate, state.invite3d),
       updatedAt: state.updatedAt,
       lastSource: state.lastSource,
       controls: state.controls,
+      invite3d: state.invite3d,
       gate,
       zeroD1: true,
     };
@@ -236,9 +317,10 @@ export function registerHubSync(on: On, d: { needAdmin: (c: Ctx) => Promise<stri
     return {
       ok: true,
       syncVersion: state.syncVersion,
-      configHash: computeConfigHash(state.controls, gate),
+      configHash: computeConfigHash(state.controls, gate, state.invite3d),
       updatedAt: state.updatedAt,
       lastSource: state.lastSource,
+      invite3d: state.invite3d,
       gate,
       zeroD1: true,
     };

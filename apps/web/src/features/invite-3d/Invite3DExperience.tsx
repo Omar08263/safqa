@@ -8,10 +8,17 @@ import {
   type InviteCardData,
 } from './redeem';
 import {
+  getThemeById,
   pickNextTheme,
   resolveInitialTheme,
   type Invite3DTheme,
 } from './themes';
+import {
+  DEFAULT_INVITE_3D_CONTROLS,
+  fetchInvite3DControls,
+  readCachedInvite3DControls,
+  type Invite3DHubControls,
+} from './hub-controls';
 import { LegendaryEmblem } from './LegendaryEmblem';
 import { VolumetricSceneCanvas, type InvitePhase } from './VolumetricSceneCanvas';
 import './invite-3d.css';
@@ -50,7 +57,25 @@ export function Invite3DExperience({
     [codeProp],
   );
 
-  const [theme, setTheme] = useState<Invite3DTheme>(() => resolveInitialTheme());
+  // Live Hub controls (Zero-D1 KV). Instant: last cached settings or safe defaults — never blocks rendering.
+  const [hub, setHub] = useState<Invite3DHubControls>(
+    () => readCachedInvite3DControls() ?? DEFAULT_INVITE_3D_CONTROLS,
+  );
+  const urlThemeForced = useMemo(() => {
+    try {
+      return Boolean(getThemeById(new URLSearchParams(typeof window !== 'undefined' ? window.location.search : '').get('theme')));
+    } catch {
+      return false;
+    }
+  }, []);
+  const userSwitchedRef = useRef(false);
+  const [theme, setTheme] = useState<Invite3DTheme>(() => {
+    const initial = resolveInitialTheme();
+    if (urlThemeForced) return initial;
+    const cached = readCachedInvite3DControls();
+    const locked = cached && cached.themeMode !== 'random' ? getThemeById(cached.themeMode) : null;
+    return locked ?? initial;
+  });
   const [phase, setPhase] = useState<InvitePhase>('loading');
   const [card, setCard] = useState<InviteCardData | null>(null);
   const [errorMsg, setErrorMsg] = useState<string>('');
@@ -65,6 +90,22 @@ export function Invite3DExperience({
   const tiltRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   const pointerActiveRef = useRef(false);
   const openingLockRef = useRef(false);
+
+  // Fetch Hub invite settings in the background (1.8s hard timeout; failures keep current settings).
+  useEffect(() => {
+    let active = true;
+    fetchInvite3DControls(fetchImpl).then((cfg) => {
+      if (!active || !cfg) return;
+      setHub(cfg);
+      if (!urlThemeForced && !userSwitchedRef.current && cfg.themeMode !== 'random') {
+        const locked = getThemeById(cfg.themeMode);
+        if (locked) setTheme(locked);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [fetchImpl, urlThemeForced]);
 
   // Track prefers-reduced-motion dynamically
   useEffect(() => {
@@ -154,6 +195,7 @@ export function Invite3DExperience({
   }, [reducedMotion]);
 
   const handleCycleTheme = useCallback(() => {
+    userSwitchedRef.current = true;
     setTheme((prev) => pickNextTheme(prev.id));
     setScenePulse(true);
     setTimeout(() => setScenePulse(false), 380);
@@ -176,7 +218,7 @@ export function Invite3DExperience({
     setErrorMsg('');
     setPhase('opening');
 
-    const minDuration = finaleMs ?? (reducedMotion ? 180 : 1250);
+    const minDuration = finaleMs ?? (reducedMotion ? 180 : hub.finaleIntensity === 'fast' ? 560 : 1250);
     const delayPromise = new Promise<void>((resolve) => setTimeout(resolve, minDuration));
     const redeemPromise = redeemInviteCode(code, fetchImpl);
 
@@ -196,7 +238,7 @@ export function Invite3DExperience({
       res.message || 'تعذّر تفعيل الدعوة دلوقتي — جرّب تاني أو ارجع لبوابة صفقة.',
     );
     setPhase('error');
-  }, [code, fetchImpl, finaleMs, onUnlocked, phase, reducedMotion]);
+  }, [code, fetchImpl, finaleMs, hub.finaleIntensity, onUnlocked, phase, reducedMotion]);
 
   const handleBackToGate = useCallback(() => {
     if (typeof window !== 'undefined') {
@@ -206,7 +248,9 @@ export function Invite3DExperience({
 
   const guestName = card?.name || 'ضيف صفقة المميّز';
   const welcomeLine =
-    card?.welcome || 'الباب ده مش مفتوح لأي حد — بس إنت مش أي حد.';
+    hub.customSubtitle || card?.welcome || 'الباب ده مش مفتوح لأي حد — بس إنت مش أي حد.';
+  const staticMode = !hub.enabled;
+  const showThemeSwitch = hub.allowThemeSwitch && !staticMode;
   const validityText =
     card?.mode === 'perm'
       ? 'دعوة دائمة باسمك · عبور مباشر مدى الحياة'
@@ -216,7 +260,7 @@ export function Invite3DExperience({
 
   return (
     <div
-      className={`inv3d-root theme-${theme.id} phase-${phase} ${scenePulse ? 'is-switching' : ''}`}
+      className={`inv3d-root theme-${theme.id} phase-${phase} ${scenePulse ? 'is-switching' : ''} ${staticMode ? 'is-static' : ''} ${hub.finaleIntensity === 'fast' ? 'finale-fast' : ''}`}
       dir="rtl"
       lang="ar"
       style={theme.cssVars as React.CSSProperties}
@@ -225,12 +269,16 @@ export function Invite3DExperience({
       data-testid="invite-3d-root"
     >
       {/* 60fps Volumetric 3D Clouds, God-Rays, Perspective Particles & Finale Portal */}
-      <VolumetricSceneCanvas
-        theme={theme}
-        phase={phase}
-        tiltRef={tiltRef}
-        reducedMotion={reducedMotion}
-      />
+      {!staticMode && (
+        <VolumetricSceneCanvas
+          theme={theme}
+          phase={phase}
+          tiltRef={tiltRef}
+          reducedMotion={reducedMotion}
+          cloudsAndRays={hub.cloudsAndRays}
+          finaleIntensity={hub.finaleIntensity}
+        />
+      )}
 
       {/* Ambient vignette + portal flash overlay */}
       <div className="inv3d-vignette" aria-hidden="true" />
@@ -244,6 +292,7 @@ export function Invite3DExperience({
           <span className="inv3d-scene-name">{theme.nameAr}</span>
         </div>
 
+        {showThemeSwitch && (
         <button
           type="button"
           className="inv3d-scene-switch"
@@ -254,6 +303,7 @@ export function Invite3DExperience({
         >
           <span>✨ تغيير المشهد</span>
         </button>
+        )}
       </header>
 
       {/* Main 3D Perspective Stage */}

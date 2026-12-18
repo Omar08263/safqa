@@ -21,6 +21,7 @@ export const UNIFIED_PAGES = [
 
 /** Maps every legacy Hub hash to its exact unified center + sub-tab so no link ever breaks. */
 export const LEGACY_REDIRECTS = {
+  'gate-center/invites': ['gate-center', 'invites'],
   // All 6 legacy gate duplicates -> ONE unified Gate Control Center
   gate: ['gate-center', 'controls'],
   gate3: ['gate-center', 'controls'],
@@ -373,6 +374,10 @@ export function installUnifiedCenters({ VIEWS, api, post, esc, fmt, toast }) {
                 <button type="button" class="switch ${c[k] !== false ? 'on' : ''}" data-sc-tog="${k}"></button>
               </div>
             `).join('')}
+            <div class="uh-row-toggle" id="scInvite3dSummary" style="flex-wrap:wrap">
+              <div><b>✨ الدعوات بالاسم 3D</b><div class="small muted">${sync.invite3d?.enabled === false ? 'وضع ثابت بدون حركة' : 'العرض 3D الفخم شغّال'} · التحكم الكامل في مركز البوابة والحارس ← الأكواد والدعوات</div></div>
+              <button type="button" class="btn s" style="white-space:nowrap;flex:none" data-href="#/gate-center/invites">⚙️ تحكم الدعوات 3D</button>
+            </div>
           </div>
 
           <div class="card">

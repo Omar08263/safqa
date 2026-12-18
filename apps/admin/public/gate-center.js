@@ -1,7 +1,7 @@
 // Safqa Hub — «🚪 البوابة والحارس»: THE single, unified, all-in-one Gate Control Center.
 // Replaces all 6 legacy duplicate gate sections (gate, gate3, named, access-codes, codes, quick).
 import { play } from './asmr.js';
-import { cairoTime, fetchLiveSync, saveLiveControls } from './hub-sync-client.js';
+import { cairoTime, fetchLiveSync, saveLiveControls, setSyncState } from './hub-sync-client.js';
 
 const HOURS_AR = { 1: 'ساعة', 6: '6 ساعات', 24: '24 ساعة (يوم)', 72: '3 أيام', 168: '7 أيام' };
 const LEVELS = [
@@ -15,6 +15,15 @@ const TS_MODES = [
   { id: 'monitor', ar: 'مراقبة فقط' },
   { id: 'enforce', ar: 'إجباري (يمنع الفاشل)' },
 ];
+// 3D Named Invite themes — IDs must match apps/web/src/features/invite-3d/themes.ts exactly.
+const INVITE_3D_THEMES = [
+  { id: 'royal-gold', ar: '👑 بوابة الذهب الملكي' },
+  { id: 'celestial-sapphire', ar: '🌌 خزنة النجوم السماوية' },
+  { id: 'imperial-emerald', ar: '💚 الختم الإمبراطوري الزمردي' },
+  { id: 'phoenix-ember', ar: '🔥 نهضة العنقاء الذهبية' },
+];
+const INVITE_3D_DEFAULTS = { enabled: true, themeMode: 'random', cloudsAndRays: true, allowThemeSwitch: true, finaleIntensity: 'cinematic', customSubtitle: '' };
+
 const PROVIDERS = [
   { id: 'auto', ar: 'تلقائي (الأفضل)', hint: 'DeepSeek أولاً، ثم Workers AI المجاني، ثم القواعد المحلية' },
   { id: 'deepseek', ar: 'DeepSeek', hint: 'يستخدم مفتاح DeepSeek مع تحويل تلقائي للاحتياطي عند الحد' },
@@ -117,6 +126,55 @@ export function renderGateCenter({ api, post, esc, toast }) {
           <button type="button" class="uh-tab ${activeTab === 'games' ? 'on' : ''}" data-gctab="games">🎮 ألعاب الحارس ومضاد الغش</button>
         </div>
       `;
+
+      const invite3dCard = () => {
+        const iv = { ...INVITE_3D_DEFAULTS, ...(SYNC?.invite3d || {}) };
+        const themeName = iv.themeMode === 'random' ? 'عشوائي مختلف كل مرة' : (INVITE_3D_THEMES.find((t) => t.id === iv.themeMode)?.ar || iv.themeMode);
+        const tog = (id, on, label, hint) => `
+                <div class="uh-row-toggle">
+                  <div><b>${label}</b><div class="small muted">${hint}</div></div>
+                  <button type="button" class="switch ${on ? 'on' : ''}" id="${id}" role="switch" aria-checked="${on ? 'true' : 'false'}" aria-label="${label}"></button>
+                </div>`;
+        return `
+          <div class="card" id="gcInvite3dCard" style="margin-top:12px;border-color:rgba(230,186,86,.4)">
+            <div class="row" style="justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+              <h3 class="cn-h2" style="margin:0">✨ تحكم الدعوات بالاسم 3D</h3>
+              <div class="row" style="gap:6px;flex-wrap:wrap">
+                <span class="pill ${iv.enabled ? 'ok' : 'mut'}">${iv.enabled ? 'العرض 3D شغّال' : 'وضع ثابت بدون حركة'}</span>
+                <span class="pill mut">${esc(themeName)}</span>
+                <span class="pill ok">Zero-D1 KV</span>
+              </div>
+            </div>
+            <p class="small muted" style="margin-top:6px">يتحكم في صفحة <bdi dir="ltr">/invite/:code</bdi> — أي حفظ هنا بيوصل لايف لكل الزوار خلال ثواني بدون إعادة نشر.</p>
+            <div class="uh-grid2" style="margin-top:8px">
+              <div class="col" style="gap:6px">
+                ${tog('iv3dEnabled', iv.enabled !== false, 'تفعيل العرض الـ 3D الفخم', 'لو اتقفل: كارت دعوة فاخر ثابت بدون أنيميشن')}
+                ${tog('iv3dClouds', iv.cloudsAndRays !== false, 'الغيوم والأضواء الحجمية 3D', 'طبقات السحب وأشعة الضوء السينمائية')}
+                ${tog('iv3dSwitch', iv.allowThemeSwitch !== false, 'إظهار زر «✨ تغيير المشهد» للزائر', 'يسمح للضيف يقلّب بين المشاهد الأربعة')}
+              </div>
+              <div class="col" style="gap:8px">
+                <label class="small" for="iv3dTheme"><b>وضع الثيمات الـ 3D</b></label>
+                <select class="gt-in" id="iv3dTheme">
+                  <option value="random" ${iv.themeMode === 'random' ? 'selected' : ''}>🎲 عشوائي مختلف كل مرة</option>
+                  ${INVITE_3D_THEMES.map((t) => `<option value="${t.id}" ${iv.themeMode === t.id ? 'selected' : ''}>${t.ar} (مثبّت)</option>`).join('')}
+                </select>
+                <label class="small" for="iv3dFinale"><b>سرعة النهاية الـ 3D</b></label>
+                <select class="gt-in" id="iv3dFinale">
+                  <option value="cinematic" ${iv.finaleIntensity !== 'fast' ? 'selected' : ''}>🎬 سينمائية فخمة</option>
+                  <option value="fast" ${iv.finaleIntensity === 'fast' ? 'selected' : ''}>⚡ سريعة</option>
+                </select>
+                <label class="small" for="iv3dSubtitle"><b>رسالة ترحيب VIP مخصصة (اختياري)</b></label>
+                <input class="gt-in" id="iv3dSubtitle" maxlength="160" placeholder="مثلاً: أهلاً بيك يا ضيف صفقة المميّز 👑" value="${esc(iv.customSubtitle || '')}">
+                <span class="small muted">حد أقصى 160 حرف — لو فاضية بتظهر رسالة الدعوة الأصلية.</span>
+              </div>
+            </div>
+            <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:12px;align-items:center">
+              <button type="button" class="btn p" id="iv3dSave">💾 حفظ ومزامنة فورية</button>
+              <a class="btn s" id="iv3dPreview" href="https://safqaeg.pages.dev/invite/SAFQA-GFXZ-DCYV-G8V9" target="_blank" rel="noopener">👁️ معاينة دعوة 3D</a>
+              <span class="small" id="iv3dStatus" role="status" aria-live="polite"></span>
+            </div>
+          </div>`;
+      };
 
       let body = '';
 
@@ -238,6 +296,8 @@ export function renderGateCenter({ api, post, esc, toast }) {
               </div>
             </div>
           </div>
+
+          ${invite3dCard()}
 
           <div class="card" style="margin-top:12px">
             <h3 class="cn-h2">📋 كل الروابط والأكواد النشطة (${activeInvites.length + activeAccessCodes.length + (G.codes || []).length + promoItems.length})</h3>
@@ -363,7 +423,44 @@ export function renderGateCenter({ api, post, esc, toast }) {
         saveGate3({ endAllSessions: true }, '🚪 تم إنهاء كل جلسات الزوار الحالية');
       });
 
-      // Tab 2 events
+      // Tab 2 events — 3D Named Invite controls (Zero-D1 KV live sync)
+      v.querySelectorAll('#gcInvite3dCard .switch').forEach((b) => b.addEventListener('click', () => {
+        const on = !b.classList.contains('on');
+        b.classList.toggle('on', on);
+        b.setAttribute('aria-checked', on ? 'true' : 'false');
+        play('tap');
+      }));
+      v.querySelector('#iv3dSave')?.addEventListener('click', async () => {
+        const btn = v.querySelector('#iv3dSave');
+        const status = v.querySelector('#iv3dStatus');
+        const on = (id) => Boolean(v.querySelector(`#${id}`)?.classList.contains('on'));
+        const invite3d = {
+          enabled: on('iv3dEnabled'),
+          cloudsAndRays: on('iv3dClouds'),
+          allowThemeSwitch: on('iv3dSwitch'),
+          themeMode: v.querySelector('#iv3dTheme').value,
+          finaleIntensity: v.querySelector('#iv3dFinale').value,
+          customSubtitle: v.querySelector('#iv3dSubtitle').value.trim().slice(0, 160),
+        };
+        btn.disabled = true;
+        if (status) status.textContent = '⏳ جاري الحفظ والمزامنة…';
+        try {
+          const r = await post('/api/v6/hub/sync', { invite3d, source: 'hub-invite3d' });
+          SYNC = { ...(SYNC || {}), ...r };
+          setSyncState({ ...(SYNC || {}) });
+          play('ok');
+          toast('✨ تم حفظ تحكم الدعوات بالاسم 3D ومزامنته لايف');
+          draw();
+          const st = v.querySelector('#iv3dStatus');
+          if (st) st.innerHTML = `✅ اتحفظ واتزامن لايف — <span class="pill ok">v${r.syncVersion}</span> · ${cairoTime(r.updatedAt)}`;
+        } catch (e) {
+          play('no');
+          btn.disabled = false;
+          if (status) status.textContent = `⚠️ ${e.message}`;
+          toast(`⚠️ ${e.message}`);
+        }
+      });
+
       v.querySelector('#gcMkNamed')?.addEventListener('click', async () => {
         const name = v.querySelector('#gcNamedName').value.trim();
         if (name.length < 2) return toast('✍️ اكتب اسم الضيف أولاً');
