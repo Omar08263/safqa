@@ -2,6 +2,11 @@ User-agent: *
 Allow: /
 Disallow: /admin
 Disallow: /auth/
+Disallow: /account
+Disallow: /alerts
+Disallow: /dashboard
+Disallow: /messages
+Disallow: /pay
 Disallow: /admin-backup/
 Disallow: /old-admin/
 Disallow: /db-export/
