@@ -21,6 +21,7 @@ export const GOOGLE_REDIRECT_URI = `${SITE_ORIGIN}/auth/callback`;
 export const NATIVE_STATE_PREFIX = 'app_';
 export const NATIVE_CALLBACK_SCHEME = 'safqa://auth/callback';
 const NATIVE_STATE_TTL_MS = 15 * 60_000;
+const CLOCK_SKEW_MS = 60_000;
 
 const STATE_KEY = 'safqa.google.oauth.state';
 const NONCE_KEY = 'safqa.google.oauth.nonce';
@@ -39,6 +40,7 @@ export type GoogleClaims = {
   iss?: string;
   aud?: string;
   exp?: number;
+  nbf?: number;
   iat?: number;
   nonce?: string;
   email?: string;
@@ -46,6 +48,23 @@ export type GoogleClaims = {
   name?: string;
   picture?: string;
 };
+
+function safeEqual(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
+function safeHttpsUrl(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  try {
+    const u = new URL(raw);
+    return u.protocol === 'https:' ? u.toString() : null;
+  } catch {
+    return null;
+  }
+}
 
 export function randomOAuthToken(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(32));
@@ -106,23 +125,34 @@ export function parseOAuthHash(hash: string): OAuthHashParams | null {
   };
 }
 
-export function decodeJwtPayload(credential: string): GoogleClaims | null {
+function decodeJwtPart(part: string): Record<string, unknown> | null {
   try {
-    const part = credential.split('.')[1] ?? '';
     const b64 = part.replace(/-/g, '+').replace(/_/g, '/');
     const bin = atob(b64 + '='.repeat((4 - (b64.length % 4)) % 4));
     const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
-    return JSON.parse(new TextDecoder().decode(bytes)) as GoogleClaims;
+    return JSON.parse(new TextDecoder().decode(bytes)) as Record<string, unknown>;
   } catch {
     return null;
   }
+}
+
+export function decodeJwtPayload(credential: string): GoogleClaims | null {
+  const parts = credential.split('.');
+  if (parts.length !== 3 || !parts[0] || !parts[1] || !parts[2]) return null;
+  return decodeJwtPart(parts[1]) as GoogleClaims | null;
 }
 
 export function verifyGoogleIdToken(
   credential: string,
   opts: { clientId: string; nonce: string; now?: number },
 ): { ok: true; claims: GoogleClaims } | { ok: false; error: string } {
-  const claims = decodeJwtPayload(credential);
+  const parts = credential.split('.');
+  if (parts.length !== 3 || !parts[0] || !parts[1] || !parts[2])
+    return { ok: false, error: 'invalid_token' };
+  const header = decodeJwtPart(parts[0]);
+  if (!header || header.alg !== 'RS256')
+    return { ok: false, error: 'invalid_token' };
+  const claims = decodeJwtPart(parts[1]) as GoogleClaims | null;
   if (!claims) return { ok: false, error: 'invalid_token' };
   const iss = String(claims.iss || '');
   if (iss !== 'https://accounts.google.com' && iss !== 'accounts.google.com')
@@ -130,16 +160,15 @@ export function verifyGoogleIdToken(
   if (!opts.clientId || claims.aud !== opts.clientId)
     return { ok: false, error: 'invalid_audience' };
   const now = opts.now ?? Date.now();
-  if (typeof claims.exp !== 'number' || claims.exp * 1000 < now)
+  if (typeof claims.exp !== 'number' || claims.exp * 1000 < now - CLOCK_SKEW_MS)
     return { ok: false, error: 'expired' };
-  if (!opts.nonce || claims.nonce !== opts.nonce)
+  if (typeof claims.nbf === 'number' && claims.nbf * 1000 > now + CLOCK_SKEW_MS)
+    return { ok: false, error: 'invalid_token' };
+  if (!opts.nonce || !claims.nonce || !safeEqual(claims.nonce, opts.nonce))
     return { ok: false, error: 'invalid_nonce' };
   const email = String(claims.email || '').toLowerCase();
-  if (
-    !email ||
-    claims.email_verified === false ||
-    claims.email_verified === 'false'
-  )
+  const verified = claims.email_verified === true || claims.email_verified === 'true';
+  if (!email || !verified)
     return { ok: false, error: 'unverified_email' };
   return { ok: true, claims };
 }
@@ -290,7 +319,7 @@ export function consumeGoogleRedirectResult(opts?: {
   if (parsed.error)
     return { ok: false, error: parsed.error_description || parsed.error };
   if (!parsed.id_token) return { ok: false, error: 'missing_token' };
-  if (!expectedState || parsed.state !== expectedState)
+  if (!expectedState || !parsed.state || !safeEqual(parsed.state, expectedState))
     return { ok: false, error: 'invalid_state' };
   const verified = verifyGoogleIdToken(parsed.id_token, {
     clientId: opts?.clientId || GOOGLE_CLIENT_ID,
@@ -330,13 +359,8 @@ export async function completeGoogleRedirectLogin(): Promise<
     }
     window.localStorage.setItem('safqa.access', data.accessToken);
     window.localStorage.setItem('safqa.refresh', data.refreshToken);
-    if (data.picture)
-      window.localStorage.setItem('safqa.googlePicture', data.picture);
-    else if (result.claims.picture)
-      window.localStorage.setItem(
-        'safqa.googlePicture',
-        String(result.claims.picture),
-      );
+    const pic = safeHttpsUrl(data.picture) ?? safeHttpsUrl(result.claims.picture);
+    if (pic) window.localStorage.setItem('safqa.googlePicture', pic);
     storage()?.removeItem(GOOGLE_OAUTH_ERROR_KEY);
     return { ok: true };
   } catch {
