@@ -15,7 +15,7 @@ export function buildCsp(html: string): string {
   const handlers = [...html.matchAll(/\son[a-z]+="([^"]*)"/gi)].map((m) => sha(m[1]!));
   return [
     "default-src 'self'",
-    `script-src 'self' ${scripts.join(' ')}${handlers.length ? ` 'unsafe-hashes' ${[...new Set(handlers)].join(' ')}` : ''} 'wasm-unsafe-eval' https://cdn.jsdelivr.net https://fastly.jsdelivr.net https://challenges.cloudflare.com`,
+    `script-src 'self' ${scripts.join(' ')}${handlers.length ? ` 'unsafe-hashes' ${[...new Set(handlers)].join(' ')}` : ''} 'wasm-unsafe-eval' https://cdn.jsdelivr.net https://fastly.jsdelivr.net https://challenges.cloudflare.com https://*.ingest.de.sentry.io`,
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
     "font-src 'self' data: https://fonts.gstatic.com",
     "img-src 'self' data: blob: https:",
