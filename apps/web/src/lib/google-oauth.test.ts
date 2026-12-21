@@ -12,10 +12,10 @@ import {
   verifyGoogleIdToken,
 } from './google-oauth';
 
-function encodeJwt(payload: Record<string, unknown>): string {
-  const json = JSON.stringify(payload);
-  const b64 = Buffer.from(json).toString('base64url');
-  return `header.${b64}.sig`;
+function encodeJwt(payload: Record<string, unknown>, header: Record<string, unknown> = { alg: 'RS256', typ: 'JWT' }): string {
+  const h = Buffer.from(JSON.stringify(header)).toString('base64url');
+  const b64 = Buffer.from(JSON.stringify(payload)).toString('base64url');
+  return `${h}.${b64}.sig`;
 }
 
 const clientId =
@@ -147,6 +147,13 @@ describe('verifyGoogleIdToken', () => {
 
   it('rejects a bad issuer', () => {
     const token = encodeJwt({ ...base, iss: 'https://evil.example' });
+    expect(
+      verifyGoogleIdToken(token, { clientId, nonce: 'nonce-token', now }).ok,
+    ).toBe(false);
+  });
+
+  it('rejects a non-RS256 token header', () => {
+    const token = encodeJwt(base, { alg: 'none', typ: 'JWT' });
     expect(
       verifyGoogleIdToken(token, { clientId, nonce: 'nonce-token', now }).ok,
     ).toBe(false);

@@ -160,7 +160,7 @@ export function verifyGoogleIdToken(
   if (!opts.clientId || claims.aud !== opts.clientId)
     return { ok: false, error: 'invalid_audience' };
   const now = opts.now ?? Date.now();
-  if (typeof claims.exp !== 'number' || claims.exp * 1000 < now - CLOCK_SKEW_MS)
+  if (typeof claims.exp !== 'number' || claims.exp * 1000 < now)
     return { ok: false, error: 'expired' };
   if (typeof claims.nbf === 'number' && claims.nbf * 1000 > now + CLOCK_SKEW_MS)
     return { ok: false, error: 'invalid_token' };
