@@ -15,3 +15,26 @@ describe('live feed', () => {
     expect(isNewDeal(d('a', 1), Date.parse('2026-12-09T16:01:00Z'))).toBe(false);
   });
 });
+
+import { safeHttpUrl, safeNavPath } from './live-feed';
+
+describe('safeNavPath & safeHttpUrl', () => {
+  it('allows relative paths and safqaeg.pages.dev for navigation', () => {
+    expect(safeNavPath('/p/123')).toBe('/p/123');
+    expect(safeNavPath('/hot?tab=drops')).toBe('/hot?tab=drops');
+    expect(safeNavPath('https://safqaeg.pages.dev/p/abc?x=1')).toBe('/p/abc?x=1');
+  });
+  it('blocks XSS schemes, protocol-relative, and external origins', () => {
+    expect(safeNavPath('javascript:alert(1)')).toBeNull();
+    expect(safeNavPath('data:text/html,<script>alert(1)</script>')).toBeNull();
+    expect(safeNavPath('//evil.example/phish')).toBeNull();
+    expect(safeNavPath('https://evil.example/p/123')).toBeNull();
+    expect(safeNavPath('')).toBeNull();
+  });
+  it('allows relative paths and https URLs only in safeHttpUrl', () => {
+    expect(safeHttpUrl('/icon-192.png')).toBe('/icon-192.png');
+    expect(safeHttpUrl('https://cdn.example.com/img.webp')).toBe('https://cdn.example.com/img.webp');
+    expect(safeHttpUrl('http://insecure.example.com/a.png')).toBeNull();
+    expect(safeHttpUrl('javascript:alert(1)')).toBeNull();
+  });
+});
