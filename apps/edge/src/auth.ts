@@ -141,17 +141,26 @@ export async function login(env: Env, body: Record<string, unknown>, ip: string 
   return issue(env, u as UserRow);
 }
 
-export async function google(env: Env, body: Record<string, unknown>) {
+export async function google(env: Env, body: Record<string, unknown>, ip: string | null = null) {
   const credential = str(body.credential, 4096);
   let c;
   try {
     c = await verifyGoogleIdToken(credential, env.GOOGLE_CLIENT_ID);
   } catch (e) {
+    secEvent('auth_fail', ip, { path: '/api/auth/google', detail: String((e as Error).message).slice(0, 80) });
     return fail(401, 'invalid_google_token', `Google token rejected: ${String((e as Error).message).slice(0, 80)}`);
   }
   let u = await getUserByEmail(env, c.email);
-  if (!u) u = await createUser(env, c.email, c.name || c.email, { google_sub: c.sub, picture: c.picture ?? null });
-  else await env.DB.prepare('UPDATE users SET google_sub=?, picture=COALESCE(?,picture) WHERE id=?').bind(c.sub, c.picture ?? null, u.id).run().catch(() => undefined); // read-only D1: sign in anyway
+  if (!u) {
+    u = await createUser(env, c.email, c.name || c.email, { google_sub: c.sub, picture: c.picture ?? null });
+  } else {
+    // Prevent silent re-binding if this email is already permanently linked to a different Google subject.
+    if (u.google_sub && u.google_sub !== c.sub) {
+      secEvent('google_sub_mismatch', ip, { who: c.email, path: '/api/auth/google' });
+      return fail(403, 'google_account_mismatch', 'الحساب ده مربوط بحساب جوجل تاني');
+    }
+    await env.DB.prepare('UPDATE users SET google_sub=?, picture=COALESCE(?,picture) WHERE id=?').bind(c.sub, c.picture ?? null, u.id).run().catch(() => undefined); // read-only D1: sign in anyway
+  }
   u = (await getUser(env, u.id)) as UserRow;
   return issue(env, u, { picture: c.picture ?? null });
 }
@@ -220,6 +229,8 @@ export async function changePassword(env: Env, u: UserRow, body: Record<string, 
   if (u.pass_hash && !(await verifyPassword(String(body.current ?? ''), u.pass_hash, u.pass_salt ?? ''))) fail(400, 'wrong_password', 'الباسورد الحالي غلط');
   if (String(body.next ?? '').length < 8) fail(400, 'invalid_body', 'الباسورد قصير');
   const { hash, salt } = await hashPassword(String(body.next));
-  await env.DB.prepare('UPDATE users SET pass_hash=?, pass_salt=? WHERE id=?').bind(hash, salt, u.id).run();
+  // Bump token_version and drop existing sessions so stolen tokens cannot survive a password change.
+  await env.DB.prepare('UPDATE users SET pass_hash=?, pass_salt=?, token_version=token_version+1 WHERE id=?').bind(hash, salt, u.id).run();
+  await env.DB.prepare('DELETE FROM sessions WHERE user_id=?').bind(u.id).run().catch(() => undefined);
   return { ok: true };
 }
