@@ -50,12 +50,30 @@ export async function setNotify(on: boolean): Promise<boolean> {
     localStorage.setItem(NOTIFY, '1'); return true;
   } catch { return false; }
 }
+/** Only allow same-origin relative paths (/...) or https:// URLs (blocks javascript:, data:, //evil.com). */
+export function safeHttpUrl(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const s = raw.trim();
+  if (!s) return null;
+  if (s.startsWith('/') && !s.startsWith('//')) return s;
+  try {
+    const u = new URL(s);
+    return u.protocol === 'https:' ? u.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
 /** In-site live toast for an auto-written note (real deal, template text). Self-contained, reduced-motion safe. */
 function toast(txt: string, url?: string) {
   try {
+    const safeUrl = safeHttpUrl(url);
     document.getElementById('sf-note')?.remove();
-    const a = document.createElement(url ? 'a' : 'div'); a.id = 'sf-note'; a.setAttribute('role', 'status'); a.textContent = txt;
-    if (url && a instanceof HTMLAnchorElement) a.href = url;
+    const a = document.createElement(safeUrl ? 'a' : 'div'); a.id = 'sf-note'; a.setAttribute('role', 'status'); a.textContent = txt;
+    if (safeUrl && a instanceof HTMLAnchorElement) {
+      a.href = safeUrl;
+      if (safeUrl.startsWith('https://')) a.rel = 'noopener noreferrer';
+    }
     a.style.cssText = 'position:fixed;z-index:2147483000;left:12px;right:12px;bottom:max(16px,env(safe-area-inset-bottom));margin:auto;max-width:420px;padding:14px 16px;border-radius:16px;background:#14110b;color:#f4ead2;border:1px solid rgba(230,186,86,.55);box-shadow:0 12px 40px rgba(0,0,0,.45),0 0 24px rgba(230,186,86,.25);font:600 14px/1.6 "IBM Plex Sans Arabic",system-ui,sans-serif;direction:rtl;text-decoration:none;text-align:right';
     document.body.appendChild(a); setTimeout(() => a.remove(), 8000);
   } catch { /* noop */ }
@@ -63,8 +81,10 @@ function toast(txt: string, url?: string) {
 function notify(d: LiveDeal) {
   if (!notifyOptIn() || !document.hidden) return;
   try {
-    const n = new Notification(`⚡ ${d.proof === 'drop' ? `نزل ${Math.round(d.pct)}%` : d.proof === 'low' ? 'أقل سعر شفناه' : `أقل من متوسطه ${Math.round(d.pct)}%`} — ${d.storeAr}`, { body: `${d.t.slice(0, 90)}\n${Math.round(d.p).toLocaleString('en-US')} ج.م بدل ${Math.round(d.was).toLocaleString('en-US')}`, icon: d.img ?? '/icon-192.png', tag: `live-${d.key}`, lang: 'ar', dir: 'rtl', data: { url: d.id ? `/p/${d.id}` : d.url } });
-    n.onclick = () => { window.focus(); location.href = d.id ? `/p/${d.id}` : d.url; };
+    const target = safeHttpUrl(d.id ? `/p/${encodeURIComponent(String(d.id))}` : d.url);
+    const icon = safeHttpUrl(d.img) ?? '/icon-192.png';
+    const n = new Notification(`⚡ ${d.proof === 'drop' ? `نزل ${Math.round(d.pct)}%` : d.proof === 'low' ? 'أقل سعر شفناه' : `أقل من متوسطه ${Math.round(d.pct)}%`} — ${d.storeAr}`, { body: `${d.t.slice(0, 90)}\n${Math.round(d.p).toLocaleString('en-US')} ج.م بدل ${Math.round(d.was).toLocaleString('en-US')}`, icon, tag: `live-${d.key}`, lang: 'ar', dir: 'rtl', data: { url: target ?? '/' } });
+    n.onclick = () => { window.focus(); if (target) location.assign(target); };
   } catch { /* some browsers only allow notifications from a service worker */ }
 }
 
@@ -72,8 +92,9 @@ function notify(d: LiveDeal) {
 function noteNotify(txt: string, url?: string) {
   if (!notifyOptIn() || !document.hidden) return;
   try {
-    const n = new Notification('⚡ صفقة', { body: txt, icon: '/icon-192.png', lang: 'ar', dir: 'rtl', data: { url: url ?? '/' } });
-    n.onclick = () => { window.focus(); if (url) location.href = url; };
+    const target = safeHttpUrl(url);
+    const n = new Notification('⚡ صفقة', { body: txt, icon: '/icon-192.png', lang: 'ar', dir: 'rtl', data: { url: target ?? '/' } });
+    n.onclick = () => { window.focus(); if (target) location.assign(target); };
   } catch { /* some browsers only allow notifications from a service worker */ }
 }
 
