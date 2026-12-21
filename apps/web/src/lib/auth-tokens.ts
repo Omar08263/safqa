@@ -40,9 +40,11 @@ export function onTokens(l: () => void) {
   };
 }
 // Another tab signed in, refreshed or signed out.
-window.addEventListener('storage', (e) => {
-  if (e.key === ACCESS || e.key === REFRESH) listeners.forEach((l) => l());
-});
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', (e) => {
+    if (e.key === ACCESS || e.key === REFRESH) listeners.forEach((l) => l());
+  });
+}
 
 /** Seconds until the access token expires (negative = expired, null = unknown). */
 export function accessTtl(token = getAccess()): number | null {
