@@ -144,6 +144,6 @@ TURNSTILE_MODE = "monitor"
 # Workers Analytics Engine (free: 100k data points/day, 3-month retention): raw price observations
 # (every check, changed or not) + write-budget telemetry. Separate quota from D1 writes.
 # One-time: enable Analytics Engine at dash.cloudflare.com → Workers → Analytics Engine (free), then uncomment.
-# [[analytics_engine_datasets]]
-# binding = "OBS"
-# dataset = "safqa_obs"
+[[analytics_engine_datasets]]
+binding = "OBS"
+dataset = "safqa_obs"
