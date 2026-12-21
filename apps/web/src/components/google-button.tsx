@@ -38,6 +38,26 @@ const oauthErrorMessage = (
 ) => {
   if (code === 'access_denied')
     return tr('ألغيت تسجيل جوجل.', 'Google sign-in was cancelled.');
+  if (code === 'network')
+    return tr(
+      'تعذّر الاتصال بالخادم. تأكد من الإنترنت وجرّب تاني.',
+      'Could not reach the server. Check your connection and try again.',
+    );
+  if (code === 'unverified_email')
+    return tr(
+      'بريد جوجل غير مُفعّل. فعّل بريدك ثم حاول مرة أخرى.',
+      'Your Google email is not verified. Verify it and try again.',
+    );
+  if (code === 'google_account_mismatch')
+    return tr(
+      'البريد ده مربوط بحساب جوجل مختلف.',
+      'This email is already linked to a different Google account.',
+    );
+  if (code === 'expired')
+    return tr(
+      'انتهت صلاحية الجلسة أو ساعة الجهاز غير مضبوطة. اضبط الوقت وجرّب تاني.',
+      'The sign-in token expired or your device clock is off. Check the time and try again.',
+    );
   if (
     code === 'invalid_state' ||
     code === 'invalid_nonce' ||
@@ -46,16 +66,6 @@ const oauthErrorMessage = (
     return tr(
       'جلسة جوجل انتهت. جرّب تاني.',
       'The Google sign-in session expired. Try again.',
-    );
-  if (
-    code === 'expired' ||
-    code === 'invalid_token' ||
-    code === 'invalid_audience' ||
-    code === 'invalid_issuer'
-  )
-    return tr(
-      'جوجل رفض الدخول. جرّب تاني.',
-      'Google sign-in was rejected. Try again.',
     );
   return tr(
     'جوجل رفض الدخول. جرّب تاني.',
