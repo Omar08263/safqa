@@ -1,5 +1,7 @@
 import './lib/trusted-types'; // first: Trusted Types default policy before any DOM sink
 import './lib/admin-bounce';
+import { installSentry } from './lib/sentry';
+installSentry();
 // A tab opened before a deploy asks for chunks that no longer exist: reload once to get the new build (not a blank page).
 window.addEventListener('vite:preloadError', (e) => {
   try { const k = 'safqa:chunk-reload'; const last = Number(sessionStorage.getItem(k) || 0); if (Date.now() - last < 60_000) return; sessionStorage.setItem(k, String(Date.now())); e.preventDefault(); location.reload(); } catch { /* storage blocked */ }
