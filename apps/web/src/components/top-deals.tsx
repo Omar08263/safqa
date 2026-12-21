@@ -6,7 +6,6 @@ import { Money } from '../lib/money';
 // (below its own median), or «خصم معلن من المتجر» (store claim only, ranked last).
 import { formatEGP } from '@safqa/shared';
 import { Link } from '@tanstack/react-router';
-import { useState } from 'react';
 import { CategoryArt } from '../design/art';
 import { useCardImage } from '../lib/card-image';
 import { useHomeTop, type TopDeal } from '../lib/home-top';
@@ -59,7 +58,9 @@ function Tile({ d, i }: { d: TopDeal; i: number }) {
 export function TopDeals() {
   const tr = useTr();
   const q = useHomeTop();
-  const items = q.data?.top ?? [];
+  const rawItems = q.data?.top ?? [];
+  // Keep deals with real product photos ahead of imageless fallback tiles (preserves ranking within each group).
+  const items = [...rawItems.filter((d) => Boolean(d.img)), ...rawItems.filter((d) => !d.img)];
   const verified = items.filter((d) => d.proof !== 'claimed').length;
   if (!q.isLoading && !items.length) return null;
   return (
