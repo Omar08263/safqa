@@ -94,6 +94,10 @@ new_sqlite_classes = ["LiveDealsDO"]
 enabled = true
 head_sampling_rate = 1
 
+[observability.traces]
+enabled = true
+head_sampling_rate = 0.2
+
 [triggers]
 # Every 10 min: appeals, Telegram outbox, hourly cleanup, daily 9:30 Cairo digest.
 # Minutes 5,15,25…: v5 ingestion agents only (feed poller + adaptive recrawl + smart notifications), own query budget.

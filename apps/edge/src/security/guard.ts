@@ -33,6 +33,8 @@ export function securityHeaders(path: string): Record<string, string> {
   const h: Record<string, string> = {
     'x-content-type-options': 'nosniff',
     'x-frame-options': 'DENY',
+    'x-permitted-cross-domain-policies': 'none',
+    'x-dns-prefetch-control': 'off',
     'referrer-policy': 'strict-origin-when-cross-origin',
     'strict-transport-security': 'max-age=63072000; includeSubDomains; preload',
     'permissions-policy': 'camera=(), microphone=(), geolocation=(), payment=(), usb=()',

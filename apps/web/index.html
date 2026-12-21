@@ -9,10 +9,21 @@
         var h = location.hash || '';
         // Old links: /index.html#/login → /login (see src/lib/clean-url.ts).
         if (h.charAt(1) === '/') { history.replaceState(null, '', h.slice(1)); return; }
-        if (/\/index\.html$/.test(location.pathname)) history.replaceState(null, '', location.pathname.replace(/index\.html$/, '') + location.search + h);
+        if (/\/index\.html$/.test(location.pathname)) history.replaceState(null, '', location.pathname.replace(/index.html$/, '') + location.search + h);
         if (h.indexOf('id_token=') === -1 && h.indexOf('error=') === -1) return;
-        // Admin app sign-in (state "admin.*") goes on to the admin app; see src/lib/admin-bounce.ts.
-        if (/(^#|&)state=admin\./.test(h)) { location.replace('https://safqa-admin.pages.dev/' + h); return; }
+        // Android native app OAuth (state "app_*"): keep hash intact for safqa:// handoff in React.
+        if (/(^#|&)state=app_/.test(h)) return;
+        // Admin app sign-in (state "admin.*"): forward only whitelisted OAuth params to fixed admin origin.
+        if (/(^#|&)state=admin\./.test(h)) {
+          var src = new URLSearchParams(h.slice(1));
+          var safe = new URLSearchParams();
+          ['id_token', 'state', 'error', 'error_description'].forEach(function (k) {
+            var v = src.get(k);
+            if (v !== null) safe.set(k, v);
+          });
+          location.replace('https://safqa-admin.pages.dev/#' + safe.toString());
+          return;
+        }
         try { sessionStorage.setItem('safqa.google.oauth.pending', h); } catch {}
         history.replaceState(null, '', location.pathname + location.search);
       })();
