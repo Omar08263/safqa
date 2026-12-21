@@ -50,7 +50,23 @@ export async function setNotify(on: boolean): Promise<boolean> {
     localStorage.setItem(NOTIFY, '1'); return true;
   } catch { return false; }
 }
-/** Only allow same-origin relative paths (/...) or https:// URLs (blocks javascript:, data:, //evil.com). */
+/** Only allow same-origin relative paths (/...) or https://safqaeg.pages.dev (blocks XSS & open redirects). */
+const ALLOWED_NAV_ORIGINS = new Set(['https://safqaeg.pages.dev']);
+export function safeNavPath(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const s = raw.trim();
+  if (!s) return null;
+  if (s.startsWith('/') && !s.startsWith('//') && !s.startsWith('/\\')) return s;
+  try {
+    const u = new URL(s);
+    if (u.protocol === 'https:' && (ALLOWED_NAV_ORIGINS.has(u.origin) || (typeof location !== 'undefined' && u.origin === location.origin))) {
+      return `${u.pathname}${u.search}${u.hash}`;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
 export function safeHttpUrl(raw: unknown): string | null {
   if (typeof raw !== 'string') return null;
   const s = raw.trim();
@@ -67,7 +83,7 @@ export function safeHttpUrl(raw: unknown): string | null {
 /** In-site live toast for an auto-written note (real deal, template text). Self-contained, reduced-motion safe. */
 function toast(txt: string, url?: string) {
   try {
-    const safeUrl = safeHttpUrl(url);
+    const safeUrl = safeNavPath(url);
     document.getElementById('sf-note')?.remove();
     const a = document.createElement(safeUrl ? 'a' : 'div'); a.id = 'sf-note'; a.setAttribute('role', 'status'); a.textContent = txt;
     if (safeUrl && a instanceof HTMLAnchorElement) {
@@ -81,7 +97,7 @@ function toast(txt: string, url?: string) {
 function notify(d: LiveDeal) {
   if (!notifyOptIn() || !document.hidden) return;
   try {
-    const target = safeHttpUrl(d.id ? `/p/${encodeURIComponent(String(d.id))}` : d.url);
+    const target = safeNavPath(d.id ? `/p/${encodeURIComponent(String(d.id))}` : d.url);
     const icon = safeHttpUrl(d.img) ?? '/icon-192.png';
     const n = new Notification(`⚡ ${d.proof === 'drop' ? `نزل ${Math.round(d.pct)}%` : d.proof === 'low' ? 'أقل سعر شفناه' : `أقل من متوسطه ${Math.round(d.pct)}%`} — ${d.storeAr}`, { body: `${d.t.slice(0, 90)}\n${Math.round(d.p).toLocaleString('en-US')} ج.م بدل ${Math.round(d.was).toLocaleString('en-US')}`, icon, tag: `live-${d.key}`, lang: 'ar', dir: 'rtl', data: { url: target ?? '/' } });
     n.onclick = () => { window.focus(); if (target) location.assign(target); };
@@ -92,7 +108,7 @@ function notify(d: LiveDeal) {
 function noteNotify(txt: string, url?: string) {
   if (!notifyOptIn() || !document.hidden) return;
   try {
-    const target = safeHttpUrl(url);
+    const target = safeNavPath(url);
     const n = new Notification('⚡ صفقة', { body: txt, icon: '/icon-192.png', lang: 'ar', dir: 'rtl', data: { url: target ?? '/' } });
     n.onclick = () => { window.focus(); if (target) location.assign(target); };
   } catch { /* some browsers only allow notifications from a service worker */ }
