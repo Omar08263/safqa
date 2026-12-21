@@ -1,0 +1,10 @@
+{
+  "$schema": "https://unpkg.com/knip@5/schema.json",
+  "ignore": [
+    "apps/admin/public/**/*.js",
+    "apps/web/public/**/*.js",
+    "apps/extension/**/*.js",
+    "apps/edge/src/vendor/**"
+  ],
+  "ignoreDependencies": []
+}
