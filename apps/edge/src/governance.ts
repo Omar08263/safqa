@@ -72,13 +72,25 @@ export async function deriveSafqaId(userId: string, isFounder = false): Promise<
   return `SFQ-${code}`;
 }
 
-export async function generateTicketId(): Promise<string> {
-  const bytes = crypto.getRandomValues(new Uint8Array(6));
+/** Unbiased cryptographic random code using rejection sampling (no modulo bias). */
+function randomCode(len: number): string {
+  const n = ID_ALPHABET.length;
+  const max = 256 - (256 % n);
   let code = '';
-  for (let i = 0; i < 6; i++) {
-    code += ID_ALPHABET[bytes[i] % ID_ALPHABET.length];
+  while (code.length < len) {
+    const bytes = crypto.getRandomValues(new Uint8Array(len - code.length + 4));
+    for (const b of bytes) {
+      if (b < max) {
+        code += ID_ALPHABET[b % n];
+        if (code.length === len) break;
+      }
+    }
   }
-  return `CMP-${code}`;
+  return code;
+}
+
+export async function generateTicketId(): Promise<string> {
+  return `CMP-${randomCode(6)}`;
 }
 
 /**
@@ -586,10 +598,7 @@ export async function listInspectionReports(env: Env): Promise<InspectionReport[
 }
 
 async function generateInspectionId(): Promise<string> {
-  const bytes = crypto.getRandomValues(new Uint8Array(6));
-  let code = '';
-  for (let i = 0; i < 6; i++) code += ID_ALPHABET[bytes[i] % ID_ALPHABET.length];
-  return `INSP-${code}`;
+  return `INSP-${randomCode(6)}`;
 }
 
 /**
