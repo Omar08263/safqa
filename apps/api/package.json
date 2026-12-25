@@ -21,7 +21,7 @@
     "@safqa/shared": "workspace:*",
     "bcryptjs": "^3.0.2",
     "dotenv": "^17.2.3",
-    "hono": "^4.13.17",
+    "hono": "^4.13.26",
     "ioredis": "^6.0.0",
     "jose": "^6.2.17",
     "tsx": "^4.20.6",
