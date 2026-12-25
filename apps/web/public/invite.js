@@ -2,7 +2,7 @@
 (function () {
   var API = 'https://safqa-api.safqaeg.workers.dev';
   var GATE_TOKEN_KEY = 'safqa.gate.v1';
-  var GATE_TEMP_KEY = 'safqa.gate.temp.v1';
+  var GATE_TEMP_KEY = 'safqa.gate.session';
   var code = decodeURIComponent((location.pathname.split('/invite/')[1] || '').split('/')[0] || new URLSearchParams(location.search).get('c') || '').toUpperCase().replace(/[^A-Z0-9-]/g, '');
   var $ = function (id) { return document.getElementById(id); };
   var reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;

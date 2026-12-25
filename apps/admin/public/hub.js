@@ -110,10 +110,10 @@ export function installHub({ PAGES, VIEWS, api, post, esc, fmt, ago, toast }) {
         <div class="row small muted" style="margin-top:6px">${f.guard ? '🛡️ محمية بحارس' : '— من غير حماية'} · ${esc(f.updated_by || '')} ${ago(f.updated_at)}${f.rolled_back_at ? ` · <span class="pill bad">اترجعت تلقائيًا ${ago(f.rolled_back_at)}</span>` : ''}${e ? ` · <span class="pill warn">${e.n} خطأ/${e.users} مستخدم (24س)</span>` : ''}</div>
         ${f.key === 'banner' ? `<div class="row" style="margin-top:8px"><input class="input" data-val placeholder="نص الشريط" value="${esc((() => { try { return JSON.parse(f.value || '{}').ar || ''; } catch { return ''; } })())}"><button class="btn s p" data-save>حفظ</button></div>` : ''}</div>`; }).join('')}</div>
       <div class="card" style="margin-top:14px"><b>➕ ميزة جديدة</b><div class="row" style="margin-top:8px"><input class="input mono" id="nk" placeholder="new_feature_key" style="flex:1"><input class="input" id="nd" placeholder="وصف" style="flex:2"><button class="btn p" id="add">إضافة</button></div></div>`;
-    const set = async (k, b) => { try { await post(`/api/v2/hub/flags/${k}`, b); toast('✅ اتحفظ — هيوصل للكل خلال دقايق'); } catch (e) { play('no'); toast(`⚠️ ${e.message}`); } };
+    const set = async (k, b) => { try { await post(`/api/v2/hub/flags/${k}`, b); toast('✅ اتحفظ — هيوصل للكل خلال دقايق'); return true; } catch (e) { play('no'); toast(`⚠️ ${e.message}`); return false; } };
     v.querySelectorAll('.flag').forEach((c) => {
       const k = c.dataset.k;
-      c.querySelector('[data-en]').onclick = async (e) => { const on = !e.currentTarget.classList.contains('on'); e.currentTarget.classList.toggle('on', on); await set(k, { enabled: on }); };
+      c.querySelector('[data-en]').onclick = async (e) => { const btn = e.currentTarget; const on = !btn.classList.contains('on'); btn.classList.toggle('on', on); if (!(await set(k, { enabled: on }))) btn.classList.toggle('on', !on); };
       const rg = c.querySelector('[data-roll]'); rg.oninput = () => (c.querySelector('[data-rv]').textContent = `${rg.value}%`); rg.onchange = () => { play('tap'); set(k, { rollout: +rg.value }); };
       const sv = c.querySelector('[data-save]'); if (sv) sv.onclick = () => set(k, { value: { ar: c.querySelector('[data-val]').value, level: 'info' }, enabled: true });
     });
@@ -166,10 +166,18 @@ export function installHub({ PAGES, VIEWS, api, post, esc, fmt, ago, toast }) {
     api('/api/v2/hub/deploys').then((d) => { const a = d.releases.flatMap((r) => r.assets).find((x) => /hub/i.test(x.name)); if (a) v.querySelector('#apk').href = a.url; }).catch(() => 0);
     let timer;
     v.querySelector('#mk').onclick = async () => {
-      const r = await post('/api/v2/hub/pair'); play('ok'); clearInterval(timer);
-      const end = Date.now() + r.expiresIn * 1000;
-      const draw = () => { const left = Math.max(0, Math.round((end - Date.now()) / 1000)); v.querySelector('#code').innerHTML = left ? `<div class="digits mono">${r.code.slice(0, 4)} ${r.code.slice(4)}</div><div class="small muted">فاضل ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')} · <a href="safqahub://pair?code=${r.code}">افتح في التطبيق</a></div>` : '<p class="muted">الكود خلص — اعمل واحد جديد</p>'; if (!left) clearInterval(timer); };
-      draw(); timer = setInterval(draw, 1000);
+      try {
+        const r = await post('/api/v2/hub/pair'); play('ok'); clearInterval(timer);
+        const end = Date.now() + r.expiresIn * 1000;
+        const draw = () => {
+          const el = v.querySelector('#code');
+          if (!v.isConnected || !el) return clearInterval(timer);
+          const left = Math.max(0, Math.round((end - Date.now()) / 1000));
+          el.innerHTML = left ? `<div class="digits mono">${r.code.slice(0, 4)} ${r.code.slice(4)}</div><div class="small muted">فاضل ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')} · <a href="safqahub://pair?code=${r.code}">افتح في التطبيق</a></div>` : '<p class="muted">الكود خلص — اعمل واحد جديد</p>';
+          if (!left) clearInterval(timer);
+        };
+        draw(); timer = setInterval(draw, 1000);
+      } catch (e) { play('no'); toast(`⚠️ ${e.message}`); }
     };
   };
 

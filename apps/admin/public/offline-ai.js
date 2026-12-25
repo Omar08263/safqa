@@ -78,7 +78,7 @@ export function installOffline({ PAGES, VIEWS, post, esc, toast }) {
   PAGES.splice(3, 0, ['offai', '🧠', 'المساعد أوفلاين']);
   const n = (x) => `<bdi>${Number(x || 0).toLocaleString('en-US')}</bdi>`;
   let worker = null; let wstate = 'off'; let winfo = null; let prog = null; let lastUse = 0; let hiddenAt = 0; let chat = []; let draft = null; let gen = null; let flushing = false;
-  let view = null; const ui = () => { if (view?.isConnected && location.hash.includes('offai')) render(view); };
+  let view = null; const ui = () => { if (view?.isConnected) render(view); };
 
   const unload = (why) => { if (worker) { try { worker.terminate(); } catch { /* gone */ } } worker = null; if (wstate !== 'off') { wstate = 'off'; winfo = null; prog = null; if (why) toast(why); ui(); } };
   setInterval(() => { if (worker && wstate === 'ready' && !gen && Date.now() - lastUse > IDLE_MS) unload('🧠 المساعد اتفرّغ من الذاكرة (مش مستخدم). الملفات لسه محفوظة.'); }, 30_000);
@@ -111,7 +111,7 @@ export function installOffline({ PAGES, VIEWS, post, esc, toast }) {
       else if (d.type === 'ready') { wstate = 'ready'; winfo = d; prog = null; lastUse = Date.now(); play('chime'); ui(); }
       else if (d.type === 'token' && gen) { gen.live = d.text; ui(); }
       else if (d.type === 'done' && gen) { const g = gen; gen = null; clearTimeout(g.t); g.res(d.text); }
-      else if (d.type === 'error') { if (gen) { const g = gen; gen = null; clearTimeout(g.t); g.rej(new Error(d.message)); } else { wstate = 'error'; prog = { msg: d.message }; unload(); wstate = 'error'; ui(); } }
+      else if (d.type === 'error') { if (gen) { const g = gen; gen = null; clearTimeout(g.t); g.rej(new Error(d.message)); } else { unload(); wstate = 'error'; prog = { msg: d.message }; ui(); } }
     };
   }
   const ask = (messages, maxNew) => new Promise((res, rej) => {
@@ -132,7 +132,7 @@ export function installOffline({ PAGES, VIEWS, post, esc, toast }) {
       const sys = `إنت مساعد لوحة تحكم «صفقة» (موقع عروض مصري). رد بالعامية المصرية في جمل قصيرة. استخدم البيانات دي بس ولو المعلومة مش موجودة قول إنك مش عارف. متخترعش أرقام.\nالبيانات:\n${digest(s)}`;
       const t = await ask([{ role: 'system', content: sys }, { role: 'user', content: `${q} /no_think` }], 220);
       chat[chat.length - 1] = { r: 'a', t: t || basicAnswer(q, s), basic: !t };
-    } catch (e) { chat[chat.length - 1] = { r: 'a', t: `${basicAnswer(q, s)}\n\n(الموديل مردّش: ${esc(e.message)})`, basic: true }; }
+    } catch (e) { chat[chat.length - 1] = { r: 'a', t: `${basicAnswer(q, s)}\n\n(الموديل مردّش: ${e.message})`, basic: true }; }
     ui();
   }
   async function makeDraft(q) {

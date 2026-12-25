@@ -114,7 +114,7 @@ export async function buildHomeDeals(env: Env): Promise<HomeDeals> {
   // index idx_offers_disc (Turso) — reads only the first ~300 index entries.
   const poolRows = turso
     ? (await env.DB.prepare('SELECT product_id FROM offers INDEXED BY idx_offers_disc WHERE list_price > price AND in_stock=1 ORDER BY (list_price - price) * 1.0 / list_price DESC LIMIT 600').all<Row>()).results
-    : (await env.DB.prepare('SELECT id AS product_id FROM catalog WHERE list_price > price AND in_stock=1 ORDER BY (list_price - price) * 1.0 / list_price DESC LIMIT 600').all<Row>()).results;
+    : (await env.DB.prepare('SELECT id AS product_id FROM catalog WHERE list_price > price AND in_stock=1 ORDER BY (list_price - price) * 1.0 / list_price DESC LIMIT 180').all<Row>()).results;
   const poolIds = poolRows.map((r) => String(r.product_id));
   const poolCards = await cardsByIds(env, poolIds);
   const eligible = poolIds.map((id) => poolCards.get(id)).filter((c): c is HomeCard => Boolean(c)).filter(eligibleBest);

@@ -13,8 +13,8 @@ export function CompareTray() {
   const tr = useTr();
   const { locale } = usePrefs();
   const { ids, remove, clear } = useCompare();
-  const catalog = useCatalog();
   const path = useRouterState({ select: (s) => s.location.pathname });
+  const catalog = useCatalog({ enabled: ids.length > 0 && path !== '/compare' });
   if (ids.length === 0 || path === '/compare') return null;
   const items = ids.map((id) => catalog.data?.items.find((p) => p.id === id)).filter(Boolean);
   return (

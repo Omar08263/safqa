@@ -13,9 +13,7 @@ import { TopDeals } from '../components/top-deals';
 import { LiveDeals } from '../features/live-deals/live-deals';
 import { CardGrid, V5DealCard } from '../components/v5';
 import { useHomeDeals, useV5Meta } from '../lib/v5';
-import { PriceFreshness } from '../components/price-freshness';
 import { Button } from '../components/ui/button';
-import { features } from '../features/registry';
 import { CountUp, Reveal, Spotlight } from '../fx/fx';
 import { track } from '../lib/activity';
 import { greeting, useDevice } from '../lib/device';
@@ -31,8 +29,6 @@ export function HomePage() {
   const { locale, t } = usePrefs();
   const tr = useTr();
   const navigate = useNavigate();
-  const deals = useQuery({ queryKey: ['deals'], queryFn: () => client.deals() });
-  const calendar = useQuery({ queryKey: ['calendar'], queryFn: () => client.calendar() });
   // Homepage deal sections come from the live home-deals snapshot (2026-12-06), built
   // from the real Turso catalog every ~15 min — never the frozen 2026-11-18 demo
   // snapshot that /api/products/search still serves to legacy screens.
@@ -51,7 +47,6 @@ export function HomePage() {
   const dropItems = hd?.drops ?? [];
   const newest = (hd?.newest ?? []).filter(hasRealTitle);
   const tickerItems = [...new Map([...(hd?.best ?? []), ...dropItems.map((d) => d.card), ...newest].map((p) => [p.id, p])).values()];
-  const next = calendar.data?.items[0];
   const Arrow = locale === 'ar' ? ArrowLeft : ArrowRight;
   const device = useDevice();
   const tickerRef = useRef<HTMLDivElement>(null);
@@ -121,25 +116,8 @@ export function HomePage() {
         ))}
       </section>
 
-      {/* CALENDAR COUNTDOWN */}
-      {next ? (
-        <Reveal>
-          <section className="page-hero relative overflow-hidden rounded-[2rem] border border-border p-6 sm:p-8">
-            <img src="/art/gold-banner-1024.webp" srcSet="/art/gold-banner-640.webp 640w, /art/gold-banner-1024.webp 1024w" sizes="(max-width: 768px) 100vw, 1024px" alt="" loading="lazy" decoding="async" width={1024} height={576} className="ds-banner-dark ds-dark-only" />
-            <img src="/art/season-1024.webp" srcSet="/art/season-640.webp 640w, /art/season-1024.webp 1024w" sizes="(max-width: 768px) 100vw, 1024px" alt="" loading="lazy" decoding="async" width={1024} height={576} className="ds-season-img ds-light-only" />
-            <div className="mesh" aria-hidden="true" />
-            <div className="relative flex flex-wrap items-center justify-between gap-6">
-              <div>
-                <p className="flex items-center gap-2 text-sm font-semibold text-primary"><CalendarDays className="h-4 w-4" />{tr('الموسم الجاي', 'Next sale season')}</p>
-                <h2 className="mt-1 text-3xl font-bold">{locale === 'ar' ? next.nameAr : next.nameEn}</h2>
-                <p className="mt-2 max-w-md text-sm text-muted">{tr('ابدأ راقب المنتجات من دلوقتي عشان تعرف لو الخصم ساعتها حقيقي.', 'Start watching products now so you can tell if the sale price is real.')}</p>
-                <Link to="/calendar" className="mt-3 inline-flex items-center gap-1 text-sm font-semibold text-primary">{tr('التقويم كامل', 'Full calendar')} <Arrow className="h-4 w-4" /></Link>
-              </div>
-              <Countdown date={next.date} />
-            </div>
-          </section>
-        </Reveal>
-      ) : null}
+      {/* CALENDAR COUNTDOWN (lazy below-the-fold query) */}
+      <HomeCalendarSection Arrow={Arrow} />
 
       {/* REAL DROPS — biggest observed price drops in the last 24 h (drops table) */}
       {dropItems.length ? (
@@ -166,20 +144,11 @@ export function HomePage() {
 
       {homeDeals.isLoading && !hd ? <StateMessage kind="loading" /> : null}
 
-      {deals.data && deals.data.suspicious.length > 0 ? (
-        <section>
-          <SectionTitle icon={<ShieldAlert className="h-5 w-5 text-destructive" />} title={t('home.suspicious')} />
-          <div className="deal-grid">
-            {deals.data.suspicious.map((product, i) => (
-              <Reveal key={`${product.id}-${product.bestOffer?.id}`} delay={(i % 3) * 90}><DealCard product={product} index={i + 6} /></Reveal>
-            ))}
-          </div>
-        </section>
-      ) : null}
+      <HomeSuspiciousSection />
 
       {/* HIGHLIGHTS */}
       <section>
-        <SectionTitle icon={<Sparkles className="h-5 w-5" />} title={tr('مميزات بتفرق معاك', 'Features that matter')} to="/features" more={tr(`كل الـ ${features.length} ميزة`, `All ${features.length} features`)} />
+        <SectionTitle icon={<Sparkles className="h-5 w-5" />} title={tr('مميزات بتفرق معاك', 'Features that matter')} to="/features" more={tr('كل الـ 106 ميزة', 'All 106 features')} />
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {highlights.map((h, i) => (
             <Reveal key={h.to + i} delay={(i % 3) * 90}>
@@ -231,6 +200,50 @@ export function HomePage() {
       </Reveal>
       </Later>
     </div>
+  );
+}
+
+function HomeCalendarSection({ Arrow }: { Arrow: typeof ArrowLeft }) {
+  const { client } = useSession();
+  const { locale } = usePrefs();
+  const tr = useTr();
+  const calendar = useQuery({ queryKey: ['calendar'], queryFn: () => client.calendar() });
+  const next = calendar.data?.items[0];
+  if (!next) return null;
+  return (
+    <Reveal>
+      <section className="page-hero relative overflow-hidden rounded-[2rem] border border-border p-6 sm:p-8">
+        <img src="/art/gold-banner-1024.webp" srcSet="/art/gold-banner-640.webp 640w, /art/gold-banner-1024.webp 1024w" sizes="(max-width: 768px) 100vw, 1024px" alt="" loading="lazy" decoding="async" width={1024} height={576} className="ds-banner-dark ds-dark-only" />
+        <img src="/art/season-1024.webp" srcSet="/art/season-640.webp 640w, /art/season-1024.webp 1024w" sizes="(max-width: 768px) 100vw, 1024px" alt="" loading="lazy" decoding="async" width={1024} height={576} className="ds-season-img ds-light-only" />
+        <div className="mesh" aria-hidden="true" />
+        <div className="relative flex flex-wrap items-center justify-between gap-6">
+          <div>
+            <p className="flex items-center gap-2 text-sm font-semibold text-primary"><CalendarDays className="h-4 w-4" />{tr('الموسم الجاي', 'Next sale season')}</p>
+            <h2 className="mt-1 text-3xl font-bold">{locale === 'ar' ? next.nameAr : next.nameEn}</h2>
+            <p className="mt-2 max-w-md text-sm text-muted">{tr('ابدأ راقب المنتجات من دلوقتي عشان تعرف لو الخصم ساعتها حقيقي.', 'Start watching products now so you can tell if the sale price is real.')}</p>
+            <Link to="/calendar" className="mt-3 inline-flex items-center gap-1 text-sm font-semibold text-primary">{tr('التقويم كامل', 'Full calendar')} <Arrow className="h-4 w-4" /></Link>
+          </div>
+          <Countdown date={next.date} />
+        </div>
+      </section>
+    </Reveal>
+  );
+}
+
+function HomeSuspiciousSection() {
+  const { client } = useSession();
+  const { t } = usePrefs();
+  const deals = useQuery({ queryKey: ['deals'], queryFn: () => client.deals() });
+  if (!deals.data || deals.data.suspicious.length === 0) return null;
+  return (
+    <section>
+      <SectionTitle icon={<ShieldAlert className="h-5 w-5 text-destructive" />} title={t('home.suspicious')} />
+      <div className="deal-grid">
+        {deals.data.suspicious.map((product, i) => (
+          <Reveal key={`${product.id}-${product.bestOffer?.id}`} delay={(i % 3) * 90}><DealCard product={product} index={i + 6} /></Reveal>
+        ))}
+      </div>
+    </section>
   );
 }
 

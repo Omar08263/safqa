@@ -1,7 +1,7 @@
-import { useQuery } from '@tanstack/react-query';
 import { RefreshCw } from 'lucide-react';
 import { usePrefs } from '../lib/prefs';
 import { useTr } from '../lib/tr';
+import { useV5Meta } from '../lib/v5';
 
 export interface PriceStatus {
   updatedAt: string;
@@ -13,20 +13,33 @@ export interface PriceStatus {
   stale?: { offerId: string; lastOkAt: string; reason?: string }[];
 }
 
-/** Written by deploy/hf/refresh-live.sh into the static snapshot. Absent on a live API: the badge hides. */
+/** Derives price freshness from live /api/v5/meta (edge-cached, zero dead /api/prices/status 404). */
 export function usePriceStatus() {
-  return useQuery({
-    queryKey: ['price-status'],
-    staleTime: 5 * 60_000,
-    retry: false,
-    queryFn: async (): Promise<PriceStatus | null> => {
-      const base = (import.meta.env.VITE_API_URL ?? '').replace(/\/$/, '');
-      const res = await fetch(`${base}/api/prices/status`);
-      if (!res.ok) return null;
-      const body = (await res.json()) as PriceStatus;
-      return body?.updatedAt ? body : null;
-    },
-  });
+  const meta = useV5Meta();
+  const m = meta.data;
+  let updatedAt: string | null = m?.at ?? null;
+  if (!updatedAt && m?.stores?.length) {
+    let latest = 0;
+    for (const s of m.stores) {
+      if (!s.lastCrawl) continue;
+      const ms = Date.parse(s.lastCrawl);
+      if (Number.isFinite(ms) && ms > latest) {
+        latest = ms;
+        updatedAt = s.lastCrawl;
+      }
+    }
+  }
+  const data: PriceStatus | null = updatedAt
+    ? {
+        updatedAt,
+        timeZone: 'Africa/Cairo',
+        productsWithPrice: m?.products,
+        offersUpdated: m?.offers,
+        offersFailed: 0,
+        stale: [],
+      }
+    : null;
+  return { ...meta, data };
 }
 
 export function formatCairo(iso: string, locale: 'ar' | 'en'): string {

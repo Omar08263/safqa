@@ -120,9 +120,10 @@ export function registerHub(on: On, d: Deps) {
     if (!(await rateLimit(c.env, `pair:${ip}`, 8, 600))) fail(429, 'rate', 'محاولات كتير — استنى شوية');
     const b = await d.body(c);
     const h = await sha256(str(b.code, 12).replace(/\D/g, ''));
-    const row = await c.env.DB.prepare('SELECT * FROM hub_pairs WHERE code=?').bind(h).first<{ admin_user: string; exp: number }>();
-    await c.env.DB.prepare('DELETE FROM hub_pairs WHERE code=? OR exp<?').bind(h, Date.now()).run();
-    if (!row || row.exp < Date.now()) fail(400, 'bad_code', 'الكود غلط أو انتهى — اعمل كود جديد من Safqa Hub على الويب');
+    // Atomic single-statement claim so concurrent requests cannot mint two admin sessions from one pairing code.
+    const row = await c.env.DB.prepare('DELETE FROM hub_pairs WHERE code=? AND exp>=? RETURNING admin_user, exp').bind(h, Date.now()).first<{ admin_user: string; exp: number }>();
+    await c.env.DB.prepare('DELETE FROM hub_pairs WHERE exp<?').bind(Date.now()).run().catch(() => undefined);
+    if (!row) fail(400, 'bad_code', 'الكود غلط أو انتهى — اعمل كود جديد من Safqa Hub على الويب');
     const u = await auth.getUser(c.env, row!.admin_user);
     if (!u || !auth.isAdminEmail(c.env, u.email) || !u.google_sub) fail(403, 'forbidden', 'للمالك بس');
     await AP.opsLog(c.env, u!.email, 'pair', `جهاز جديد اتربط بـ Safqa Hub (${str(b.device, 60) || 'Android'})`, null, 'warn');

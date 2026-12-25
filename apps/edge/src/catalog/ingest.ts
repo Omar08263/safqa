@@ -191,7 +191,7 @@ export async function health(env: Env) {
   // instead of the catalog VIEW GROUP BY (~220k rows with per-row subqueries). Store
   // counts become COUNT(DISTINCT product_id) per store — the same semantics meta()
   // counters use, so /sources and the homepage chips agree.
-  const per = await memo(env, 'health:stores', 3600, async () => (await env.DB.prepare(isTursoPrimary(env)
+  const per = await memo(env, 'health:stores', isTursoPrimary(env) ? 3600 : 6 * 3600, async () => (await env.DB.prepare(isTursoPrimary(env)
     ? `SELECT o.store AS store, COUNT(DISTINCT o.product_id) n, MAX(p.checked_at) newest, MIN(p.checked_at) oldest,
       SUM(CASE WHEN p.checked_at > ? THEN 1 ELSE 0 END) fresh24, SUM(CASE WHEN p.first_seen > ? THEN 1 ELSE 0 END) new24
       FROM offers o JOIN products p ON p.id=o.product_id GROUP BY o.store ORDER BY n DESC`

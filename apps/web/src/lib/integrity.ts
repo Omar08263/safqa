@@ -13,7 +13,7 @@ export interface IntegrityReport {
 }
 
 const TOKEN_KEY = 'safqa.gate.v1';
-const TEMP_KEY = 'safqa.temp.session';
+const TEMP_KEY = 'safqa.gate.session';
 const WL_KEY = 'safqa.wl.ticket';
 const rawFetch: typeof fetch = typeof window !== 'undefined' ? window.fetch.bind(window) : globalThis.fetch.bind(globalThis);
 

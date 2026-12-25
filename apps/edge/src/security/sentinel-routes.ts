@@ -2,6 +2,7 @@
 // ZERO D1 reads or writes — 100% KV + Workers AI + HMAC.
 
 import { clientIp, ipBucket } from './guard';
+import { allow } from './ratelimit';
 import { readJson, uid, type Env } from '../util';
 import { signDomainMac, verifyDomainMac } from './crypto-vault';
 import { RULE_MAP, SENTINEL_RULES, scanUserText } from './rules-engine';
@@ -169,6 +170,13 @@ export function registerSentinel(
     const fp = typeof b.fp === 'string' ? b.fp : '';
     const ip = clientIp(c.req);
     const bucket = ipBucket(ip);
+    // Strict IP-bucket cap to prevent unauthenticated Workers AI neuron exhaustion.
+    if (!(await allow(c.env, 'RL_AUTH', bucket || 'anon'))) {
+      return new Response(JSON.stringify({ ok: false, error: { code: 'rate_limited', message: 'محاولات كتير — استنى دقيقة' } }), {
+        status: 429,
+        headers: { 'content-type': 'application/json; charset=utf-8', 'retry-after': '60' },
+      });
+    }
     const actor = await makeActorKey(c.env, bucket, fp);
     const action = b.action === 'refuse' || b.action === 'reply' ? b.action : 'start';
 

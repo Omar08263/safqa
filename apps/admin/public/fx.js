@@ -79,4 +79,5 @@ const ART = {
   bell: '<path d="M80 24a26 26 0 0 0-26 26v18l-8 12h68l-8-12V50a26 26 0 0 0-26-26z" fill="#f5b544"/><path d="M70 90a10 10 0 0 0 20 0z" fill="#e4572e"/><circle cx="80" cy="20" r="4.5" fill="#f5b544"/>',
   search: '<circle cx="72" cy="52" r="26" fill="none" stroke="#22c58b" stroke-width="7"/><path d="M92 72l20 20" stroke="#22c58b" stroke-width="9" stroke-linecap="round"/>',
 };
-window.hubFx = { confetti, empty: (kind, text) => `<div class="hx-empty"><svg width="140" height="105" viewBox="0 0 160 120" aria-hidden="true"><g class="hx-bob">${ART[kind] || ART.basket}</g><path class="hx-spark" d="M34 30l2 6 6 2-6 2-2 6-2-6-6-2 6-2z" fill="#f5b544"/></svg><div class="muted">${text}</div></div>` };
+const escFx = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+window.hubFx = { confetti, empty: (kind, text) => `<div class="hx-empty"><svg width="140" height="105" viewBox="0 0 160 120" aria-hidden="true"><g class="hx-bob">${ART[kind] || ART.basket}</g><path class="hx-spark" d="M34 30l2 6 6 2-6 2-2 6-2-6-6-2 6-2z" fill="#f5b544"/></svg><div class="muted">${escFx(text)}</div></div>` };

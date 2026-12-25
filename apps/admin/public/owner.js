@@ -74,17 +74,29 @@ export function installOwner({ PAGES, VIEWS, api, post, esc, fmt, ago, toast }) 
         <div class="grid g2">${h.items.map((d) => `<label class="card deal" style="margin:0;display:flex;gap:10px;align-items:center;cursor:pointer"><input type="checkbox" value="${esc(d.id)}" ${cur.has(d.id) || (!cur.size) ? 'checked' : ''}>${d.image ? `<img src="${esc(d.image)}" alt="" style="width:64px;height:64px;object-fit:contain;background:#fff;border-radius:10px">` : ''}<div style="flex:1;min-width:0"><b class="small">${esc(d.title)}</b><div><b style="color:var(--gold)">${fmt(d.price)} ج</b> <s class="muted small">${fmt(d.old)}</s> <span class="pill ok">−${d.pct}%</span></div><small class="muted">${esc(d.store || '')} · ${esc(d.why)}</small></div></label>`).join('') || '<div class="empty">مفيش عروض عدّت التحقق دلوقتي</div>'}</div>
         <div class="row" style="margin-top:12px"><button class="btn g" id="feat" data-sfx="coin">🎯 نزّل المختار في «صيد اليوم»</button><button class="btn" id="hunt" data-sfx="whoosh">▶ شغّل صيّاد</button></div></div>`;
       gx.querySelector('#feat').onclick = async () => { const ids = [...gx.querySelectorAll('input[type=checkbox]:checked')].map((x) => x.value); try { await post('/api/v2/hub/deals-hunt/feature', { ids }); play('chime'); toast('🎯 نزلت في الرئيسية'); again(); } catch (e) { toast(`⚠️ ${e.message}`); } };
-      gx.querySelector('#hunt').onclick = async () => { const r = await post('/api/v2/hub/agents/sayyad/run'); toast(r.note || 'تمام'); again(); };
+      gx.querySelector('#hunt').onclick = async () => { try { const r = await post('/api/v2/hub/agents/sayyad/run'); toast(r.note || 'تمام'); again(); } catch (e) { play('no'); toast(`⚠️ ${e.message}`); } };
     }
     if (t === 'campaign') {
       const docs = await api('/api/v2/hub/docs?kind=campaign');
       const card = (d) => { const c = d.data?.copy || {}; return `<div class="card camp"><div class="row"><b>${esc(d.title)}</b><span class="sp"></span><span class="pill info">مسودة</span><span class="small muted">${ago(d.at)}</span></div>
-        <div class="row" style="align-items:flex-start;margin-top:8px">${d.data?.image ? `<img src="${d.data.image}" alt="صورة الحملة (متولّدة بالذكاء الاصطناعي)" style="width:180px;border-radius:12px">` : ''}<div class="col" style="flex:1;min-width:220px">
+        <div class="row" style="align-items:flex-start;margin-top:8px">${d.data?.image && /^(https?:|data:image\/|\/)/i.test(String(d.data.image)) ? `<img src="${esc(d.data.image)}" alt="صورة الحملة (متولّدة بالذكاء الاصطناعي)" style="width:180px;border-radius:12px">` : ''}<div class="col" style="flex:1;min-width:220px">
         ${[['✈️ تيليجرام', c.telegram], ['💬 واتساب', c.whatsapp], ['📘 فيسبوك', c.facebook], ['𝕏', c.x]].filter((x) => x[1]).map(([l, txt]) => `<div class="note"><div class="row"><b class="small">${l}</b><span class="sp"></span><button class="btn s" data-copy="${esc(txt)}">📋 نسخ</button></div><div class="small" style="white-space:pre-wrap">${esc(txt)}</div></div>`).join('')}</div></div></div>`; };
       gx.innerHTML = `<div class="card"><b>📣 حملة جديدة</b><p class="small muted">مسودات بس: انسخها وانشرها بنفسك. النشر التلقائي بيبقى على قنوات صفقة بس (شريط الموقع، وتيليجرام صفقة لو سمحت بيه في «الطيار الآلي»).</p>
         <div class="row"><input class="input" id="goal" placeholder="مثلاً: عروض الجمعة البيضا على الموبايلات" style="flex:1"><label class="row small" style="margin:0"><input type="checkbox" id="img" checked> بصورة</label><button class="btn g" id="mk" data-sfx="whoosh">✨ اكتبها</button></div></div>
         ${docs.items.map(card).join('') || '<div class="empty">لسه مفيش حملات</div>'}`;
-      gx.querySelectorAll('[data-copy]').forEach((b) => (b.onclick = async () => { await navigator.clipboard.writeText(b.dataset.copy); play('ok'); toast('📋 اتنسخت'); }));
+      gx.querySelectorAll('[data-copy]').forEach((b) => (b.onclick = async () => {
+        try {
+          if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(b.dataset.copy);
+          else throw new Error('no-clipboard');
+          play('ok'); toast('📋 اتنسخت');
+        } catch {
+          try {
+            const ta = document.createElement('textarea'); ta.value = b.dataset.copy; ta.style.cssText = 'position:fixed;opacity:0'; document.body.appendChild(ta); ta.select();
+            const ok = document.execCommand('copy'); ta.remove();
+            ok ? (play('ok'), toast('📋 اتنسخت')) : (play('no'), toast('⚠️ تعذّر النسخ'));
+          } catch { play('no'); toast('⚠️ تعذّر النسخ'); }
+        }
+      }));
       gx.querySelector('#mk').onclick = async (e) => { const b = e.currentTarget; b.innerHTML = '<span class="spin"></span> «حملة» بتكتب…'; try { await post('/api/v2/hub/campaign', { goal: gx.querySelector('#goal').value, image: gx.querySelector('#img').checked }); play('chime'); again(); } catch (er) { play('no'); toast(`⚠️ ${er.message}`); b.textContent = '✨ اكتبها'; } };
     }
     if (t === 'growth') {
@@ -98,7 +110,7 @@ export function installOwner({ PAGES, VIEWS, api, post, esc, fmt, ago, toast }) 
         <div class="card"><div class="row"><b>💡 نماء بيقول</b><span class="sp"></span><button class="btn s" id="re" data-sfx="whoosh">🔄 حلّل دلوقتي</button></div>${g.latest ? `<div class="report">${esc(g.latest.body)}</div>` : '<div class="empty">التحليل بيطلع كل يوم 10 الصبح</div>'}
         <div class="col" style="margin-top:10px">${ideas.map((i) => `<div class="note"><b>${esc(i.title)}</b><div class="small muted">${esc(i.why)}</div>${i.action ? `<button class="btn s p" style="margin-top:6px" data-idea='${esc(JSON.stringify(i.action))}' data-sfx="ok">⚡ نفّذ (قابل للرجوع)</button>` : ''}</div>`).join('')}</div></div>
         <div class="card"><b>👀 أكتر حاجات بتتشاف</b><div class="tl" style="margin-top:8px">${m.topViewed.map((x) => `<div><span>${fmt(x.views)}</span><div><b class="small">${esc(x.title)}</b><small class="muted">${esc(x.category || '')}</small></div></div>`).join('')}</div></div>`;
-      gx.querySelector('#re').onclick = async () => { const r = await post('/api/v2/hub/agents/numuw/run'); toast(r.note || 'تمام'); again(); };
+      gx.querySelector('#re').onclick = async () => { try { const r = await post('/api/v2/hub/agents/numuw/run'); toast(r.note || 'تمام'); again(); } catch (e) { play('no'); toast(`⚠️ ${e.message}`); } };
       gx.querySelectorAll('[data-idea]').forEach((b) => (b.onclick = async () => { const a = JSON.parse(b.dataset.idea); const text = a.t === 'banner' ? `حط بانر: ${a.ar}` : `${a.enabled ? 'شغّل' : 'وقّف'} ${a.key}`; location.hash = '#/genius?t=cmd'; setTimeout(() => { const i = document.querySelector('#cmd'); if (i) { i.value = text; document.querySelector('#go').click(); } }, 500); }));
     }
     if (t === 'intel') {
@@ -107,7 +119,7 @@ export function installOwner({ PAGES, VIEWS, api, post, esc, fmt, ago, toast }) 
       gx.innerHTML = `<div class="card"><div class="row"><b>🕵️ عين: تحركات المنافسين</b><span class="sp"></span><button class="btn s" id="scan" data-sfx="whoosh">🔄 افحص دلوقتي</button></div>
         <p class="small muted">بيقرا الصفحات العامة بس، بهوية واضحة (SafqaBot)، وبيحترم robots.txt — مرتين في اليوم.</p>
         ${last ? `<div class="report">${esc(last.body)}</div><div class="grid g2" style="margin-top:10px">${(last.data?.sites || []).map((s) => `<div class="note"><div class="row"><b>${esc(s.name)}</b><span class="sp"></span><span class="pill ${s.status === 'ok' ? 'ok' : s.status === 'robots' ? 'warn' : 'bad'}">${s.status === 'ok' ? 'اتقرا' : esc(s.status)}</span></div>${s.title ? `<div class="small muted">${esc(s.title)}</div>` : ''}${(s.promo || []).slice(0, 3).map((p) => `<div class="small">• ${esc(p)}</div>`).join('')}</div>`).join('')}</div>` : '<div class="empty">أول فحص 9 الصبح أو دوس «افحص دلوقتي»</div>'}</div>`;
-      gx.querySelector('#scan').onclick = async (e) => { e.currentTarget.innerHTML = '<span class="spin"></span>'; const r = await post('/api/v2/hub/agents/ain/run'); toast(r.note || 'تمام'); again(); };
+      gx.querySelector('#scan').onclick = async (e) => { const btn = e.currentTarget; const prev = btn.textContent; btn.innerHTML = '<span class="spin"></span>'; try { const r = await post('/api/v2/hub/agents/ain/run'); toast(r.note || 'تمام'); again(); } catch (er) { play('no'); toast(`⚠️ ${er.message}`); btn.textContent = prev; } };
     }
     if (t === 'auto') {
       gx.innerHTML = `<div class="card"><b>🤖 الطيار الآلي</b><p class="small muted">لما يبقى شغّال، الوكلاء بينفّذوا لوحدهم الحاجات الآمنة اللي ترجع (صيد اليوم، شريط الحملة، ضبط المزايا)، بحد يومي ورتبة كفاية. أي تغيير بيتراقب وبيرجع لوحده لو الأخطاء زادت. <b>الفلوس والحظر والمسح دايمًا بموافقتك.</b></p>
@@ -116,11 +128,11 @@ export function installOwner({ PAGES, VIEWS, api, post, esc, fmt, ago, toast }) 
           <div class="row small" style="margin-top:8px"><span>شغّال</span><button class="switch ${a.enabled ? 'on' : ''}" data-en></button><span>ينفّذ لوحده</span><button class="switch ${a.auto ? 'on' : ''}" data-auto></button><span class="sp"></span>${r ? `<span class="muted">حد يومي ${r.cap} · من رتبة ${esc(r.minRank)}</span>` : ''}</div>
           <div class="small muted" style="margin-top:6px">📝 ${esc(a.lastNote || 'لسه ما اشتغلش')} · ${ago(a.lastRun)}</div><div class="row" style="margin-top:8px"><button class="btn s p" data-run data-sfx="whoosh">▶ شغّله</button></div></div>`; }).join('')}</div>`;
       gx.querySelector('#g2').onclick = () => v.querySelector('#gauto').click();
-      gx.querySelector('#tg').onclick = async (e) => { const on = !e.currentTarget.classList.contains('on'); if (on && !confirm('«حملة» هتنشر مرة في اليوم بالكتير على تيليجرام صفقة للمشتركين بس. موافق؟')) return; await post('/api/v2/hub/owner/autopilot', { telegram: on }); play('ok'); again(); };
+      gx.querySelector('#tg').onclick = async (e) => { const btn = e.currentTarget; const on = !btn.classList.contains('on'); if (on && !confirm('«حملة» هتنشر مرة في اليوم بالكتير على تيليجرام صفقة للمشتركين بس. موافق؟')) return; try { await post('/api/v2/hub/owner/autopilot', { telegram: on }); play('ok'); again(); } catch (er) { play('no'); toast(`⚠️ ${er.message}`); } };
       gx.querySelectorAll('.agentcard').forEach((c) => {
         const id = c.dataset.id;
-        c.querySelector('[data-en]').onclick = async (e) => { await post(`/api/v2/hub/agents/${id}`, { enabled: !e.currentTarget.classList.contains('on') }); play('ok'); again(); };
-        c.querySelector('[data-auto]').onclick = async (e) => { await post(`/api/v2/hub/agents/${id}`, { auto: !e.currentTarget.classList.contains('on') }); play('ok'); again(); };
+        c.querySelector('[data-en]').onclick = async (e) => { try { await post(`/api/v2/hub/agents/${id}`, { enabled: !e.currentTarget.classList.contains('on') }); play('ok'); again(); } catch (er) { play('no'); toast(`⚠️ ${er.message}`); } };
+        c.querySelector('[data-auto]').onclick = async (e) => { try { await post(`/api/v2/hub/agents/${id}`, { auto: !e.currentTarget.classList.contains('on') }); play('ok'); again(); } catch (er) { play('no'); toast(`⚠️ ${er.message}`); } };
         c.querySelector('[data-run]').onclick = async (e) => { e.currentTarget.innerHTML = '<span class="spin"></span>'; try { const r = await post(`/api/v2/hub/agents/${id}/run`); play('chime'); toast(r.note || 'تمام'); } catch (er) { toast(`⚠️ ${er.message}`); } again(); };
       });
     }

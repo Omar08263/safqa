@@ -3,9 +3,9 @@
 /fonts/*
   Cache-Control: public, max-age=31536000, immutable
 /fonts.css
-  Cache-Control: no-cache
+  Cache-Control: public, max-age=3600, stale-while-revalidate=86400
 /appearance.js
-  Cache-Control: no-cache
+  Cache-Control: public, max-age=3600, stale-while-revalidate=86400
 /media/*
   Cache-Control: public, max-age=604800
 /sw.js
@@ -16,7 +16,6 @@
   Cache-Control: public, max-age=600
 /*
   Content-Security-Policy: __SAFQA_CSP__
-  Content-Security-Policy-Report-Only: require-trusted-types-for 'script'; report-uri https://safqa-api.safqaeg.workers.dev/api/v2/csp-report
   Strict-Transport-Security: max-age=63072000; includeSubDomains; preload
   X-Content-Type-Options: nosniff
   X-Frame-Options: DENY
@@ -29,11 +28,5 @@
   Origin-Agent-Cluster: ?1
 /ota/assets/*
   Cache-Control: public, max-age=31536000, immutable
-/fonts/*
-  Cache-Control: public, max-age=31536000, immutable
-/fonts.css
-  Cache-Control: no-cache
-/appearance.js
-  Cache-Control: no-cache
 /ota/android/*
   Cache-Control: no-cache

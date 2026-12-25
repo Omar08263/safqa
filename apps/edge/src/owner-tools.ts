@@ -315,8 +315,13 @@ export async function growthMetrics(env: Env) {
   const q = async (sql: string, ...b: unknown[]) => { try { return Number((await env.DB.prepare(sql).bind(...b).first<{ n: number }>())?.n ?? 0); } catch { return 0; } };
   const d = (n: number) => new Date(Date.now() - n * 86400_000).toISOString();
   const daily = (await env.DB.prepare("SELECT substr(created_at,1,10) AS day, COUNT(*) AS n FROM users WHERE created_at>? GROUP BY day ORDER BY day").bind(d(14)).all<{ day: string; n: number }>()).results;
-  const topViewed = (await env.DB.prepare('SELECT title_ar AS t, title, views, heat, category FROM catalog ORDER BY views DESC LIMIT 8').all<any>().catch(() => ({ results: [] as any[] }))).results.map((r: any) => ({ title: r.t || r.title, views: r.views, category: r.category }));
-  const cats = (await env.DB.prepare('SELECT category, SUM(views) AS v, COUNT(*) AS n FROM catalog GROUP BY category ORDER BY v DESC LIMIT 8').all<any>().catch(() => ({ results: [] as any[] }))).results;
+  const topViewed = (await env.DB.prepare('SELECT title_ar AS t, title, views, heat, category FROM catalog ORDER BY heat DESC LIMIT 50').all<any>().catch(() => ({ results: [] as any[] }))).results
+    .sort((a: any, b: number | any) => Number(b.views ?? 0) - Number(a.views ?? 0))
+    .slice(0, 8)
+    .map((r: any) => ({ title: r.t || r.title, views: r.views, category: r.category }));
+  const catsRaw = await env.DB.prepare("SELECT key, n FROM catalog_counters WHERE key LIKE 'cat:%' ORDER BY n DESC LIMIT 8").all<{ key: string; n: number }>().catch(() => ({ results: [] as { key: string; n: number }[] }));
+  const cats = catsRaw.results.map((r) => ({ category: r.key.slice(4), v: 0, n: r.n }));
+  const prodCount = Number((await env.DB.prepare("SELECT n FROM catalog_counters WHERE key='products'").first<{ n: number }>().catch(() => null))?.n ?? 0);
   return {
     users: await q('SELECT COUNT(*) AS n FROM users'),
     new7: await q('SELECT COUNT(*) AS n FROM users WHERE created_at>?', d(7)), newPrev7: await q('SELECT COUNT(*) AS n FROM users WHERE created_at>? AND created_at<=?', d(14), d(7)),
@@ -327,7 +332,7 @@ export async function growthMetrics(env: Env) {
     checkoutsStarted30: await q('SELECT COUNT(*) AS n FROM payments WHERE created_at>?', d(30)), checkoutsPaid30: await q("SELECT COUNT(*) AS n FROM payments WHERE created_at>? AND status IN ('approved','provisional')", d(30)),
     watchlist: await q('SELECT COUNT(*) AS n FROM watchlist'), telegram: await q('SELECT COUNT(*) AS n FROM tg_links WHERE subscribed=1'),
     votes7: await q('SELECT COUNT(*) AS n FROM votes WHERE at>?', d(7)), submissions7: await q('SELECT COUNT(*) AS n FROM submissions WHERE created_at>?', d(7)),
-    products: await q('SELECT COUNT(*) AS n FROM catalog'), errors7: await q('SELECT COUNT(*) AS n FROM client_events WHERE at>?', Date.now() - 7 * 86400_000),
+    products: prodCount || (await q('SELECT COUNT(*) AS n FROM catalog')), errors7: await q('SELECT COUNT(*) AS n FROM client_events WHERE at>?', Date.now() - 7 * 86400_000),
     activeCodes: await q('SELECT COUNT(*) AS n FROM codes WHERE active=1'),
     daily, topViewed, cats,
   };
@@ -369,7 +374,16 @@ export function verifyDeal(r: { price: number | null; list_price: number | null;
   return { ok: true, real, why };
 }
 export async function huntDeals(env: Env, limit = 8) {
-  const rows = (await env.DB.prepare("SELECT id, title, title_ar, image, price, list_price, med30, low, drop_pct, store, url, in_stock, checked_at, updated_at, heat, views, hot, cold, n_offers FROM catalog WHERE in_stock=1 AND price IS NOT NULL AND (drop_pct>=12 OR (med30 IS NOT NULL AND price < med30*0.88)) ORDER BY COALESCE(drop_pct,0)*0.6 + heat*0.4 DESC LIMIT 120").all<any>()).results;
+  // Use indexed drop_at + heat queries (~120 rows) instead of an OR + computed ORDER BY full-table scan (~25k rows/hr).
+  const weekAgo = new Date(Date.now() - 7 * 86400_000).toISOString();
+  const cols = 'id, title, title_ar, image, price, list_price, med30, low, drop_pct, store, url, in_stock, checked_at, updated_at, heat, views, hot, cold, n_offers';
+  const [recent, hot] = await Promise.all([
+    env.DB.prepare(`SELECT ${cols} FROM catalog WHERE drop_at > ? AND in_stock=1 AND price IS NOT NULL ORDER BY drop_at DESC LIMIT 70`).bind(weekAgo).all<any>().catch(() => ({ results: [] as any[] })),
+    env.DB.prepare(`SELECT ${cols} FROM catalog WHERE in_stock=1 AND price IS NOT NULL ORDER BY heat DESC LIMIT 50`).all<any>().catch(() => ({ results: [] as any[] })),
+  ]);
+  const byId = new Map<string, any>();
+  for (const r of [...recent.results, ...hot.results]) if (r?.id) byId.set(r.id, r);
+  const rows = [...byId.values()];
   const out: (Featured & { score: number })[] = [];
   const seen = new Set<string>();
   for (const r of rows) {

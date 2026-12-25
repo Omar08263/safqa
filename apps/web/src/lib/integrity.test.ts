@@ -24,21 +24,21 @@ describe('lib/integrity auditLocalGateState', () => {
   it('purges malformed or expired gate tokens and forged temp sessions', () => {
     const now = 1_700_000_000_000;
     store.set('safqa.gate.v1', 'not-a-jwt');
-    store.set('safqa.temp.session', JSON.stringify({ exp: now + 99999999, via: 'code' }));
+    store.set('safqa.gate.session', JSON.stringify({ exp: now + 99999999, via: 'code' }));
     const res = auditLocalGateState(now);
     expect(res.tamperPurged).toContain('safqa.gate.v1');
-    expect(res.tamperPurged).toContain('safqa.temp.session');
+    expect(res.tamperPurged).toContain('safqa.gate.session');
     expect(store.get('safqa.gate.v1')).toBeUndefined();
-    expect(store.get('safqa.temp.session')).toBeUndefined();
+    expect(store.get('safqa.gate.session')).toBeUndefined();
   });
 
   it('purges a temp session extended past the signed gate token expiry', () => {
     const now = 1_700_000_000_000;
     const expSec = Math.floor((now + 3600_000) / 1000);
     store.set('safqa.gate.v1', makeJwt({ typ: 'gate', iat: Math.floor(now / 1000), exp: expSec }));
-    store.set('safqa.temp.session', JSON.stringify({ exp: now + 10 * 3600_000, via: 'code' }));
+    store.set('safqa.gate.session', JSON.stringify({ exp: now + 10 * 3600_000, via: 'code' }));
     const res = auditLocalGateState(now);
-    expect(res.tamperPurged).toEqual(['safqa.temp.session']);
+    expect(res.tamperPurged).toEqual(['safqa.gate.session']);
     expect(store.get('safqa.gate.v1')).toBeDefined();
   });
 
@@ -46,7 +46,7 @@ describe('lib/integrity auditLocalGateState', () => {
     const now = 1_700_000_000_000;
     const expSec = Math.floor((now + 3600_000) / 1000);
     store.set('safqa.gate.v1', makeJwt({ typ: 'gate', iat: Math.floor(now / 1000), exp: expSec }));
-    store.set('safqa.temp.session', JSON.stringify({ exp: expSec * 1000, via: 'fast' }));
+    store.set('safqa.gate.session', JSON.stringify({ exp: expSec * 1000, via: 'fast' }));
     const res = auditLocalGateState(now);
     expect(res.tamperPurged).toEqual([]);
     expect(res.recoveredKeys).toEqual([]);

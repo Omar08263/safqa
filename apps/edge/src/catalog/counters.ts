@@ -123,15 +123,26 @@ export async function reconcileCounters(env: Env, force = false): Promise<boolea
       await sput(env, 'counters:reconcileAt', String(Date.now()));
       return true;
     }
-    const [tot, byStore, byCat] = await Promise.all([
-      env.DB.prepare('SELECT COUNT(*) AS products, COALESCE(SUM(n_offers),0) AS offers FROM catalog').first<{ products: number; offers: number }>(),
-      env.DB.prepare('SELECT store, COUNT(*) AS n FROM catalog GROUP BY store').all<Row>(),
-      env.DB.prepare('SELECT category, COUNT(*) AS n FROM catalog GROUP BY category').all<Row>(),
-    ]);
+    // Collapse 3 separate full catalog scans into 1 single GROUP BY scan (3x fewer D1 reads).
+    const grouped = (await env.DB.prepare("SELECT store, COALESCE(category,'other') AS category, COUNT(*) AS n, COALESCE(SUM(n_offers),0) AS offers FROM catalog GROUP BY store, COALESCE(category,'other')").all<Row>()).results;
+    let products = 0;
+    let offers = 0;
+    const storeMap = new Map<string, number>();
+    const catMap = new Map<string, number>();
+    for (const r of grouped) {
+      const n = Number(r.n ?? 0);
+      const o = Number(r.offers ?? 0);
+      const s = String(r.store ?? '');
+      const c = String(r.category ?? 'other');
+      products += n;
+      offers += o;
+      if (s) storeMap.set(s, (storeMap.get(s) ?? 0) + n);
+      catMap.set(c, (catMap.get(c) ?? 0) + n);
+    }
     await seedCounters(env, {
-      products: tot?.products ?? 0, offers: tot?.offers ?? 0,
-      stores: byStore.results.map((r) => [String(r.store), Number(r.n)] as [string, number]),
-      cats: byCat.results.map((r) => [String(r.category ?? 'other'), Number(r.n)] as [string, number]),
+      products, offers,
+      stores: [...storeMap.entries()],
+      cats: [...catMap.entries()],
     }, 1);
     await sput(env, 'counters:reconcileAt', String(Date.now()));
     return true;

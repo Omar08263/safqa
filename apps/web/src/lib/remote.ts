@@ -2,7 +2,7 @@
 // prices) + lightweight client telemetry that powers incident detection and
 // automatic flag rollback by the Autopilot «حارس» agent.
 import { useEffect, useState } from 'react';
-import changelog from '../features/changelog.json';
+import { APP_VERSION } from './version';
 import { EDGE_URL } from './edge';
 import { setRemoteSoundOff } from './sound';
 
@@ -77,7 +77,7 @@ export function report(kind: string, msg: string, flag: string | null = activeFl
 }
 function flush() {
   if (!queue.length) return;
-  const body = JSON.stringify({ sid: sid(), platform: 'web', version: changelog.latest, events: queue.splice(0, 10) });
+  const body = JSON.stringify({ sid: sid(), platform: 'web', version: APP_VERSION, events: queue.splice(0, 10) });
   try {
     if (navigator.sendBeacon?.(`${EDGE_URL}/api/v2/telemetry`, new Blob([body], { type: 'text/plain' }))) return;
   } catch { /* fall through */ }

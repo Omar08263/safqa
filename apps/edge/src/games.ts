@@ -265,10 +265,47 @@ async function riddleAnswer(c: Ctx) {
   return { ok: true, correct: false, attemptsLeft, line: hostLine('riddleWrong') };
 }
 
+import { isTursoPrimary } from './infra/tursodb';
+
 // ---------------- price challenge ----------------
 interface PriceProduct { id: string; title: string; image: string | null; amazon: number | null; noon: number | null; lowest: number; cheapest: 'amazon-eg' | 'noon' | null }
 
 async function pickPriceProduct(env: Env): Promise<PriceProduct | null> {
+  if (!isTursoPrimary(env)) {
+    try {
+      const res = await env.DB.prepare(
+        'SELECT id, title, title_ar, image, store, price, offers FROM catalog WHERE in_stock = 1 AND price > 0 AND price < 1000000 ORDER BY heat DESC LIMIT 200',
+      ).all<{ id: string; title: string; title_ar: string | null; image: string | null; store: string; price: number; offers: string }>();
+      const rows = res.results ?? [];
+      if (!rows.length) return null;
+      const cands: PriceProduct[] = [];
+      for (const r of rows) {
+        let amazon: number | null = r.store === 'amazon-eg' ? Number(r.price) : null;
+        let noon: number | null = r.store === 'noon' ? Number(r.price) : null;
+        try {
+          const parsed = JSON.parse(r.offers || '[]') as { s?: string; p?: number; k?: number }[];
+          for (const o of parsed) {
+            if (!o.k || !o.p || o.p <= 0 || o.p >= 1_000_000) continue;
+            if (o.s === 'amazon-eg' && (amazon == null || o.p < amazon)) amazon = Number(o.p);
+            if (o.s === 'noon' && (noon == null || o.p < noon)) noon = Number(o.p);
+          }
+        } catch { /* ignore malformed offers */ }
+        const lowest = Number(r.price);
+        if (!lowest || lowest >= 1_000_000) continue;
+        const cheapest: 'amazon-eg' | 'noon' | null =
+          amazon != null && noon != null
+            ? (amazon < noon ? 'amazon-eg' : 'noon')
+            : (amazon != null ? 'amazon-eg' : noon != null ? 'noon' : null);
+        cands.push({ id: r.id, title: r.title_ar || r.title, image: r.image, amazon, noon, lowest, cheapest });
+      }
+      if (!cands.length) return null;
+      const both = cands.filter((p) => p.amazon != null && p.noon != null && Math.abs(p.amazon - p.noon) / Math.min(p.amazon, p.noon) > 0.03);
+      const pool = both.length ? both : cands;
+      return pool[Math.floor(Math.random() * pool.length)]!;
+    } catch {
+      return null;
+    }
+  }
   let rows: { id: string; title: string; title_ar: string | null; image: string | null; store: string; price: number }[] = [];
   try {
     rows = (await env.DB.prepare(

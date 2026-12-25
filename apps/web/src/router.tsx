@@ -11,8 +11,7 @@ import {
 } from '@tanstack/react-router';
 import { Shell } from './components/shell';
 import { HomePage } from './pages/home';
-import { LoginPage } from './pages/login';
-import { SearchFilters, SearchPage } from './pages/search';
+import type { SearchFilters } from './pages/search';
 import { lazy, Suspense } from 'react';
 import { ReferralClaimer } from './f30/referral';
 
@@ -20,6 +19,8 @@ import { ReferralClaimer } from './f30/referral';
 // biome-ignore lint/suspicious/noExplicitAny: lazy pages have varied props.
 const lz = <M extends Record<string, unknown>>(load: () => Promise<M>, name: keyof M) =>
   lazy(async () => ({ default: (await load())[name] as React.ComponentType<any> }));
+const LoginPage = lz(() => import('./pages/login'), 'LoginPage');
+const SearchPage = lz(() => import('./pages/search'), 'SearchPage') as unknown as React.ComponentType<{ search: SearchFilters }>;
 // Product/admin/alerts/assistant/watchlist were eager: the product page pulls recharts (~96 KB gz) into every first load.
 const loadProduct = () => import('./pages/product');
 if (typeof location !== 'undefined' && location.pathname.startsWith('/product/')) void loadProduct(); // deep link: start now

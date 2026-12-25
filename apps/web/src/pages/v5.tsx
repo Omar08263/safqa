@@ -49,10 +49,10 @@ export function CategoryChips({ value, onChange }: { value?: string; onChange: (
   const meta = useV5Meta();
   const cats = (meta.data?.categories ?? []).filter((c) => c.n > 0);
   return (
-    <div className="no-scrollbar -mx-1 flex gap-2 overflow-x-auto px-1 pb-1" role="tablist" aria-label={tr('الأقسام', 'Categories')}>
-      <button type="button" role="tab" aria-selected={!value} onClick={() => onChange(undefined)} className={`press flex-none rounded-full border px-3.5 py-1.5 text-sm font-semibold ${!value ? 'border-transparent bg-foreground text-background' : 'border-border bg-card'}`}>{tr('الكل', 'All')}</button>
+    <div className="no-scrollbar -mx-1 flex gap-2 overflow-x-auto px-1 pb-1" role="group" aria-label={tr('الأقسام', 'Categories')}>
+      <button type="button" aria-pressed={!value} onClick={() => onChange(undefined)} className={`press flex-none rounded-full border px-3.5 py-1.5 text-sm font-semibold ${!value ? 'border-transparent bg-foreground text-background' : 'border-border bg-card'}`}>{tr('الكل', 'All')}</button>
       {cats.map((c) => (
-        <button key={c.slug} type="button" role="tab" aria-selected={value === c.slug} onClick={() => onChange(c.slug)} className={`press flex-none rounded-full border px-3.5 py-1.5 text-sm font-semibold ${value === c.slug ? 'border-transparent bg-foreground text-background' : 'border-border bg-card'}`}>
+        <button key={c.slug} type="button" aria-pressed={value === c.slug} onClick={() => onChange(c.slug)} className={`press flex-none rounded-full border px-3.5 py-1.5 text-sm font-semibold ${value === c.slug ? 'border-transparent bg-foreground text-background' : 'border-border bg-card'}`}>
           {c.emoji} {locale === 'ar' ? c.nameAr : c.nameEn} <span className="num opacity-60">{c.n}</span>
         </button>
       ))}
@@ -71,8 +71,8 @@ export function HotPage({ cat, sort = 'heat' }: { cat?: string; sort?: string })
   return (
     <div className="space-y-4">
       <PageHeader kicker={tr('محدّثة لحظة بلحظة', 'Updated live')} title={tr('الصفقات السخنة 🔥', 'Hot deals 🔥')} lede={tr('السخونة = تصويت الناس + نزول حقيقي في السعر. صوّت 🔥 أو ❄️.', 'Heat = community votes + real price drops vs history. Vote 🔥 or ❄️.')} icon={<Flame className="h-6 w-6" />} />
-      <div className="flex flex-wrap gap-2" role="tablist">
-        {sorts.map(([id, a, e]) => <button key={id} type="button" role="tab" aria-selected={sort === id} onClick={() => set({ sort: id })} className={`press rounded-full px-3.5 py-1.5 text-sm font-bold ${sort === id ? 'bg-primary text-primary-foreground' : 'bg-accent'}`}>{tr(a, e)}</button>)}
+      <div className="flex flex-wrap gap-2" role="group" aria-label={tr('ترتيب الصفقات', 'Sort deals')}>
+        {sorts.map(([id, a, e]) => <button key={id} type="button" aria-pressed={sort === id} onClick={() => set({ sort: id })} className={`press rounded-full px-3.5 py-1.5 text-sm font-bold ${sort === id ? 'bg-primary text-primary-foreground' : 'bg-accent'}`}>{tr(a, e)}</button>)}
       </div>
       <CategoryChips value={cat} onChange={(c) => set({ cat: c })} />
       {q.isPending ? <GridSkeleton /> : q.isError ? <Offline onRetry={() => q.refetch()} /> : items.length ? <CardGrid items={items} /> : <div className="py-6 text-center text-muted"><Illustration kind="search" title="" size={150} /><p className="mt-2">{tr('مفيش صفقات هنا لسه — جرّب قسم تاني 🧺', 'Nothing here yet')}</p></div>}
@@ -123,6 +123,9 @@ export function V5ProductPage({ id }: { id: string }) {
         seller: { '@type': 'Organization', name: o.store?.nameEn || o.store?.nameAr || 'Safqa' },
       },
     };
+    // Reuse SSR Product JSON-LD injected by functions/p/[id].ts instead of emitting a duplicate script.
+    const existingLd = document.head.querySelector('script[data-safqa-ld="product"]');
+    if (existingLd) return undefined;
     const script = document.createElement('script');
     script.type = 'application/ld+json';
     script.dataset.safqaLd = 'product';

@@ -55,9 +55,21 @@ export function WelcomeTour() {
     if (!open) return;
     holdAutoPopup();
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') finish();
-      if (e.key === 'ArrowLeft') step(locale === 'ar' ? 1 : -1);
-      if (e.key === 'ArrowRight') step(locale === 'ar' ? -1 : 1);
+      if (e.key === 'Escape') {
+        play('welcome');
+        haptic('success');
+        setDone(true);
+      }
+      if (e.key === 'ArrowLeft') {
+        setI((v) => Math.max(0, Math.min(last, v + (locale === 'ar' ? 1 : -1))));
+        play('whoosh');
+        haptic('light');
+      }
+      if (e.key === 'ArrowRight') {
+        setI((v) => Math.max(0, Math.min(last, v + (locale === 'ar' ? -1 : 1))));
+        play('whoosh');
+        haptic('light');
+      }
     };
     window.addEventListener('keydown', onKey);
     document.body.style.overflow = 'hidden';
@@ -65,7 +77,7 @@ export function WelcomeTour() {
       window.removeEventListener('keydown', onKey);
       document.body.style.overflow = '';
     };
-  });
+  }, [open, locale, last, setDone]);
 
   if (!open) return null;
   function step(d: number) {

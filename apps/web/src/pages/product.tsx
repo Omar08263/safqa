@@ -26,6 +26,7 @@ import { useSession } from '../lib/session';
 import { PriceFreshness, StaleBadge } from '../components/price-freshness';
 import { ProductNotFound } from '../components/not-found';
 import { useTr } from '../lib/tr';
+import { isV5Id } from '../lib/v5';
 
 const roleNames: Record<string, [string, string]> = {
   historian: ['المؤرخ', 'Historian'],
@@ -204,7 +205,7 @@ export function ProductPage({ id }: { id: string }) {
             <Link to="/radar"><Button variant="outline" size="sm"><QrCode className="h-4 w-4" />{tr('رادار العروض', 'Deal radar')}</Button></Link>
             <Button variant="outline" size="sm" onClick={() => window.print()}><Printer className="h-4 w-4" />{tr('اطبع', 'Print')}</Button>
           </div>
-          <div className="no-print mt-3"><ShareBar url={appUrl(`/product/${id}`)} title={title} text={product.data ? dealText(product.data, locale) : title} /></div>
+          <div className="no-print mt-3"><ShareBar url={appUrl(isV5Id(id) ? `/p/${id}` : `/product/${id}`)} title={title} text={product.data ? dealText(product.data, locale) : title} /></div>
         </div>
       </section>
 

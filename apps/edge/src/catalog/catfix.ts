@@ -41,7 +41,8 @@ export async function revertCategoryFixes(env: Env, limit = 200): Promise<{ reve
   for (const l of logs) {
     const id = l.key.slice('catfix:'.length);
     const v = parseJ<{ old: string | null; new: string }>(l.value, { old: null, new: '' });
-    stmts.push(env.DB.prepare('UPDATE products SET category=?, updated_at=? WHERE id=? AND category=?').bind(v.old, nowIso(), id, v.new));
+    const tbl = isTursoPrimary(env) ? 'products' : 'catalog';
+    stmts.push(env.DB.prepare(`UPDATE ${tbl} SET category=?, updated_at=? WHERE id=? AND category=?`).bind(v.old, nowIso(), id, v.new));
     stmts.push(env.DB.prepare('DELETE FROM settings WHERE key=?').bind(l.key));
   }
   if (stmts.length) await env.DB.batch(stmts);

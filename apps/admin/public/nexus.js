@@ -159,38 +159,38 @@ export function installNexus({ PAGES, VIEWS, api, post, esc, ago, toast }) {
         try {
           await post('/api/v2/hub/org/run', { agent });
           toast(`تم تشغيل الوكيل ${agent} وإضافته للطابور ✅`);
-        } catch (e) { toast(`تعذّر التشغيل: ${e.message || e}`, 'bad'); }
+        } catch (e) { toast(`⚠️ تعذّر التشغيل: ${e.message || e}`); }
         finally { btn.disabled = false; }
       });
     }
     el.querySelector('[data-nx-ext-discover]')?.addEventListener('click', async () => {
       const url = (el.querySelector('[data-nx-ext-url]')?.value || '').trim();
-      if (!url) return toast('أدخل رابط الوكيل أولاً', 'warn');
+      if (!url) return toast('⚠️ أدخل رابط الوكيل أولاً');
       try {
         const r = await post('/api/v2/hub/org/external', { op: 'discover', url });
         if (r?.name) el.querySelector('[data-nx-ext-name]').value = r.name;
         if (r?.url) el.querySelector('[data-nx-ext-url]').value = r.url;
         toast(`تم اكتشاف الوكيل: ${r.name || 'OK'} ✅`);
-      } catch (e) { toast(`فشل الاكتشاف: ${e.message || e}`, 'bad'); }
+      } catch (e) { toast(`⚠️ فشل الاكتشاف: ${e.message || e}`); }
     });
     el.querySelector('[data-nx-ext-add]')?.addEventListener('click', async () => {
       const kind = el.querySelector('[data-nx-ext-kind]')?.value || 'a2a';
       const name = (el.querySelector('[data-nx-ext-name]')?.value || '').trim();
       const url = (el.querySelector('[data-nx-ext-url]')?.value || '').trim();
       const token = (el.querySelector('[data-nx-ext-token]')?.value || '').trim();
-      if (!name || !url) return toast('اكتب اسم الوكيل ورابطه', 'warn');
+      if (!name || !url) return toast('⚠️ اكتب اسم الوكيل ورابطه');
       try {
         await post('/api/v2/hub/org/external', { op: 'add', kind, name, url, token: token || undefined });
         toast('تمت إضافة الوكيل الخارجي بنجاح ✅');
         VIEWS.nexus(el);
-      } catch (e) { toast(`تعذّرت الإضافة: ${e.message || e}`, 'bad'); }
+      } catch (e) { toast(`⚠️ تعذّرت الإضافة: ${e.message || e}`); }
     });
     for (const btn of el.querySelectorAll('[data-nx-ext-toggle]')) {
       btn.addEventListener('click', async () => {
         try {
           await post('/api/v2/hub/org/external', { op: 'toggle', id: btn.getAttribute('data-nx-ext-toggle') });
           VIEWS.nexus(el);
-        } catch (e) { toast(`خطأ: ${e.message || e}`, 'bad'); }
+        } catch (e) { toast(`⚠️ خطأ: ${e.message || e}`); }
       });
     }
     for (const btn of el.querySelectorAll('[data-nx-ext-del]')) {
@@ -199,7 +199,7 @@ export function installNexus({ PAGES, VIEWS, api, post, esc, ago, toast }) {
           await post('/api/v2/hub/org/external', { op: 'remove', id: btn.getAttribute('data-nx-ext-del') });
           toast('تم حذف الوكيل الخارجي');
           VIEWS.nexus(el);
-        } catch (e) { toast(`خطأ: ${e.message || e}`, 'bad'); }
+        } catch (e) { toast(`⚠️ خطأ: ${e.message || e}`); }
       });
     }
   };

@@ -367,7 +367,10 @@ export function renderGateCenter({ api, post, esc, toast }) {
                   }).join('')}
                   ${activeAccessCodes.map((ac) => `<tr><td><span class="pill info">كود دخول</span></td><td><bdi dir="ltr">${esc(ac.prefix || ac.code || ac.id)}</bdi> ${esc(ac.label || '')}</td><td>${num(ac.uses)}</td><td>${ac.expires_at ? when(ac.expires_at) : 'دائم'}</td><td><button type="button" class="btn s" data-rev-ac="${esc(ac.id)}">إلغاء</button></td></tr>`).join('')}
                   ${(G.codes || []).map((gc) => `<tr><td><span class="pill mut">كود بوابة</span></td><td><bdi dir="ltr">${esc(gc.prefix)}</bdi></td><td>${esc(gc.src)}</td><td>${num(gc.hoursLeft)} ساعة</td><td><button type="button" class="btn s" data-rev-gc="${esc(gc.id)}">إلغاء</button></td></tr>`).join('')}
-                  ${promoItems.map((pc) => `<tr><td><span class="pill warn">كود باقة</span></td><td><bdi dir="ltr">${esc(pc.code)}</bdi> (${esc(pc.tier || '')})</td><td>${num(pc.used)} / ${num(pc.max_uses)}</td><td>${when(pc.expires_at)}</td><td>—</td></tr>`).join('')}
+                  ${promoItems.map((pc) => {
+                    const pDesc = pc.kind === 'percent' ? `${pc.value}%` : pc.kind === 'fixed' ? `${pc.value} ج` : `${pc.upgrade_tier || ''} ${pc.upgrade_days || ''}ي`;
+                    return `<tr><td><span class="pill warn">كود باقة</span></td><td><bdi dir="ltr">${esc(pc.code)}</bdi> (${esc(pDesc)})</td><td>${num(pc.uses)} / ${pc.max_uses != null ? num(pc.max_uses) : '∞'}</td><td>${when(pc.expires_at)}</td><td><button type="button" class="btn s" data-href="#/commerce-center">إدارة</button></td></tr>`;
+                  }).join('')}
                   ${!(activeInvites.length + activeAccessCodes.length + (G.codes || []).length + promoItems.length) ? '<tr><td colspan="5" class="muted">لا توجد أكواد أو روابط نشطة دلوقتي</td></tr>' : ''}
                 </tbody>
               </table>

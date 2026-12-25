@@ -104,7 +104,7 @@ function notify(d: LiveDeal) {
   if (!notifyOptIn() || !document.hidden) return;
   try {
     const target = safeNavPath(d.id ? `/p/${encodeURIComponent(String(d.id))}` : d.url);
-    const icon = safeHttpUrl(d.img) ?? '/icon-192.png';
+    const icon = safeHttpUrl(d.img) ?? '/brand/icon-192.png';
     const n = new Notification(`⚡ ${d.proof === 'drop' ? `نزل ${Math.round(d.pct)}%` : d.proof === 'low' ? 'أقل سعر شفناه' : `أقل من متوسطه ${Math.round(d.pct)}%`} — ${d.storeAr}`, { body: `${d.t.slice(0, 90)}\n${Math.round(d.p).toLocaleString('en-US')} ج.م بدل ${Math.round(d.was).toLocaleString('en-US')}`, icon, tag: `live-${d.key}`, lang: 'ar', dir: 'rtl', data: { url: target ?? '/' } });
     n.onclick = () => { window.focus(); if (target && target.startsWith('/') && !target.startsWith('//')) location.assign(new URL(target, location.origin).pathname + new URL(target, location.origin).search + new URL(target, location.origin).hash); };
   } catch { /* some browsers only allow notifications from a service worker */ }
@@ -115,7 +115,7 @@ function noteNotify(txt: string, url?: string) {
   if (!notifyOptIn() || !document.hidden) return;
   try {
     const target = safeNavPath(url);
-    const n = new Notification('⚡ صفقة', { body: txt, icon: '/icon-192.png', lang: 'ar', dir: 'rtl', data: { url: target ?? '/' } });
+    const n = new Notification('⚡ صفقة', { body: txt, icon: '/brand/icon-192.png', lang: 'ar', dir: 'rtl', data: { url: target ?? '/' } });
     n.onclick = () => { window.focus(); if (target && target.startsWith('/') && !target.startsWith('//')) location.assign(new URL(target, location.origin).pathname + new URL(target, location.origin).search + new URL(target, location.origin).hash); };
   } catch { /* some browsers only allow notifications from a service worker */ }
 }
@@ -176,10 +176,25 @@ export function useLiveDeals() {
       };
       ws.onerror = () => { try { ws?.close(); } catch { /* */ } };
     };
-    loadEarly().catch(() => null).then(() => fetchFeed(0).catch(() => setS('offline')).finally(connect));
+    const isBot = /bot|crawl|spider|slurp|facebookexternalhit|whatsapp|telegram|preview|lighthouse/i.test(navigator.userAgent);
+    let wsDelay: ReturnType<typeof setTimeout> | null = null;
+    let onLoadWs: (() => void) | null = null;
+    const scheduleConnect = () => {
+      if (dead || isBot) return;
+      const go = () => {
+        if (dead) return;
+        wsDelay = setTimeout(() => { if (!dead) connect(); }, 1500);
+      };
+      if (document.readyState === 'complete') go();
+      else {
+        onLoadWs = go;
+        window.addEventListener('load', go, { once: true });
+      }
+    };
+    loadEarly().catch(() => null).then(() => fetchFeed(0).catch(() => setS('offline')).finally(scheduleConnect));
     const onVis = () => { if (!document.hidden && status !== 'live') fetchFeed(seqRef.current).catch(() => undefined); };
     document.addEventListener('visibilitychange', onVis);
-    return () => { dead = true; document.removeEventListener('visibilitychange', onVis); if (poll) clearInterval(poll); if (retry) clearTimeout(retry); try { ws?.close(1000); } catch { /* */ } };
+    return () => { dead = true; document.removeEventListener('visibilitychange', onVis); if (onLoadWs) window.removeEventListener('load', onLoadWs); if (wsDelay) clearTimeout(wsDelay); if (poll) clearInterval(poll); if (retry) clearTimeout(retry); try { ws?.close(1000); } catch { /* */ } };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   return { deals, status, stats };

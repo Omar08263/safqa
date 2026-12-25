@@ -20,7 +20,7 @@ export function RemoteThumb({ src, alt, slug, className = 'w-full', priority = f
   return (
     <div className={`media-tile group/tile ${className}`}>
       {s ? (
-        <img src={s} alt={alt} loading={priority ? 'eager' : 'lazy'} decoding={priority ? 'sync' : 'async'} {...{ fetchpriority: priority ? 'high' : 'auto' }} referrerPolicy="no-referrer" width={400} height={400} sizes={priority ? undefined : '(max-width: 640px) 45vw, 240px'} onError={onError} className="transition duration-500 group-hover:scale-[1.05]" />
+        <img src={s} alt={alt} loading={priority ? 'eager' : 'lazy'} decoding={priority ? 'sync' : 'async'} fetchPriority={priority ? 'high' : 'auto'} referrerPolicy="no-referrer" width={400} height={400} sizes={priority ? undefined : '(max-width: 640px) 45vw, 240px'} onError={onError} className="transition duration-500 group-hover:scale-[1.05]" />
       ) : (
         <CategoryArt slug={slug} />
       )}
@@ -95,10 +95,10 @@ export function V5DealCard({ product, index = 0, showVotes = true }: { product: 
   const justDropped = Boolean(x?.dropAt && Date.now() - Date.parse(x.dropAt) < 6 * 3600_000 && (x.dropPct ?? 0) > 0);
   const hasBadges = Boolean(freshDrop || atLow || claimed || (product.condition && product.condition !== 'new'));
   return (
-    <article className={`ds-deal v5-card spotlight lift group relative flex h-full flex-col rounded-3xl border border-border bg-card p-2.5 [content-visibility:auto] sm:p-3 ${(x?.heat ?? 0) >= 60 ? 'is-hot' : ''}`} style={{ ['--i' as string]: index % 12 }}>
+    <article className={`ds-deal v5-card spotlight lift group relative flex h-full flex-col rounded-3xl border border-border bg-card p-2.5 sm:p-3 ${index >= 4 ? '[content-visibility:auto] [contain-intrinsic-size:auto_320px]' : ''} ${(x?.heat ?? 0) >= 60 ? 'is-hot' : ''}`} style={{ ['--i' as string]: index % 12 }}>
       <Link to="/p/$id" params={{ id: product.id }} onClick={() => noteInterest(product)} className="absolute inset-0 z-10 rounded-3xl" aria-label={`${title} — ${formatEGP(offer.priceEgp, locale)}`} />
       <div className="relative">
-        <RemoteThumb src={product.image} alt={title} slug={product.category?.slug} className={`w-full ${hasBadges ? 'has-badges' : ''}`} />
+        <RemoteThumb src={product.image} alt={title} slug={product.category?.slug} priority={index < 2} className={`w-full ${hasBadges ? 'has-badges' : ''}`} />
         <div className="badge-stack pointer-events-none absolute start-2 top-2 flex max-w-[calc(100%-3.5rem)] flex-wrap items-start gap-1">
           {justDropped ? <NewBadge label="جديد" /> : null}
           {freshDrop ? <span className="num inline-flex items-center gap-0.5 rounded-full bg-palm px-2 py-0.5 text-[11px] font-bold leading-4 text-white"><ArrowDownRight className="h-3 w-3" />{x!.dropPct}%</span> : null}

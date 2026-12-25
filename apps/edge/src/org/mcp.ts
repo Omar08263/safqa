@@ -50,7 +50,7 @@ export async function handleMcp(req: Request, env: Env): Promise<Response> {
       case 'tools/list': return ok(m.id, { tools: mcpToolList(client.scopes, client.tools, client.agentId) });
       case 'tools/call': {
         const name = String(m.params?.name ?? '').replace('_', '.');
-        const r = await orgCall(env, '/mcp-call', { client: client.id, tool: name, args: m.params?.arguments ?? {} }).catch((e): Record<string, any> => ({ ok: false, note: String((e as Error).message ?? e) }));
+        const r = await orgCall(env, '/mcp-call', { client: client.id, tool: name, args: m.params?.arguments ?? {} }).catch((e): Record<string, any> => { console.log('mcp tool error', name, String((e as Error).message ?? e).slice(0, 160)); return { ok: false, note: 'تعذّر تنفيذ الأداة' }; });
         return ok(m.id, { content: [{ type: 'text', text: JSON.stringify({ ok: r.ok, note: r.note, data: r.data ?? null }).slice(0, 60_000) }], isError: !r.ok });
       }
       default: return m.method?.startsWith('notifications/') ? null : err(m.id, -32601, `method not found: ${m.method}`);

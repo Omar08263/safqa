@@ -6,6 +6,7 @@ import { Link, useRouterState } from '@tanstack/react-router';
 import { X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { EDGE_URL } from '../lib/auth-tokens';
+import { isV5Id } from '../lib/v5';
 import { play, soundEnabled } from '../lib/sound';
 import { ART, Piece } from './art';
 import './occasion.css';
@@ -48,7 +49,7 @@ export function OccasionLayer() {
   const { ev, preview } = useOccasion();
   const path = useRouterState({ select: (s) => s.location.pathname });
   // Full banner + deals on the home and deals pages; a compact strip everywhere else so it never crowds the page.
-  const full = path === '/' || path.startsWith('/deals') || preview;
+  const full = path === '/' || path.startsWith('/hot') || path.startsWith('/drops') || preview;
   const [hidden, setHidden] = useState(false);
   const [, tick] = useState(0);
   useEffect(() => { if (ev && !preview && localStorage.getItem(DISMISS) === ev.id) setHidden(true); }, [ev, preview]);
@@ -106,7 +107,7 @@ export function OccasionLayer() {
           {full && ev.deals.length ? (
             <div className="ev-deals relative flex gap-3 overflow-x-auto px-4 pb-4 sm:px-5" role="list" aria-label="عروض المناسبة">
               {ev.deals.map((d) => (
-                <Link key={d.id} to="/product/$id" params={{ id: d.id }} className="ev-deal flex w-44 flex-none flex-col rounded-2xl border border-border bg-card/90 p-2" role="listitem">
+                <Link key={d.id} to={isV5Id(d.id) ? '/p/$id' : '/product/$id'} params={{ id: d.id }} className="ev-deal flex w-44 flex-none flex-col rounded-2xl border border-border bg-card/90 p-2" role="listitem">
                   {d.image ? <img src={d.image} alt="" loading="lazy" referrerPolicy="no-referrer" className="h-20 w-full rounded-xl bg-white object-contain" onError={(e) => { e.currentTarget.style.visibility = 'hidden'; }} /> : <div className="h-20 rounded-xl bg-accent" />}
                   <span className="mt-1 line-clamp-2 text-xs leading-5">{d.title}</span>
                   <span className="mt-auto text-sm font-bold"><bdi className="tabular-nums">{egp(d.price)}</bdi>{'\u00a0'}ج.م{d.pct ? <span className="ms-1 text-xs text-palm">−<bdi>{Math.round(d.pct)}</bdi>%</span> : null}</span>

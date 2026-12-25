@@ -654,11 +654,15 @@ export async function saveOffers(env: Env, r: Row, offers: Offer[]): Promise<{ c
   const recent = cleanPoints(offers.flatMap((o) => o.h.filter(([t]) => t >= since).map(([, v]) => v)), best.p).sort((a, b) => a - b);
   const med30 = recent.length ? recent[Math.floor(recent.length / 2)]! : best.p;
   const now = nowIso();
-  // Write budget: if nothing a user can see changed, only stamp checked_at (1 row, unindexed column)
-  // instead of rewriting the row and both heat indexes (3+ rows).
-  const strip = (os: Offer[]) => JSON.stringify(os.map(({ t: _t, ...o }) => o));
+  // Write budget: compare offers semantically (ignoring `t`, `src`, `i`, and array order) so an unchanged
+  // hunter refresh doesn't rewrite all 9 secondary indexes. When unchanged, skip stampChecked if < 24 h fresh.
+  const normOffer = (o: Offer) => [o.u, o.s, Number(o.p), o.l ?? null, o.k ? 1 : 0];
+  const strip = (os: Offer[]) => JSON.stringify(os.filter((o) => o.src !== 'user').map(normOffer).sort((a, b) => String(a[0]).localeCompare(String(b[0]))));
   if (best.p === Number(r.price) && (best.l ?? null) === (r.list_price ?? null) && (live.length ? 1 : 0) === Number(r.in_stock) && offers.length === Number(r.n_offers) && best.s === r.store && strip(offers) === strip(parseJ<Offer[]>(r.offers, []))) {
-    await stampChecked(env, r.id, now);
+    const checkedMs = r.checked_at ? Date.parse(String(r.checked_at)) : 0;
+    if (!Number.isFinite(checkedMs) || Date.now() - checkedMs > 24 * 3600_000) {
+      await stampChecked(env, r.id, now);
+    }
     aePoint(env, 'obs', [r.id, best.s, 'same'], [best.p]);
     return { changed: false };
   }
@@ -869,13 +873,17 @@ export async function upsertOffer(env: Env, ex: Extracted, url: string, storeId:
   }
   if (r) {
     const all = parseJ<Offer[]>(r.offers, []);
-    const prev = all.find((o) => o.u === url);
+    const idx = all.findIndex((o) => o.u === url);
+    const prev = idx >= 0 ? all[idx] : undefined;
     if (prev?.h.length) offer.h = [...prev.h, ...(prev.h[prev.h.length - 1]![1] !== offer.p ? offer.h : [])].slice(-240); // keep history
-    const offers = all.filter((o) => o.u !== url);
-    offers.push(offer);
+    // Update in place instead of filter+push so offer array order remains stable.
+    const offers = [...all];
+    if (idx >= 0) offers[idx] = offer; else offers.push(offer);
     await saveOffers(env, r, offers);
-    // Full-move (2026-12-04): mirror the final D1 state to Turso so Turso reads see edge writes.
-    await mirrorProductToTurso(env, { id, mkey: String(r.mkey ?? key), title: String(r.title), titleAr: (r.title_ar as string | null) ?? null, brand: (r.brand as string | null) ?? brand, category: (r.category as string | null) ?? null, image: (r.image as string | null) ?? null, gtin: (r.gtin as string | null) ?? null, cond: (r.cond as string | null) ?? null, firstSeen: String(r.first_seen ?? now), updatedAt: now }, offers.map((o) => ({ store: o.s, url: o.u, price: o.p, listPrice: o.l ?? null, inStock: o.k === 1 })));
+    // Skip Turso mirror when D1 is primary (saves up to 1.5s latency per write when Turso quota is exhausted).
+    if (isTursoPrimary(env)) {
+      await mirrorProductToTurso(env, { id, mkey: String(r.mkey ?? key), title: String(r.title), titleAr: (r.title_ar as string | null) ?? null, brand: (r.brand as string | null) ?? brand, category: (r.category as string | null) ?? null, image: (r.image as string | null) ?? null, gtin: (r.gtin as string | null) ?? null, cond: (r.cond as string | null) ?? null, firstSeen: String(r.first_seen ?? now), updatedAt: now }, offers.map((o) => ({ store: o.s, url: o.u, price: o.p, listPrice: o.l ?? null, inStock: o.k === 1 })));
+    }
     return { id, created: false };
   }
   const cat = categorize(ex.title, ex.crumbs);
@@ -899,8 +907,10 @@ export async function upsertOffer(env: Env, ex: Extracted, url: string, storeId:
   }
   // Summary counters delta (2026-12-03): +1 product/offer/store/category. Best-effort.
   await bump(env, deltasForCreate(storeId, cat));
-  // Full-move (2026-12-04): mirror the new product to Turso (delta-guarded, best-effort).
-  await mirrorProductToTurso(env, { id, mkey: key, title: ex.title.slice(0, 200), titleAr: isAr ? ex.title.slice(0, 200) : null, brand, category: cat, image: ex.image ?? null, gtin: ex.gtin ?? null, cond: condition(ex.title), firstSeen: now, updatedAt: now }, [{ store: storeId, url, price: ex.price!, listPrice: ex.listPrice ?? null, inStock: offer.k === 1 }]);
+  // Full-move: only mirror new products to Turso when Turso is primary.
+  if (isTursoPrimary(env)) {
+    await mirrorProductToTurso(env, { id, mkey: key, title: ex.title.slice(0, 200), titleAr: isAr ? ex.title.slice(0, 200) : null, brand, category: cat, image: ex.image ?? null, gtin: ex.gtin ?? null, cond: condition(ex.title), firstSeen: now, updatedAt: now }, [{ store: storeId, url, price: ex.price!, listPrice: ex.listPrice ?? null, inStock: offer.k === 1 }]);
+  }
   return { id, created: true };
 }
 

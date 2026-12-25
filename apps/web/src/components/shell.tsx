@@ -3,7 +3,7 @@ import { TelegramFollowButton } from './telegram-follow';
 import { sectionFor } from '../brand/tokens';
 import { PriceFreshness } from './price-freshness';
 import { Bell, Command, Menu, MoonStar, Search, Sun, Type, X } from 'lucide-react';
-import { FormEvent, ReactNode, useEffect, useRef, useState } from 'react';
+import { FormEvent, lazy, ReactNode, Suspense, useEffect, useRef, useState } from 'react';
 import { allNav, primaryNav } from '../features/nav';
 import { BackToTop, Logo, ScrollProgress } from '../fx/fx';
 import { track } from '../lib/activity';
@@ -19,18 +19,22 @@ import { CompareTray, InstallButton, OfflineBanner } from './chrome';
 import { BottomNav, NavRail } from './bottom-nav';
 import { MenuSheet } from './menu-sheet';
 import { AppearanceMenu } from './appearance-picker';
-import { WelcomeTour } from './welcome';
-import { WhatsNew } from './whats-new';
-import { NewsButton, NewsHost } from '../news/host';
+import { NewsButton } from '../news/host';
 import { NewBadge } from '../design/new-badge';
 import { useAnyNew } from '../lib/news';
 import { RemoteBanner } from './remote-banner';
 import { OccasionLayer } from '../events/occasion';
-import { AgentsRuntime } from './agents-runtime';
-import { SmartInstallBanner } from './install-banner';
-import { CommandPalette, ShortcutsDialog } from './palette';
 import { Button } from './ui/button';
 import { inApp } from '../lib/app-mode';
+
+const WelcomeTour = lazy(() => import('./welcome').then((m) => ({ default: m.WelcomeTour })));
+const WhatsNew = lazy(() => import('./whats-new').then((m) => ({ default: m.WhatsNew })));
+const NewsHost = lazy(() => import('../news/host').then((m) => ({ default: m.NewsHost })));
+const AgentsRuntime = lazy(() => import('./agents-runtime').then((m) => ({ default: m.AgentsRuntime })));
+const SmartInstallBanner = lazy(() => import('./install-banner').then((m) => ({ default: m.SmartInstallBanner })));
+const CommandPalette = lazy(() => import('./palette').then((m) => ({ default: m.CommandPalette })));
+const ShortcutsDialog = lazy(() => import('./palette').then((m) => ({ default: m.ShortcutsDialog })));
+const BOT_UA = /bot|crawl|spider|slurp|facebookexternalhit|whatsapp|telegram|preview|lighthouse/i;
 
 export function Avatar({ name, size = 32 }: { name: string; size?: number }) {
   const [profile] = useLocal<{ avatar?: string }>('safqa.profile.v1', {});
@@ -66,6 +70,12 @@ export function Shell({ children }: { children: ReactNode }) {
   const [shortcuts, setShortcuts] = useState(false);
   const [menu, setMenu] = useState(false);
   const [userMenu, setUserMenu] = useState(false);
+  const [idleReady, setIdleReady] = useState(false);
+  useEffect(() => {
+    if (typeof navigator !== 'undefined' && BOT_UA.test(navigator.userAgent)) return undefined;
+    const t = window.setTimeout(() => setIdleReady(true), 8000);
+    return () => window.clearTimeout(t);
+  }, []);
   const searchRef = useRef<HTMLInputElement | null>(null);
   const anyNew = useAnyNew();
   const alerts = useQuery({ queryKey: ['alerts'], queryFn: () => client.alerts(), enabled: Boolean(user) });
@@ -253,13 +263,15 @@ export function Shell({ children }: { children: ReactNode }) {
 
       <CompareTray />
       <BackToTop label={tr('لفوق', 'Back to top')} />
-      <CommandPalette open={palette} onOpenChange={setPalette} />
-      <ShortcutsDialog open={shortcuts} onOpenChange={setShortcuts} />
-      <WelcomeTour />
-      <WhatsNew />
-      <NewsHost />
-      <AgentsRuntime />
-      <SmartInstallBanner />
+      <Suspense fallback={null}>
+        {palette ? <CommandPalette open={palette} onOpenChange={setPalette} /> : null}
+        {shortcuts ? <ShortcutsDialog open={shortcuts} onOpenChange={setShortcuts} /> : null}
+        <WelcomeTour />
+        <WhatsNew />
+        <NewsHost />
+        {idleReady ? <AgentsRuntime /> : null}
+        <SmartInstallBanner />
+      </Suspense>
     </div>
   );
 }

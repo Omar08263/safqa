@@ -101,7 +101,7 @@ export function installGovernance({ PAGES, VIEWS, api, post, esc, ago, toast }) 
               ${pendingBans.length ? pendingBans.map((b) => `<div class="gov-item">
                 <div class="gov-row">
                   <strong>${esc(b.actorKey || b.id)}</strong>
-                  <span class="gov-pill danger">${esc(b.ruleId || 'ENF')}</span>
+                  <span class="gov-pill danger">${esc((b.ruleIds || []).join(', ') || b.ruleId || 'ENF')}</span>
                 </div>
                 <div class="small muted">${esc(b.reasonAr || b.detail || 'مخالفة متكررة')}</div>
                 <div class="gov-actions">
@@ -163,7 +163,7 @@ export function installGovernance({ PAGES, VIEWS, api, post, esc, ago, toast }) 
               <b>📋 الشكاوى المتعددة ومحلل الصدق (CMP-XXXXXX)</b>
               <div class="gov-list">
                 ${complaints.slice(0, 20).map((c) => {
-                  const truth = c.truthAnalysis?.score ?? c.truthScore ?? null;
+                  const truth = c.truthAnalysis?.truthScore ?? c.truthScore ?? null;
                   const open = c.status === 'open' || c.status === 'under_review';
                   return `<div class="gov-item">
                     <div class="gov-row">
@@ -173,7 +173,7 @@ export function installGovernance({ PAGES, VIEWS, api, post, esc, ago, toast }) 
                       <span class="gov-pill">${esc(c.status)}</span>
                     </div>
                     <div class="small">الهدف: <strong>${esc(c.targetSafqaId || c.targetId || '—')}</strong> · المُبلّغ: ${esc(c.reporterSafqaId || '—')}</div>
-                    <div class="small muted">${esc(c.reasonAr || c.details || '')}</div>
+                    <div class="small muted">${esc(c.reason || c.evidenceText || '')}</div>
                     ${c.evidenceHash ? `<div class="gov-hash">دليل SHA-256: ${esc(String(c.evidenceHash).slice(0, 36))}…</div>` : ''}
                     ${open ? `<div class="gov-actions">
                       <button class="btn p" data-cmp-ok="${esc(c.id)}">✅ تأكيد المخالفة وعقاب</button>
@@ -207,7 +207,7 @@ export function installGovernance({ PAGES, VIEWS, api, post, esc, ago, toast }) 
                   <div class="gov-row">
                     <strong>${esc(p.title)}</strong>
                     <span class="gov-pill gold">${esc(p.category)}</span>
-                    <span class="gov-pill ok">👍 ${num(p.votes ?? 0)}</span>
+                    <span class="gov-pill ok">👍 ${num(Array.isArray(p.votes) ? p.votes.length : (p.votes ?? 0))}</span>
                     <span class="gov-pill">${esc(p.status)}</span>
                   </div>
                   <div class="small muted">${esc(p.description || '')} · ${esc(p.authorSafqaId || '')}</div>
@@ -227,9 +227,12 @@ export function installGovernance({ PAGES, VIEWS, api, post, esc, ago, toast }) 
           if (!val) return toast('اكتب معرّف SFQ-ID أولاً');
           try {
             const r = await api('/api/v6/community/complaints/target/' + encodeURIComponent(val));
+            const total = (r.tickets || []).length || (r.bucket?.ticketIds || []).length;
+            const unique = (r.bucket?.distinctReporterIds || []).length;
+            const escLevel = r.bucket?.escalationLevel || 'none';
             pane.querySelector('#sfqLookupResult').innerHTML = `<div class="gov-item">
-              <div class="gov-row"><strong>${esc(val)}</strong><span class="gov-pill ${(r.totalComplaints || 0) > 0 ? 'warn' : 'ok'}">إجمالي الشكاوى: ${num(r.totalComplaints || 0)}</span><span class="gov-pill">مُبلّغين فريدين: ${num(r.uniqueReporters || 0)}</span></div>
-              <div class="small muted">حالة التصعيد: ${esc(r.escalationLevel || 'clean')}</div>
+              <div class="gov-row"><strong>${esc(val)}</strong><span class="gov-pill ${total > 0 ? 'warn' : 'ok'}">إجمالي الشكاوى: ${num(total)}</span><span class="gov-pill">مُبلّغين فريدين: ${num(unique)}</span></div>
+              <div class="small muted">حالة التصعيد: ${esc(escLevel)}</div>
             </div>`;
           } catch (e) { toast('⚠️ ' + e.message); }
         };
@@ -303,9 +306,9 @@ export function installGovernance({ PAGES, VIEWS, api, post, esc, ago, toast }) 
                 <div class="gov-row">
                   <strong>${esc(rep.id)}</strong>
                   <span class="gov-pill gold">${esc(rep.targetType)}: ${esc(rep.targetId)}</span>
-                  <span class="gov-pill ${(rep.flaggedCount || 0) > 0 ? 'danger' : 'ok'}">مخالفات: ${num(rep.flaggedCount || 0)} / ${num(rep.scannedCount || 0)}</span>
+                  <span class="gov-pill ${(rep.violationsFound || 0) > 0 ? 'danger' : 'ok'}">مخالفات: ${num(rep.violationsFound || 0)} / ${num(rep.itemsScanned || 0)}</span>
                 </div>
-                <div class="small muted">${esc(rep.summaryAr || '')} · ${rep.at ? ago(rep.at) : ''}</div>
+                <div class="small muted">حُجز ${num(rep.itemsQuarantined || 0)} · عوقب ${num(rep.punishmentsExecuted || 0)}${rep.createdAt ? ` · ${ago(rep.createdAt)}` : ''}</div>
               </div>`).join('') || '<div class="gov-empty">لم يتم تشغيل أي تفتيش مفاجئ بعد.</div>'}
             </div>
           </div>
@@ -320,10 +323,11 @@ export function installGovernance({ PAGES, VIEWS, api, post, esc, ago, toast }) 
             play('ok');
             const rep = r.report || r;
             pane.querySelector('#sweepLiveResult').innerHTML = `<div class="gov-item">
-              <div class="gov-row"><strong>${esc(rep.id || 'INSP')}</strong><span class="gov-pill ${(rep.flaggedCount || 0) > 0 ? 'danger' : 'ok'}">فُحص: ${num(rep.scannedCount || 0)} · مخالفات: ${num(rep.flaggedCount || 0)}</span></div>
-              <div class="small">${esc(rep.summaryAr || 'تم التفتيش الفوري بنجاح')}</div>
+              <div class="gov-row"><strong>${esc(rep.id || 'INSP')}</strong><span class="gov-pill ${(rep.violationsFound || 0) > 0 ? 'danger' : 'ok'}">فُحص: ${num(rep.itemsScanned || 0)} · مخالفات: ${num(rep.violationsFound || 0)}</span></div>
+              <div class="small">تم التفتيش الفوري — حُجز ${num(rep.itemsQuarantined || 0)} · نُفّذ ${num(rep.punishmentsExecuted || 0)} عقوبة</div>
             </div>`;
             toast('🚨 تم تنفيذ التفتيش المفاجئ بنجاح');
+            await loadAll();
           } catch (err) { play('no'); toast('⚠️ ' + err.message); }
         };
       }

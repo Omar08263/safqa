@@ -181,7 +181,7 @@ export function installCommunity({ PAGES, VIEWS, api, post, esc, ago, toast }) {
     const bubble = (mine, text, at) => { const div = document.createElement('div'); div.className = `cm-bub ${mine ? 'me' : ''}`; div.textContent = text; const s = document.createElement('span'); s.className = 'small muted'; s.textContent = ` ${new Date(at).toLocaleTimeString('ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit' })}`; div.append(s); thr.append(div); thr.scrollTop = thr.scrollHeight; };
     const show = async (m) => { if (seen.has(m.id)) return; seen.add(m.id); const env = m.wraps ? await open(dev, id, m, sd(m)) : null; if (env?.k === 'reaction') return; bubble(m.sender === 'support', env ? env.t : '🔒 مش متشفّرة لجهاز الدعم ده', m.at); };
     for (const m of h.items) await show(m);
-    try { const ws = new WebSocket(API_WS + info.ws); ws.onmessage = (e) => { try { const j = JSON.parse(e.data); if (j.t === 'msg') { show(j.m); if (j.m.sender !== 'support') play('pop'); } } catch { /* */ } }; sockets.push(ws); } catch { /* live updates optional */ }
+    try { const ws = new WebSocket(API_WS + info.ws); ws.onmessage = (e) => { try { const j = JSON.parse(e.data); if (j.t === 'msg') { show(j.m); if (j.m.sender !== 'support') play('bell'); } } catch { /* */ } }; sockets.push(ws); } catch { /* live updates optional */ }
     pane.querySelector('#supf').onsubmit = (e) => { e.preventDefault(); const t = new FormData(e.target).get('t'); run(async () => {
       const targets = info.devices.filter((d) => !d.revoked);
       if (!targets.some((d) => d.owner !== 'support')) { toast('العضو معندوش جهاز مشفّر شغال'); return; }

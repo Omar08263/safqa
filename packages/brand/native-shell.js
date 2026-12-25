@@ -206,6 +206,7 @@
       (!isHub ||
         !location.hash ||
         location.hash === '#/' ||
+        location.hash === '#/overview' ||
         location.hash === '#/hub');
     if (!home) {
       if (history.length > 1) history.back();

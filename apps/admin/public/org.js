@@ -444,30 +444,33 @@ export function installOrg({ PAGES, VIEWS, api, post, esc, ago, toast }) {
 
   VIEWS.agentcenter = async (v, keepScroll) => {
     clearTimeout(timer); const y = window.scrollY;
+    const tok = Symbol('agentcenter'); v.__orgTok = tok;
     const [o, room] = await Promise.all([api('/api/v2/hub/org'), api('/api/v2/hub/org/room').catch(() => ({ board: [] }))]);
-    if (!v.isConnected) return;
+    if (!v.isConnected || v.__orgTok !== tok) return;
     renderCenter(v, o, room); if (keepScroll) window.scrollTo(0, y);
-    timer = setTimeout(() => { if (location.hash.includes('agentcenter') && v.isConnected) VIEWS.agentcenter(v, true).catch(() => 0); }, 15_000);
+    timer = setTimeout(() => { if (v.isConnected && v.__orgTok === tok) VIEWS.agentcenter(v, true).catch(() => 0); }, 15_000);
   };
 
   VIEWS.agentroom = async (v, keepScroll) => {
     clearTimeout(timer);
     const y = window.scrollY;
+    const tok = Symbol('agentroom'); v.__orgTok = tok;
     const d = await api('/api/v2/hub/org/room');
-    if (!v.isConnected) return;
+    if (!v.isConnected || v.__orgTok !== tok) return;
     drawRoom(v, d); bindRoom(v);
     if (keepScroll) window.scrollTo(0, y);
     timer = setTimeout(async () => {
-      if (!location.hash.includes('agentroom') || !v.isConnected) return;
-      try { const next = await api('/api/v2/hub/org/room'); if (v.isConnected && location.hash.includes('agentroom')) { drawRoom(v, next); bindRoom(v); timer = setTimeout(() => VIEWS.agentroom(v, true).catch(() => 0), 3500); } } catch { timer = setTimeout(() => VIEWS.agentroom(v, true).catch(() => 0), 5000); }
+      if (!v.isConnected || v.__orgTok !== tok) return;
+      try { const next = await api('/api/v2/hub/org/room'); if (v.isConnected && v.__orgTok === tok) { drawRoom(v, next); bindRoom(v); timer = setTimeout(() => { if (v.isConnected && v.__orgTok === tok) VIEWS.agentroom(v, true).catch(() => 0); }, 3500); } } catch { timer = setTimeout(() => { if (v.isConnected && v.__orgTok === tok) VIEWS.agentroom(v, true).catch(() => 0); }, 5000); }
     }, 3500);
   };
 
   VIEWS.aiorg = async (v, keepScroll) => {
     clearTimeout(timer);
     const y = window.scrollY;
+    const tok = Symbol('aiorg'); v.__orgTok = tok;
     const o = await api('/api/v2/hub/org');
-    if (!v.isConnected) return;
+    if (!v.isConnected || v.__orgTok !== tok) return;
     const open = [...v.querySelectorAll('details[open] > summary')].map((s) => s.textContent);
     try { window.__offaiRemember?.(o); } catch { /* snapshot is best-effort */ }
     render(v, o);
@@ -475,7 +478,7 @@ export function installOrg({ PAGES, VIEWS, api, post, esc, ago, toast }) {
     if (keepScroll) window.scrollTo(0, y);
     const busy = o.rt.queue.length || o.rt.council?.status === 'running' || Object.values(o.rt.agents).some((r) => r.status === 'running' || r.status === 'queued');
     const prevBusy = last && last !== o;
-    if (busy) timer = setTimeout(() => { if (location.hash.includes('aiorg') && v.isConnected) VIEWS.aiorg(v, true).catch(() => 0); }, 2500);
+    if (busy) timer = setTimeout(() => { if (v.isConnected && v.__orgTok === tok) VIEWS.aiorg(v, true).catch(() => 0); }, 2500);
     void prevBusy;
   };
 }

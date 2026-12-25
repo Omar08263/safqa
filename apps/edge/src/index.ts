@@ -728,7 +728,7 @@ async function failoverStatus(env: Env, withOv = false) {
   const serving = tmode === 'on' ? 'turso' : breaker.state === 'closed' ? 'd1' : (replica && 'products' in replica && replica.products > 0) ? 'replica' : 'kv/static';
   const turso = tmode !== 'off' ? await tursoCounts(env).catch(() => null) : null;
   // Phase C: Neon overflow queue counts — only on ?ov=1 so plain status polls never wake Neon.
-  const overflow = withOv ? await (async () => { try { const { ovConfigured, ovMode, ovStats } = await import('./catalog/neon-overflow'); return ovConfigured(env) ? { configured: true, mode: ovMode(env), ...(await FO.within(ovStats(env), 4000)) } : { configured: false, mode: ovMode(env) }; } catch (e) { return { configured: true, error: String(e).slice(0, 120) }; } })() : undefined;
+  const overflow = withOv ? await (async () => { try { const { ovConfigured, ovMode, ovStats } = await import('./catalog/neon-overflow'); return ovConfigured(env) ? { configured: true, mode: ovMode(env), ...(await FO.within(ovStats(env), 4000)) } : { configured: false, mode: ovMode(env) }; } catch (e) { console.log('ovStats error', String(e).slice(0, 160)); return { configured: true, error: 'unavailable' }; } })() : undefined;
   return { serving, turso, breaker, replica, ...(overflow ? { overflow } : {}), lastServed: { tier: queueTier.tier, at: queueTier.at ? new Date(queueTier.at).toISOString() : null }, latencyMs: FO.latency(), ext, mirrors: (env.FO_MIRRORS ?? '').split(',').map((x) => x.trim()).filter(Boolean).map((u) => { try { return new URL(u).host; } catch { return u; } }), tiers: ['d1', 'replica', 'kv', 'static', ...ExtT.orderedStores(env).map((x) => x.id), ...(env.FO_MIRRORS ? ['mirror'] : []), 'client'], deadlines: { d1: FO.D1_DEADLINE_MS, tier: FO.TIER_DEADLINE_MS } };
 }
 on('GET', '/api/v2/admin/stats', async (c) => { await needAdmin(c); return statsCached(c.env); });
@@ -986,6 +986,7 @@ export default {
             }
             // Leaderboard (background tier): show the last real ranking from KV (its own «at» says when) instead of an empty page.
             if (req.method === 'GET' && url.pathname === '/api/v6/leaderboard') { const s = await leaderboardStale(env, url.searchParams.get('period')).catch(() => null); if (s) { flush(); return new Response(s, { status: 200, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-safqa-cache': 'stale; budget', ...ch, ...sh } }); } }
+            if (req.method === 'GET' && url.pathname === '/api/v2/leaderboard') { const s = await leaderboardStale(env, 'v2').catch(() => null); if (s) { flush(); return new Response(s, { status: 200, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-safqa-cache': 'stale; budget', ...ch, ...sh } }); } }
             flush();
             const retry = sTier === 'background' ? 1800 : 600;
             return json({ error: { code: 'budget_limited', tier: sTier, message: 'صفقة بتوفّر في قاعدة البيانات دلوقتي — جرّب كمان شوية' } }, 503, { ...ch, ...sh, 'retry-after': String(retry) });
@@ -1108,9 +1109,12 @@ export default {
       exec.waitUntil((async () => { Budget.setJob('cron-uptime'); await uptimeTick(env, d).catch((e) => console.log('uptime', String(e))); await Budget.flush(env, true); })());
       // 🛠️ فريق التشغيل (src/ops): one due agent per tick, awaited (an AI call can outlive waitUntil's 30 s), in this
       // light invocation — the brain's own tick uses most of its 50 subrequests on Turso queries.
-      Budget.setJob('ops'); await opsTick(env).catch((e) => console.log('ops', String(e)));
-      // Mobile-app snapshot (/api/v2/snapshot): rebuilt from the live catalog every 6 h (KV-gated; other ticks cost one KV read).
-      Budget.setJob('snapshot'); await step('snapshot', 24, () => maybeRebuildSnapshot(env).catch((e) => console.log('snapshot', String(e).slice(0, 200))));
+      const opsBgOk = await D1G.backgroundAllowed(env);
+      if (opsBgOk) {
+        Budget.setJob('ops'); await opsTick(env).catch((e) => console.log('ops', String(e)));
+        // Mobile-app snapshot (/api/v2/snapshot): rebuilt from the live catalog every 6 h (KV-gated; other ticks cost one KV read).
+        Budget.setJob('snapshot'); await step('snapshot', 24, () => maybeRebuildSnapshot(env).catch((e) => console.log('snapshot', String(e).slice(0, 200))));
+      } else { console.log('d1guard: ops/snapshot skipped'); }
       await flushLive(env).catch(() => null);
       await Budget.flush(env, true);
       console.log(subreqSummary('cron-ops'));
@@ -1166,7 +1170,10 @@ export default {
       const bgOk = await D1G.backgroundAllowed(env);
       // Phase C: Neon overflow trickle-replay — runs FIRST after the bg gate (2026-12-04): late placement starved it.
       const evenSlot = Math.floor(d.getUTCMinutes() / 10) % 2 === 0; // autopilot (~33 fetches) and the overflow drain (~15) alternate ticks so catfix / home-deals / recrawl / org stop being starved by the 50-subrequest cap
-      if (bgOk && !evenSlot) await step('overflow', 8, () => Hunter.drainOverflow(env, 4).catch((e) => console.log('overflow drain', String(e))));
+      if (bgOk && !evenSlot) {
+        await step('overflow', 8, () => Hunter.drainOverflow(env, 4).catch((e) => console.log('overflow drain', String(e))));
+        Budget.setJob('cron');
+      }
       await step('d1alert', 3, () => D1G.alertIfNeeded(env, notifyOwner).catch((e) => console.log('d1guard alert', String(e))));
       if (bgOk && evenSlot) await step('autopilot', 10, () => autopilotTick(env, d).catch((e) => console.log('autopilot', String(e))));
       // Homepage real-deals snapshot (2026-12-06): rebuild at most every ~14 min (KV-gated inside).
@@ -1174,8 +1181,7 @@ export default {
       if (bgOk) await step('home-deals', 8, () => maybeBuildHomeDeals(env).catch((e) => console.log('home-deals', String(e))));
       if (bgOk && d.getUTCMinutes() % 30 < 10) await step('org', 4, () => orgTick(rawEnv)); // AI organisation heartbeat (the OrgDO also self-schedules)
       await step('outbox', 3, () => T.drainOutbox(env));
-      // Last: priority recrawl of hot/watched products uses the remaining subrequest budget of this invocation.
-      if (bgOk) await step('recrawl', 8, () => Ingest.adaptiveRecrawl(env, 3).catch((e) => console.log('recrawl', String(e))));
+      // adaptiveRecrawl already runs in the dedicated 5-55/10 cron invocation — removed duplicate call here.
       await flushLive(env).catch(() => null);
       await FO.flushDirty(env).catch(() => 0);
       await Budget.flush(env, true);

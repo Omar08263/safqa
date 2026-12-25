@@ -5,13 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1" />
 <meta name="robots" content="noindex" />
 <title>دعوة خاصة — صفقة</title>
-<script>
-(function(){
-  var p = new URLSearchParams(location.search);
-  var c = (p.get('c') || p.get('code') || '').trim();
-  location.replace(c ? '/invite/' + encodeURIComponent(c) : '/');
-})();
-</script>
+<script src="/invite-redirect.js"></script>
 </head>
 <body style="margin:0;background:#0a0907;color:#f4ead2;font-family:system-ui,sans-serif;display:grid;place-items:center;min-height:100vh">
   <p>جاري فتح الدعوة...</p>

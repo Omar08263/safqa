@@ -28,12 +28,21 @@ const GOOGLE_REDIRECT = 'https://safqa-admin.pages.dev';
 const $ = (s, el = document) => el.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const fmt = (n) => (n == null ? '—' : `\u2068${Math.round(Number(n)).toLocaleString('en-US')}\u2069`); // bidi-isolated so numbers never jumble with Arabic
-const ago = (iso) => { if (!iso) return '—'; const s = (Date.now() - Date.parse(iso)) / 1000; if (s < 60) return 'دلوقتي'; if (s < 3600) return `من ${Math.round(s / 60)} دقيقة`; if (s < 86400) return `من ${Math.round(s / 3600)} ساعة`; return new Date(iso).toLocaleString('ar-EG', { timeZone: 'Africa/Cairo', dateStyle: 'medium', timeStyle: 'short' }); };
+const ago = (iso) => {
+  if (!iso) return '—';
+  const ms = typeof iso === 'number' ? (iso < 1e12 ? iso * 1000 : iso) : Date.parse(iso);
+  if (!Number.isFinite(ms)) return '—';
+  const s = (Date.now() - ms) / 1000;
+  if (s >= 0 && s < 60) return 'دلوقتي';
+  if (s >= 0 && s < 3600) return `من ${Math.round(s / 60)} دقيقة`;
+  if (s >= 0 && s < 86400) return `من ${Math.round(s / 3600)} ساعة`;
+  return new Date(ms).toLocaleString('ar-EG', { timeZone: 'Africa/Cairo', dateStyle: 'medium', timeStyle: 'short' });
+};
 const toast = (t) => { const d = document.createElement('div'); d.textContent = t; $('#toast').append(d); setTimeout(() => d.remove(), 3500); };
 const TIERS = { free: ['مجاني', '🌱'], silver: ['فضّي', '🥈'], gold: ['ذهبي', '👑'], diamond: ['ماسي', '💎'] };
 const tierName = (t) => (TIERS[t] ? `${TIERS[t][1]} ${TIERS[t][0]}` : t);
 const STATUS = { awaiting: ['مستني الإيصال', 'mut'], pending: ['محتاج مراجعة', 'warn'], provisional: ['متفعّل مبدئيًا', 'info'], approved: ['متأكد ✔', 'ok'], rejected: ['مرفوض', 'bad'], revoked: ['اتلغى', 'bad'] };
-const pill = (s) => `<span class="pill ${(STATUS[s] || [s, 'mut'])[1]}">${(STATUS[s] || [s])[0]}</span>`;
+const pill = (s) => { const entry = STATUS[s]; return `<span class="pill ${entry ? entry[1] : 'mut'}">${esc(entry ? entry[0] : s)}</span>`; };
 
 // ---------------- auth ----------------
 const store = { get a() { return localStorage.getItem('adm.access'); }, get r() { return localStorage.getItem('adm.refresh'); }, set(a, r) { a ? localStorage.setItem('adm.access', a) : localStorage.removeItem('adm.access'); r ? localStorage.setItem('adm.refresh', r) : localStorage.removeItem('adm.refresh'); } };
@@ -260,7 +269,7 @@ VIEWS.payments = async (v) => {
     ${p.checks?.checks ? `<div class="checks">${p.checks.checks.map((c) => `<span>${c.ok === true ? '✅' : c.ok === false ? '❌' : '❔'} ${esc(c.ar)}</span>`).join('')}</div>` : ''}
     ${p.extraction ? `<details class="small"><summary class="muted">اللي قراه الذكاء الاصطناعي من الإيصال</summary><div class="mono small">${esc(JSON.stringify(p.extraction, null, 1))}</div></details>` : ''}
     <div class="row" style="margin-top:6px">${['pending', 'provisional', 'awaiting'].includes(p.status) ? `<button class="btn p" data-act="approve">✅ تأكيد</button><button class="btn d" data-act="${p.status === 'provisional' ? 'revoke' : 'reject'}">❌ ${p.status === 'provisional' ? 'إلغاء التفعيل' : 'رفض'}</button>` : ''}${p.status === 'approved' ? '<button class="btn s d" data-act="revoke">إلغاء</button>' : ''}${p.hasReceipt ? '<button class="btn s" data-act="reverify">🔁 إعادة قراءة بالذكاء الاصطناعي</button>' : ''}</div></div></div>`).join('') : '<div class="card empty">مفيش مدفوعات هنا 🎉</div>'}</div>`;
-  for (const img of v.querySelectorAll('[data-rc]')) receiptImg(img.dataset.rc).then((src) => { if (src) { img.src = src; img.onclick = () => { const m = document.createElement('div'); m.className = 'modal'; m.innerHTML = `<img src="${src}">`; m.onclick = () => m.remove(); document.body.append(m); }; } });
+  for (const img of v.querySelectorAll('[data-rc]')) receiptImg(img.dataset.rc).then((src) => { if (src) { img.src = src; img.onclick = () => { const m = document.createElement('div'); m.className = 'modal'; const im = document.createElement('img'); im.src = src; im.alt = 'إيصال'; m.append(im); m.onclick = () => m.remove(); document.body.append(m); }; } });
   v.querySelectorAll('[data-act]').forEach((b) => (b.onclick = async () => {
     const id = b.closest('[data-id]').dataset.id, act = b.dataset.act;
     let note = '';
@@ -277,8 +286,8 @@ VIEWS.members = async (v) => {
   <div class="card tw" style="margin-top:12px"><table><thead><tr><th>العضو</th><th>الباقة</th><th>الرتبة</th><th>آخر ظهور</th><th></th></tr></thead><tbody>${r.items.map((m) => `<tr data-id="${m.id}"><td><b>${esc(m.name)}</b><div class="small muted mono">${esc(m.email)}</div></td><td>${tierName(m.tier)}${m.tier_status === 'provisional' ? ' <span class="pill info">مبدئي</span>' : ''}<div class="small muted">${m.tier_until ? `لحد ${new Date(m.tier_until).toLocaleDateString('ar-EG')}` : ''}</div></td><td>${m.rank.emoji} ${m.rank.ar}<div class="small muted">${m.xp} XP</div></td><td class="small">${ago(m.last_seen)}</td>
   <td><select data-tier><option value="">تغيير الباقة…</option>${Object.keys(TIERS).map((t) => `<option value="${t}">${tierName(t)}</option>`).join('')}</select><div class="row" style="margin-top:6px"><button class="btn s" data-pen="warning">إنذار</button><button class="btn s" data-pen="mute">كتم ساعة</button><button class="btn s d" data-pen="ban">حظر يوم</button><button class="btn s" data-pen="clear">شيل العقوبات</button></div></td></tr>`).join('')}</tbody></table>${r.items.length ? '' : '<div class="empty">مفيش أعضاء</div>'}</div>`;
   $('#go').onclick = () => (location.hash = `#/members?q=${encodeURIComponent($('#q').value)}`);
-  v.querySelectorAll('[data-tier]').forEach((s) => (s.onchange = async () => { if (!s.value) return; const id = s.closest('tr').dataset.id; const days = s.value === 'free' ? 0 : Number(prompt('عدد الأيام:', '30')); if (s.value !== 'free' && !days) return; if (!confirm(`تأكيد تغيير الباقة لـ ${tierName(s.value)}؟`)) return; await post(`/api/v2/admin/members/${id}/tier`, { tier: s.value, days }); toast('اتغيرت ✅'); render(); }));
-  v.querySelectorAll('[data-pen]').forEach((b) => (b.onclick = async () => { const id = b.closest('tr').dataset.id; const reason = prompt('السبب:', 'قرار الإدارة'); if (reason === null) return; await post(`/api/v2/admin/members/${id}/penalty`, { action: b.dataset.pen, reason, minutes: b.dataset.pen === 'ban' ? 1440 : 60 }); toast('تم ✅'); }));
+  v.querySelectorAll('[data-tier]').forEach((s) => (s.onchange = async () => { if (!s.value) return; const id = s.closest('tr').dataset.id; const next = s.value; const days = next === 'free' ? 0 : Number(prompt('عدد الأيام:', '30')); if (next !== 'free' && !days) { s.value = ''; return; } if (!confirm(`تأكيد تغيير الباقة لـ ${tierName(next)}؟`)) { s.value = ''; return; } try { await post(`/api/v2/admin/members/${id}/tier`, { tier: next, days }); toast('اتغيرت ✅'); render(); } catch (e) { s.value = ''; toast(`⚠️ ${e.message}`); } }));
+  v.querySelectorAll('[data-pen]').forEach((b) => (b.onclick = async () => { const id = b.closest('tr').dataset.id; const reason = prompt('السبب:', 'قرار الإدارة'); if (reason === null) return; try { await post(`/api/v2/admin/members/${id}/penalty`, { action: b.dataset.pen, reason, minutes: b.dataset.pen === 'ban' ? 1440 : 60 }); toast('تم ✅'); } catch (e) { toast(`⚠️ ${e.message}`); } }));
 };
 
 VIEWS.codes = async (v) => {
@@ -297,17 +306,17 @@ VIEWS.codes = async (v) => {
   $('#save').onclick = async () => {
     try { await post('/api/v2/admin/codes', { code: $('#c').value, kind: $('#k').value, value: Number($('#val').value), upgradeTier: $('#ut').value, upgradeDays: Number($('#ud').value), expiresAt: $('#exp').value ? new Date(`${$('#exp').value}T23:59:59+02:00`).toISOString() : null, maxUses: $('#max').value ? Number($('#max').value) : null, perUser: Number($('#pu').value) || 1, tiers: [...v.querySelectorAll('.tt:checked')].map((x) => x.value), note: $('#note').value }); toast('الكود اتحفظ ✅'); render(); } catch (e) { toast(e.message); }
   };
-  v.querySelectorAll('[data-toggle]').forEach((b) => (b.onclick = async () => { const code = b.closest('tr').dataset.code; const c = r.items.find((x) => x.code === code); await post('/api/v2/admin/codes', { code: c.code, kind: c.kind, value: c.value, tiers: c.tiers, expiresAt: c.expires_at, maxUses: c.max_uses, perUser: c.per_user, upgradeTier: c.upgrade_tier, upgradeDays: c.upgrade_days, note: c.note, active: !c.active }); render(); }));
-  v.querySelectorAll('[data-del]').forEach((b) => (b.onclick = async () => { const code = b.closest('tr').dataset.code; if (!confirm(`حذف الكود ${code}؟`)) return; await api(`/api/v2/admin/codes/${encodeURIComponent(code)}`, { method: 'DELETE' }); render(); }));
+  v.querySelectorAll('[data-toggle]').forEach((b) => (b.onclick = async () => { const code = b.closest('tr').dataset.code; const c = r.items.find((x) => x.code === code); try { await post('/api/v2/admin/codes', { code: c.code, kind: c.kind, value: c.value, tiers: c.tiers, expiresAt: c.expires_at, maxUses: c.max_uses, perUser: c.per_user, upgradeTier: c.upgrade_tier, upgradeDays: c.upgrade_days, note: c.note, active: !c.active }); render(); } catch (e) { toast(`⚠️ ${e.message}`); } }));
+  v.querySelectorAll('[data-del]').forEach((b) => (b.onclick = async () => { const code = b.closest('tr').dataset.code; if (!confirm(`حذف الكود ${code}؟`)) return; try { await api(`/api/v2/admin/codes/${encodeURIComponent(code)}`, { method: 'DELETE' }); render(); } catch (e) { toast(`⚠️ ${e.message}`); } }));
 };
 
 VIEWS.moderation = async (v) => {
   const r = await api('/api/v2/admin/moderation');
   const act = { warning: ['إنذار', 'warn'], mute: ['كتم', 'warn'], ban: ['حظر', 'bad'] };
   v.innerHTML = `<div class="row" style="margin-bottom:10px"><span class="muted small">العقوبات بتتطبق تلقائي من وكلاء القانون (قواعد أوفلاين + تصنيف بالذكاء الاصطناعي) وكل عقوبة مكتوب فيها رقم المادة.</span><span class="sp"></span><button class="btn s" id="judge">⚖️ خلّي القاضية سلمى تحكم في التظلمات دلوقتي</button></div>
-  <div class="card tw"><table><thead><tr><th>العضو</th><th>العقوبة</th><th>المواد والسبب</th><th>التظلم</th><th></th></tr></thead><tbody>${r.items.map((p) => `<tr data-id="${p.id}"><td><b>${esc(p.user_name || '—')}</b><div class="small muted">${ago(p.created_at)} · ${esc(p.where_ || '')}</div></td><td><span class="pill ${(act[p.action] || ['', 'mut'])[1]}">${(act[p.action] || [p.action])[0]}</span><div class="small muted">${p.until ? `لحد ${new Date(p.until).toLocaleString('ar-EG', { timeZone: 'Africa/Cairo' })}` : ''}</div><div class="small muted">${esc(p.agent_id)} · ${esc(p.source)}</div></td><td>${p.rules.map((x) => `<span class="pill info">م ${x}</span>`).join(' ')}<div class="small">${esc(p.reason)}</div><div class="small muted">«${esc((p.evidence || '').slice(0, 120))}»</div></td><td class="small">${p.appeal_text ? `<div>«${esc(p.appeal_text)}»</div>${p.appeal_status ? `<span class="pill ${p.appeal_status === 'accepted' ? 'ok' : p.appeal_status === 'pending' ? 'warn' : 'bad'}">${{ pending: 'مستني', accepted: 'اتقبل', rejected: 'اترفض' }[p.appeal_status]}</span>` : ''}<div class="muted">${esc(p.appeal_reply || '')}</div>` : '—'}</td><td>${p.appeal_status === 'pending' ? '<button class="btn s p" data-ap="1">قبول</button> <button class="btn s d" data-ap="0">رفض</button>' : ''}</td></tr>`).join('')}</tbody></table>${r.items.length ? '' : '<div class="empty">مفيش عقوبات — المجتمع محترم 👏</div>'}</div>`;
-  $('#judge').onclick = async () => { const j = await post('/api/v2/admin/moderation/judge'); toast(`اتحكم في ${j.judged} تظلم`); render(); };
-  v.querySelectorAll('[data-ap]').forEach((b) => (b.onclick = async () => { await post(`/api/v2/admin/moderation/${b.closest('tr').dataset.id}/appeal`, { accept: b.dataset.ap === '1', reply: prompt('رد الإدارة (اختياري):') || '' }); render(); }));
+  <div class="card tw"><table><thead><tr><th>العضو</th><th>العقوبة</th><th>المواد والسبب</th><th>التظلم</th><th></th></tr></thead><tbody>${r.items.map((p) => `<tr data-id="${p.id}"><td><b>${esc(p.user_name || '—')}</b><div class="small muted">${ago(p.created_at)} · ${esc(p.where_ || '')}</div></td><td><span class="pill ${(act[p.action] || ['', 'mut'])[1]}">${esc((act[p.action] || [p.action])[0])}</span><div class="small muted">${p.until ? `لحد ${new Date(p.until).toLocaleString('ar-EG', { timeZone: 'Africa/Cairo' })}` : ''}</div><div class="small muted">${esc(p.agent_id)} · ${esc(p.source)}</div></td><td>${p.rules.map((x) => `<span class="pill info">م ${esc(x)}</span>`).join(' ')}<div class="small">${esc(p.reason)}</div><div class="small muted">«${esc((p.evidence || '').slice(0, 120))}»</div></td><td class="small">${p.appeal_text ? `<div>«${esc(p.appeal_text)}»</div>${p.appeal_status ? `<span class="pill ${p.appeal_status === 'accepted' ? 'ok' : p.appeal_status === 'pending' ? 'warn' : 'bad'}">${{ pending: 'مستني', accepted: 'اتقبل', rejected: 'اترفض' }[p.appeal_status]}</span>` : ''}<div class="muted">${esc(p.appeal_reply || '')}</div>` : '—'}</td><td>${p.appeal_status === 'pending' ? '<button class="btn s p" data-ap="1">قبول</button> <button class="btn s d" data-ap="0">رفض</button>' : ''}</td></tr>`).join('')}</tbody></table>${r.items.length ? '' : '<div class="empty">مفيش عقوبات — المجتمع محترم 👏</div>'}</div>`;
+  $('#judge').onclick = async () => { try { const j = await post('/api/v2/admin/moderation/judge'); toast(`اتحكم في ${j.judged} تظلم`); render(); } catch (e) { toast(`⚠️ ${e.message}`); } };
+  v.querySelectorAll('[data-ap]').forEach((b) => (b.onclick = async () => { try { await post(`/api/v2/admin/moderation/${b.closest('tr').dataset.id}/appeal`, { accept: b.dataset.ap === '1', reply: prompt('رد الإدارة (اختياري):') || '' }); render(); } catch (e) { toast(`⚠️ ${e.message}`); } }));
 };
 
 VIEWS.content = async (v) => {
@@ -315,9 +324,9 @@ VIEWS.content = async (v) => {
   const r = await api(`/api/v2/admin/content?type=${type}`);
   const one = { posts: 'post', comments: 'comment', messages: 'message', reviews: 'review' }[type];
   v.innerHTML = `<div class="tabs">${[['posts', 'المنشورات'], ['comments', 'التعليقات'], ['messages', 'الدردشة'], ['reviews', 'التقييمات']].map(([id, t]) => `<button class="${type === id ? 'on' : ''}" data-href="#/content?t=${id}">${t}</button>`).join('')}</div>
-  <div class="grid">${r.items.map((x) => { const a = r.authors[x.author_id] || {}; return `<div class="card" data-id="${x.id}"><div class="row"><b>${esc(a.name || x.author_id)}</b>${a.ai ? '<span class="pill info">🤖 وكيل ذكي</span>' : ''}<span class="muted small">${ago(x.created_at)}${x.room_id ? ` · ${esc(x.room_id)}` : ''}${x.group_id ? ` · ${esc(x.group_id)}` : ''}</span><span class="sp"></span><span class="pill ${x.status === 'visible' ? 'ok' : 'bad'}">${x.status}</span></div><p style="white-space:pre-wrap;margin:8px 0">${x.stars ? '⭐'.repeat(x.stars) + '<br>' : ''}${esc(x.text)}</p><div class="row">${x.status === 'visible' ? '<button class="btn s d" data-st="hidden">إخفاء</button>' : '<button class="btn s" data-st="visible">إظهار</button>'}${type === 'posts' ? `<button class="btn s" data-pin>${x.pinned ? '📌 فك التثبيت' : '📌 تثبيت'}</button>` : ''}</div></div>`; }).join('') || '<div class="card empty">مفيش محتوى</div>'}</div>`;
-  v.querySelectorAll('[data-st]').forEach((b) => (b.onclick = async () => { await post(`/api/v2/admin/content/${one}/${b.closest('[data-id]').dataset.id}/${b.dataset.st}`); render(); }));
-  v.querySelectorAll('[data-pin]').forEach((b) => (b.onclick = async () => { await post(`/api/v2/admin/posts/${b.closest('[data-id]').dataset.id}/pin`); render(); }));
+  <div class="grid">${r.items.map((x) => { const a = r.authors[x.author_id] || {}; return `<div class="card" data-id="${x.id}"><div class="row"><b>${esc(a.name || x.author_id)}</b>${a.ai ? '<span class="pill info">🤖 وكيل ذكي</span>' : ''}<span class="muted small">${ago(x.created_at)}${x.room_id ? ` · ${esc(x.room_id)}` : ''}${x.group_id ? ` · ${esc(x.group_id)}` : ''}</span><span class="sp"></span><span class="pill ${x.status === 'visible' ? 'ok' : 'bad'}">${esc(x.status)}</span></div><p style="white-space:pre-wrap;margin:8px 0">${x.stars ? '⭐'.repeat(x.stars) + '<br>' : ''}${esc(x.text)}</p><div class="row">${x.status === 'visible' ? '<button class="btn s d" data-st="hidden">إخفاء</button>' : '<button class="btn s" data-st="visible">إظهار</button>'}${type === 'posts' ? `<button class="btn s" data-pin>${x.pinned ? '📌 فك التثبيت' : '📌 تثبيت'}</button>` : ''}</div></div>`; }).join('') || '<div class="card empty">مفيش محتوى</div>'}</div>`;
+  v.querySelectorAll('[data-st]').forEach((b) => (b.onclick = async () => { try { await post(`/api/v2/admin/content/${one}/${b.closest('[data-id]').dataset.id}/${b.dataset.st}`); render(); } catch (e) { toast(`⚠️ ${e.message}`); } }));
+  v.querySelectorAll('[data-pin]').forEach((b) => (b.onclick = async () => { try { await post(`/api/v2/admin/posts/${b.closest('[data-id]').dataset.id}/pin`); render(); } catch (e) { toast(`⚠️ ${e.message}`); } }));
 };
 
 const MOODS = { happy: 'مبسوط 😊', excited: 'متحمس 🚀', focused: 'مركز 🎯', strict: 'صارم 😤', worried: 'قلقان 😟', sleepy: 'نعسان 😴', proud: 'فخور 😎', playful: 'رايق 😜' };
@@ -333,11 +342,11 @@ VIEWS.agents = async (v) => {
   <div class="row" style="margin-top:10px"><select data-mood style="max-width:180px"><option value="">المزاج التلقائي</option>${Object.entries(MOODS).map(([k, l]) => `<option value="${k}" ${a.config?.mood === k ? 'selected' : ''}>${l}</option>`).join('')}</select><button class="btn s" data-test>💬 جرّبه</button><button class="btn s" data-logs>📜 السجل</button></div>
   <textarea data-persona rows="2" style="margin-top:8px" placeholder="شخصية مخصصة (اختياري): ${esc(a.persona)}">${esc(a.config?.persona || '')}</textarea><div class="row" style="margin-top:6px"><button class="btn s p" data-save>حفظ الشخصية</button></div><div data-out class="small" style="margin-top:8px;white-space:pre-wrap"></div></div>`).join('')}</div>`).join('')}`;
   const id = (b) => b.closest('[data-id]').dataset.id;
-  v.querySelectorAll('[data-en]').forEach((b) => (b.onclick = async () => { const on = !b.classList.contains('on'); await post(`/api/v2/admin/agents/${id(b)}`, { enabled: on }); b.classList.toggle('on', on); toast(on ? 'الوكيل اشتغل ✅' : 'الوكيل وقف ⏸️'); }));
-  v.querySelectorAll('[data-mood]').forEach((s) => (s.onchange = async () => { await post(`/api/v2/admin/agents/${id(s)}`, { mood: s.value || null }); toast('المزاج اتغير'); }));
-  v.querySelectorAll('[data-save]').forEach((b) => (b.onclick = async () => { await post(`/api/v2/admin/agents/${id(b)}`, { persona: b.closest('[data-id]').querySelector('[data-persona]').value }); toast('اتحفظ ✅'); }));
-  v.querySelectorAll('[data-test]').forEach((b) => (b.onclick = async () => { const q = prompt('اسأل الوكيل:', 'إيه أحسن عرض النهارده؟'); if (!q) return; const out = b.closest('[data-id]').querySelector('[data-out]'); out.innerHTML = '<span class="spin"></span>'; const r2 = await post(`/api/v2/admin/agents/${id(b)}/test`, { message: q }); out.textContent = `${r2.text}\n— ${r2.ai ? r2.model : 'أوفلاين'}`; }));
-  v.querySelectorAll('[data-logs]').forEach((b) => (b.onclick = async () => { const out = b.closest('[data-id]').querySelector('[data-out]'); const l = await api(`/api/v2/admin/agents/logs?agent=${id(b)}`); out.innerHTML = l.items.slice(0, 8).map((x) => `<div style="border-top:1px solid var(--line);padding:6px 0"><span class="muted">${ago(x.at)} · ${esc(x.kind)} · ${esc(x.model)}${x.fallback ? ' · أوفلاين' : ''}</span><br>${esc(x.output)}</div>`).join('') || 'مفيش سجل لسه'; }));
+  v.querySelectorAll('[data-en]').forEach((b) => (b.onclick = async () => { const on = !b.classList.contains('on'); try { await post(`/api/v2/admin/agents/${id(b)}`, { enabled: on }); b.classList.toggle('on', on); toast(on ? 'الوكيل اشتغل ✅' : 'الوكيل وقف ⏸️'); } catch (e) { toast(`⚠️ ${e.message}`); } }));
+  v.querySelectorAll('[data-mood]').forEach((s) => (s.onchange = async () => { try { await post(`/api/v2/admin/agents/${id(s)}`, { mood: s.value || null }); toast('المزاج اتغير'); } catch (e) { toast(`⚠️ ${e.message}`); } }));
+  v.querySelectorAll('[data-save]').forEach((b) => (b.onclick = async () => { try { await post(`/api/v2/admin/agents/${id(b)}`, { persona: b.closest('[data-id]').querySelector('[data-persona]').value }); toast('اتحفظ ✅'); } catch (e) { toast(`⚠️ ${e.message}`); } }));
+  v.querySelectorAll('[data-test]').forEach((b) => (b.onclick = async () => { const q = prompt('اسأل الوكيل:', 'إيه أحسن عرض النهارده؟'); if (!q) return; const out = b.closest('[data-id]').querySelector('[data-out]'); out.innerHTML = '<span class="spin"></span>'; try { const r2 = await post(`/api/v2/admin/agents/${id(b)}/test`, { message: q }); out.textContent = `${r2.text}\n— ${r2.ai ? r2.model : 'أوفلاين'}`; } catch (e) { out.textContent = `⚠️ ${e.message}`; } }));
+  v.querySelectorAll('[data-logs]').forEach((b) => (b.onclick = async () => { const out = b.closest('[data-id]').querySelector('[data-out]'); try { const l = await api(`/api/v2/admin/agents/logs?agent=${id(b)}`); out.innerHTML = l.items.slice(0, 8).map((x) => `<div style="border-top:1px solid var(--line);padding:6px 0"><span class="muted">${ago(x.at)} · ${esc(x.kind)} · ${esc(x.model)}${x.fallback ? ' · أوفلاين' : ''}</span><br>${esc(x.output)}</div>`).join('') || 'مفيش سجل لسه'; } catch (e) { out.textContent = `⚠️ ${e.message}`; } }));
 };
 
 VIEWS.catalog = async (v) => {
@@ -369,9 +378,9 @@ VIEWS.catalog = async (v) => {
 VIEWS.broadcast = async (v) => {
   const r = await api('/api/v2/admin/announcements');
   v.innerHTML = `<div class="card"><b>📣 إعلان جديد</b><div class="col" style="margin-top:10px"><input class="input" id="t" placeholder="العنوان"><textarea id="b" rows="3" placeholder="نص الإعلان"></textarea><div class="row"><select id="l" style="max-width:160px"><option value="info">معلومة</option><option value="deal">عرض 🔥</option><option value="warn">تنبيه ⚠️</option></select><label style="display:inline-flex;gap:6px;margin:0"><input type="checkbox" id="tg"> ابعته كمان لمشتركين تيليجرام</label><span class="sp"></span><button class="btn g" id="send">نشر</button></div></div></div>
-  <div class="grid" style="margin-top:12px">${r.items.map((a) => `<div class="card" data-id="${a.id}"><div class="row"><b>${esc(a.title)}</b><span class="pill mut">${a.level}</span><span class="sp"></span><span class="muted small">${ago(a.created_at)}</span><button class="switch ${a.active ? 'on' : ''}" data-tg></button></div><p class="muted">${esc(a.body)}</p></div>`).join('') || '<div class="card empty">مفيش إعلانات</div>'}</div>`;
-  $('#send').onclick = async () => { if (!$('#t').value || !$('#b').value) return toast('اكتب العنوان والنص'); if ($('#tg').checked && !confirm('هيتبعت لكل مشتركين تيليجرام. متأكد؟')) return; await post('/api/v2/admin/announcements', { title: $('#t').value, body: $('#b').value, level: $('#l').value, telegram: $('#tg').checked }); toast('اتنشر ✅'); render(); };
-  v.querySelectorAll('[data-tg]').forEach((b) => (b.onclick = async () => { await post(`/api/v2/admin/announcements/${b.closest('[data-id]').dataset.id}/toggle`); render(); }));
+  <div class="grid" style="margin-top:12px">${r.items.map((a) => `<div class="card" data-id="${a.id}"><div class="row"><b>${esc(a.title)}</b><span class="pill mut">${esc(a.level)}</span><span class="sp"></span><span class="muted small">${ago(a.created_at)}</span><button class="switch ${a.active ? 'on' : ''}" data-tg></button></div><p class="muted">${esc(a.body)}</p></div>`).join('') || '<div class="card empty">مفيش إعلانات</div>'}</div>`;
+  $('#send').onclick = async () => { if (!$('#t').value || !$('#b').value) return toast('اكتب العنوان والنص'); if ($('#tg').checked && !confirm('هيتبعت لكل مشتركين تيليجرام. متأكد؟')) return; try { await post('/api/v2/admin/announcements', { title: $('#t').value, body: $('#b').value, level: $('#l').value, telegram: $('#tg').checked }); toast('اتنشر ✅'); render(); } catch (e) { toast(`⚠️ ${e.message}`); } };
+  v.querySelectorAll('[data-tg]').forEach((b) => (b.onclick = async () => { try { await post(`/api/v2/admin/announcements/${b.closest('[data-id]').dataset.id}/toggle`); render(); } catch (e) { toast(`⚠️ ${e.message}`); } }));
 };
 
 VIEWS.settings = async (v) => {
@@ -380,8 +389,8 @@ VIEWS.settings = async (v) => {
   <div class="card"><b>✈️ تيليجرام</b><p class="muted">${r.telegram ? 'البوت @SafqaDealsBot شغال ✅' : 'مش متوصل'}</p><div class="row"><button class="btn s" id="wh">إعادة تسجيل الـ Webhook</button><button class="btn s" id="dg">ابعت الملخص اليومي دلوقتي</button></div></div>
   <div class="card"><b>🔗 روابط</b><div class="col small" style="margin-top:8px"><a href="${SITE}" target="_blank">الموقع</a><a href="${API}/api/v2/status" target="_blank">حالة الباك إند</a><a href="https://t.me/SafqaDealsBot" target="_blank">بوت تيليجرام</a><a href="https://github.com/Omar08263/safqa/blob/main/docs/backend.md" target="_blank">توثيق الباك إند</a></div></div></div>
   <div class="card tw" style="margin-top:12px"><b>📜 سجل الإدارة</b><table><tbody>${r.audit.map((a) => `<tr><td class="small">${ago(a.at)}</td><td>${esc(a.action)}</td><td class="small mono">${esc(a.detail)}</td><td class="small muted">${esc(a.admin)}</td></tr>`).join('')}</tbody></table></div>`;
-  $('#wh').onclick = async () => { const j = await post('/api/v2/admin/telegram/setup'); toast(j.webhook ? 'الـ Webhook اتسجل ✅' : 'فشل'); };
-  $('#dg').onclick = async () => { if (!confirm('ابعت الملخص لكل المشتركين دلوقتي؟')) return; const j = await post('/api/v2/admin/telegram/digest'); toast(`اتحط في الطابور لـ ${j.queued} مشترك`); };
+  $('#wh').onclick = async () => { try { const j = await post('/api/v2/admin/telegram/setup'); toast(j.webhook ? 'الـ Webhook اتسجل ✅' : '⚠️ فشل'); } catch (e) { toast(`⚠️ ${e.message}`); } };
+  $('#dg').onclick = async () => { if (!confirm('ابعت الملخص لكل المشتركين دلوقتي؟')) return; try { const j = await post('/api/v2/admin/telegram/digest'); toast(`اتحط في الطابور لـ ${j.queued} مشترك`); } catch (e) { toast(`⚠️ ${e.message}`); } };
 };
 
 const opsHistory = JSON.parse(sessionStorage.getItem('adm.ops') || '[]');
@@ -425,4 +434,20 @@ installTaps();
 if ('serviceWorker' in navigator && !window.Capacitor?.isNativePlatform?.()) navigator.serviceWorker.register('/sw.js').catch(() => 0);
 await completeLogin();
 render();
-setInterval(async () => { if (!store.a || document.hidden) return; try { const s = await api('/api/v2/admin/stats'); const n = { payments: s.paymentsPending || 0, moderation: s.appealsPending || 0 }; if (n.payments > (counts.payments || 0)) toast('💳 في دفع جديد محتاج مراجعة'); counts = n; } catch {} }, 60_000);
+setInterval(async () => {
+  if (!store.a || document.hidden) return;
+  try {
+    const s = await api('/api/v2/admin/stats');
+    const prevPay = counts['commerce-center'] || 0;
+    const n = { 'commerce-center': s.paymentsPending || 0, 'governance-center': s.appealsPending || 0 };
+    if (n['commerce-center'] > prevPay) toast('💳 في دفع جديد محتاج مراجعة');
+    counts = n;
+    for (const [id, c] of Object.entries(n)) {
+      const a = document.querySelector(`.nav a[href="#/${id}"]`);
+      if (!a) continue;
+      let b = a.querySelector('.badge');
+      if (c > 0) { if (!b) { b = document.createElement('span'); b.className = 'badge'; a.append(b); } b.textContent = String(c); }
+      else if (b) b.remove();
+    }
+  } catch {}
+}, 60_000);

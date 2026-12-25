@@ -32,11 +32,15 @@ function webglRenderer(): string {
     const gl = (c.getContext('webgl') || c.getContext('experimental-webgl')) as (WebGLRenderingContext & { getExtension: (n: string) => { UNMASKED_RENDERER_WEBGL: number } | null }) | null;
     if (!gl) return '';
     const ext = gl.getExtension('WEBGL_debug_renderer_info');
+    let out = '';
     if (ext) {
       const r = gl.getParameter(ext.UNMASKED_RENDERER_WEBGL);
-      if (typeof r === 'string' && r) return r;
+      if (typeof r === 'string' && r) out = r;
     }
-    return String(gl.getParameter(gl.RENDERER) ?? '');
+    if (!out) out = String(gl.getParameter(gl.RENDERER) ?? '');
+    const lose = gl.getExtension('WEBGL_lose_context') as { loseContext?: () => void } | null;
+    lose?.loseContext?.();
+    return out;
   } catch { return ''; }
 }
 

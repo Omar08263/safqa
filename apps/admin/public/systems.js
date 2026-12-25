@@ -44,7 +44,12 @@ export function installSystems({ PAGES, VIEWS, api, post, esc, ago, toast }) {
     });
     const nt = v.querySelector('#nten');
     if (nt) {
-      v.querySelector('#ntcopy').onclick = () => { navigator.clipboard?.writeText(me.topic); toast('اتنسخ'); };
+      v.querySelector('#ntcopy').onclick = () => {
+        const done = () => { toast('اتنسخ'); };
+        const fail = () => { toast('⚠️ تعذّر النسخ'); };
+        if (navigator.clipboard?.writeText) navigator.clipboard.writeText(me.topic).then(done).catch(fail);
+        else { try { const ta = document.createElement('textarea'); ta.value = me.topic; ta.style.cssText = 'position:fixed;opacity:0'; document.body.appendChild(ta); ta.select(); document.execCommand('copy') ? done() : fail(); ta.remove(); } catch { fail(); } }
+      };
       nt.onclick = async () => { const on = !nt.classList.contains('on'); try { const x = await api('/api/v6/ntfy', { method: 'PUT', body: JSON.stringify({ enabled: on }) }); nt.classList.toggle('on', x.enabled); toast(x.enabled ? '🔔 الجرس شغّال' : 'الجرس اتقفل'); } catch (er) { play('no'); toast(`⚠️ ${er.message}`); } };
       v.querySelector('#nttest').onclick = async () => { try { const x = await post('/api/v6/ntfy/test', {}); toast(x.ok ? '📲 بص على موبايلك' : 'ntfy مردش'); } catch (er) { toast(`⚠️ ${er.message}`); } };
     }

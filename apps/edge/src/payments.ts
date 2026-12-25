@@ -98,18 +98,22 @@ export async function createPayment(env: Env, a: Authed, body: Record<string, un
   await env.DB.prepare('INSERT INTO payments (id,user_id,tier,months,list_amount,amount,code,ref_code,status,note,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)')
     .bind(id, a.user.id, tier, months, list, amount, code, ref, amount === 0 ? 'approved' : 'awaiting', test ? 'TEST' : null, nowIso()).run();
   if (amount === 0) {
-    await consumeCode(env, code, a.user.id, id);
+    const consumed = await consumeCode(env, code, a.user.id, id);
+    if (!consumed) {
+      await env.DB.prepare("UPDATE payments SET status='rejected', note='الكود خلص استخدامه', decided_at=? WHERE id=?").bind(nowIso(), id).run();
+      fail(409, 'code_exhausted', 'الكود وصل للحد الأقصى للاستخدام');
+    }
     await setTier(env, a.user.id, tier, 30 * months, 'active');
   }
   return paymentOut(env, (await env.DB.prepare('SELECT * FROM payments WHERE id=?').bind(id).first())!);
 }
 
-async function consumeCode(env: Env, code: string | null, userId: string, paymentId: string) {
-  if (!code) return;
-  await env.DB.batch([
-    env.DB.prepare('UPDATE codes SET uses=uses+1 WHERE code=?').bind(code),
-    env.DB.prepare('INSERT INTO code_redemptions (id,code,user_id,payment_id,at) VALUES (?,?,?,?,?)').bind(uid('cr_'), code, userId, paymentId, nowIso()),
-  ]);
+async function consumeCode(env: Env, code: string | null, userId: string, paymentId: string): Promise<boolean> {
+  if (!code) return true;
+  const upd = await env.DB.prepare('UPDATE codes SET uses=uses+1 WHERE code=? AND active=1 AND (max_uses IS NULL OR uses < max_uses)').bind(code).run();
+  if (Number(upd.meta?.changes ?? 0) !== 1) return false;
+  await env.DB.prepare('INSERT INTO code_redemptions (id,code,user_id,payment_id,at) VALUES (?,?,?,?,?)').bind(uid('cr_'), code, userId, paymentId, nowIso()).run();
+  return true;
 }
 
 export function paymentOut(env: Env, p: Record<string, unknown>, admin = false) {
@@ -173,8 +177,10 @@ export async function decidePayment(env: Env, adminEmail: string, id: string, ac
   if (!p) return fail(404, 'not_found', 'مش موجود');
   const uidd = String(p.user_id);
   if (action === 'approve') {
+    if (p.status === 'approved') return { ok: true, status: 'approved', already: true };
     if (p.status !== 'provisional') {
-      await consumeCode(env, (p.code as string) ?? null, uidd, id);
+      const ok = await consumeCode(env, (p.code as string) ?? null, uidd, id);
+      if (!ok) fail(409, 'code_exhausted', 'الكود وصل للحد الأقصى للاستخدام');
       await setTier(env, uidd, String(p.tier), 30 * Number(p.months || 1), 'active');
     } else await env.DB.prepare("UPDATE users SET tier_status='active' WHERE id=?").bind(uidd).run();
   } else if (p.status === 'provisional' || p.status === 'approved') {

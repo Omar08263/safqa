@@ -2,7 +2,7 @@
 // and agent-proposed permanent bans (owner approval only, typed confirmation). Everything goes through 2FA admin routes.
 const API = 'https://safqa-api.safqaeg.workers.dev';
 const SEAL = { user: ['#38bdf8', '#1d4ed8', 'عضو موثّق'], store: ['#fcd34d', '#b45309', 'متجر موثّق'], official: ['#cbd5e1', '#475569', 'فريق صفقة'] };
-export const seal = (t, s = 18) => { const [a, b, l] = SEAL[t] || SEAL.user; return `<svg width="${s}" height="${s}" viewBox="0 0 32 32" role="img" aria-label="${l}" style="vertical-align:-.2em"><defs><linearGradient id="hs-${t}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs><path d="M10.2 1.5h11.6l8.7 8.7v11.6l-8.7 8.7H10.2l-8.7-8.7V10.2z" fill="url(#hs-${t})" stroke="#fff" stroke-opacity=".6"/><path d="M9.3 15.2V10.6c0-.7.6-1.3 1.3-1.3h4.6c.35 0 .68.14.93.39l6.9 6.9c.5.5.5 1.33 0 1.84l-4.6 4.6c-.5.5-1.33.5-1.84 0l-6.9-6.9a1.3 1.3 0 0 1-.39-.93z" fill="#fff"/><circle cx="12.9" cy="12.9" r="1.45" fill="${b}"/></svg>`; };
+export const seal = (t, s = 18) => { const k = SEAL[t] ? t : 'user'; const [a, b, l] = SEAL[k]; return `<svg width="${s}" height="${s}" viewBox="0 0 32 32" role="img" aria-label="${l}" style="vertical-align:-.2em"><path d="M10.2 1.5h11.6l8.7 8.7v11.6l-8.7 8.7H10.2l-8.7-8.7V10.2z" fill="${b}" stroke="${a}" stroke-opacity=".85" stroke-width="1.5"/><path d="M9.3 15.2V10.6c0-.7.6-1.3 1.3-1.3h4.6c.35 0 .68.14.93.39l6.9 6.9c.5.5.5 1.33 0 1.84l-4.6 4.6c-.5.5-1.33.5-1.84 0l-6.9-6.9a1.3 1.3 0 0 1-.39-.93z" fill="#fff"/><circle cx="12.9" cy="12.9" r="1.45" fill="${b}"/></svg>`; };
 
 export function installTrust({ PAGES, VIEWS, api, post, esc, ago, toast }) {
   const at = PAGES.findIndex((p) => p[0] === 'moderation');

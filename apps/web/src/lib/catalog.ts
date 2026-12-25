@@ -2,9 +2,9 @@ import { useQuery } from '@tanstack/react-query';
 import { useSession } from './session';
 
 /** Every product the API knows (search with no filters). */
-export function useCatalog() {
+export function useCatalog(opts?: { enabled?: boolean }) {
   const { client } = useSession();
-  return useQuery({ queryKey: ['catalog'], queryFn: () => client.search({}), staleTime: 60_000 });
+  return useQuery({ queryKey: ['catalog'], queryFn: () => client.search({}), staleTime: 60_000, enabled: opts?.enabled ?? true });
 }
 
 export function useProductBundle(id: string) {

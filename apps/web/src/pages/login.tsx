@@ -145,9 +145,11 @@ export function LoginPage() {
         await register(name, email, password);
         done();
       } else if (mode === 'forgot') {
-        const res = await raw<{ ok: boolean; demoCode: string | null; message?: string }>('/api/auth/forgot', 'POST', { email });
-        setResetEmail(email);
-        setMode('reset');
+        const res = await raw<{ ok: boolean; demoCode: string | null; canReset?: boolean; message?: string }>('/api/auth/forgot', 'POST', { email });
+        if (res.demoCode || res.canReset) {
+          setResetEmail(email);
+          setMode('reset');
+        }
         setInfo(
           res.message
             ? res.message

@@ -22,7 +22,7 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
   const tr = useTr();
   const { locale, setLocale, toggleTheme } = usePrefs();
   const navigate = useNavigate();
-  const catalog = useCatalog();
+  const catalog = useCatalog({ enabled: open });
   const [activity] = useActivity();
   const [q, setQ] = useState('');
   const [active, setActive] = useState(0);

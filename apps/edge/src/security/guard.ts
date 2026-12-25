@@ -44,7 +44,7 @@ export function securityHeaders(path: string): Record<string, string> {
   // The one HTML page the API serves (restriction/appeal page): its own inline
   // style + submit script must run, or the appeal form silently does nothing.
   if (path === '/api/v6/access/expel') h['content-security-policy'] = "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; connect-src 'self' https://challenges.cloudflare.com; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"; // + Turnstile on the appeal form
-  if (/^\/api\/(auth|v2\/admin|v2\/hub|v2\/owner|v2\/payments)/.test(path)) h['cache-control'] = 'no-store';
+  if (/^\/api\/(auth|v2\/(admin|hub|owner|payments|me|sync|chat\/dms|e2e)|v5\/me|v6\/(follows|referral\/mine)|watchlist|alerts)/.test(path)) h['cache-control'] = 'private, no-store';
   return h;
 }
 
@@ -106,8 +106,8 @@ export async function guard(env: Env, req: Request, url: URL, ch: Record<string,
     secEvent('rate_limited', ip, { path, detail: 'auth' });
     return reject(429, 'rate_limited', 'محاولات كتير — استنى دقيقة', ch, { 'retry-after': '60' });
   }
-  const writer = (req.headers.get('authorization') ?? '').slice(-24) || bucket || 'anon';
-  if (!(await allow(env, 'RL_WRITE', writer))) {
+  // Always enforce RL_WRITE on the IP bucket so rotating a fake Authorization header cannot bypass the limiter.
+  if (!(await allow(env, 'RL_WRITE', bucket || 'anon'))) {
     secEvent('rate_limited', ip, { path, detail: 'write' });
     return reject(429, 'rate_limited', 'براحة شوية — طلبات كتير ورا بعض', ch, { 'retry-after': '60' });
   }

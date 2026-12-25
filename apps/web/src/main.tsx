@@ -78,16 +78,27 @@ const routerModule = import('./router');
 let afterBoot: string | null = null;
 
 if (import.meta.env.VITE_DEMO_MODE === 'static') {
-  const { installDemoApi } = await import('./lib/demo-api');
+  // Parallelize independent boot imports so initial paint is not serialized.
+  const [{ installDemoApi }, { installEdgeBridge }, { syncServerTier }, hasOauthPending] = await Promise.all([
+    import('./lib/demo-api'),
+    import('./lib/edge'),
+    import('./lib/tiers'),
+    Promise.resolve((() => {
+      try { return Boolean(sessionStorage.getItem('safqa.google.oauth.pending')); } catch { return false; }
+    })()),
+  ]);
   await installDemoApi(`${import.meta.env.BASE_URL}demo/snapshot.json`);
   // Real backend (Cloudflare) for accounts, sync, chat, payments; demo stays as the offline fallback.
-  (await import('./lib/edge')).installEdgeBridge();
+  installEdgeBridge();
   // The member's tier (limits, perks, flair) comes from the server; cached for offline.
-  void (await import('./lib/tiers')).syncServerTier();
-  const google = await completeGoogleRedirectLogin();
-  if (google?.ok) afterBoot = '/dashboard';
-  else if (google && !google.ok) afterBoot = '/login';
-  else if (window.location.pathname === '/auth/callback') afterBoot = '/login';
+  void syncServerTier();
+  if (hasOauthPending) {
+    const google = await completeGoogleRedirectLogin();
+    if (google?.ok) afterBoot = '/dashboard';
+    else if (google && !google.ok) afterBoot = '/login';
+  } else if (window.location.pathname === '/auth/callback') {
+    afterBoot = '/login';
+  }
 }
 // v5: remote config + telemetry (Safqa Hub), a voice for every tap, premium motion.
 installRemote();
@@ -140,7 +151,13 @@ if (isNativeApp) {
 }
 
 if (import.meta.env.PROD && 'serviceWorker' in navigator && !isNativeApp) {
-  void navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' }).then((r) => r.update()).catch(() => undefined);
+  // Defer service worker registration until after load + idle so it never competes with LCP.
+  const registerSw = () => {
+    void navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' }).then((r) => r.update()).catch(() => undefined);
+  };
+  const scheduleSw = () => setTimeout(registerSw, 5000);
+  if (document.readyState === 'complete') scheduleSw();
+  else window.addEventListener('load', scheduleSw, { once: true });
   // Stale-tab guard: a tablet tab left open keeps running yesterday's bundle. When the tab comes back
   // (or every 10 min) compare our entry bundle with the live one and reload once if a new build shipped.
   const mine = [...document.scripts].map((s) => s.src).find((s) => /\/assets\/index-[^/]+\.js$/.test(s));
@@ -154,5 +171,5 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator && !isNativeApp) {
   };
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') void check(); });
   setInterval(() => void check(), 600_000);
-  setTimeout(() => void check(), 4000);
+  setTimeout(() => void check(), 60_000);
 }

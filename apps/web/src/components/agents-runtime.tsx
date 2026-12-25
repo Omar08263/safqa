@@ -32,7 +32,7 @@ export const FEED_KEY = 'safqa.notify.feed.v1';
 export function useDealSignals() {
   const catalog = useCatalog();
   const { client } = useSession();
-  const items = (catalog.data?.items ?? []) as ProductCard[];
+  const items = ((catalog.data?.items ?? []) as ProductCard[]).slice(0, 24);
   const histories = useQueries({ queries: items.map((p) => ({ queryKey: ['history', p.id], queryFn: () => client.history(p.id), staleTime: 10 * 60_000 })) });
   const ready = items.length > 0 && histories.every((h) => !h.isLoading);
   const map: Record<string, PriceHistory | undefined> = {};

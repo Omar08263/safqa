@@ -15,51 +15,13 @@
   X-Robots-Tag: noindex, nofollow
 /sw.js
   Cache-Control: no-cache
-/app.js
+/*.js
   Cache-Control: no-cache
-/unified-centers.js
+/*.css
   Cache-Control: no-cache
-/gate-center.js
-  Cache-Control: no-cache
-/hub-sync-client.js
-  Cache-Control: no-cache
-/unified-hub.css
-  Cache-Control: no-cache
-/governance.js
-  Cache-Control: no-cache
-/governance.css
-  Cache-Control: no-cache
-/org.js
-  Cache-Control: no-cache
-/org.css
-  Cache-Control: no-cache
-/nexus.js
-  Cache-Control: no-cache
-/nexus.css
-  Cache-Control: no-cache
-/styles.css
-  Cache-Control: no-cache
-/theme.js
-  Cache-Control: no-cache
-/appearance.css
-  Cache-Control: no-cache
-/fonts.css
-  Cache-Control: no-cache
-/tokens.css
+/designs/*.css
   Cache-Control: no-cache
 /index.html
-  Cache-Control: no-cache
-/cmd.js
-  Cache-Control: no-cache
-/cmd.css
-  Cache-Control: no-cache
-/fx.js
-  Cache-Control: no-cache
-/fx.css
-  Cache-Control: no-cache
-/whatsnew.js
-  Cache-Control: no-cache
-/whatsnew.css
   Cache-Control: no-cache
 /ai/*
   ! Content-Security-Policy

@@ -23,13 +23,29 @@ export const onRequestGet = async (ctx: { request: Request; env: Env; params: { 
   const url = new URL(ctx.request.url);
   const page = await ctx.env.ASSETS.fetch(new Request(new URL('/', url).toString(), { headers: ctx.request.headers }));
   const id = String(ctx.params.id || '');
-  if (!/^p[0-9a-f]{20}$/.test(id) || !page.headers.get('content-type')?.includes('text/html')) return page;
+  if (!/^p[0-9a-f]{20}$/.test(id)) {
+    if (!page.headers.get('content-type')?.includes('text/html')) return page;
+    const out404 = new HTMLRewriter()
+      .on('head', { element(e) { e.append('<meta name="robots" content="noindex" />', { html: true }); } })
+      .transform(page);
+    const h = new Headers(out404.headers);
+    h.set('cache-control', 'no-store');
+    return new Response(out404.body, { status: 404, headers: h });
+  }
+  if (!page.headers.get('content-type')?.includes('text/html')) return page;
   let card: Card | null = null;
   try {
     const [on, r] = await Promise.all([seoOn(), fetch(`${API}/api/v6/card/${id}`, { cf: { cacheTtl: 300, cacheEverything: true } } as RequestInit)]);
     if (on && r.ok) card = (await r.json()) as Card;
   } catch { /* fall back to the plain shell */ }
-  if (!card?.found) return page;
+  if (!card?.found) {
+    const out404 = new HTMLRewriter()
+      .on('head', { element(e) { e.append('<meta name="robots" content="noindex" />', { html: true }); } })
+      .transform(page);
+    const h = new Headers(out404.headers);
+    h.set('cache-control', 'public, max-age=60');
+    return new Response(out404.body, { status: 404, headers: h });
+  }
   const canonical = `${SITE}/p/${id}`;
   const title = `${card.title} بـ ${egp(card.price)} — صفقة`;
   const stores = [...new Set(card.offers.map((o) => o.storeAr))];
@@ -46,9 +62,8 @@ export const onRequestGet = async (ctx: { request: Request; env: Env; params: { 
   const set = (sel: string, v: string) => ({ sel, h: { element(e: Element) { e.setAttribute('content', v); } } });
   let rw = new HTMLRewriter()
     .on('title', { element(e) { e.setInnerContent(title); } })
-    .on('link[rel="canonical"]', { element(e) { e.setAttribute('href', canonical); } })
-    .on('head', { element(e) { e.append(`<meta property="product:price:amount" content="${card!.price}"><meta property="product:price:currency" content="EGP"><meta name="twitter:title" content="${esc(title)}"><meta name="twitter:description" content="${esc(desc)}"><script type="application/ld+json">${JSON.stringify(ld).replace(/</g, '\\u003c')}</script>`, { html: true }); } });
-  for (const x of [set('meta[name="description"]', desc), set('meta[property="og:type"]', 'product'), set('meta[property="og:title"]', title), set('meta[property="og:description"]', desc), set('meta[property="og:url"]', canonical), ...(card.image ? [set('meta[property="og:image"]', card.image), set('meta[name="twitter:image"]', card.image)] : [])]) rw = rw.on(x.sel, x.h);
+    .on('head', { element(e) { e.append(`<link rel="canonical" href="${esc(canonical)}" /><meta property="product:price:amount" content="${card!.price}" /><meta property="product:price:currency" content="EGP" /><script type="application/ld+json" data-safqa-ld="product">${JSON.stringify(ld).replace(/</g, '\\u003c')}</script>`, { html: true }); } });
+  for (const x of [set('meta[name="description"]', desc), set('meta[property="og:type"]', 'product'), set('meta[property="og:title"]', title), set('meta[property="og:description"]', desc), set('meta[property="og:url"]', canonical), set('meta[name="twitter:title"]', title), set('meta[name="twitter:description"]', desc), ...(card.image ? [set('meta[property="og:image"]', card.image), set('meta[name="twitter:image"]', card.image)] : [])]) rw = rw.on(x.sel, x.h);
   const out = rw.transform(page);
   const h = new Headers(out.headers);
   h.set('cache-control', 'public, max-age=300');

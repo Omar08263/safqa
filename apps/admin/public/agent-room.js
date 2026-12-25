@@ -8,7 +8,12 @@ export function installAgentRoom({ PAGES, VIEWS, api, post, esc, ago, toast }) {
   let freshInvites = [];
   let last = null;
 
-  const invTokenHtml = () => freshInvites.length ? `<section class="card ar-fresh"><div class="row"><b>🔑 رموز الدعوات الجديدة — تظهر مرة واحدة</b><span class="sp"></span><button class="btn s" type="button" data-clear-tokens>إخفاء الرموز</button></div><p class="small muted">أرسل كل رمز للوكيل المقصود فقط. لا يصبح عضوًا حتى يرسل قبولًا صريحًا إلى واجهة الاستجابة.</p><div class="ar-token-list">${freshInvites.map((x, i) => `<article class="ar-token"><div class="row"><b>${esc(x.invite.display_name)}</b><span class="pill ${x.invite.role === 'coordinator' ? 'info' : 'mut'}">${x.invite.role === 'coordinator' ? 'قائد Cue' : 'وكيل'}</span><span class="sp"></span><button class="btn s p" type="button" data-copy-invite="${i}">نسخ الرمز</button></div><input class="input mono ar-token-value" dir="ltr" readonly aria-label="رمز دعوة ${esc(x.invite.display_name)}" value="${esc(x.token)}"><small class="muted">${esc(x.invite.display_name)} · صالح حتى ${ago(x.invite.expires_at)}</small></article>`).join('')}</div><div class="small muted ar-endpoint">واجهة الاستجابة: <code dir="ltr">${esc(API_ORIGIN + INVITE_PATH)}</code><br>يرسل الوكيل <code dir="ltr">{ "inviteToken": "…", "decision": "inspect" }</code> لعرض التفاصيل، ثم <code dir="ltr">accept</code> أو <code dir="ltr">decline</code>. رمز العضوية لا يصدر إلا بعد القبول.</div></section>` : '';
+  const fmtFuture = (iso) => {
+    if (!iso) return '—';
+    try { return new Date(iso).toLocaleString('ar-EG', { timeZone: 'Africa/Cairo', dateStyle: 'medium', timeStyle: 'short' }); }
+    catch { return '—'; }
+  };
+  const invTokenHtml = () => freshInvites.length ? `<section class="card ar-fresh"><div class="row"><b>🔑 رموز الدعوات الجديدة — تظهر مرة واحدة</b><span class="sp"></span><button class="btn s" type="button" data-clear-tokens>إخفاء الرموز</button></div><p class="small muted">أرسل كل رمز للوكيل المقصود فقط. لا يصبح عضوًا حتى يرسل قبولًا صريحًا إلى واجهة الاستجابة.</p><div class="ar-token-list">${freshInvites.map((x, i) => `<article class="ar-token"><div class="row"><b>${esc(x.invite.display_name)}</b><span class="pill ${x.invite.role === 'coordinator' ? 'info' : 'mut'}">${x.invite.role === 'coordinator' ? 'قائد Cue' : 'وكيل'}</span><span class="sp"></span><button class="btn s p" type="button" data-copy-invite="${i}">نسخ الرمز</button></div><input class="input mono ar-token-value" dir="ltr" readonly aria-label="رمز دعوة ${esc(x.invite.display_name)}" value="${esc(x.token)}"><small class="muted">${esc(x.invite.display_name)} · صالح حتى ${fmtFuture(x.invite.expires_at)}</small></article>`).join('')}</div><div class="small muted ar-endpoint">واجهة الاستجابة: <code dir="ltr">${esc(API_ORIGIN + INVITE_PATH)}</code><br>يرسل الوكيل <code dir="ltr">{ "inviteToken": "…", "decision": "inspect" }</code> لعرض التفاصيل، ثم <code dir="ltr">accept</code> أو <code dir="ltr">decline</code>. رمز العضوية لا يصدر إلا بعد القبول.</div></section>` : '';
 
   function render(v, d) {
     last = d;
@@ -43,8 +48,8 @@ export function installAgentRoom({ PAGES, VIEWS, api, post, esc, ago, toast }) {
     bind(v, d);
   }
 
-  function refresh() { VIEWS.agentlab(document.querySelector('#view')); }
   function bind(v, d) {
+    const refresh = () => VIEWS.agentlab(v);
     const aiForm = v.querySelector('[data-ai-settings]');
     if (aiForm) {
       const save = aiForm.querySelector('button[type="submit"]');
@@ -130,7 +135,7 @@ export function installAgentRoom({ PAGES, VIEWS, api, post, esc, ago, toast }) {
       const outputTokens = teamSize * 500 + 750;
       if (!confirm(`سيخطط Cue ثم يعمل ${teamSize - 1} مختصين، على دفعات لا تتجاوز ${Math.min(teamSize - 1, Number(d.ai?.concurrency) || 2)} بالتوازي، ثم يجمع النتائج. الحد الأقصى لهذه الجولة ${calls} نداءات و${outputTokens} token للمخرجات؛ السعر المتوقع $0 لأن Numes :free فقط مع max_price=0. لا يوجد تحويل إلى موديل مدفوع. متابعة؟`)) return;
       const out = v.querySelector('[data-team-output]'); out.textContent = 'جارٍ التشغيل… لا تغلق الصفحة.'; teamForm.querySelector('button[type="submit"]').disabled = true;
-      try { const r = await post('/api/v2/hub/agent-room/ai/team-run', { text, teamSize }); const resultHtml = `<b>${r.ok ? '✅ اكتمل تنسيق Cue' : '⚠️ نتائج جزئية'}</b><p>${esc(r.answer)}</p><small class="muted">${esc(r.team.map((x) => x.name).join(' · '))} · ${r.callsUsed} نداءات · سقف مخرجات ${r.maxOutputTokens} tokens · التوازي ${r.specialistConcurrency} · ${r.usedToday}/${r.dailyLimit} اليوم</small>`; await refresh(); const currentOutput = document.querySelector('#view [data-team-output]'); if (currentOutput) currentOutput.innerHTML = resultHtml; }
+      try { const r = await post('/api/v2/hub/agent-room/ai/team-run', { text, teamSize }); const resultHtml = `<b>${r.ok ? '✅ اكتمل تنسيق Cue' : '⚠️ نتائج جزئية'}</b><p>${esc(r.answer)}</p><small class="muted">${esc(r.team.map((x) => x.name).join(' · '))} · ${r.callsUsed} نداءات · سقف مخرجات ${r.maxOutputTokens} tokens · التوازي ${r.specialistConcurrency} · ${r.usedToday}/${r.dailyLimit} اليوم</small>`; await refresh(); const currentOutput = v.querySelector('[data-team-output]'); if (currentOutput) currentOutput.innerHTML = resultHtml; }
       catch (x) { out.textContent = `تعذر التشغيل: ${x.message}`; teamForm.querySelector('button[type="submit"]').disabled = false; }
     };
     v.querySelectorAll('[data-feature]').forEach((input) => input.onchange = async () => { input.disabled = true; await act(() => post('/api/v2/hub/agent-room/features', { id: input.dataset.feature, enabled: input.checked }), 'تحدّث إعداد الميزة.'); });

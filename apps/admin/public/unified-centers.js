@@ -27,7 +27,7 @@ export const LEGACY_REDIRECTS = {
   gate3: ['gate-center', 'controls'],
   named: ['gate-center', 'invites'],
   'access-codes': ['gate-center', 'invites'],
-  codes: ['gate-center', 'invites'],
+  codes: ['commerce-center', 'codes'],
   quick: ['overview', ''],
 
   // Overview / Dashboard
@@ -57,7 +57,7 @@ export const LEGACY_REDIRECTS = {
   aiorg: ['ai-hub', 'aiorg'],
   brain: ['ai-hub', 'brain'],
   opsteam: ['ai-hub', 'opsteam'],
-  agents: ['ai-hub', 'autopilot'],
+  agents: ['ai-hub', 'agents'],
   nexus: ['ai-hub', 'nexus'],
   offai: ['ai-hub', 'offai'],
 
@@ -123,22 +123,24 @@ export function installUnifiedCenters({ VIEWS, api, post, esc, fmt, toast }) {
   // 1. 🏠 الرئيسية (Command Overview + Live Sync Health Bar + Urgent Actions)
   VIEWS.overview = async (v) => {
     const load = async () => {
+      let gateLoaded = false;
       const [stats, sync, gate, sentinel, budget] = await Promise.all([
         safe(api('/api/v2/admin/stats'), {}),
         safe(fetchLiveSync(api, true), { syncVersion: 1, configHash: '—', updatedAt: null, controls: {}, gate: { enabled: true, fastPassLockedOff: true } }),
-        safe(api('/api/v2/admin/gate'), { cfg: { enabled: true }, stats: { today: {} } }),
-        safe(api('/api/v2/admin/security/sentinel'), { pendingBans: [], activeRules: 30 }),
-        safe(api('/api/v2/admin/budget'), { level: 'ok', pct: {} }),
+        safe(api('/api/v2/admin/gate').then((r) => { gateLoaded = true; return r; }), { cfg: { enabled: true }, stats: { today: {} } }),
+        safe(api('/api/v2/admin/security/sentinel'), { pendingPermBans: [], stats: { pendingBansCount: 0 } }),
+        safe(api('/api/v2/admin/budget'), { state: { level: 'ok', pct: {} } }),
       ]);
-      return { stats, sync, gate, sentinel, budget };
+      return { stats, sync, gate, gateLoaded, sentinel, budget };
     };
 
     const draw = async () => {
       v.innerHTML = '<div class="empty"><span class="spin"></span></div>';
-      const { stats, sync, gate, sentinel, budget } = await load();
+      const { stats, sync, gate, gateLoaded, sentinel, budget } = await load();
       const ctrl = sync.controls || {};
       const gateOn = Boolean(gate.cfg?.enabled ?? sync.gate?.enabled ?? true);
-      const pendingBans = (sentinel.pendingBans || sentinel.pending || []).length;
+      const pendingBans = sentinel.stats?.pendingBansCount ?? (sentinel.pendingPermBans || sentinel.pendingBans || sentinel.pending || []).filter((x) => !x.status || x.status === 'pending').length;
+      const budgetLevel = budget.state?.level || budget.level || 'ok';
       const pendingPay = stats.paymentsPending || 0;
       const pendingAppeals = stats.appealsPending || 0;
 
@@ -192,7 +194,7 @@ export function installUnifiedCenters({ VIEWS, api, post, esc, fmt, toast }) {
               <button type="button" class="btn s" data-href="#/governance-center">⚖️ الحوكمة وSentinel (${pendingBans} حظر دائم · ${pendingAppeals} تظلم)</button>
               <button type="button" class="btn s" data-href="#/commerce-center">🏷️ الصفقات والمدفوعات (${pendingPay} إيصال)</button>
               <button type="button" class="btn s" data-href="#/ai-hub">🤖 مركز الوكلاء والذكاء الاصطناعي</button>
-              <button type="button" class="btn s" data-href="#/site-sync-center">⚙️ إعدادات الموقع والمزامنة الحية (D1: ${esc(budget.level || 'ok')})</button>
+              <button type="button" class="btn s" data-href="#/site-sync-center">⚙️ إعدادات الموقع والمزامنة الحية (D1: ${esc(budgetLevel)})</button>
             </div>
           </div>
         </div>
@@ -228,6 +230,11 @@ export function installUnifiedCenters({ VIEWS, api, post, esc, fmt, toast }) {
       });
 
       v.querySelector('#ovGateSw')?.addEventListener('click', async () => {
+        if (!gateLoaded) {
+          play('no');
+          toast('⚠️ تعذر تحميل حالة البوابة — أعد المحاولة قبل التبديل');
+          return;
+        }
         const next = !gateOn;
         if (!next && !confirm('إيقاف البوابة سيفتح الموقع للجميع. متأكد؟')) return;
         try {
@@ -292,6 +299,7 @@ export function installUnifiedCenters({ VIEWS, api, post, esc, fmt, toast }) {
       { id: 'agentroom', label: '💬 رِواق الوكلاء' },
       { id: 'agentlab', label: '🧭 غرفة الوكلاء' },
       { id: 'aiorg', label: '🤖 إعدادات الوكلاء' },
+      { id: 'agents', label: '🧑‍💼 وكلاء المجتمع' },
       { id: 'brain', label: '🧬 العقل الرئيسي' },
       { id: 'opsteam', label: '🛠️ فريق التشغيل' },
       { id: 'nexus', label: '⚡ Nexus OS' },
@@ -308,6 +316,7 @@ export function installUnifiedCenters({ VIEWS, api, post, esc, fmt, toast }) {
     [
       { id: 'catalog', label: '🏷️ الكتالوج والصفقات' },
       { id: 'payments', label: '💳 المدفوعات والإيصالات' },
+      { id: 'codes', label: '🎟️ أكواد الخصم والباقات' },
     ],
     VIEWS,
     esc,

@@ -32,7 +32,9 @@ const bust = (env: Env, key: string) => Promise.all([env.KV.delete(`f30:${key}`)
 const LB_STALE = (period: string) => `f30:lb-stale:${period === 'all' ? 'all' : 'week'}`;
 /** Last computed leaderboard (KV only, no D1) for when the strict budget throttles the background tier. */
 export async function leaderboardStale(env: Env, period: string | null): Promise<string | null> {
-  return env.KV.get(LB_STALE(period === 'all' ? 'all' : 'week')).catch(() => null);
+  if (period === 'v2') return env.KV.get('f30:lb:v2').catch(() => null);
+  const p = period === 'all' ? 'all' : 'week';
+  return (await env.KV.get(`f30:lb:${p}`).catch(() => null)) ?? (await env.KV.get(LB_STALE(p)).catch(() => null));
 }
 
 const KINDS = new Set(['user', 'store', 'brand']);
@@ -67,7 +69,12 @@ function b64ToBytes(b64: string): Uint8Array { const bin = atob(b64); const u = 
 // Image hosts the share-card proxy may fetch (store CDNs we already link to). Anything else → 400.
 const IMG_HOSTS = [/\.shopify\.com$/, /\.jumia\.is$/, /\.jumia\.com\.eg$/, /(^|\.)btech\.com$/, /(^|\.)2b\.com\.eg$/, /(^|\.)rayashop\.com$/, /(^|\.)elarabygroup\.com$/, /(^|\.)sigma-computer\.com$/, /(^|\.)noon\.com$/, /(^|\.)nooncdn\.com$/, /(^|\.)media-amazon\.com$/, /(^|\.)ssl-images-amazon\.com$/, /(^|\.)elbadrgroupeg\.store$/, /(^|\.)tradelinestores\.com$/, /(^|\.)compumarts\.com$/, /(^|\.)kimostore\.net$/];
 export function imgAllowed(u: string): boolean {
-  try { const x = new URL(u); if (x.protocol !== 'https:') return false; const h = x.hostname.toLowerCase(); return IMG_HOSTS.some((r) => r.test(h)) || Object.values(STORE_NAMES).some(([, , d]) => h === d || h.endsWith(`.${d}`)); } catch { return false; }
+  try {
+    const x = new URL(u);
+    if (x.protocol !== 'https:' || x.username || x.password || (x.port && x.port !== '443')) return false;
+    const h = x.hostname.toLowerCase();
+    return IMG_HOSTS.some((r) => r.test(h)) || Object.values(STORE_NAMES).some(([, , d]) => Boolean(d) && (h === d || h.endsWith(`.${d}`)));
+  } catch { return false; }
 }
 
 export const REF_XP = { inviter: 50, invitee: 20, monthlyCap: 10 } as const;
@@ -208,9 +215,9 @@ export function registerFeatures30(on: On, d: Deps) {
       }
       return { period, items, from: weekStart(), at: nowIso() };
     });
-    // Keep a 3-day stale copy (one KV write per fresh compute, at most hourly) so the page still shows the last real
-    // ranking, with its own «at», when the strict D1 budget stops background reads (see leaderboardStale).
-    if (fresh) await c.env.KV.put(LB_STALE(period), JSON.stringify(out), { expirationTtl: 3 * 86400 }).catch(() => undefined);
+    // Keep a 30-day stale copy (also backfill on KV hit if missing) so the page still shows real ranking during budget stops.
+    if (fresh) await c.env.KV.put(LB_STALE(period), JSON.stringify(out), { expirationTtl: 30 * 86400 }).catch(() => undefined);
+    else if (!(await c.env.KV.get(LB_STALE(period)).catch(() => null))) await c.env.KV.put(LB_STALE(period), JSON.stringify(out), { expirationTtl: 30 * 86400 }).catch(() => undefined);
     return out;
   });
 
@@ -275,14 +282,29 @@ export function registerFeatures30(on: On, d: Deps) {
 
   // ---------- #9 share-card image proxy (CORS-clean bytes so the browser canvas can export a PNG) ----------
   on('GET', '/api/v6/img', async (c) => {
-    const u = c.url.searchParams.get('u') ?? '';
-    if (!imgAllowed(u)) fail(400, 'invalid', 'host not allowed');
-    const key = new Request(`https://cache.safqa.internal/img/${encodeURIComponent(u)}`);
+    let cur = c.url.searchParams.get('u') ?? '';
+    if (!imgAllowed(cur)) fail(400, 'invalid', 'host not allowed');
+    const key = new Request(`https://cache.safqa.internal/img/${encodeURIComponent(cur)}`);
     const hit = await caches.default.match(key); if (hit) return hit;
-    const r = await fetch(u, { headers: { 'user-agent': 'SafqaBot/1.0 (+https://safqaeg.pages.dev/about; share-card image)', accept: 'image/*' }, cf: { cacheTtl: 86400 } } as RequestInit);
-    const type = r.headers.get('content-type') ?? '';
-    if (!r.ok || !/^image\/(jpeg|png|webp|gif|avif)/.test(type)) fail(502, 'bad_image', 'image unavailable');
-    const bytes = await r.arrayBuffer(); if (bytes.byteLength > 4_000_000) fail(413, 'too_big', 'too big');
+    let r: Response | null = null;
+    for (let hops = 0; hops < 4; hops++) {
+      r = await fetch(cur, { redirect: 'manual', headers: { 'user-agent': 'SafqaBot/1.0 (+https://safqaeg.pages.dev/about; share-card image)', accept: 'image/*' }, cf: { cacheTtl: 86400 } } as RequestInit);
+      if (r.status >= 300 && r.status < 400) {
+        const loc = r.headers.get('location');
+        if (!loc) fail(502, 'bad_image', 'image unavailable');
+        const next = new URL(loc!, cur).toString();
+        if (!imgAllowed(next)) fail(400, 'invalid', 'redirect host not allowed');
+        cur = next;
+        continue;
+      }
+      break;
+    }
+    if (!r) fail(502, 'bad_image', 'image unavailable');
+    const type = r!.headers.get('content-type') ?? '';
+    if (!r!.ok || !/^image\/(jpeg|png|webp|gif|avif)/.test(type)) fail(502, 'bad_image', 'image unavailable');
+    const cl = Number(r!.headers.get('content-length') ?? 0);
+    if (cl > 4_000_000) fail(413, 'too_big', 'too big');
+    const bytes = await r!.arrayBuffer(); if (bytes.byteLength > 4_000_000) fail(413, 'too_big', 'too big');
     const res = new Response(bytes, { headers: { 'content-type': type, 'cache-control': 'public, max-age=86400', 'access-control-allow-origin': '*', 'cross-origin-resource-policy': 'cross-origin' } });
     c.exec.waitUntil(caches.default.put(key, res.clone()));
     return res;

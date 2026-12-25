@@ -266,9 +266,10 @@ export function Gate({ children }: { children: ReactNode }) {
   const chkDone = (result: string) => { try { const ms = Math.round(performance.now() - chkT0.current); (window as unknown as { __safqaGateCheck?: unknown }).__safqaGateCheck = { ms, result }; console.info(`[gate] visit check ${result} in ${ms} ms`); } catch { /* noop */ } };
 
   useEffect(() => {
+    if (skip) return;
     armLaunchAudio();
     void runStartupIntegrityCheck();
-  }, []);
+  }, [skip]);
   useEffect(() => {
     if (skip) return;
     let live = true;
@@ -489,23 +490,23 @@ export function Gate({ children }: { children: ReactNode }) {
       </>
     );
   }
-  if (step === 'check') return <div className="gt" aria-busy="true"><div className="gt-glow" style={{ top: '50%' }} /><div className="sf-brand"><img src="/brand/safqa-mark-512.webp" alt="" width={104} height={104} /><p className="n">صفقة</p><p className="t">ذكاء الأسعار في مصر</p><p className="s" role="status">{CHK_LINE[chk.s]}</p>{chk.s === 'error' && <button type="button" className="gt-btn gold" style={{ marginTop: 12 }} onClick={() => location.reload()}>جرّب تاني</button>}</div></div>;
-  const logo = <img className="gt-logo" src="/brand/safqa-mark-512.webp" alt="صفقة" width={104} height={104} />;
+  if (step === 'check') return <div className="gt" aria-busy="true"><div className="gt-glow" style={{ top: '50%' }} /><div className="sf-brand"><img src="/brand/safqa-mark-small-128.webp" alt="" width={104} height={104} /><p className="n">صفقة</p><p className="t">ذكاء الأسعار في مصر</p><p className="s" role="status">{CHK_LINE[chk.s]}</p>{chk.s === 'error' && <button type="button" className="gt-btn gold" style={{ marginTop: 12 }} onClick={() => location.reload()}>جرّب تاني</button>}</div></div>;
+  const logo = <img className="gt-logo" src="/brand/safqa-mark-small-128.webp" alt="صفقة" width={104} height={104} />;
   if (step === 'expired') {
     return (
       <Shell cls="gt-wel" overlay={demonOverlay}><div className="gt-card">
-        <img className="gt-logo big" src="/brand/safqa-mark-512.webp" alt="" />
+        <img className="gt-logo big" src="/brand/safqa-mark-small-128.webp" alt="" width={104} height={104} />
         <span className="gt-badge">انتهت الدعوة ✦</span>
         <h1>انتهت مدة الدعوة</h1>
         <p>خلص وقت دعوتك المؤقتة — الموقع اتقفل تاني لحد ما تدخل بدعوة جديدة.</p>
-        <button className="gt-btn gold" onClick={() => { setTab(path ?? 'code'); setStep('locked'); }}>🔑 ارجع للبوابة</button>
+        <button type="button" className="gt-btn gold" onClick={() => { setTab(path ?? 'code'); setStep('locked'); }}>🔑 ارجع للبوابة</button>
       </div></Shell>
     );
   }
   if (step === 'welcome') {
     return (
       <Shell cls="gt-wel" overlay={demonOverlay}><div className="gt-card">
-        <img className="gt-logo big" src="/brand/safqa-mark-512.webp" alt="" />
+        <img className="gt-logo big" src="/brand/safqa-mark-small-128.webp" alt="" width={104} height={104} />
         <span className="gt-badge">أهلاً بيك ✦</span>
         <h1>اتفتحت لك البوابة</h1>
         <p>دخلت نادي صفقة. أحسن عروض الإلكترونيات في مصر مستنياك.</p>
