@@ -60,7 +60,7 @@ export function registerSystems(on: On, d: { needAdmin: (c: any) => Promise<stri
     const n = Number.parseInt(str(c.p[0], 4), 10);
     const range = sitemapRange(n);
     if (!range) fail(404, 'not_found', 'no such shard');
-    const rows = (await c.env.DB.prepare('SELECT p.id AS id, p.updated_at AS at FROM products p WHERE p.id >= ? AND p.id < ? AND EXISTS (SELECT 1 FROM offers o WHERE o.product_id = p.id AND o.in_stock = 1 AND o.price > 0) ORDER BY p.id LIMIT 49000').bind(range[0], range[1]).all<{ id: string; at: string | null }>()).results;
+    const rows = (await c.env.DB.prepare('SELECT id, updated_at AS at FROM catalog WHERE id >= ? AND id < ? AND in_stock = 1 AND price > 0 ORDER BY id LIMIT 49000').bind(range[0], range[1]).all<{ id: string; at: string | null }>()).results;
     return { shard: n, count: rows.length, ids: rows.filter((r) => /^p[0-9a-f]{20}$/.test(r.id)).map((r) => [r.id, r.at ? String(r.at).slice(0, 10) : null]) };
   }));
   // 🪧 Read-only share card for link previews / rich results (never triggers a recrawl or a write).

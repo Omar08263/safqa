@@ -1,14 +1,14 @@
 // Safqa Hub — Unified Zero-Duplication Centers & Legacy Route Redirects.
 // Consolidates 38+ scattered tabs into 6 clean, unmistakable, live-synced centers.
 import { play } from './asmr.js';
-import { renderGateCenter } from './gate-center.js';
+import { renderGateCenter } from './gate-center.js?v=2';
 import {
   cairoTime,
   fetchLiveSync,
   forceLiveSyncPing,
   runLiveSyncCheck,
   saveLiveControls,
-} from './hub-sync-client.js';
+} from './hub-sync-client.js?v=1';
 
 export const UNIFIED_PAGES = [
   ['overview', '🏠', 'الرئيسية'],

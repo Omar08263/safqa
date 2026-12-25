@@ -64,9 +64,10 @@ export function tierOf(method: string, path: string): Tier {
   if (/^\/api\/(auth|gate)\//.test(path) || path === '/api/health' || path === '/api/v5/health') return 'essential';
   if (/^\/api\/v2\/(admin|hub|owner)(\/|$)/.test(path) || /^\/api\/v6\/(hub|access|shield|invite-card)(\/|$)/.test(path)) return 'essential';
   if (/^\/api\/v5\/(hunter\/)?live-deals(\/|$)/.test(path)) return 'essential'; // Durable Object, no D1 rows
+  if (path === '/api/v2/csp-report') return 'essential'; // in-memory secEvent only, no D1 rows
   if (/^\/api\/v2\/me$|^\/api\/v5\/me(\/|$)/.test(path) && method !== 'GET') return 'essential';
   if (/^\/api\/v5\/hunter\//.test(path)) return 'background';
-  if (/^\/api\/v2\/(telemetry|rum|csp-report|sec\/beacon|leaderboard)(\/|$)/.test(path) || /^\/api\/v6\/(leaderboard|room-signal)(\/|$)/.test(path) || path === '/api/v5/observe') return 'background';
+  if (/^\/api\/v2\/(telemetry|rum|sec\/beacon|leaderboard)(\/|$)/.test(path) || /^\/api\/v6\/(leaderboard|room-signal)(\/|$)/.test(path) || path === '/api/v5/observe') return 'background';
   return 'normal';
 }
 

@@ -37,13 +37,18 @@ export const PRESETS_MIN: Record<string, number> = { '2m': 2, '15m': 15, '1h': 6
 export const DURATION_MIN = 2; // 2 minutes
 export const DURATION_MAX_MIN = 129600; // 90 days
 
-/** Parse a duration request: a preset key, or a custom {value, unit}. Returns minutes or null. */
-export function parseDurationMin(b: { preset?: string; customValue?: number; customUnit?: string }): number | null {
+/** Parse a duration request: a preset key, custom {value, unit}, or legacy {hours}. Returns minutes or null. */
+export function parseDurationMin(b: { preset?: string; customValue?: number; customUnit?: string; hours?: number }): number | null {
   if (typeof b.preset === 'string' && PRESETS_MIN[b.preset] != null) return PRESETS_MIN[b.preset]!;
-  const v = Number(b.customValue);
-  if (!Number.isFinite(v) || v <= 0) return null;
-  const unit = b.customUnit === 'hours' ? 60 : b.customUnit === 'days' ? 1440 : b.customUnit === 'weeks' ? 10080 : b.customUnit === 'months' ? 43200 : 1;
-  return Math.round(v * unit);
+  if (b.customValue != null) {
+    const v = Number(b.customValue);
+    if (!Number.isFinite(v) || v <= 0) return null;
+    const unit = b.customUnit === 'hours' ? 60 : b.customUnit === 'days' ? 1440 : b.customUnit === 'weeks' ? 10080 : b.customUnit === 'months' ? 43200 : 1;
+    return Math.round(v * unit);
+  }
+  const h = Number(b.hours);
+  if (Number.isFinite(h) && h > 0) return Math.round(h * 60);
+  return null;
 }
 export function clampDurationMin(min: number): number {
   return Math.min(DURATION_MAX_MIN, Math.max(DURATION_MIN, Math.round(min)));

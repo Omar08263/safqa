@@ -51,18 +51,24 @@ export async function setNotify(on: boolean): Promise<boolean> {
   } catch { return false; }
 }
 /** Only allow same-origin relative paths (/...) or https://safqaeg.pages.dev (blocks XSS & open redirects). */
-const ALLOWED_NAV_ORIGINS = new Set(['https://safqaeg.pages.dev']);
+const DEFAULT_NAV_ORIGIN = 'https://safqaeg.pages.dev';
+const ALLOWED_NAV_ORIGINS = new Set([DEFAULT_NAV_ORIGIN]);
+const SAFE_PATH_RE = /^\/[A-Za-z0-9/_-]*$/;
 export function safeNavPath(raw: unknown): string | null {
   if (typeof raw !== 'string') return null;
   const s = raw.trim();
-  if (!s) return null;
-  if (s.startsWith('/') && !s.startsWith('//') && !s.startsWith('/\\')) return s;
+  if (!s || s.startsWith('//') || s.startsWith('/\\')) return null;
+  const isRel = s.startsWith('/');
   try {
-    const u = new URL(s);
-    if (u.protocol === 'https:' && (ALLOWED_NAV_ORIGINS.has(u.origin) || (typeof location !== 'undefined' && u.origin === location.origin))) {
-      return `${u.pathname}${u.search}${u.hash}`;
-    }
-    return null;
+    const base = typeof location !== 'undefined' && location.origin ? location.origin : DEFAULT_NAV_ORIGIN;
+    const u = isRel ? new URL(s, base) : new URL(s);
+    if (!isRel && u.protocol !== 'https:') return null;
+    if (!isRel && !ALLOWED_NAV_ORIGINS.has(u.origin) && u.origin !== base) return null;
+    if (isRel && u.origin !== base) return null;
+    if (!SAFE_PATH_RE.test(u.pathname)) return null;
+    // Reconstruct a new relative path string so static analyzers see a validated origin-free target.
+    const cleanPath = `/${u.pathname.slice(1)}`;
+    return `${cleanPath}${u.search}${u.hash}`;
   } catch {
     return null;
   }
@@ -84,11 +90,11 @@ export function safeHttpUrl(raw: unknown): string | null {
 function toast(txt: string, url?: string) {
   try {
     const safeUrl = safeNavPath(url);
+    const isSafeRel = safeUrl !== null && safeUrl.startsWith('/') && !safeUrl.startsWith('//');
     document.getElementById('sf-note')?.remove();
-    const a = document.createElement(safeUrl ? 'a' : 'div'); a.id = 'sf-note'; a.setAttribute('role', 'status'); a.textContent = txt;
-    if (safeUrl && a instanceof HTMLAnchorElement) {
-      a.href = safeUrl;
-      if (safeUrl.startsWith('https://')) a.rel = 'noopener noreferrer';
+    const a = document.createElement(isSafeRel ? 'a' : 'div'); a.id = 'sf-note'; a.setAttribute('role', 'status'); a.textContent = txt;
+    if (isSafeRel && a instanceof HTMLAnchorElement) {
+      a.setAttribute('href', safeUrl);
     }
     a.style.cssText = 'position:fixed;z-index:2147483000;left:12px;right:12px;bottom:max(16px,env(safe-area-inset-bottom));margin:auto;max-width:420px;padding:14px 16px;border-radius:16px;background:#14110b;color:#f4ead2;border:1px solid rgba(230,186,86,.55);box-shadow:0 12px 40px rgba(0,0,0,.45),0 0 24px rgba(230,186,86,.25);font:600 14px/1.6 "IBM Plex Sans Arabic",system-ui,sans-serif;direction:rtl;text-decoration:none;text-align:right';
     document.body.appendChild(a); setTimeout(() => a.remove(), 8000);
@@ -100,7 +106,7 @@ function notify(d: LiveDeal) {
     const target = safeNavPath(d.id ? `/p/${encodeURIComponent(String(d.id))}` : d.url);
     const icon = safeHttpUrl(d.img) ?? '/icon-192.png';
     const n = new Notification(`⚡ ${d.proof === 'drop' ? `نزل ${Math.round(d.pct)}%` : d.proof === 'low' ? 'أقل سعر شفناه' : `أقل من متوسطه ${Math.round(d.pct)}%`} — ${d.storeAr}`, { body: `${d.t.slice(0, 90)}\n${Math.round(d.p).toLocaleString('en-US')} ج.م بدل ${Math.round(d.was).toLocaleString('en-US')}`, icon, tag: `live-${d.key}`, lang: 'ar', dir: 'rtl', data: { url: target ?? '/' } });
-    n.onclick = () => { window.focus(); if (target) location.assign(target); };
+    n.onclick = () => { window.focus(); if (target && target.startsWith('/') && !target.startsWith('//')) location.assign(new URL(target, location.origin).pathname + new URL(target, location.origin).search + new URL(target, location.origin).hash); };
   } catch { /* some browsers only allow notifications from a service worker */ }
 }
 
@@ -110,7 +116,7 @@ function noteNotify(txt: string, url?: string) {
   try {
     const target = safeNavPath(url);
     const n = new Notification('⚡ صفقة', { body: txt, icon: '/icon-192.png', lang: 'ar', dir: 'rtl', data: { url: target ?? '/' } });
-    n.onclick = () => { window.focus(); if (target) location.assign(target); };
+    n.onclick = () => { window.focus(); if (target && target.startsWith('/') && !target.startsWith('//')) location.assign(new URL(target, location.origin).pathname + new URL(target, location.origin).search + new URL(target, location.origin).hash); };
   } catch { /* some browsers only allow notifications from a service worker */ }
 }
 

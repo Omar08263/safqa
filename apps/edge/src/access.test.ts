@@ -22,6 +22,8 @@ describe('access codes: durations', () => {
     expect(parseDurationMin({ customValue: 2, customUnit: 'days' })).toBe(2880);
     expect(parseDurationMin({ customValue: 2, customUnit: 'weeks' })).toBe(20160);
     expect(parseDurationMin({ customValue: 1, customUnit: 'months' })).toBe(43200);
+    expect(parseDurationMin({ hours: 24 })).toBe(1440);
+    expect(parseDurationMin({ hours: 0 })).toBeNull();
     expect(parseDurationMin({ customValue: 0 })).toBeNull();
     expect(parseDurationMin({ customValue: -5, customUnit: 'hours' })).toBeNull();
     expect(parseDurationMin({})).toBeNull();

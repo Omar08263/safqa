@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { sitemapRange } from './api';
+import { describe, expect, it, vi } from 'vitest';
+import { registerSystems, sitemapRange } from './api';
 
 describe('sitemap shards', () => {
   it('cover every product id exactly once', () => {
@@ -15,5 +15,33 @@ describe('sitemap shards', () => {
     expect(sitemapRange(8)).toBeNull();
     expect(sitemapRange(-1)).toBeNull();
     expect(sitemapRange(Number.NaN)).toBeNull();
+  });
+  it('queries live catalog table and returns valid product ids', async () => {
+    const routes = new Map<string, (c: any) => unknown>();
+    registerSystems((m, p, h) => routes.set(`${m} ${p}`, h), {
+      needAdmin: async () => 'admin',
+      me: async () => 'user',
+    });
+    const handler = routes.get('GET /api/v6/sitemap/:n')!;
+    const prepare = vi.fn(() => ({
+      bind: vi.fn(() => ({
+        all: vi.fn(async () => ({
+          results: [
+            { id: 'p0123456789abcdef0123', at: '2026-12-20T04:52:21.512Z' },
+            { id: 'invalid-id', at: '2026-12-20T04:52:21.512Z' },
+          ],
+        })),
+      })),
+    }));
+    const res = (await handler({
+      req: new Request('https://api.test/api/v6/sitemap/0'),
+      env: { DB: { prepare } },
+      p: ['0'],
+    })) as { shard: number; count: number; ids: [string, string | null][] };
+    const sql = String(prepare.mock.calls[0]?.[0] ?? '');
+    expect(sql).toContain('FROM catalog');
+    expect(sql).not.toContain('offers');
+    expect(res.shard).toBe(0);
+    expect(res.ids).toEqual([['p0123456789abcdef0123', '2026-12-20']]);
   });
 });

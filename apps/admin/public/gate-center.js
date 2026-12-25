@@ -1,7 +1,7 @@
 // Safqa Hub — «🚪 البوابة والحارس»: THE single, unified, all-in-one Gate Control Center.
 // Replaces all 6 legacy duplicate gate sections (gate, gate3, named, access-codes, codes, quick).
 import { play } from './asmr.js';
-import { cairoTime, fetchLiveSync, saveLiveControls, setSyncState } from './hub-sync-client.js';
+import { cairoTime, fetchLiveSync, saveLiveControls, setSyncState } from './hub-sync-client.js?v=1';
 
 const HOURS_AR = { 1: 'ساعة', 6: '6 ساعات', 24: '24 ساعة (يوم)', 72: '3 أيام', 168: '7 أيام' };
 const LEVELS = [
@@ -42,28 +42,69 @@ export function renderGateCenter({ api, post, esc, toast }) {
     const num = (n) => `<bdi class="num">${Number(n ?? 0).toLocaleString('en-US')}</bdi>`;
     const when = (t) => {
       if (!t) return '—';
-      try { return new Date(t).toLocaleString('ar-EG', { timeZone: 'Africa/Cairo', dateStyle: 'short', timeStyle: 'short' }); }
-      catch { return '—'; }
+      try {
+        const ms = typeof t === 'number' && t < 1e12 ? t * 1000 : t;
+        return new Date(ms).toLocaleString('ar-EG', { timeZone: 'Africa/Cairo', dateStyle: 'short', timeStyle: 'short' });
+      } catch { return '—'; }
+    };
+    const copyText = (text) => {
+      const done = () => toast('📋 تم النسخ');
+      const fallback = () => {
+        try {
+          const ta = document.createElement('textarea');
+          ta.value = text;
+          ta.setAttribute('readonly', '');
+          ta.style.cssText = 'position:fixed;opacity:0;pointer-events:none';
+          document.body.appendChild(ta);
+          ta.select();
+          const ok = document.execCommand('copy');
+          ta.remove();
+          ok ? done() : toast('⚠️ تعذر النسخ تلقائياً');
+        } catch { toast('⚠️ تعذر النسخ تلقائياً'); }
+      };
+      if (navigator.clipboard?.writeText) {
+        navigator.clipboard.writeText(text).then(done).catch(fallback);
+      } else {
+        fallback();
+      }
     };
 
-    let G, G3, I, W, AC, AB, SYNC, SHIELD, PROMO;
+    let G, G3, I, W, AC, AB, SYNC, SHIELD, PROMO, NAMED;
     let freshLinks = [];
+    let loadErrors = [];
+    let gateLoaded = false;
+    let gate3Loaded = false;
 
     const load = async () => {
-      [G, G3, I, W, AC, AB, SYNC, SHIELD, PROMO] = await Promise.all([
-        safe(api('/api/v2/admin/gate'), { cfg: { enabled: true, provider: 'auto', deepseekCap: 500, dailyCap: 15, passScore: 7, needWins: 2, codeTtlHours: 24, persona: '' }, deepseek: {}, stats: { today: {}, days: [] }, codes: [] }),
-        safe(api('/api/v2/admin/gate3'), { cfg: { fastPass: false, level: 'normal', sessionHours: 24, memberQuota: 3, inviteUses: 5, inviteDays: 7, waitlist: true, tsMode: 'auto', sessEpoch: 0 }, envTsMode: 'monitor', days: [], ts: {}, tsAdvice: '' }),
-        safe(api('/api/v2/admin/invites'), { invites: [], topInviters: [] }),
-        safe(api('/api/v2/admin/waitlist'), { counts: [], emailReady: false }),
-        safe(api('/api/v2/admin/access-codes'), { codes: [] }),
-        safe(api('/api/v2/admin/abuse'), { items: [] }),
-        safe(fetchLiveSync(api, true), { syncVersion: 1, configHash: '—', updatedAt: null, controls: { guardGamesEnabled: true, priceChallengeTolerancePct: 18, fastPassLockedOff: true } }),
-        safe(api('/api/v2/admin/shield'), { banned: [], recent: [], cfg: {} }),
-        safe(api('/api/v2/admin/codes'), { items: [] }),
+      loadErrors = [];
+      gateLoaded = false;
+      gate3Loaded = false;
+      const safe = (p, fb, name) => p.catch(() => {
+        if (name) loadErrors.push(name);
+        return fb;
+      });
+      const gateP = api('/api/v2/admin/gate').then((r) => { gateLoaded = true; return r; });
+      const gate3P = api('/api/v2/admin/gate3').then((r) => { gate3Loaded = true; return r; });
+      [G, G3, I, W, AC, AB, SYNC, SHIELD, PROMO, NAMED] = await Promise.all([
+        safe(gateP, { cfg: { enabled: true, provider: 'auto', deepseekCap: 500, dailyCap: 15, passScore: 7, needWins: 2, codeTtlHours: 24, persona: '' }, deepseek: {}, stats: { today: {}, days: [] }, codes: [] }, 'البوابة'),
+        safe(gate3P, { cfg: { fastPass: false, level: 'normal', sessionHours: 24, memberQuota: 3, inviteUses: 5, inviteDays: 7, waitlist: true, tsMode: 'auto', sessEpoch: 0 }, envTsMode: 'monitor', days: [], ts: {}, tsAdvice: '' }, 'إعدادات الجلسة والأمان'),
+        safe(api('/api/v2/admin/invites'), { invites: [], topInviters: [] }, 'الدعوات'),
+        safe(api('/api/v2/admin/waitlist'), { counts: [], emailReady: false }, 'قائمة الانتظار'),
+        safe(api('/api/v2/admin/access-codes'), { codes: [] }, 'أكواد الدخول'),
+        safe(api('/api/v2/admin/abuse'), { flags: [] }, 'حالات الاشتباه'),
+        safe(fetchLiveSync(api, true), { syncVersion: 1, configHash: '—', updatedAt: null, controls: { guardGamesEnabled: true, priceChallengeTolerancePct: 18, fastPassLockedOff: true } }, 'المزامنة الحية'),
+        safe(api('/api/v2/admin/shield'), { bans: [], events: [], appeals: [] }, 'الدرع'),
+        safe(api('/api/v2/admin/codes'), { items: [] }, 'أكواد الباقات'),
+        safe(api('/api/v2/admin/invites/named'), { invites: [] }, 'الدعوات بالاسم'),
       ]);
     };
 
     const saveGate = async (patch, msg = '✅ تم حفظ إعدادات البوابة ومزامنتها') => {
+      if (!gateLoaded) {
+        play('no');
+        toast('⚠️ تعذر تحميل إعدادات البوابة — حدّث الصفحة قبل الحفظ');
+        return;
+      }
       try {
         await post('/api/v2/admin/gate', { ...G.cfg, ...patch });
         play('ok'); toast(msg);
@@ -72,6 +113,11 @@ export function renderGateCenter({ api, post, esc, toast }) {
     };
 
     const saveGate3 = async (patch, msg = '✅ تم الحفظ والمزامنة الفورية') => {
+      if (!gate3Loaded) {
+        play('no');
+        toast('⚠️ تعذر تحميل إعدادات الجلسة — حدّث الصفحة قبل الحفظ');
+        return;
+      }
       try {
         await post('/api/v2/admin/gate3', { ...G3.cfg, ...patch, fastPass: false });
         play('ok'); toast(msg);
@@ -85,9 +131,18 @@ export function renderGateCenter({ api, post, esc, toast }) {
       const today = G.stats?.today || {};
       const syncCtrl = SYNC?.controls || { guardGamesEnabled: true, priceChallengeTolerancePct: 18 };
       const wc = Object.fromEntries((W.counts || []).map((r) => [r.status, r]));
-      const activeInvites = (I.invites || []).filter((x) => !x.revoked);
-      const activeAccessCodes = (AC.codes || []).filter((x) => !x.revoked);
-      const abuseItems = AB.items || AB.flagged || [];
+      const nowSec = Math.floor(Date.now() / 1000);
+      const activeInvites = (I.invites || []).filter((x) => !x.revoked && (!x.expires_at || Number(x.expires_at) > nowSec));
+      const activeAccessCodes = (AC.codes || []).filter((x) => !x.revoked && !String(x.src || '').startsWith('invite') && (!x.expires_at || Number(x.expires_at) > nowSec));
+      const abuseRaw = AB.flags || AB.items || AB.flagged || [];
+      const abuseItems = abuseRaw.filter((it) => (it.level ?? 0) > 0 || (it.violations ?? 0) > 0 || Boolean(it.reason));
+      const tsAdviceText = typeof G3.tsAdvice === 'string' ? G3.tsAdvice : (G3.tsAdvice?.note || '');
+      const previewInviteUrl = (NAMED?.invites || []).find((x) => x.link && x.status !== 'revoked' && x.status !== 'expired')?.link || 'https://safqaeg.pages.dev/invite/SAFQA-GFXZ-DCYV-G8V9';
+      const loadWarnBanner = loadErrors.length ? `
+        <div class="uh-lock-banner" style="border-color:rgba(245,158,11,.45);background:rgba(245,158,11,.1);color:#fde68a;justify-content:space-between">
+          <span>⚠️ تعذر تحميل بعض الأقسام: <b>${esc(loadErrors.join('، '))}</b> — تم منع الحفظ فوق البيانات الناقصة لحمايتها.</span>
+          <button type="button" class="btn s" id="gcRetryLoad">🔄 إعادة المحاولة</button>
+        </div>` : '';
 
       const hero = `
         <div class="uh-hero">
@@ -108,6 +163,7 @@ export function renderGateCenter({ api, post, esc, toast }) {
             <span>🔒</span>
             <span><b>الدخول السريع المجاني (FastPass) مقفول نهائياً:</b> لا يُسمح لأي زائر بالدخول التلقائي — الدخول يتطلب حصرياً <b>كود/رابط دعوة</b> أو <b>إقناع الحارس الذكي</b> أو <b>الفوز بألعاب الحارس</b> (محمي بقاعدة Sentinel GATE-02).</span>
           </div>
+          ${loadWarnBanner}
         </div>
 
         <div class="uh-kpis">
@@ -170,7 +226,7 @@ export function renderGateCenter({ api, post, esc, toast }) {
             </div>
             <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:12px;align-items:center">
               <button type="button" class="btn p" id="iv3dSave">💾 حفظ ومزامنة فورية</button>
-              <a class="btn s" id="iv3dPreview" href="https://safqaeg.pages.dev/invite/SAFQA-GFXZ-DCYV-G8V9" target="_blank" rel="noopener">👁️ معاينة دعوة 3D</a>
+              <a class="btn s" id="iv3dPreview" href="${esc(previewInviteUrl)}" target="_blank" rel="noopener">👁️ معاينة دعوة 3D</a>
               <span class="small" id="iv3dStatus" role="status" aria-live="polite"></span>
             </div>
           </div>`;
@@ -207,7 +263,7 @@ export function renderGateCenter({ api, post, esc, toast }) {
               <div class="uh-choices" style="margin-top:8px">
                 ${TS_MODES.map((m) => `<button type="button" class="uh-choice ${c3.tsMode === m.id ? 'on' : ''}" data-ts="${m.id}">${m.ar}</button>`).join('')}
               </div>
-              ${G3.tsAdvice ? `<p class="small muted" style="margin-top:10px">💡 ${esc(G3.tsAdvice)}</p>` : ''}
+              ${tsAdviceText ? `<p class="small muted" style="margin-top:10px">💡 ${esc(tsAdviceText)}</p>` : ''}
             </div>
 
             <div class="card">
@@ -279,7 +335,7 @@ export function renderGateCenter({ api, post, esc, toast }) {
               <p class="small muted">أكواد قصيرة للدخول المباشر عبر بوابة الكود.</p>
               <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px">
                 <input class="gt-in" id="gcCodeLabel" placeholder="ملاحظة (اختياري)" style="flex:1;min-width:130px">
-                <select class="gt-in" id="gcCodeHours"><option value="24">24 ساعة</option><option value="72">3 أيام</option><option value="168">7 أيام</option><option value="0">دائم</option></select>
+                <select class="gt-in" id="gcCodeHours"><option value="1d">24 ساعة</option><option value="3d">3 أيام</option><option value="1w">7 أيام</option><option value="1mo">30 يوم</option><option value="90d">90 يوم (الحد الأقصى)</option></select>
                 <button type="button" class="btn p" id="gcMkAccessCode">🎟️ إصدار كود</button>
               </div>
               <div class="row" style="gap:8px;margin-top:10px">
@@ -305,7 +361,10 @@ export function renderGateCenter({ api, post, esc, toast }) {
               <table class="uh-table">
                 <thead><tr><th>النوع</th><th>الوصف / الكود</th><th>الاستخدام</th><th>ينتهي</th><th>إجراء</th></tr></thead>
                 <tbody>
-                  ${activeInvites.map((inv) => `<tr><td><span class="pill ok">رابط دعوة</span></td><td>${esc(inv.label || inv.prefix || inv.id)}</td><td>${num(inv.uses)} / ${num(inv.max_uses)}</td><td>${when(inv.expires_at)}</td><td><button type="button" class="btn s" data-rev-inv="${esc(inv.id)}">إلغاء</button></td></tr>`).join('')}
+                  ${activeInvites.map((inv) => {
+                    const isFull = inv.max_uses != null && Number(inv.uses) >= Number(inv.max_uses);
+                    return `<tr><td><span class="pill ${isFull ? 'warn' : 'ok'}">${isFull ? 'مكتمل' : 'رابط دعوة'}</span></td><td>${esc(inv.label || inv.prefix || inv.id)}</td><td>${num(inv.uses)} / ${num(inv.max_uses)}</td><td>${when(inv.expires_at)}</td><td><button type="button" class="btn s" data-rev-inv="${esc(inv.id)}">إلغاء</button></td></tr>`;
+                  }).join('')}
                   ${activeAccessCodes.map((ac) => `<tr><td><span class="pill info">كود دخول</span></td><td><bdi dir="ltr">${esc(ac.prefix || ac.code || ac.id)}</bdi> ${esc(ac.label || '')}</td><td>${num(ac.uses)}</td><td>${ac.expires_at ? when(ac.expires_at) : 'دائم'}</td><td><button type="button" class="btn s" data-rev-ac="${esc(ac.id)}">إلغاء</button></td></tr>`).join('')}
                   ${(G.codes || []).map((gc) => `<tr><td><span class="pill mut">كود بوابة</span></td><td><bdi dir="ltr">${esc(gc.prefix)}</bdi></td><td>${esc(gc.src)}</td><td>${num(gc.hoursLeft)} ساعة</td><td><button type="button" class="btn s" data-rev-gc="${esc(gc.id)}">إلغاء</button></td></tr>`).join('')}
                   ${promoItems.map((pc) => `<tr><td><span class="pill warn">كود باقة</span></td><td><bdi dir="ltr">${esc(pc.code)}</bdi> (${esc(pc.tier || '')})</td><td>${num(pc.used)} / ${num(pc.max_uses)}</td><td>${when(pc.expires_at)}</td><td>—</td></tr>`).join('')}
@@ -358,7 +417,7 @@ export function renderGateCenter({ api, post, esc, toast }) {
           </div>
         `;
       } else if (activeTab === 'games') {
-        const banned = SHIELD.banned || [];
+        const banned = SHIELD.bans || SHIELD.banned || [];
         body = `
           <div class="uh-grid2">
             <div class="card">
@@ -382,15 +441,19 @@ export function renderGateCenter({ api, post, esc, toast }) {
             <div class="card">
               <h3 class="cn-h2">🛡️ الدرع الحي وحالات الاشتباه (${abuseItems.length})</h3>
               <p class="small muted">محظورين مؤقتاً بالدرع: <b>${num(banned.length)}</b></p>
-              ${abuseItems.length ? abuseItems.slice(0, 12).map((it) => `
+              ${abuseItems.length ? abuseItems.slice(0, 12).map((it) => {
+                const fp = it.fp_hash || it.fp || '';
+                const ip = it.ip_hash || it.ip || '';
+                const label = (fp || ip || it.id || '—').slice(0, 18);
+                return `
                 <div class="uh-row-toggle">
-                  <div class="small"><b>${esc(it.fp || it.ip || it.id)}</b><div class="muted">${esc(it.reason || it.note || 'محاولة متكررة')}</div></div>
+                  <div class="small"><b><bdi dir="ltr">${esc(label)}</bdi></b> ${it.level ? `<span class="pill warn">مستوى ${num(it.level)}</span>` : ''} ${it.violations ? `<span class="pill mut">${num(it.violations)} مخالفة</span>` : ''}<div class="muted">${esc(it.reason || it.note || 'محاولة متكررة')}</div></div>
                   <div class="row" style="gap:6px">
-                    <button type="button" class="btn s" data-ab-act="clear" data-fp="${esc(it.fp || '')}" data-ip="${esc(it.ip || '')}">✅ تبرئة</button>
-                    <button type="button" class="btn s" data-ab-act="ban" data-fp="${esc(it.fp || '')}" data-ip="${esc(it.ip || '')}">🚫 حظر</button>
+                    <button type="button" class="btn s" data-ab-act="clear" data-fp="${esc(fp)}" data-ip="${esc(ip)}">✅ تبرئة</button>
+                    <button type="button" class="btn s" data-ab-act="ban" data-fp="${esc(fp)}" data-ip="${esc(ip)}">🚫 حظر</button>
                   </div>
-                </div>
-              `).join('') : '<p class="small muted">✨ لا توجد حالات غش أو اشتباه معلّقة دلوقتي.</p>'}
+                </div>`;
+              }).join('') : '<p class="small muted">✨ لا توجد حالات غش أو اشتباه معلّقة دلوقتي.</p>'}
             </div>
           </div>
         `;
@@ -405,8 +468,9 @@ export function renderGateCenter({ api, post, esc, toast }) {
         saveGate({ enabled: next }, next ? '▶️ تم تشغيل البوابة ومزامنتها' : '⏸️ تم إيقاف البوابة مؤقتاً');
       });
       v.querySelector('#gcRefresh')?.addEventListener('click', async () => { await load(); draw(); toast('🔄 تم التحديث'); });
+      v.querySelector('#gcRetryLoad')?.addEventListener('click', async () => { await load(); draw(); toast(loadErrors.length ? '⚠️ ما زالت بعض الأقسام غير متاحة' : '✅ تم تحديث كل الأقسام'); });
       v.querySelectorAll('[data-gctab]').forEach((b) => b.addEventListener('click', () => { activeTab = b.dataset.gctab; play('tap'); draw(); }));
-      v.querySelectorAll('[data-copy]').forEach((b) => b.addEventListener('click', () => navigator.clipboard.writeText(b.dataset.copy).then(() => toast('📋 تم النسخ'))));
+      v.querySelectorAll('[data-copy]').forEach((b) => b.addEventListener('click', () => copyText(b.dataset.copy)));
 
       // Tab 1 events
       v.querySelectorAll('[data-sess]').forEach((b) => b.addEventListener('click', () => saveGate3({ sessionHours: Number(b.dataset.sess) })));
@@ -461,6 +525,17 @@ export function renderGateCenter({ api, post, esc, toast }) {
         }
       });
 
+      const namedModeEl = v.querySelector('#gcNamedMode');
+      const namedHoursEl = v.querySelector('#gcNamedHours');
+      if (namedModeEl && namedHoursEl) {
+        const syncNamedHours = () => {
+          const perm = namedModeEl.value === 'perm';
+          namedHoursEl.disabled = perm;
+          namedHoursEl.style.opacity = perm ? '0.45' : '';
+        };
+        syncNamedHours();
+        namedModeEl.addEventListener('change', syncNamedHours);
+      }
       v.querySelector('#gcMkNamed')?.addEventListener('click', async () => {
         const name = v.querySelector('#gcNamedName').value.trim();
         if (name.length < 2) return toast('✍️ اكتب اسم الضيف أولاً');
@@ -486,13 +561,15 @@ export function renderGateCenter({ api, post, esc, toast }) {
         } catch (e) { play('no'); toast(`⚠️ ${e.message}`); }
       });
       v.querySelector('#gcMkAccessCode')?.addEventListener('click', async () => {
-        const hours = Number(v.querySelector('#gcCodeHours').value);
+        const dur = v.querySelector('#gcCodeHours').value;
+        const label = v.querySelector('#gcCodeLabel').value.trim() || 'كود دخول';
+        const durPayload = dur === '3d'
+          ? { customValue: 3, customUnit: 'days' }
+          : dur === '90d'
+            ? { customValue: 90, customUnit: 'days' }
+            : { preset: dur };
         try {
-          const r = await post('/api/v2/admin/access-codes', {
-            label: v.querySelector('#gcCodeLabel').value.trim() || 'كود دخول',
-            mode: hours === 0 ? 'perm' : 'temp',
-            hours: hours || 24,
-          });
+          const r = await post('/api/v2/admin/access-codes', { label, ...durPayload });
           const val = r.code || r.link;
           if (val) freshLinks = [val, ...freshLinks].slice(0, 10);
           play('ok'); toast('🎟️ تم إصدار كود الدخول'); await load(); draw();
@@ -516,18 +593,24 @@ export function renderGateCenter({ api, post, esc, toast }) {
       });
       v.querySelectorAll('[data-rev-inv]').forEach((b) => b.addEventListener('click', async () => {
         if (!confirm('إلغاء رابط الدعوة؟')) return;
-        await post('/api/v2/admin/invites/revoke', { id: b.dataset.revInv }).catch((e) => toast(`⚠️ ${e.message}`));
-        toast('✅ تم الإلغاء'); await load(); draw();
+        try {
+          await post('/api/v2/admin/invites/revoke', { id: b.dataset.revInv });
+          play('ok'); toast('✅ تم الإلغاء'); await load(); draw();
+        } catch (e) { play('no'); toast(`⚠️ ${e.message}`); }
       }));
       v.querySelectorAll('[data-rev-ac]').forEach((b) => b.addEventListener('click', async () => {
         if (!confirm('إلغاء كود الدخول؟')) return;
-        await post('/api/v2/admin/access-codes/revoke', { id: b.dataset.revAc }).catch((e) => toast(`⚠️ ${e.message}`));
-        toast('✅ تم الإلغاء'); await load(); draw();
+        try {
+          await post('/api/v2/admin/access-codes/revoke', { id: b.dataset.revAc });
+          play('ok'); toast('✅ تم الإلغاء'); await load(); draw();
+        } catch (e) { play('no'); toast(`⚠️ ${e.message}`); }
       }));
       v.querySelectorAll('[data-rev-gc]').forEach((b) => b.addEventListener('click', async () => {
         if (!confirm('إلغاء كود البوابة؟')) return;
-        await post('/api/v2/admin/gate/codes/revoke', { id: b.dataset.revGc }).catch((e) => toast(`⚠️ ${e.message}`));
-        toast('✅ تم الإلغاء'); await load(); draw();
+        try {
+          await post('/api/v2/admin/gate/codes/revoke', { id: b.dataset.revGc });
+          play('ok'); toast('✅ تم الإلغاء'); await load(); draw();
+        } catch (e) { play('no'); toast(`⚠️ ${e.message}`); }
       }));
 
       // Tab 3 events
