@@ -161,7 +161,12 @@
       }
     }
     const url = n?.extra?.url;
-    if (typeof url === 'string' && url) location.assign(url);
+    if (typeof url === 'string' && url) {
+      const safe = url.startsWith('/') && !url.startsWith('//')
+        ? url
+        : (() => { try { const u = new URL(url); return u.protocol === 'https:' && (u.hostname === 'safqaeg.pages.dev' || u.hostname === 'safqa-admin.pages.dev' || u.hostname === 'github.com') ? u.toString() : null; } catch { return null; } })();
+      if (safe) location.assign(safe);
+    }
   });
 
   // ---------- back button: sheets/menus first, then history, then double-press to leave ----------
@@ -456,7 +461,14 @@
     sessionStorage.setItem('safqa.native.updateOffered', rec.tag);
     toast(`فيه نسخة جديدة من التطبيق (${rec.tag})`, {
       label: 'حدّث',
-      run: () => window.open(rec.url, '_blank'),
+      run: () => {
+        try {
+          const u = new URL(rec.url);
+          if (u.protocol === 'https:' && (u.hostname === 'github.com' || u.hostname === 'safqaeg.pages.dev' || u.hostname === 'safqa-admin.pages.dev')) {
+            window.open(u.toString(), '_blank', 'noopener,noreferrer');
+          }
+        } catch { /* ignore invalid update URL */ }
+      },
     });
   };
   setTimeout(checkUpdate, 6000);

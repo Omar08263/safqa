@@ -115,7 +115,7 @@ export function NotificationsCenterButton({
         <Bell className="h-4 w-4" />
         <span>الإشعارات</span>
         {unread > 0 ? (
-          <span className="num -mr-1 rounded-full bg-amber-400 px-1.5 py-0.5 text-[10px] font-black text-zinc-950">
+          <span className="num -me-1 rounded-full bg-amber-400 px-1.5 py-0.5 text-[10px] font-black text-zinc-950">
             {unread}
           </span>
         ) : null}

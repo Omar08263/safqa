@@ -114,7 +114,7 @@ export function ViolationScreen({ decision }: { decision: SentinelDecision }) {
 
           {decision.action === 'perm_ban_queue' && (
             <p className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs leading-5 text-amber-200">
-              <Lock className="ml-1 inline h-3.5 w-3.5" />
+              <Lock className="me-1 inline h-3.5 w-3.5" />
               تم تفعيل إيقاف وقائي فوري وإرسال ملف المخالفة إلى <b>Safqa Hub</b> لمراجعة المالك واتخاذ قرار الحظر النهائي.
             </p>
           )}

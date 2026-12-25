@@ -34,7 +34,8 @@ export function constantTimeEqual(a: Uint8Array, b: Uint8Array): boolean {
 }
 
 async function importMasterHkdf(secret: string): Promise<CryptoKey> {
-  const mat = enc.encode((secret || 'safqa-vault-fallback-key') + ':v1');
+  if (!secret || secret.length < 8) throw new Error('missing_vault_master_secret');
+  const mat = enc.encode(secret + ':v1');
   return crypto.subtle.importKey('raw', mat, 'HKDF', false, ['deriveKey']);
 }
 

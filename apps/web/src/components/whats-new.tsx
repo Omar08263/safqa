@@ -206,8 +206,11 @@ export function WhatsNew() {
   return <WhatsNewPlayer release={open} onClose={() => { writeLocal(SEEN, changelog.latest); setOpen(null); }} />;
 }
 
-/** /whats-new — every release, newest first. */
+/** /whats-new — every release, newest first (paginated to keep initial DOM & main-thread light). */
 export function WhatsNewPage() {
+  const [shown, setShown] = useState(3);
+  const visible = changelog.releases.slice(0, shown);
+  const remaining = changelog.releases.length - visible.length;
   return (
     <div className="mx-auto max-w-3xl space-y-6">
       <header className="relative overflow-hidden rounded-3xl bg-[#0b1020] p-6 text-white">
@@ -218,8 +221,8 @@ export function WhatsNewPage() {
           <p className="mt-2 text-sm text-white/75">كل ترقية بتيجي معاها عرض متحرك بالصور والأصوات. شغّله في أي وقت.</p>
         </div>
       </header>
-      {changelog.releases.map((r, n) => (
-        <article key={r.version} className="glass spring-in overflow-hidden rounded-3xl p-5" style={{ '--d': `${n * 80}ms` } as CSSProperties}>
+      {visible.map((r, n) => (
+        <article key={r.version} className={`glass overflow-hidden rounded-3xl p-5 ${n >= 2 ? '[content-visibility:auto] [contain-intrinsic-size:auto_420px]' : ''}`} style={{ '--d': `${Math.min(n, 3) * 80}ms` } as CSSProperties}>
           <div className="flex flex-wrap items-center gap-3">
             <span className="rounded-full px-3 py-1 text-sm font-extrabold text-[#2a1a00]" style={{ background: `linear-gradient(135deg,#ffe29a,${r.accent})` }}>v{r.version}</span>
             <span className="text-sm text-muted">{new Date(r.date).toLocaleDateString('ar-EG-u-nu-latn', { dateStyle: 'long' })} · {r.codename}</span>
@@ -234,14 +237,27 @@ export function WhatsNewPage() {
           )}
           <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
             {r.slides.map((s) => (
-              <div key={s.id} className="magnetic overflow-hidden rounded-2xl bg-accent">
-                {s.image ? <img src={`${import.meta.env.BASE_URL}${s.image}`} alt="" loading="lazy" className="aspect-[4/3] w-full object-cover" /> : <div className="relative aspect-[4/3] w-full overflow-hidden"><ArtHero color={s.color ?? r.accent} emoji={s.emoji} accent={r.accent} /></div>}
+              <div key={s.id} className="overflow-hidden rounded-2xl bg-accent">
+                {s.image ? (
+                  <img src={`${import.meta.env.BASE_URL}${s.image}`} alt="" loading="lazy" width={320} height={240} className="aspect-[4/3] w-full object-cover" />
+                ) : (
+                  <div className="grid aspect-[4/3] w-full place-items-center text-4xl" style={{ background: `radial-gradient(circle at 30% 25%, ${s.color ?? r.accent}55, #14110b 80%)` }} aria-hidden="true">
+                    <span>{s.emoji}</span>
+                  </div>
+                )}
                 <p className="p-2 text-sm font-bold">{s.emoji} {s.title}</p>
               </div>
             ))}
           </div>
         </article>
       ))}
+      {remaining > 0 ? (
+        <div className="text-center">
+          <button type="button" className="press rounded-full border border-border bg-card px-6 py-2.5 text-sm font-bold" onClick={() => setShown((c) => c + 5)}>
+            عرض {remaining} تحديث أقدم
+          </button>
+        </div>
+      ) : null}
     </div>
   );
 }

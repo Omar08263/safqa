@@ -68,7 +68,12 @@ const b64url = (b: Uint8Array) => {
   }
   return s;
 };
-const nonce = () => b64url(Uint8Array.from({ length: 18 }, () => Math.floor(Math.random() * 256)));
+const nonce = () => {
+  const buf = new Uint8Array(18);
+  if (typeof globalThis.crypto?.getRandomValues === 'function') globalThis.crypto.getRandomValues(buf);
+  else for (let i = 0; i < buf.length; i++) buf[i] = Math.floor(Math.random() * 256);
+  return b64url(buf);
+};
 
 export function signHeaders(method: string, pathAndQuery: string, body: string, key = KEY, now = Date.now()): Record<string, string> {
   if (!key || /^(GET|HEAD|OPTIONS)$/i.test(method)) return {};

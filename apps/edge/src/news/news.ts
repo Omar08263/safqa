@@ -100,7 +100,9 @@ async function readRows(env: Env): Promise<{ rows: Entry[]; migrated: boolean }>
 export async function rebuild(env: Env) {
   const { rows } = await readRows(env);
   const doc = { at: nowIso(), version: seedDoc.version, badgeDays: seedDoc.badgeDays, items: mergeFeed(rows), source: 'kv' as const };
-  await env.KV.put('news:feed', JSON.stringify(doc));
+  const body = JSON.stringify(doc);
+  await env.KV.put('news:feed', body);
+  await env.KV.put('news:feed:stale', body).catch(() => undefined);
   const cache = (caches as unknown as { default: Cache }).default;
   await Promise.all(['users', 'hub'].map((a) => cache.delete(new Request(`https://safqa-cache.internal/news/${a}`)).catch(() => false)));
   return doc;
@@ -113,13 +115,14 @@ export function registerNews(on: On, d: Deps) {
     const aud = c.url.searchParams.get('aud') === 'hub' ? 'hub' : 'users';
     const cache = (caches as unknown as { default: Cache }).default;
     const key = new Request(`https://safqa-cache.internal/news/${aud}`);
-    const hit = await cache.match(key);
-    if (hit) return new Response(hit.body, { headers: HEADERS });
+    const hit = await cache.match(key).catch(() => null);
+    if (hit) return new Response(hit.body, { headers: { ...HEADERS, 'x-safqa-news-source': 'cache' } });
     const raw = await c.env.KV.get('news:feed', 'json').catch(() => null) as ReturnType<typeof seedFeed> | null;
-    const doc = raw?.items ? raw : seedFeed();
+    const stale = !raw?.items ? (await c.env.KV.get('news:feed:stale', 'json').catch(() => null) as ReturnType<typeof seedFeed> | null) : null;
+    const doc = raw?.items ? raw : stale?.items ? { ...stale, source: 'kv-stale' as const } : seedFeed();
     const out = JSON.stringify({ ...doc, items: forAudience(doc.items, aud) });
-    c.exec.waitUntil(cache.put(key, new Response(out, { headers: HEADERS })));
-    return new Response(out, { headers: HEADERS });
+    c.exec.waitUntil(cache.put(key, new Response(out, { headers: HEADERS })).catch(() => undefined));
+    return new Response(out, { headers: { ...HEADERS, 'x-safqa-news-source': doc.source ?? 'seed' } });
   });
 
   // «Seen» flags per account (users.settings.seen). Writes only when the list changed; a D1 error never breaks the client.

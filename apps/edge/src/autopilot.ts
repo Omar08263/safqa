@@ -247,7 +247,7 @@ async function radar(env: Env): Promise<Result> {
       rows.push(...(await env.DB.prepare(`SELECT id, title_ar, price, med30 AS median30, low AS min90, CASE WHEN list_price IS NOT NULL AND list_price > price THEN ROUND((list_price - price) * 100.0 / list_price) ELSE 0 END AS discount FROM catalog WHERE price IS NOT NULL AND id IN (${chunk.map(() => '?').join(',')})`).bind(...chunk).all<PRow>()).results);
     }
   } else {
-    rows = (await env.DB.prepare('SELECT id, title_ar, price, median30, min90, discount FROM products WHERE price IS NOT NULL').all<PRow>()).results;
+    rows = (await env.DB.prepare('SELECT id, title_ar, price, med30 AS median30, low AS min90, CASE WHEN list_price IS NOT NULL AND list_price > price THEN ROUND((list_price - price) * 100.0 / list_price) ELSE 0 END AS discount FROM catalog WHERE list_price > price AND in_stock=1 ORDER BY (list_price - price) * 1.0 / list_price DESC LIMIT 400').all<PRow>()).results;
   }
   const suspects: string[] = [];
   for (const r of rows) {
@@ -327,7 +327,7 @@ export async function dailyStats(env: Env) {
     incidents: await n("SELECT COUNT(*) AS n FROM ops_audit WHERE kind='incident' AND at>?", dayAgo),
     actions: await n("SELECT COUNT(*) AS n FROM ops_audit WHERE actor NOT LIKE '%@%' AND at>?", dayAgo),
     openEscalations: await n("SELECT COUNT(*) AS n FROM escalations WHERE status='open'"),
-    products: await n('SELECT COUNT(*) AS n FROM products'),
+    products: await n(isTursoPrimary(env) ? 'SELECT COUNT(*) AS n FROM products' : 'SELECT COUNT(*) AS n FROM catalog'),
     clientErrors: await n('SELECT COUNT(*) AS n FROM client_events WHERE at>?', Date.now() - 86400_000),
     aiLeft: await aiBudgetLeft(env),
   };

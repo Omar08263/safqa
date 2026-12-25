@@ -83,7 +83,7 @@ export function AdminPage() {
           </ul>
           <h2 className="text-xl font-semibold">{t('admin.providers')}</h2>
           <div className="overflow-x-auto rounded-2xl border border-border">
-            <table className="w-full text-left text-sm">
+            <table className="w-full text-start text-sm">
               <thead className="bg-accent text-xs">
                 <tr>
                   <th className="p-2">Provider</th>
@@ -111,7 +111,7 @@ export function AdminPage() {
           </div>
           <h2 className="text-xl font-semibold">Router</h2>
           <div className="overflow-x-auto rounded-2xl border border-border">
-            <table className="w-full text-left text-sm">
+            <table className="w-full text-start text-sm">
               <thead className="bg-accent text-xs">
                 <tr>
                   <th className="p-2">Model</th>

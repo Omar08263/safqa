@@ -24,6 +24,7 @@ const SearchPage = lz(() => import('./pages/search'), 'SearchPage') as unknown a
 // Product/admin/alerts/assistant/watchlist were eager: the product page pulls recharts (~96 KB gz) into every first load.
 const loadProduct = () => import('./pages/product');
 if (typeof location !== 'undefined' && location.pathname.startsWith('/product/')) void loadProduct(); // deep link: start now
+if (typeof location !== 'undefined' && location.pathname.startsWith('/p/')) void import('./pages/v5'); // v5 product deep link: prefetch now
 const ProductPage = lz(loadProduct, 'ProductPage') as unknown as React.ComponentType<{ id: string }>;
 const AdminPage = lz(() => import('./pages/admin'), 'AdminPage');
 const AlertsPage = lz(() => import('./pages/alerts'), 'AlertsPage');

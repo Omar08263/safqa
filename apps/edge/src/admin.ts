@@ -4,6 +4,7 @@ import { agents, aiBudgetLeft, extractJson, llm, logAgent } from './ai';
 import { normalizeCode } from './codes';
 import { decidePayment, paymentOut, setTier } from './payments';
 import { TIERS, tierById } from './tiers';
+import { isTursoPrimary } from './infra/tursodb';
 import { type Env, cairoDay, fail, nowIso, parseJ, str, uid } from './util';
 
 export async function audit(env: Env, admin: string, action: string, detail: unknown) {
@@ -33,7 +34,7 @@ export async function stats(env: Env) {
     one(env, 'SELECT COUNT(*) AS n FROM tg_links WHERE subscribed=1'),
     one(env, 'SELECT COUNT(*) AS n FROM tg_links WHERE user_id IS NOT NULL'),
     aiBudgetLeft(env),
-    one(env, 'SELECT COUNT(*) AS n FROM products'),
+    one(env, isTursoPrimary(env) ? 'SELECT COUNT(*) AS n FROM products' : 'SELECT COUNT(*) AS n FROM catalog'),
   ]);
   return {
     users, newUsers24h, active7d, tiers: tiersR.results, paymentsPending, revenue, revenue30,

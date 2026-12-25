@@ -174,9 +174,14 @@ async function hydrateNexusHud() {
   }
   const d = nxHudCache.data;
   if (!d) return;
-  const cls = d.score >= 85 ? 'ok' : d.score >= 60 ? 'warn' : 'bad';
-  const k = d.site?.products ? `${(d.site.products / 1000).toFixed(1)}K` : '';
-  el.innerHTML = `<span class="nx-dot ${cls}"></span><span>⚡ ${d.score}/100${k ? ` · ${k}` : ''}</span>`;
+  const score = Number.isFinite(Number(d.score)) ? Number(d.score) : 0;
+  const cls = score >= 85 ? 'ok' : score >= 60 ? 'warn' : 'bad';
+  const k = d.site?.products ? `${(Number(d.site.products) / 1000).toFixed(1)}K` : '';
+  const dot = document.createElement('span');
+  dot.className = `nx-dot ${cls}`;
+  const lbl = document.createElement('span');
+  lbl.textContent = `⚡ ${score}/100${k ? ` · ${k}` : ''}`;
+  el.replaceChildren(dot, lbl);
 }
 function shell(title, body) {
   document.documentElement.dataset.section = SECTION[page()] || 'account';
@@ -205,7 +210,7 @@ async function render() {
   } catch (e) {
     if (!store.a) return loginView();
     if (e.code === 'otp_required') { localStorage.removeItem('adm.2fa'); return otpView($, esc, post, render); }
-    if ((e.status === 401 && !store.r) || e.status === 403) return loginView(`الحساب ده (${esc(me?.email || '')}) مش مسموح له بالإدارة. ${esc(e.message)}`);
+    if ((e.status === 401 && !store.r) || e.status === 403) return loginView(`الحساب ده (${me?.email || ''}) مش مسموح له بالإدارة. ${e.message || ''}`);
     // Network / server hiccup: say that, don't pretend the account is blocked.
     // Turso-only (Omar 2026-12-04): no D1/quota wording ever reaches the owner.
     shell('⚠️ مشكلة مؤقتة', `<div class="card"><p>حصلت مشكلة مؤقتة — جرّب تاني.</p><p class="muted small">مفيش حاجة اتمسحت أو اتغيرت.</p><button class="btn p" id="retry" type="button">🔁 جرّب تاني</button></div>`);
@@ -222,8 +227,8 @@ async function render() {
   try { await VIEWS[p[0]]($('#view'), initialSub); } catch (e) { $('#view').innerHTML = `<div class="card">⚠️ ${esc(e.message)}</div>`; }
 }
 function loginView(err) {
-  $('#app').innerHTML = `<div class="login ds-login"><div class="login-look">${lookHtml()}</div><aside class="ds-login-side" aria-hidden="true"><img class="ds-login-img ds-light-only" src="/art/login-arch-768.webp" srcset="/art/login-arch-480.webp 480w, /art/login-arch-768.webp 768w" sizes="50vw" alt="" decoding="async" width="768" height="1024"><img class="ds-login-img ds-dark-only" src="/art/gold-arch-768.webp" srcset="/art/gold-arch-480.webp 480w, /art/gold-arch-768.webp 768w" sizes="50vw" alt="" decoding="async" width="768" height="1024"><div class="ds-login-side-txt"><b>صفقة Hub</b><span>مركز قيادة صفقة — نفس التصميم، نفس الألوان، في الموقع والتطبيق.</span></div></aside><div class="card ds-login-card"><div class="ds-login-brand"><img src="/icons/admin-192.png" alt=""><div><b>صفقة</b><small>Safqa Hub</small></div></div><h2>لوحة إدارة صفقة</h2><p class="muted">الدخول بحساب Google المسموح له بس. كل العمليات بتتسجل في سجل الإدارة.</p>
-  ${err ? `<p class="pill bad" style="white-space:normal">${err}</p>` : ''}<button class="gbtn" id="g"><svg width="20" height="20" viewBox="0 0 48 48"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2c-2 1.5-4.5 2.4-7.2 2.4-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>المواصلة باستخدام Google</button>
+  $('#app').innerHTML = `<div class="login ds-login"><div class="login-look">${lookHtml()}</div><aside class="ds-login-side" aria-hidden="true"><img class="ds-login-img ds-light-only" src="/art/login-arch-768.webp" srcset="/art/login-arch-480.webp 480w, /art/login-arch-768.webp 768w" sizes="50vw" alt="" decoding="async" width="768" height="1024"><img class="ds-login-img ds-dark-only" src="/art/gold-arch-768.webp" srcset="/art/gold-arch-480.webp 480w, /art/gold-arch-768.webp 768w" sizes="50vw" alt="" decoding="async" width="768" height="1024"><div class="ds-login-side-txt"><b>صفقة Hub</b><span>مركز قيادة صفقة — نفس التصميم، نفس الألوان، في الموقع والتطبيق.</span></div></aside><div class="card ds-login-card"><div class="ds-login-brand"><img src="/icons/admin-192.png" alt=""><div><b>صفقة</b><small>Safqa Hub</small></div></div><h1>لوحة إدارة صفقة</h1><p class="muted">الدخول بحساب Google المسموح له بس. كل العمليات بتتسجل في سجل الإدارة.</p>
+  ${err ? `<p class="pill bad" style="white-space:normal">${esc(err)}</p>` : ''}<button class="gbtn" id="g"><svg width="20" height="20" viewBox="0 0 48 48"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2c-2 1.5-4.5 2.4-7.2 2.4-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>المواصلة باستخدام Google</button>
   ${err ? '<p><button class="btn s" id="out">خروج من الحساب ده</button></p>' : ''}</div></div>`;
   $('#g').onclick = googleLogin;
   if ($('#out')) $('#out').onclick = () => { store.set(null, null); me = null; loginView(); };
@@ -336,12 +341,12 @@ VIEWS.agents = async (v) => {
   const usage = {}; for (const u of r.usage) (usage[u.day] ??= 0), (usage[u.day] += u.calls);
   const days = Object.entries(usage).slice(0, 14).reverse();
   const mx = Math.max(1, ...days.map((d) => d[1]));
-  v.innerHTML = `<div class="grid g2"><div class="card"><b>🧠 الموديلات</b><div class="small muted" style="margin-top:6px">الدردشة: <span class="mono">${r.models.chat}</span><br>الاحتياطي: <span class="mono">${r.models.fallback}</span><br>قراءة الإيصالات: <span class="mono">${r.models.vision}</span></div></div>
-  <div class="card"><div class="row"><b>📈 استهلاك Workers AI</b><span class="sp"></span><span class="small muted">فاضل النهارده ${r.left}/${r.budget}</span></div><div class="bar" style="margin-top:10px">${days.map(([d, n]) => `<i title="${d}: ${n}" style="height:${(n / mx) * 100}%"></i>`).join('')}</div><div class="small muted">لما الحصة المجانية تخلص الوكلاء بيكملوا بالمحرك الأوفلاين تلقائي.</div></div></div>
-  ${teams.map((t) => `<h3 style="margin:18px 0 8px">${t}</h3><div class="grid g2">${r.items.filter((a) => a.team === t).map((a) => `<div class="card" data-id="${a.id}"><div class="agent"><div class="av">${a.emoji[0]}</div><div><b>${esc(a.name)}</b> <span class="pill info">🤖 AI</span><div class="small muted">${esc(a.title)}</div></div><span class="sp"></span><button class="switch ${a.config?.enabled === 0 ? '' : 'on'}" data-en></button></div>
+  v.innerHTML = `<div class="grid g2"><div class="card"><b>🧠 الموديلات</b><div class="small muted" style="margin-top:6px">الدردشة: <span class="mono">${esc(r.models.chat)}</span><br>الاحتياطي: <span class="mono">${esc(r.models.fallback)}</span><br>قراءة الإيصالات: <span class="mono">${esc(r.models.vision)}</span></div></div>
+  <div class="card"><div class="row"><b>📈 استهلاك Workers AI</b><span class="sp"></span><span class="small muted">فاضل النهارده ${Number(r.left || 0)}/${Number(r.budget || 0)}</span></div><div class="bar" style="margin-top:10px">${days.map(([d, n]) => `<i title="${esc(d)}: ${Number(n)}" style="height:${(n / mx) * 100}%"></i>`).join('')}</div><div class="small muted">لما الحصة المجانية تخلص الوكلاء بيكملوا بالمحرك الأوفلاين تلقائي.</div></div></div>
+  ${teams.map((t) => `<h3 style="margin:18px 0 8px">${esc(t)}</h3><div class="grid g2">${r.items.filter((a) => a.team === t).map((a) => `<div class="card" data-id="${esc(a.id)}"><div class="agent"><div class="av">${esc(Array.from(a.emoji || '🤖')[0] || '🤖')}</div><div><b>${esc(a.name)}</b> <span class="pill info">🤖 AI</span><div class="small muted">${esc(a.title)}</div></div><span class="sp"></span><button class="switch ${a.config?.enabled === 0 ? '' : 'on'}" aria-label="تفعيل ${esc(a.name)}" data-en></button></div>
   <div class="row" style="margin-top:10px"><select data-mood style="max-width:180px"><option value="">المزاج التلقائي</option>${Object.entries(MOODS).map(([k, l]) => `<option value="${k}" ${a.config?.mood === k ? 'selected' : ''}>${l}</option>`).join('')}</select><button class="btn s" data-test>💬 جرّبه</button><button class="btn s" data-logs>📜 السجل</button></div>
   <textarea data-persona rows="2" style="margin-top:8px" placeholder="شخصية مخصصة (اختياري): ${esc(a.persona)}">${esc(a.config?.persona || '')}</textarea><div class="row" style="margin-top:6px"><button class="btn s p" data-save>حفظ الشخصية</button></div><div data-out class="small" style="margin-top:8px;white-space:pre-wrap"></div></div>`).join('')}</div>`).join('')}`;
-  const id = (b) => b.closest('[data-id]').dataset.id;
+  const id = (b) => encodeURIComponent(b.closest('[data-id]').dataset.id);
   v.querySelectorAll('[data-en]').forEach((b) => (b.onclick = async () => { const on = !b.classList.contains('on'); try { await post(`/api/v2/admin/agents/${id(b)}`, { enabled: on }); b.classList.toggle('on', on); toast(on ? 'الوكيل اشتغل ✅' : 'الوكيل وقف ⏸️'); } catch (e) { toast(`⚠️ ${e.message}`); } }));
   v.querySelectorAll('[data-mood]').forEach((s) => (s.onchange = async () => { try { await post(`/api/v2/admin/agents/${id(s)}`, { mood: s.value || null }); toast('المزاج اتغير'); } catch (e) { toast(`⚠️ ${e.message}`); } }));
   v.querySelectorAll('[data-save]').forEach((b) => (b.onclick = async () => { try { await post(`/api/v2/admin/agents/${id(b)}`, { persona: b.closest('[data-id]').querySelector('[data-persona]').value }); toast('اتحفظ ✅'); } catch (e) { toast(`⚠️ ${e.message}`); } }));

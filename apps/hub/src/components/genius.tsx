@@ -33,7 +33,7 @@ export function Genius() {
       <Card accent={C.gold}>
         <View style={[s.row, { justifyContent: 'space-between' }]}>
           <View style={{ flex: 1 }}><T b size={18}>🧠 أدواتي الذكية</T><T muted size={11}>للمالك بس · كل حاجة في السجل · {o.aiLeft} نداء AI فاضل</T></View>
-          <View style={{ alignItems: 'center' }}><Switch value={o.autopilot} onValueChange={async (v) => { play(v ? 'chime' : 'no'); await post('/api/v2/hub/owner/autopilot', { global: v }); await load(); }} trackColor={{ true: C.brand, false: '#334155' }} /><T size={10} muted>الطيار الآلي</T></View>
+          <View style={{ alignItems: 'center' }}><Switch value={o.autopilot} onValueChange={async (v) => { try { await post('/api/v2/hub/owner/autopilot', { global: v }); play(v ? 'chime' : 'no'); await load(); } catch (e: any) { play('no'); Alert.alert('⚠️', e.message); } }} trackColor={{ true: C.brand, false: '#334155' }} /><T size={10} muted>الطيار الآلي</T></View>
         </View>
         <View style={[s.row, { marginTop: 8 }]}>{o.agents.map((a: any) => <Pill key={a.id} text={`${a.emoji} ${a.name} · ${a.auto ? 'لوحده' : 'يقترح'}`} tone={a.enabled ? 'info' : 'mut'} />)}</View>
       </Card>
@@ -84,7 +84,7 @@ export function Genius() {
         {o.changes.slice(0, 12).map((c: any) => (
           <View key={c.id} style={[s.row, { marginTop: 8, flexWrap: 'nowrap' }]}>
             <View style={{ flex: 1 }}><T size={12} b>{c.source === 'auto' ? '🤖 ' : '🧞 '}{c.title}</T><T muted size={10}>{c.actor} · {ago(c.applied_at ?? c.at)} · {c.status === 'applied' ? 'اتنفذ' : c.status === 'rolled_back' ? 'اترجع' : c.status === 'previewed' ? 'مستني' : c.status}</T></View>
-            {c.status === 'applied' ? <Btn small title="↩️" onPress={() => Alert.alert('ترجّعه؟', c.title, [{ text: 'لأ' }, { text: 'رجّع', onPress: async () => { await post(`/api/v2/hub/changes/${c.id}/rollback`); play('ok'); await load(); } }])} /> : null}
+            {c.status === 'applied' ? <Btn small title="↩️" onPress={() => Alert.alert('ترجّعه؟', c.title, [{ text: 'لأ' }, { text: 'رجّع', onPress: async () => { try { await post(`/api/v2/hub/changes/${c.id}/rollback`); play('ok'); await load(); } catch (e: any) { play('no'); Alert.alert('⚠️', e.message); } } }])} /> : null}
           </View>
         ))}
         {!o.changes.length ? <T muted size={12}>لسه مفيش</T> : null}

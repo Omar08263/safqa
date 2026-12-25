@@ -1,6 +1,5 @@
-// Content-Security-Policy for the site, generated at build time: the inline boot script
-// in index.html (clean URLs + Google implicit-flow fragment capture) and the font
-// onload handler are allowed by their SHA-256 hashes only — no 'unsafe-inline' scripts.
+// Content-Security-Policy for the site, generated at build time: inline boot scripts
+// in index.html are allowed by their SHA-256 hashes only — no 'unsafe-inline' scripts.
 // Writes the policy into dist/_headers (placeholder __SAFQA_CSP__ from public/_headers).
 import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';

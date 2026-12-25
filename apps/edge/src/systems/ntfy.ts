@@ -10,7 +10,8 @@ const KEY = 'sys:ntfy';
 const server = (env: Env) => ((env as Env & { NTFY_SERVER?: string }).NTFY_SERVER || 'https://ntfy.sh').replace(/\/$/, '');
 
 export async function topicFor(env: Env, userId: string): Promise<string> {
-  const k = await crypto.subtle.importKey('raw', new TextEncoder().encode(env.JWT_SECRET || 'safqa'), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  if (!env.JWT_SECRET) fail(500, 'config_error', 'JWT_SECRET missing');
+  const k = await crypto.subtle.importKey('raw', new TextEncoder().encode(env.JWT_SECRET), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
   const sig = new Uint8Array(await crypto.subtle.sign('HMAC', k, new TextEncoder().encode(`ntfy:${userId}`)));
   return `safqa-${b64url(sig).replace(/[^A-Za-z0-9]/g, '').slice(0, 22)}`;
 }

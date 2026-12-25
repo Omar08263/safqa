@@ -53,10 +53,16 @@ export function installPremiumFx() {
   }, { capture: true, passive: true });
   // Magnetic hover for elements with .magnetic (desktop pointers only).
   if (window.matchMedia('(hover: hover) and (pointer: fine)').matches) {
+    let activeMag: HTMLElement | null = null;
     document.addEventListener('pointermove', (e) => {
       const el = (e.target as HTMLElement | null)?.closest<HTMLElement>('.magnetic');
-      document.querySelectorAll<HTMLElement>('.magnetic.is-mag').forEach((m) => { if (m !== el) { m.classList.remove('is-mag'); m.style.transform = ''; } });
+      if (activeMag && activeMag !== el) {
+        activeMag.classList.remove('is-mag');
+        activeMag.style.transform = '';
+        activeMag = null;
+      }
       if (!el || off()) return;
+      activeMag = el;
       const r = el.getBoundingClientRect();
       const dx = (e.clientX - (r.left + r.width / 2)) / r.width;
       const dy = (e.clientY - (r.top + r.height / 2)) / r.height;

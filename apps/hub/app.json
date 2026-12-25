@@ -80,6 +80,7 @@
       ],
       "./plugins/with-force-rtl.js",
       "./plugins/with-release-signing.js",
+      "./plugins/with-no-cleartext.js",
       "expo-asset"
     ],
     "experiments": {

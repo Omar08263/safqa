@@ -1,4 +1,4 @@
-// Apply the saved font + design before first paint (no inline script: CSP).
+// Apply the saved font + design before first paint (CSP hash-compatible bootstrap).
 // Keys and ids must stay in sync with apps/web/src/lib/skins.ts.
 (function (w) {
   var FONT_KEY = 'safqa.font';
@@ -132,7 +132,7 @@
         try {
           (j && j.top ? j.top.slice(0, 2) : []).forEach(function (t) {
             var u = t.img; if (!u) return;
-            if (/cdn\.shopify\.com/.test(u)) u += (u.indexOf('?') >= 0 ? '&' : '?') + 'width=400';
+            if (/cdn\.shopify\.com/.test(u) && !/[?&]width=/.test(u)) u += (u.indexOf('?') >= 0 ? '&' : '?') + 'width=400';
             var l = document.createElement('link'); l.rel = 'preload'; l.as = 'image'; l.href = u;
             l.setAttribute('fetchpriority', 'high'); l.referrerPolicy = 'no-referrer'; document.head.appendChild(l);
           });

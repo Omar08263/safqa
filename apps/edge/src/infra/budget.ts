@@ -121,20 +121,20 @@ export async function allow(env: Env, need = 50, cap = BG_CAP): Promise<boolean>
 /** Persist metered counts (one upsert per job) and mirror them to Analytics Engine (free, separate quota). */
 export async function flush(env: Env, force = false) {
   if (!acc.size && !racc.size) return;
-  if (!force && pending() < 25 && pendingReads() < 20_000 && Date.now() - lastFlush < 120_000) return; // batch HTTP-side counts
+  if (!force && pending() < 25 && pendingReads() < 5_000 && Date.now() - lastFlush < 120_000) return; // batch HTTP-side counts
   const d = day(); const items = [...acc.entries()]; acc.clear(); lastFlush = Date.now();
   const reads = [...racc.entries()].map(([j, a]) => [`read:${j}`, a] as const); racc.clear();
   try {
     const raw = (env.DB as unknown as { [RAW]?: D1Database })[RAW] ?? env.DB;
     const up = 'INSERT INTO wbudget (day,job,rows,ops) VALUES (?,?,?,?) ON CONFLICT(day,job) DO UPDATE SET rows=rows+excluded.rows, ops=ops+excluded.ops';
-    const h = hourKey(), hw = items.reduce((x, [, a]) => x + a.rows + 1, 0) + 2, hr = reads.reduce((x, [, a]) => x + a.rows, 0);
+    const h = hourKey(), hw = items.reduce((x, [, a]) => x + a.rows + 1, 0) + reads.length + 2, hr = reads.reduce((x, [, a]) => x + a.rows, 0);
     await raw.batch([
       ...items.map(([job, a]) => raw.prepare(up).bind(d, job, a.rows + 1, a.ops)), ...reads.map(([job, a]) => raw.prepare(up).bind(d, job, a.rows, a.ops)),
       // per-hour totals for the strict budget (2 extra rows per flush; day column holds the hour bucket)
       raw.prepare(up).bind(h, 'h:w', hw, 1), raw.prepare(up).bind(h, 'h:r', hr, 1),
     ]);
     if (hourCache?.hour === h) { hourCache.writes += hw; hourCache.reads += hr; }
-    if (usedCache?.day === d) usedCache.rows += items.reduce((s, [, a]) => s + a.rows + 1, 0);
+    if (usedCache?.day === d) usedCache.rows += items.reduce((s, [, a]) => s + a.rows + 1, 0) + reads.length;
     if (readCache?.day === d) readCache.rows += reads.reduce((s, [, a]) => s + a.rows, 0);
   } catch {
     // Audit B-22: a failed batch must not lose the counts — put them back so the

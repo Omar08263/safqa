@@ -84,12 +84,17 @@ async function need(c: Ctx): Promise<Authed> {
   if (!a) fail(401, 'unauthorized', 'سجّل دخول الأول');
   return a as Authed;
 }
+const OPS_ALLOWED_ROUTES = new Set([
+  'POST /api/v2/admin/snapshot',
+  'GET /api/v2/owner/failover/export',
+]);
 const opsSecretOk = (c: Ctx) => {
   const h = c.req.headers.get('x-safqa-ops') ?? '';
   return Boolean(c.env.PUSH_SECRET) && h.length > 0 && timingSafeEqual(h, c.env.PUSH_SECRET);
 };
 async function needAdmin(c: Ctx): Promise<string> {
-  if (opsSecretOk(c)) return 'ops-secret';
+  // Scope PUSH_SECRET strictly to automation endpoints; all owner-critical routes require Google OAuth + 2FA.
+  if (OPS_ALLOWED_ROUTES.has(`${c.req.method} ${c.url.pathname}`) && opsSecretOk(c)) return 'ops-secret';
   const a = await need(c);
   if (!a.admin) fail(403, 'forbidden', 'للإدارة بس');
   if (!a.user.google_sub) fail(403, 'google_only', 'دخول الإدارة بجوجل بس');
@@ -510,8 +515,16 @@ on('POST', '/api/v2/community/react', async (c) => {
   const row = await c.env.DB.prepare(`SELECT reactions, author_id FROM ${table} WHERE id=?`).bind(str(b.id, 60)).first<{ reactions: string; author_id: string }>();
   if (!row) fail(404, 'not_found', 'مش موجود');
   const r = C.toggle(parseJ(row!.reactions, {}), emoji, a.user.id);
-  await c.env.DB.prepare(`UPDATE ${table} SET reactions=? WHERE id=?`).bind(JSON.stringify(r), str(b.id, 60)).run();
-  if (row!.author_id !== a.user.id && !row!.author_id.startsWith('agent:') && r[emoji]?.includes(a.user.id)) await C.grantXp(c.env, row!.author_id, C.XP.reactionReceived, 'reaction');
+  const targetId = str(b.id, 60);
+  await c.env.DB.prepare(`UPDATE ${table} SET reactions=? WHERE id=?`).bind(JSON.stringify(r), targetId).run();
+  if (row!.author_id !== a.user.id && !row!.author_id.startsWith('agent:') && r[emoji]?.includes(a.user.id)) {
+    const xpKey = `rxp:${a.user.id}:${str(b.type, 10)}:${targetId}`;
+    const already = await c.env.KV.get(xpKey).catch(() => null);
+    if (!already) {
+      await c.env.KV.put(xpKey, '1', { expirationTtl: 30 * 86400 }).catch(() => undefined);
+      await C.grantXp(c.env, row!.author_id, C.XP.reactionReceived, 'reaction');
+    }
+  }
   return { ok: true, reactions: r };
 });
 on('POST', '/api/v2/groups', async (c) => {
@@ -629,11 +642,15 @@ on('POST', '/api/v2/reviews', async (c) => {
   const v = await C.enforce(c.env, a, `${str(b.title, 120)} ${text} ${str(b.pros, 300)} ${str(b.cons, 300)}`, 'review', [], id);
   if (v?.blocked) return json({ ok: false, ...v }, 422);
   const att = C.cleanAttachments(b.attachments);
-  const watched = await c.env.DB.prepare('SELECT 1 FROM watchlist WHERE user_id=? AND product_id=?').bind(a.user.id, str(b.productId, 80)).first();
+  const productId = str(b.productId, 80);
+  const watched = await c.env.DB.prepare('SELECT 1 FROM watchlist WHERE user_id=? AND product_id=?').bind(a.user.id, productId).first();
+  const prevReview = await c.env.DB.prepare('SELECT 1 FROM reviews WHERE author_id=? AND product_id=? LIMIT 1').bind(a.user.id, productId).first().catch(() => null);
   await c.env.DB.prepare('INSERT OR REPLACE INTO reviews (id,product_id,author_id,stars,title,text,pros,cons,attachments,verified,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)')
-    .bind(id, str(b.productId, 80), a.user.id, stars, str(b.title, 120), text, str(b.pros, 300), str(b.cons, 300), JSON.stringify(att), watched ? 1 : 0, nowIso()).run();
-  await C.grantXp(c.env, a.user.id, C.XP.review + (att.length ? C.XP.reviewMedia : 0), 'review');
-  await C.grantBadge(c.env, a.user, 'reviewer');
+    .bind(id, productId, a.user.id, stars, str(b.title, 120), text, str(b.pros, 300), str(b.cons, 300), JSON.stringify(att), watched ? 1 : 0, nowIso()).run();
+  if (!prevReview) {
+    await C.grantXp(c.env, a.user.id, C.XP.review + (att.length ? C.XP.reviewMedia : 0), 'review');
+    await C.grantBadge(c.env, a.user, 'reviewer');
+  }
   return { ok: true, id };
 });
 on('POST', '/api/v2/reviews/:id/helpful', async (c) => {
@@ -695,7 +712,9 @@ on('POST', '/api/v2/payments/:id/receipt', async (c) => pay.submitReceipt(c.env,
 // ---------------- telegram ----------------
 on('POST', '/api/v2/telegram/webhook', async (c) => {
   if (!T.tgEnabled(c.env)) fail(404, 'disabled', 'Telegram is not configured');
-  if (c.req.headers.get('x-telegram-bot-api-secret-token') !== (await T.webhookSecret(c.env))) fail(401, 'bad_secret', 'nope');
+  const got = c.req.headers.get('x-telegram-bot-api-secret-token') ?? '';
+  const want = await T.webhookSecret(c.env);
+  if (!want || !timingSafeEqual(got, want)) fail(401, 'bad_secret', 'nope');
   const u = await body(c, 200_000);
   c.exec.waitUntil(T.handleUpdate(c.env, u).catch((e) => console.log('tg update', String(e))));
   return { ok: true };
@@ -708,7 +727,11 @@ on('POST', '/api/v2/telegram/link', async (c) => {
 // ---------------- admin ----------------
 on('GET', '/api/v2/admin/whoami', async (c) => ({ admin: await needAdmin(c) }));
 // 🔀 DB failover (docs/db-failover.md): status is public (no secrets); simulate/sync/export are owner-only.
-on('GET', '/api/v6/failover', async (c) => failoverStatus(c.env, c.url.searchParams.get('ov') === '1'));
+on('GET', '/api/v6/failover', async (c) => {
+  const wantOv = c.url.searchParams.get('ov') === '1';
+  if (wantOv) await needAdmin(c);
+  return failoverStatus(c.env, wantOv);
+});
 on('POST', '/api/v2/owner/failover/simulate', async (c) => {
   const who = await needAdmin(c);
   const b = (await readJson(c.req).catch(() => ({}))) as { minutes?: number };
@@ -935,7 +958,21 @@ export default {
     const env: Env = { ...rawEnv, DB: Budget.metered(routedDb({ ...rawEnv, DB: FO.faultDb(rawEnv.DB, rawEnv.FO_FAULT) })) }; // every write is metered against the daily budget; DB routes D1<->Turso per DB_PRIMARY (infra/tursodb.ts)
     Budget.setJob('api');
     const ch = cors(env, req);
-    if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: ch });
+    if (req.method === 'OPTIONS') {
+      const p = new URL(req.url).pathname;
+      if (p === '/mcp' || p === '/a2a') {
+        return new Response(null, {
+          status: 204,
+          headers: {
+            'access-control-allow-origin': '*',
+            'access-control-allow-methods': 'GET, POST, OPTIONS',
+            'access-control-allow-headers': 'content-type, authorization, mcp-protocol-version, mcp-session-id',
+            'access-control-max-age': '86400',
+          },
+        });
+      }
+      return new Response(null, { status: 204, headers: ch });
+    }
     const url = new URL(req.url);
     if (url.pathname === '/' ) return json({ name: 'Safqa edge API', ok: true, docs: 'https://github.com/Omar08263/safqa/blob/main/docs/backend.md' }, 200, { ...ch, ...securityHeaders('/') });
     const flush = () => { if (Sec.shouldFlush()) exec.waitUntil(Sec.flushSec(env).catch(() => 0)); };
@@ -993,6 +1030,15 @@ export default {
           }
         }
         let out: unknown;
+        // 🧾 Wave 2: every write body is schema-checked (valibot) before its handler runs — security/bodies.ts.
+        // Runs before ?async=1 as well so background owner commands cannot bypass body screening.
+        if (env.BODY_SCREEN !== 'off' && req.method !== 'GET') {
+          const sc = await Bodies.screenRequest(req, url.pathname);
+          if (sc.fail) {
+            Sec.secEvent('bad_body', clientIp(req), { path: url.pathname, detail: sc.fail.issue });
+            if (env.BODY_SCREEN !== 'monitor') fail(400, sc.fail.code, `البيانات اللي اتبعتت مش صحيحة — ${sc.fail.issue}`);
+          }
+        }
         const jk = req.method === 'POST' && url.searchParams.get('async') === '1' ? jobKind(url.pathname) : null;
         if (jk) {
           // Long owner command: check auth now (fast 401/403), answer 202 + job id at once, run the handler in the background.
@@ -1007,15 +1053,6 @@ export default {
           bustMicro();
           out = json({ accepted: true, jobId: job.id, kind: job.kind, label: job.label, status: job.status, poll: `/api/v2/hub/jobs/${job.id}` }, 202);
         } else {
-          // 🧾 Wave 2: every write body is schema-checked (valibot) before its handler runs — security/bodies.ts.
-          // BODY_SCREEN = off | monitor | enforce (default enforce; monitor only logs the bad_body event).
-          if (env.BODY_SCREEN !== 'off' && req.method !== 'GET') {
-            const sc = await Bodies.screenRequest(req, url.pathname);
-            if (sc.fail) {
-              Sec.secEvent('bad_body', clientIp(req), { path: url.pathname, detail: sc.fail.issue });
-              if (env.BODY_SCREEN !== 'monitor') fail(400, sc.fail.code, `البيانات اللي اتبعتت مش صحيحة — ${sc.fail.issue}`);
-            }
-          }
           // 🛡️ D1 guard: at ≥95% of the daily quota, public lists come from the last-good copy (no D1 rows read).
           // Bound 12 h (audit 2026-12-03, F-3): at critical quota there is no fresher D1 data, and
           // last-good now holds D1 bodies only — strictly more complete than replica aggregates.

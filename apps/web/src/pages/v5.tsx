@@ -75,7 +75,7 @@ export function HotPage({ cat, sort = 'heat' }: { cat?: string; sort?: string })
         {sorts.map(([id, a, e]) => <button key={id} type="button" aria-pressed={sort === id} onClick={() => set({ sort: id })} className={`press rounded-full px-3.5 py-1.5 text-sm font-bold ${sort === id ? 'bg-primary text-primary-foreground' : 'bg-accent'}`}>{tr(a, e)}</button>)}
       </div>
       <CategoryChips value={cat} onChange={(c) => set({ cat: c })} />
-      {q.isPending ? <GridSkeleton /> : q.isError ? <Offline onRetry={() => q.refetch()} /> : items.length ? <CardGrid items={items} /> : <div className="py-6 text-center text-muted"><Illustration kind="search" title="" size={150} /><p className="mt-2">{tr('مفيش صفقات هنا لسه — جرّب قسم تاني 🧺', 'Nothing here yet')}</p></div>}
+      {q.isPending ? <GridSkeleton /> : q.isError ? <Offline onRetry={() => q.refetch()} /> : items.length ? <CardGrid items={items} headingLevel="h2" /> : <div className="py-6 text-center text-muted"><Illustration kind="search" title="" size={150} /><p className="mt-2">{tr('مفيش صفقات هنا لسه — جرّب قسم تاني 🧺', 'Nothing here yet')}</p></div>}
       {q.hasNextPage ? <div className="text-center"><button type="button" disabled={q.isFetchingNextPage} onClick={() => q.fetchNextPage()} className="press rounded-full border border-border bg-card px-5 py-2.5 text-sm font-bold">{q.isFetchingNextPage ? tr('بنحمّل…', 'Loading…') : tr('هات كمان', 'Load more')}</button></div> : null}
     </div>
   );

@@ -416,7 +416,7 @@ export function DealFeed({
                   {p.comments.map((cm) => (
                     <div
                       key={cm.id}
-                      className={`rounded-xl bg-card/80 px-3 py-2 text-xs ${cm.parentId ? 'mr-5 border-r-2 border-primary/40' : ''}`}
+                      className={`rounded-xl bg-card/80 px-3 py-2 text-xs ${cm.parentId ? 'ms-5 border-s-2 border-primary/40' : ''}`}
                     >
                       <div className="flex items-center justify-between gap-2">
                         <VerifiedName name={cm.authorName} verification={cm.authorVerification} size="xs" showRolePill />

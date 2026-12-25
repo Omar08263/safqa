@@ -38,7 +38,8 @@ export async function issueGameSessionToken(
   fp: string,
   now = Date.now(),
 ): Promise<{ token: string; nonce: string; issuedAt: number }> {
-  const secret = env.JWT_SECRET || env.TURNSTILE_SECRET || 'safqa-game-v1';
+  const secret = env.JWT_SECRET;
+  if (!secret) throw new Error('missing_jwt_secret');
   const nonce = uid('gn');
   const cleanFp = (fp || 'anon').slice(0, 64);
   const body = `${game}.${nonce}.${now}.${cleanFp}`;
@@ -74,7 +75,8 @@ export async function verifyGameSessionToken(
   if (!Number.isFinite(issuedAt) || issuedAt > now + 5_000 || now - issuedAt > GAME_SESSION_TTL_MS) {
     return { ok: false, ruleId: 'GAME-04', reason: 'expired_or_future_timestamp' };
   }
-  const secret = env.JWT_SECRET || env.TURNSTILE_SECRET || 'safqa-game-v1';
+  const secret = env.JWT_SECRET;
+  if (!secret) return { ok: false, ruleId: 'GAME-04', reason: 'missing_jwt_secret' };
   const sigOk = await verifyDomainMac(secret, 'game-session', `${game}.${nonce}.${issuedStr}.${fp}`, sig!);
   if (!sigOk) {
     return { ok: false, ruleId: 'GAME-04', reason: 'invalid_signature' };

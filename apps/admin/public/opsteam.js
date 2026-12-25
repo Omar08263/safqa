@@ -78,7 +78,7 @@ export function installOpsTeam({ PAGES, VIEWS, api, post, esc, ago, toast }) {
       </div>
 
       <div class="card"><h3>🐙 مسودات GitHub <span class="small muted">${e.github ? 'بتتفتح لما توافق' : 'من غير GITHUB_TOKEN: بتفتح صفحة issue جاهزة وانت اللي تبعت'}</span></h3>
-        ${o.issues.length ? o.issues.map((i) => `<div class="finding"><span>${i.url ? '✅' : '📝'}</span><div style="flex:1;min-width:0"><b>${esc(i.title)}</b><small class="muted">${esc(i.body.split('\n')[0].slice(0, 160))} · ${ago(i.at)}</small></div><a class="btn s ${i.url ? '' : 'p'}" href="${esc(i.link)}" target="_blank" rel="noopener">${i.url ? 'افتح' : '🐙 مسودة'}</a></div>`).join('') : '<p class="muted small">مفيش مشاكل كود محتاجة issue.</p>'}
+        ${o.issues.length ? o.issues.map((i) => `<div class="finding"><span>${i.url ? '✅' : '📝'}</span><div style="flex:1;min-width:0"><b>${esc(i.title)}</b><small class="muted">${esc(i.body.split('\n')[0].slice(0, 160))} · ${ago(i.at)}</small></div><a class="btn s ${i.url ? '' : 'p'}" href="${esc(i.link)}" target="_blank" rel="noopener noreferrer">${i.url ? 'افتح' : '🐙 مسودة'}</a></div>`).join('') : '<p class="muted small">مفيش مشاكل كود محتاجة issue.</p>'}
       </div>
 
       <div class="card"><h3>📜 آخر التشغيلات</h3>

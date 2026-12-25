@@ -24,7 +24,14 @@ async function save(a: string | null, r: string | null) {
   emit();
 }
 export const signedIn = () => Boolean(access);
-export async function logout() { try { if (refresh) await fetch(`${API}/api/auth/logout`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ refreshToken: refresh }) }); } catch {} await save(null, null); }
+export async function logout() {
+  try {
+    if (refresh) await fetch(`${API}/api/auth/logout`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ refreshToken: refresh }) });
+  } catch {}
+  adminPass = null;
+  await SecureStore.deleteItemAsync('hub.2fa').catch(() => undefined);
+  await save(null, null);
+}
 
 let refreshing: Promise<boolean> | null = null;
 async function doRefresh() {
@@ -36,13 +43,25 @@ async function doRefresh() {
       // Only the server's explicit verdict ends the session — not a 429/5xx, a signature/clock 401 or a proxy page.
       if (r.status === 401 && (await r.json().catch(() => null))?.error?.code === 'invalid_refresh') await save(null, null);
       return false;
-    } catch { return false; } finally { setTimeout(() => (refreshing = null), 0); }
+    } catch { return false; } finally { refreshing = null; }
   })();
   return refreshing;
 }
 
 export async function api<T = any>(path: string, init: { method?: string; body?: unknown } = {}, retry = true): Promise<T> {
-  const res = await fetch(API + path, { method: init.method ?? 'GET', headers: { 'content-type': 'application/json', ...(access ? { authorization: `Bearer ${access}` } : {}), ...(adminPass ? { 'x-safqa-2fa': adminPass } : {}) }, body: init.body === undefined ? undefined : JSON.stringify(init.body) });
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), 12_000);
+  let res: Response;
+  try {
+    res = await fetch(API + path, {
+      method: init.method ?? 'GET',
+      headers: { 'content-type': 'application/json', ...(access ? { authorization: `Bearer ${access}` } : {}), ...(adminPass ? { 'x-safqa-2fa': adminPass } : {}) },
+      body: init.body === undefined ? undefined : JSON.stringify(init.body),
+      signal: ctl.signal,
+    });
+  } finally {
+    clearTimeout(timer);
+  }
   if (res.status === 401 && retry && (await doRefresh())) return api(path, init, false);
   const data = await res.json().catch(() => null);
   if (!res.ok) throw new Error(data?.error?.message || `HTTP ${res.status}`);

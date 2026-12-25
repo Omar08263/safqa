@@ -41,8 +41,8 @@ export interface HomeDeals {
 
 export const HOME_DEALS_KEY = 'home:deals:v1';
 const LOCK_KEY = 'home:deals:lock';
-export const BUILD_EVERY_MS = 14 * 60_000;
-const STALE_MS = 20 * 60_000;
+export const BUILD_EVERY_MS = 30 * 60_000;
+const STALE_MS = 90 * 60_000;
 const MIN_DISCOUNT_PCT = 10;
 const MIN_PRICE = 20;
 
@@ -167,6 +167,8 @@ export async function getHomeDeals(env: Env): Promise<HomeDeals> {
   try { cur = parseJ<HomeDeals | null>(await env.KV.get(HOME_DEALS_KEY), null); } catch { /* KV hiccup: fall through to build/empty */ }
   const fresh = cur?.at && Date.now() - Date.parse(cur.at) < STALE_MS;
   if (fresh) return cur!;
+  const { allow } = await import('../infra/strict');
+  if (!(await allow(env, 'background').catch(() => false))) return cur ?? EMPTY;
   const locked = await env.KV.get(LOCK_KEY).catch(() => null);
   if (locked) return cur ?? EMPTY;
   await env.KV.put(LOCK_KEY, nowIso(), { expirationTtl: 120 }).catch(() => undefined);

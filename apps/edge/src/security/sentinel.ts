@@ -108,7 +108,8 @@ export function _resetSentinelCache(env?: Env): void {
 }
 
 export async function makeActorKey(env: Env, ipBucket: string, fp?: string): Promise<string> {
-  const secret = env.JWT_SECRET || env.TURNSTILE_SECRET || 'safqa-sentinel-v1';
+  const secret = env.JWT_SECRET;
+  if (!secret) throw new Error('missing_jwt_secret');
   const normFp = (fp || '').trim().slice(0, 64);
   const raw = normFp ? ipBucket + '|' + normFp : ipBucket;
   const h = await hmacHex(secret, 'actor:' + raw);
@@ -162,9 +163,10 @@ export async function loadActorState(env: Env, actorKey: string, now = Date.now(
   try {
     const rawStr = await env.KV.get(STATE_PREFIX + actorKey);
     if (rawStr) {
-      const secret = env.JWT_SECRET || env.TURNSTILE_SECRET || 'safqa-sentinel-v1';
+      const secret = env.JWT_SECRET;
       let parsed: ActorState | null = null;
       if (rawStr.startsWith('v1.')) {
+        if (!secret) return emptyState(actorKey, now);
         const pt = await decryptSealed(secret, 'sentinel-state', rawStr, actorKey);
         if (pt) parsed = JSON.parse(pt) as ActorState;
       } else {
@@ -184,7 +186,8 @@ async function saveActorState(env: Env, st: ActorState, now = Date.now()): Promi
   st.updatedAt = now;
   cacheFor(env).set(st.actorKey, { at: now, state: st });
   try {
-    const secret = env.JWT_SECRET || env.TURNSTILE_SECRET || 'safqa-sentinel-v1';
+    const secret = env.JWT_SECRET;
+    if (!secret) return;
     const sealed = await encryptSealed(secret, 'sentinel-state', JSON.stringify(st), st.actorKey);
     await env.KV.put(STATE_PREFIX + st.actorKey, sealed, { expirationTtl: STATE_TTL_SEC });
   } catch { /* best effort */ }
@@ -379,7 +382,8 @@ export async function evaluateRuleViolation(
 }
 
 export async function issueClearanceToken(env: Env, actorKey: string, now = Date.now()): Promise<string> {
-  const secret = env.JWT_SECRET || env.TURNSTILE_SECRET || 'safqa-sentinel-v1';
+  const secret = env.JWT_SECRET;
+  if (!secret) throw new Error('missing_jwt_secret');
   const exp = now + CLEARANCE_TTL_MS;
   const payload = actorKey + '.' + exp;
   const sig = await signDomainMac(secret, 'clearance-token', payload);
@@ -399,7 +403,8 @@ export async function verifyClearanceToken(
   if (ak !== actorKey) return false;
   const exp = Number(expStr);
   if (!Number.isFinite(exp) || exp < now) return false;
-  const secret = env.JWT_SECRET || env.TURNSTILE_SECRET || 'safqa-sentinel-v1';
+  const secret = env.JWT_SECRET;
+  if (!secret) return false;
   return verifyDomainMac(secret, 'clearance-token', ak + '.' + expStr, sig!);
 }
 

@@ -92,7 +92,7 @@ function makeTabbedCenter(title, subtitle, tabs, VIEWS, esc) {
           </div>
         </div>
         <div class="uh-tabs" role="tablist">
-          ${tabs.map((t) => `<button type="button" class="uh-tab ${current === t.id ? 'on' : ''}" data-sub="${t.id}">${t.label}</button>`).join('')}
+          ${tabs.map((t) => `<button type="button" role="tab" aria-selected="${current === t.id}" class="uh-tab ${current === t.id ? 'on' : ''}" data-sub="${t.id}">${t.label}</button>`).join('')}
         </div>
         <div id="uhSubView"><div class="empty"><span class="spin"></span></div></div>
       `;
@@ -124,34 +124,36 @@ export function installUnifiedCenters({ VIEWS, api, post, esc, fmt, toast }) {
   VIEWS.overview = async (v) => {
     const load = async () => {
       let gateLoaded = false;
+      let syncLoaded = false;
+      let sentinelLoaded = false;
       const [stats, sync, gate, sentinel, budget] = await Promise.all([
         safe(api('/api/v2/admin/stats'), {}),
-        safe(fetchLiveSync(api, true), { syncVersion: 1, configHash: '—', updatedAt: null, controls: {}, gate: { enabled: true, fastPassLockedOff: true } }),
+        safe(fetchLiveSync(api, true).then((r) => { syncLoaded = true; return r; }), { syncVersion: 0, configHash: '—', updatedAt: null, controls: {}, gate: { enabled: true, fastPassLockedOff: true } }),
         safe(api('/api/v2/admin/gate').then((r) => { gateLoaded = true; return r; }), { cfg: { enabled: true }, stats: { today: {} } }),
-        safe(api('/api/v2/admin/security/sentinel'), { pendingPermBans: [], stats: { pendingBansCount: 0 } }),
-        safe(api('/api/v2/admin/budget'), { state: { level: 'ok', pct: {} } }),
+        safe(api('/api/v2/admin/security/sentinel').then((r) => { sentinelLoaded = true; return r; }), { pendingPermBans: [], stats: { pendingBansCount: 0 } }),
+        safe(api('/api/v2/admin/budget'), { state: { level: 'unknown', pct: {} } }),
       ]);
-      return { stats, sync, gate, gateLoaded, sentinel, budget };
+      return { stats, sync, syncLoaded, gate, gateLoaded, sentinel, sentinelLoaded, budget };
     };
 
     const draw = async () => {
       v.innerHTML = '<div class="empty"><span class="spin"></span></div>';
-      const { stats, sync, gate, gateLoaded, sentinel, budget } = await load();
+      const { stats, sync, syncLoaded, gate, gateLoaded, sentinel, sentinelLoaded, budget } = await load();
       const ctrl = sync.controls || {};
       const gateOn = Boolean(gate.cfg?.enabled ?? sync.gate?.enabled ?? true);
-      const pendingBans = sentinel.stats?.pendingBansCount ?? (sentinel.pendingPermBans || sentinel.pendingBans || sentinel.pending || []).filter((x) => !x.status || x.status === 'pending').length;
-      const budgetLevel = budget.state?.level || budget.level || 'ok';
+      const pendingBans = sentinelLoaded ? (sentinel.stats?.pendingBansCount ?? (sentinel.pendingPermBans || sentinel.pendingBans || sentinel.pending || []).filter((x) => !x.status || x.status === 'pending').length) : '—';
+      const budgetLevel = budget.state?.level || budget.level || 'unknown';
       const pendingPay = stats.paymentsPending || 0;
       const pendingAppeals = stats.appealsPending || 0;
 
       v.innerHTML = `
         <div class="uh-sync-bar">
           <div class="uh-sync-meta">
-            <span class="uh-dot ok"></span>
-            <b>متزامن مع الموقع ✓</b>
-            <span class="pill ok">v${sync.syncVersion ?? 1}</span>
+            <span class="uh-dot ${syncLoaded ? 'ok' : 'warn'}"></span>
+            <b>${syncLoaded ? 'متزامن مع الموقع ✓' : 'تعذّر التحقق من المزامنة ⚠️'}</b>
+            <span class="pill ${syncLoaded ? 'ok' : 'warn'}">v${Number(sync.syncVersion ?? 0)}</span>
             <span class="pill mut" dir="ltr">#${esc(sync.configHash || '—')}</span>
-            <span class="pill ok">Zero-D1 KV</span>
+            <span class="pill ${syncLoaded ? 'ok' : 'mut'}">${syncLoaded ? 'Zero-D1 KV' : 'غير متصل'}</span>
             <span class="small muted">آخر تحديث: ${cairoTime(sync.updatedAt)}</span>
           </div>
           <div class="row" style="gap:8px;flex-wrap:wrap">

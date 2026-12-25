@@ -267,7 +267,7 @@ export function Shell({ children }: { children: ReactNode }) {
         {palette ? <CommandPalette open={palette} onOpenChange={setPalette} /> : null}
         {shortcuts ? <ShortcutsDialog open={shortcuts} onOpenChange={setShortcuts} /> : null}
         <WelcomeTour />
-        <WhatsNew />
+        {idleReady ? <WhatsNew /> : null}
         <NewsHost />
         {idleReady ? <AgentsRuntime /> : null}
         <SmartInstallBanner />

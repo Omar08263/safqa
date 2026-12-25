@@ -63,12 +63,12 @@ export function installBrain({ PAGES, VIEWS, api, post, esc, ago, toast }) {
       </div>
 
       <div class="card"><h3>🐙 مسودات GitHub <span class="small muted">${esc(b.github.repo)}${b.github.token ? '' : ' · من غير توكن: بتفتح صفحة issue جاهزة وانت اللي تبعت'}</span></h3>
-        ${b.issues.length ? b.issues.map((i) => `<div class="finding" data-i="${esc(i.id)}"><span>${i.url ? '✅' : '📝'}</span><div style="flex:1;min-width:0"><b>${esc(i.title)}</b><small class="muted">${esc(i.body.split('\n')[0])} · ${ago(i.at)}</small></div>${i.url ? `<a class="btn s" href="${esc(i.url)}" target="_blank" rel="noopener">افتح</a>` : `<a class="btn s p" href="${esc(i.link)}" target="_blank" rel="noopener" data-sfx="tap">🐙 افتح كمسودة</a>`}</div>`).join('') : '<p class="muted small">مفيش مشاكل محتاجة تعديل كود.</p>'}
+        ${b.issues.length ? b.issues.map((i) => `<div class="finding" data-i="${esc(i.id)}"><span>${i.url ? '✅' : '📝'}</span><div style="flex:1;min-width:0"><b>${esc(i.title)}</b><small class="muted">${esc(i.body.split('\n')[0])} · ${ago(i.at)}</small></div>${i.url ? `<a class="btn s" href="${esc(i.url)}" target="_blank" rel="noopener noreferrer">افتح</a>` : `<a class="btn s p" href="${esc(i.link)}" target="_blank" rel="noopener noreferrer" data-sfx="tap">🐙 افتح كمسودة</a>`}</div>`).join('') : '<p class="muted small">مفيش مشاكل محتاجة تعديل كود.</p>'}
       </div>`;
     const again = () => VIEWS.brain(v);
     v.querySelector('#brun').onclick = async (e) => { e.target.disabled = true; e.target.textContent = '🧬 بيفكّر…'; try { await post('/api/v2/hub/brain/run'); play('chime'); toast('🧬 خلصت الدورة'); } catch (x) { play('no'); toast(`⚠️ ${x.message}`); } again(); };
-    v.querySelector('#bauto').onclick = async () => { await post('/api/v2/hub/brain/settings', { auto: !b.settings.auto }); play(b.settings.auto ? 'no' : 'chime'); again(); };
-    const gh = v.querySelector('#bgh'); if (gh && !gh.disabled) gh.onclick = async () => { await post('/api/v2/hub/brain/settings', { github: !b.settings.github }); again(); };
+    v.querySelector('#bauto').onclick = async () => { try { await post('/api/v2/hub/brain/settings', { auto: !b.settings.auto }); play(b.settings.auto ? 'no' : 'chime'); again(); } catch (x) { play('no'); toast(`⚠️ ${x.message}`); } };
+    const gh = v.querySelector('#bgh'); if (gh && !gh.disabled) gh.onclick = async () => { try { await post('/api/v2/hub/brain/settings', { github: !b.settings.github }); again(); } catch (x) { toast(`⚠️ ${x.message}`); } };
     v.querySelectorAll('[data-p]').forEach((r) => r.querySelectorAll('[data-d]').forEach((btn) => { btn.onclick = async () => { try { const out = await post(`/api/v2/hub/brain/pending/${r.dataset.p}`, { decision: btn.dataset.d }); toast(out.note || (out.skipped ? 'اتجاهلت 24 ساعة' : '✅')); } catch (x) { toast(`⚠️ ${x.message}`); } again(); }; }));
     v.querySelectorAll('[data-u] [data-undo]').forEach((btn) => { btn.onclick = async () => { if (!confirm('ترجّع الإجراء ده؟')) return; try { await post(`/api/v2/hub/brain/undo/${btn.closest('[data-u]').dataset.u}`); toast('↩️ رجع'); } catch (x) { toast(`⚠️ ${x.message}`); } again(); }; });
   };

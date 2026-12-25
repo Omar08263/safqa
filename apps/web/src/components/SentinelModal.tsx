@@ -80,8 +80,8 @@ export function SentinelModal({ decision }: { decision: SentinelDecision }) {
               key={idx}
               className={
                 m.role === 'user'
-                  ? 'mr-auto max-w-[85%] rounded-2xl rounded-bl-sm bg-[#e6ba56]/15 px-3.5 py-2.5 text-sm leading-6 text-[#f8f3e8] border border-[#e6ba56]/30'
-                  : 'ml-auto max-w-[90%] rounded-2xl rounded-br-sm bg-[#1a1813] px-3.5 py-2.5 text-sm leading-6 text-[#e8dfc9] border border-white/10'
+                  ? 'me-auto max-w-[85%] rounded-2xl rounded-ee-sm bg-[#e6ba56]/15 px-3.5 py-2.5 text-sm leading-6 text-[#f8f3e8] border border-[#e6ba56]/30'
+                  : 'ms-auto max-w-[90%] rounded-2xl rounded-es-sm bg-[#1a1813] px-3.5 py-2.5 text-sm leading-6 text-[#e8dfc9] border border-white/10'
               }
             >
               {m.content}

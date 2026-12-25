@@ -9,7 +9,7 @@ export function installAmbient() {
     const el = document.createElement('div');
     el.className = 'fx-ambient';
     el.setAttribute('aria-hidden', 'true');
-    el.innerHTML = '<i></i><i></i><i></i>';
+    el.append(document.createElement('i'), document.createElement('i'), document.createElement('i'));
     document.body.prepend(el);
     requestAnimationFrame(() => el.classList.add('on'));
     document.addEventListener('visibilitychange', () => el.classList.toggle('paused', document.hidden));

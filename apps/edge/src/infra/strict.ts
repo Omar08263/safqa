@@ -65,6 +65,7 @@ export function tierOf(method: string, path: string): Tier {
   if (/^\/api\/v2\/(admin|hub|owner)(\/|$)/.test(path) || /^\/api\/v6\/(hub|access|shield|invite-card)(\/|$)/.test(path)) return 'essential';
   if (/^\/api\/v5\/(hunter\/)?live-deals(\/|$)/.test(path)) return 'essential'; // Durable Object, no D1 rows
   if (path === '/api/v2/csp-report') return 'essential'; // in-memory secEvent only, no D1 rows
+  if (method === 'GET' && path === '/api/v2/news') return 'essential'; // KV + compiled seed only, zero D1 rows
   if (/^\/api\/v2\/me$|^\/api\/v5\/me(\/|$)/.test(path) && method !== 'GET') return 'essential';
   if (/^\/api\/v5\/hunter\//.test(path)) return 'background';
   if (/^\/api\/v2\/(telemetry|rum|sec\/beacon|leaderboard)(\/|$)/.test(path) || /^\/api\/v6\/(leaderboard|room-signal)(\/|$)/.test(path) || path === '/api/v5/observe') return 'background';
@@ -115,7 +116,7 @@ export const _resetStrict = () => { cfgCache = null; stateCache = null; };
 // ---------- in-memory cache for public normal-tier GETs (no KV writes, no D1 rows on a hit) ----------
 // workers.dev has no Cache API, so this is per isolate; it still absorbs repeat hits (home lists, search)
 // and is the first answer when the normal tier is throttled.
-const PUBLIC_GET = /^\/api\/(v5\/(meta|deals|drops|search|suggest|home-deals|home-top|product|compare|radar|seasons|wars|coupons|feed|live|amazon)|v2\/(config|rules|tiers|announcements|status|changelog|news|snapshot|leaderboard)|v6\/(stores|status|systems|sitemap|card|following|follows)|products\/)/;
+const PUBLIC_GET = /^\/api\/(v5\/(meta|deals|drops|search|suggest|home-deals|home-top|product|compare|radar|seasons|wars|coupons|feed|live|amazon)|v2\/(config|rules|tiers|announcements|status|changelog|snapshot|leaderboard)|v6\/(stores|status|systems|sitemap|card|following|follows)|products\/)/;
 const mem = new Map<string, { at: number; body: string; ct: string }>();
 let memBytes = 0;
 const MEM_MAX = 6_000_000;

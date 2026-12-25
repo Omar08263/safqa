@@ -29,6 +29,8 @@ export function installGovernance({ PAGES, VIEWS, api, post, esc, ago, toast }) 
     };
 
     const renderGov = (sentinel, hub) => {
+      const sentinelErr = Boolean(sentinel?._err);
+      const hubErr = Boolean(hub?._err);
       const pendingBans = (sentinel?.pendingPermBans || []).filter((x) => x.status === 'pending' || !x.status);
       const complaints = hub?.complaints || [];
       const openComplaints = complaints.filter((x) => x.status === 'open' || x.status === 'under_review');
@@ -36,7 +38,7 @@ export function installGovernance({ PAGES, VIEWS, api, post, esc, ago, toast }) 
       const pendingVerif = verifApps.filter((x) => x.status === 'pending_hub_approval');
       const proposals = hub?.proposals || [];
       const inspections = hub?.inspections || [];
-      const chainOk = sentinel?.auditChain?.valid !== false;
+      const chainOk = !sentinelErr && sentinel?.auditChain?.valid === true;
 
       v.innerHTML = `<div class="gov-wrap">
         <div class="gov-hero">
@@ -46,14 +48,15 @@ export function installGovernance({ PAGES, VIEWS, api, post, esc, ago, toast }) 
           </div>
           <button class="btn s" id="govRefresh">🔄 تحديث فوري</button>
         </div>
+        ${sentinelErr || hubErr ? `<div class="card" style="border-color:var(--warn)">⚠️ تعذّر تحميل بعض البيانات: ${esc([sentinelErr ? `Sentinel: ${sentinel._err}` : '', hubErr ? `Hub: ${hub._err}` : ''].filter(Boolean).join(' · '))}</div>` : ''}
 
         <div class="gov-kpis">
-          <div class="gov-kpi ok">
-            <span class="k-val">${num(sentinel?.rulesCount ?? 30)}</span>
+          <div class="gov-kpi ${sentinelErr ? 'warn' : 'ok'}">
+            <span class="k-val">${sentinelErr ? '—' : num(sentinel?.rulesCount ?? 30)}</span>
             <span class="k-lab">قانون نشط (Sentinel)</span>
           </div>
-          <div class="gov-kpi ${chainOk ? 'ok' : 'danger'}">
-            <span class="k-val">${chainOk ? '✅ سليمة' : '⚠️ مراجعة'}</span>
+          <div class="gov-kpi ${sentinelErr ? 'warn' : chainOk ? 'ok' : 'danger'}">
+            <span class="k-val">${sentinelErr ? '❔ تعذّر الفحص' : chainOk ? '✅ سليمة' : '⚠️ مراجعة'}</span>
             <span class="k-lab">سلسلة SHA-256 (${num(sentinel?.auditChain?.checked ?? 0)} سجل)</span>
           </div>
           <div class="gov-kpi ${pendingBans.length ? 'danger' : 'ok'}">

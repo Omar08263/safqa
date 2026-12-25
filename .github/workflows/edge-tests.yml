@@ -6,9 +6,9 @@ name: edge-tests
 on:
   push:
     branches: [main]
-    paths: ['apps/edge/**', 'apps/web/src/lib/**', 'packages/shared/**', '.github/workflows/edge-tests.yml']
+    paths: ['apps/edge/**', 'apps/web/src/lib/**', 'apps/admin/public/**', 'packages/shared/**', 'scripts/check-api-contracts.mjs', '.github/workflows/edge-tests.yml']
   pull_request:
-    paths: ['apps/edge/**', 'apps/web/src/lib/**', 'packages/shared/**', '.github/workflows/edge-tests.yml']
+    paths: ['apps/edge/**', 'apps/web/src/lib/**', 'apps/admin/public/**', 'packages/shared/**', 'scripts/check-api-contracts.mjs', '.github/workflows/edge-tests.yml']
 permissions: { contents: read }
 jobs:
   test:
@@ -21,3 +21,5 @@ jobs:
         with: { node-version: 24 }
       - run: npx -y pnpm@10.33.4 install --frozen-lockfile --ignore-scripts
       - run: npx vitest run apps/edge
+      - name: API contract & Admin SW parity check
+        run: node scripts/check-api-contracts.mjs

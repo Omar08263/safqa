@@ -347,7 +347,7 @@ export function ChannelsView({
                           className="relative w-full overflow-hidden rounded-xl border border-border bg-accent/40 px-3 py-2 text-start text-xs transition hover:border-primary/50"
                         >
                           <div
-                            className="absolute inset-y-0 right-0 bg-primary/20 transition-all duration-300"
+                            className="absolute inset-y-0 start-0 bg-primary/20 transition-all duration-300"
                             style={{ width: `${pct}%` }}
                           />
                           <div className="relative flex items-center justify-between gap-2">
@@ -432,7 +432,7 @@ export function ChannelsView({
               </div>
 
               {m.replyTo ? (
-                <div className="mt-1.5 rounded-xl border-r-2 border-primary bg-black/20 px-2.5 py-1.5 text-[11px] text-muted">
+                <div className="mt-1.5 rounded-xl border-s-2 border-primary bg-black/20 px-2.5 py-1.5 text-[11px] text-muted">
                   <span className="font-bold text-foreground">{m.replyTo.authorName}: </span>
                   <span>{m.replyTo.excerpt}</span>
                 </div>

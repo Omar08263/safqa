@@ -50,8 +50,8 @@ async function deploys(env: Env) {
   return out;
 }
 
-/** Dashboard counters: parallel queries, 20 s micro-cache (the Hub polls these every minute). */
-export const statsCached = (env: Env) => microCache('admin:stats', 20_000, () => adm.stats(env));
+/** Dashboard counters: parallel queries, 5 min micro-cache (saves D1 scans on Hub polling). */
+export const statsCached = (env: Env) => microCache('admin:stats', 300_000, () => adm.stats(env));
 
 export function registerHub(on: On, d: Deps) {
   // ---------- command jobs (see jobs.ts) ----------

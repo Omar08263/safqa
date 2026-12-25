@@ -60,6 +60,8 @@ if (nativeDeepLink) {
     rootEl.appendChild(box);
   }
   window.location.replace(nativeDeepLink);
+  // Halt boot so demo snapshot, router, Sentry, and React don't initialize during deep-link handoff.
+  await new Promise(() => {});
 }
 
 // Must run before the router is created: Google returns /auth/callback#id_token=...

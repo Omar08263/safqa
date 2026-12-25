@@ -91,7 +91,7 @@ function refreshTokens(): Promise<boolean> {
     } catch {
       return false; // offline / timeout: stay signed in, retry later
     } finally {
-      setTimeout(() => { refreshing = null; }, 0);
+      refreshing = null;
     }
   })();
   return refreshing;
@@ -99,12 +99,14 @@ function refreshTokens(): Promise<boolean> {
 
 async function saveTokens(a: string, r: string) {
   access = a;
-  await AsyncStorage.setItem(ACCESS, a);
+  await SecureStore.setItemAsync(ACCESS, a);
+  await AsyncStorage.removeItem(ACCESS).catch(() => undefined);
   await SecureStore.setItemAsync(REFRESH, r);
 }
 async function clearSession() {
   access = null;
   await AsyncStorage.multiRemove([ACCESS, USER]);
+  await SecureStore.deleteItemAsync(ACCESS).catch(() => undefined);
   await SecureStore.deleteItemAsync(REFRESH).catch(() => undefined);
   set({ user: null });
 }
@@ -124,7 +126,15 @@ export async function api<T>(path: string, opts: { method?: string; body?: unkno
 
 export async function hydrateAuth() {
   try {
-    access = await AsyncStorage.getItem(ACCESS);
+    access = await SecureStore.getItemAsync(ACCESS).catch(() => null);
+    if (!access) {
+      const legacyAccess = await AsyncStorage.getItem(ACCESS);
+      if (legacyAccess) {
+        access = legacyAccess;
+        await SecureStore.setItemAsync(ACCESS, legacyAccess).catch(() => undefined);
+        await AsyncStorage.removeItem(ACCESS).catch(() => undefined);
+      }
+    }
     const u = await AsyncStorage.getItem(USER);
     const t = await AsyncStorage.getItem(TIERS_KEY);
     set({ user: u ? JSON.parse(u) : null, tiers: t ? JSON.parse(t) : TIERS, ready: true });

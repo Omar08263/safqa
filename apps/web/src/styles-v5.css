@@ -24,7 +24,7 @@
 @keyframes sfx-bounce { 0% { transform: scale(.6) rotate(-8deg); } 100% { transform: scale(1) rotate(0); } }
 .sfx-range { accent-color: var(--gold); height: 6px; }
 
-.magnetic { transition: transform 0.5s var(--spring-soft); transform-style: preserve-3d; will-change: transform; }
+.magnetic { transition: transform 0.5s var(--spring-soft); }
 
 /* Spring entrance utilities */
 .spring-in { animation: spring-in 0.7s var(--spring) both; animation-delay: var(--d, 0ms); }

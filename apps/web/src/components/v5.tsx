@@ -74,7 +74,7 @@ export function VoteBar({ id, hot, cold, heat, size = 'sm' }: { id: string; hot:
   );
 }
 
-export function V5DealCard({ product, index = 0, showVotes = true }: { product: V5Card; index?: number; showVotes?: boolean }) {
+export function V5DealCard({ product, index = 0, showVotes = true, headingLevel = 'h3' }: { product: V5Card; index?: number; showVotes?: boolean; headingLevel?: 'h2' | 'h3' }) {
   const { locale } = usePrefs();
   const tr = useTr();
   const compare = useCompare();
@@ -113,7 +113,7 @@ export function V5DealCard({ product, index = 0, showVotes = true }: { product: 
       </div>
       <div className="mt-2.5 flex flex-1 flex-col px-1">
         <p className="t-meta flex items-center gap-1.5 truncate"><StoreMark name={store} slug={offer.store.slug} size={18} /><span className="truncate font-semibold">{store}</span>{product.offerCount > 1 ? <span className="num flex-none">· {tr(`${product.offerCount} متاجر`, `${product.offerCount} stores`)}</span> : null}</p>
-        <h3 className="t-title mt-1" title={title}>{title}</h3>
+        {headingLevel === 'h2' ? <h2 className="t-title mt-1" title={title}>{title}</h2> : <h3 className="t-title mt-1" title={title}>{title}</h3>}
         <div className="mt-auto flex flex-wrap items-end justify-between gap-x-2 gap-y-1.5 pt-2">
           <div className="min-w-0 flex-1 basis-[7.5rem]">
             <p className="t-price"><Money v={offer.priceEgp} locale={locale} /></p>
@@ -129,10 +129,10 @@ export function V5DealCard({ product, index = 0, showVotes = true }: { product: 
   );
 }
 
-export function CardGrid({ items, showVotes = true }: { items: V5Card[]; showVotes?: boolean }) {
+export function CardGrid({ items, showVotes = true, headingLevel = 'h3' }: { items: V5Card[]; showVotes?: boolean; headingLevel?: 'h2' | 'h3' }) {
   return (
     <div className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 xl:grid-cols-4 [&>*]:min-w-0">
-      {items.map((p, i) => <V5DealCard key={p.id} product={p} index={i} showVotes={showVotes} />)}
+      {items.map((p, i) => <V5DealCard key={p.id} product={p} index={i} showVotes={showVotes} headingLevel={headingLevel} />)}
     </div>
   );
 }

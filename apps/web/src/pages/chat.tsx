@@ -391,7 +391,7 @@ export function ChatPage({ dm }: { dm?: string }) {
                     </div>
 
                     {m.replyTo ? (
-                      <div className="mt-1.5 rounded-xl border-r-2 border-primary bg-black/20 px-2.5 py-1 text-[11px] text-muted">
+                      <div className="mt-1.5 rounded-xl border-s-2 border-primary bg-black/20 px-2.5 py-1 text-[11px] text-muted">
                         <span className="font-bold text-foreground">{m.replyTo.authorName}: </span>
                         <span>{m.replyTo.excerpt}</span>
                       </div>

@@ -30,7 +30,7 @@ export function SearchPage({ search }: { search: SearchFilters }) {
   const sort = search.sort === 'price_asc' ? 'price' : search.sort === 'discount' ? 'drop' : search.q ? 'relevance' : 'heat';
   const res = useQuery({
     queryKey: ['v5', 'search', search],
-    queryFn: () => v5.search({ q: search.q, cat: search.category, store: search.store, min: search.minPrice, max: search.maxPrice, instock: search.inStock, sort, limit: 48 }),
+    queryFn: () => v5.search({ q: search.q, cat: search.category, store: search.store, min: search.minPrice, max: search.maxPrice, instock: search.inStock, sort, limit: 20 }),
     retry: 1,
   });
   const meta = useV5Meta();
@@ -50,7 +50,7 @@ export function SearchPage({ search }: { search: SearchFilters }) {
             <p className="mb-2 text-sm font-bold">{tr('القسم', 'Category')}</p>
             <div className="flex flex-wrap gap-1.5">
               <button type="button" onClick={() => update({ category: undefined })} className={`press rounded-full px-3 py-1 text-xs font-semibold ${!search.category ? 'bg-foreground text-background' : 'bg-accent'}`}>{tr('الكل', 'All')}</button>
-              {(d?.facets?.categories ?? (meta.data?.categories ?? []).filter((c) => c.n).map((c) => ({ id: c.slug, n: c.n })) ?? []).map((f) => (
+              {(d?.facets?.categories ?? (meta.data?.categories ?? []).filter((c) => c.n).map((c) => ({ id: c.slug, n: c.n }))).map((f) => (
                 <button key={f.id} type="button" onClick={() => update({ category: f.id })} className={`press rounded-full px-3 py-1 text-xs font-semibold ${search.category === f.id ? 'bg-foreground text-background' : 'bg-accent'}`}>{catName(f.id)} <span className="num opacity-60">{f.n}</span></button>
               ))}
             </div>
@@ -83,7 +83,7 @@ export function SearchPage({ search }: { search: SearchFilters }) {
               <p className="t-meta mt-1">{tr('جرّب اسم أقصر أو الموديل بس — أو الصق رابط المنتج وإحنا نتابعه.', 'Try a shorter name or the model — or paste the product link.')}</p>
               <Link to="/add" className="press mt-3 inline-block rounded-full bg-primary px-4 py-2 text-sm font-bold text-primary-foreground">{tr('الصق رابط 🔗', 'Paste a link 🔗')}</Link>
             </div>
-          ) : d ? <SplitResults items={d.items}><CardGrid items={d.items} /></SplitResults> : null}
+          ) : d ? <SplitResults items={d.items}><CardGrid items={d.items} headingLevel="h2" /></SplitResults> : null}
         </section>
       </div>
     </div>
