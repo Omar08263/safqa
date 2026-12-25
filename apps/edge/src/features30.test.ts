@@ -42,6 +42,6 @@ describe('leaderboard stale copy', () => {
     const env = { KV: { get: async (k: string) => { seen.push(k); return k.endsWith(':all') ? '{"period":"all"}' : null; } } } as any;
     expect(await leaderboardStale(env, 'all')).toBe('{"period":"all"}');
     expect(await leaderboardStale(env, 'bogus')).toBe(null);
-    expect(seen).toEqual(['f30:lb-stale:all', 'f30:lb-stale:week']);
+    expect(seen).toEqual(['f30:lb:all', 'f30:lb:week', 'f30:lb-stale:week']);
   });
 });

@@ -184,7 +184,7 @@ describe('guard', () => {
   it('sets security headers', () => {
     const h = securityHeaders('/api/auth/me');
     expect(h['x-content-type-options']).toBe('nosniff');
-    expect(h['cache-control']).toBe('no-store');
+    expect(h['cache-control']).toBe('private, no-store');
     expect(h['content-security-policy']).toContain("frame-ancestors 'none'");
   });
 });

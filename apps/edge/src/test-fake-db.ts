@@ -92,6 +92,19 @@ export class FakeDb {
     if (s.startsWith('SELECT p.id, p.title')) {
       return this.products as unknown as T[];
     }
+    if (s.includes('FROM catalog')) {
+      const grouped = new Map<string, { id: string; title: string; title_ar: string | null; image: string | null; store: string; price: number; offers: { s: string; p: number; k: number }[] }>();
+      for (const p of this.products) {
+        let g = grouped.get(p.id);
+        if (!g) {
+          g = { id: p.id, title: p.title, title_ar: p.title_ar, image: p.image, store: p.store, price: p.price, offers: [] };
+          grouped.set(p.id, g);
+        }
+        if (p.price < g.price) { g.price = p.price; g.store = p.store; }
+        g.offers.push({ s: p.store, p: p.price, k: 1 });
+      }
+      return [...grouped.values()].map((g) => ({ ...g, offers: JSON.stringify(g.offers) })) as unknown as T[];
+    }
     if (s.startsWith('SELECT kind, COUNT(DISTINCT fp_hash)')) {
       const weekAgo = Number(a[0]);
       const map = new Map<string, Set<string>>();
