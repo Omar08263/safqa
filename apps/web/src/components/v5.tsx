@@ -35,7 +35,7 @@ export function HeatBadge({ heat, compact = false }: { heat: number; compact?: b
   if (!heat || heat <= 0) return null; // a bare «0°» reads as broken; no votes/drops yet = no badge
   const level = heat >= 120 ? 'blaze' : heat >= 60 ? 'hot' : heat >= 20 ? 'warm' : 'cool';
   return (
-    <span className={`heat heat-${level} num inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold leading-4`} title={tr(`سخونة الصفقة ${heat}° (تصويت + نزول حقيقي في السعر)`, `Deal heat ${heat}° (votes + real price drop)`)}>
+    <span className={`heat heat-${level} num inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-bold leading-4`} title={tr(`سخونة الصفقة ${heat}° (تصويت + نزول حقيقي في السعر)`, `Deal heat ${heat}° (votes + real price drop)`)}>
       {level === 'cool' ? <Snowflake className="h-3 w-3" /> : <Flame className="flame h-3 w-3" />}
       {heat}°{compact ? null : level === 'blaze' ? ' 🔥' : null}
     </span>
@@ -101,10 +101,10 @@ export function V5DealCard({ product, index = 0, showVotes = true, headingLevel 
         <RemoteThumb src={product.image} alt={title} slug={product.category?.slug} priority={index < 2} className={`w-full ${hasBadges ? 'has-badges' : ''}`} />
         <div className="badge-stack pointer-events-none absolute start-2 top-2 flex max-w-[calc(100%-3.5rem)] flex-wrap items-start gap-1">
           {justDropped ? <NewBadge label="جديد" /> : null}
-          {freshDrop ? <span className="num inline-flex items-center gap-0.5 rounded-full bg-palm px-2 py-0.5 text-[11px] font-bold leading-4 text-white"><ArrowDownRight className="h-3 w-3" />{x!.dropPct}%</span> : null}
-          {atLow ? <span className="low-badge rounded-full px-2 py-0.5 text-[11px] font-bold leading-4">{tr('أقل سعر', 'Lowest')}</span> : null}
-          {!freshDrop && claimed ? <span className="num rounded-full bg-black/60 px-2 py-0.5 text-[11px] font-bold leading-4 text-white" title={tr('خصم معلن من المتجر', 'Store-claimed discount')}>-{claimed}%</span> : null}
-          {product.condition && product.condition !== 'new' ? <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold leading-4 text-amber-900">{product.condition === 'used' ? tr('مستعمل', 'Used') : tr('مجدد', 'Refurb')}</span> : null}
+          {freshDrop ? <span className="num inline-flex items-center gap-0.5 rounded-full bg-palm px-2 py-0.5 text-xs font-bold leading-4 text-white"><ArrowDownRight className="h-3 w-3" />{x!.dropPct}%</span> : null}
+          {atLow ? <span className="low-badge rounded-full px-2 py-0.5 text-xs font-bold leading-4">{tr('أقل سعر', 'Lowest')}</span> : null}
+          {!freshDrop && claimed ? <span className="num rounded-full bg-black/60 px-2 py-0.5 text-xs font-bold leading-4 text-white" title={tr('خصم معلن من المتجر', 'Store-claimed discount')}>-{claimed}%</span> : null}
+          {product.condition && product.condition !== 'new' ? <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-bold leading-4 text-amber-900">{product.condition === 'used' ? tr('مستعمل', 'Used') : tr('مجدد', 'Refurb')}</span> : null}
         </div>
         <button type="button" onClick={(e) => { e.preventDefault(); const r = compare.toggle(product.id); toast(r === 'full' ? tr('المقارنة مليانة (4)', 'Compare is full (4)') : r === 'added' ? tr('اتضاف للمقارنة ✓', 'Added to compare ✓') : tr('اتشال من المقارنة', 'Removed from compare'), r === 'full' ? 'error' : 'success'); }}
           className={`press absolute end-2 top-2 z-20 grid h-9 w-9 place-items-center rounded-full shadow-sm transition ${inCompare ? 'bg-primary text-primary-foreground' : 'bg-white/90 text-[#1c1915] hover:bg-white'}`} aria-pressed={inCompare} aria-label={inCompare ? tr('شيل من المقارنة', 'Remove from compare') : tr('ضيف للمقارنة', 'Add to compare')}>
@@ -196,7 +196,7 @@ export function PredictionCard({ p }: { p: Prediction | null | undefined }) {
           {p.low90 ? <p className="num mt-2 text-xs text-muted" data-qa="forecast-prices">{tr('أقل سعر ٩٠ يوم:', '90-day low')} <Money v={p.low90} locale={locale} /> · {tr('المتوسط:', 'median')} <Money v={p.median ?? 0} locale={locale} /></p> : null}
         </div>
       ) : null}
-      <p className="mt-2 text-[11px] text-muted">{tr('تقدير إحصائي مش وعد — الأسعار ممكن تتغير في أي وقت.', 'A statistical estimate, not a promise.')}</p>
+      <p className="mt-2 text-xs text-muted">{tr('تقدير إحصائي مش وعد — الأسعار ممكن تتغير في أي وقت.', 'A statistical estimate, not a promise.')}</p>
     </div>
   );
 }
@@ -213,5 +213,5 @@ export function SeriesChart(props: { series: { at: string; price: number }[]; lo
 
 export function LivePill() {
   const tr = useTr();
-  return <span className="inline-flex items-center gap-1 rounded-full bg-palm/10 px-2 py-0.5 text-[11px] font-bold text-palm"><Radio className="h-3 w-3" />{tr('أسعار حقيقية', 'Real prices')}</span>;
+  return <span className="inline-flex items-center gap-1 rounded-full bg-palm/10 px-2 py-0.5 text-xs font-bold text-palm"><Radio className="h-3 w-3" />{tr('أسعار حقيقية', 'Real prices')}</span>;
 }

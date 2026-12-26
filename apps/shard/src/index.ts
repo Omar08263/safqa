@@ -128,7 +128,7 @@ export default {
       else if (path === '/api/v5/hunter/plan' && req.method === 'GET') { authed(env, req); out = await plan(env, url); }
       else if (path === '/api/v5/meta' && req.method === 'GET') { authed(env, req); out = await meta(env); }
       else if (path === '/api/v5/search' && req.method === 'GET') { authed(env, req); out = await search(env, url); }
-      else if (path.startsWith('/api/v5/product/') && req.method === 'GET') { authed(env, req); out = await product(env, decodeURIComponent(path.slice('/api/v5/product/'.length))); }
+      else if (path.startsWith('/api/v5/product/') && req.method === 'GET') { authed(env, req); let id = ''; try { id = decodeURIComponent(path.slice('/api/v5/product/'.length)); } catch { fail(400, 'bad_id', 'invalid product id'); } out = await product(env, id); }
       else if (path === '/api/v5/drops' && req.method === 'GET') { authed(env, req); out = await drops(env, url); }
       else fail(404, 'not_found', 'no such route');
       ctx.waitUntil(Budget.flush(env, true).catch(() => undefined));

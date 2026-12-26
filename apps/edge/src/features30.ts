@@ -285,7 +285,7 @@ export function registerFeatures30(on: On, d: Deps) {
     let cur = c.url.searchParams.get('u') ?? '';
     if (!imgAllowed(cur)) fail(400, 'invalid', 'host not allowed');
     const key = new Request(`https://cache.safqa.internal/img/${encodeURIComponent(cur)}`);
-    const hit = await caches.default.match(key); if (hit) return hit;
+    const hit = await caches.default.match(key).catch(() => undefined); if (hit) return hit;
     let r: Response | null = null;
     for (let hops = 0; hops < 4; hops++) {
       r = await fetch(cur, { redirect: 'manual', headers: { 'user-agent': 'SafqaBot/1.0 (+https://safqaeg.pages.dev/about; share-card image)', accept: 'image/*' }, cf: { cacheTtl: 86400 } } as RequestInit);
@@ -306,7 +306,7 @@ export function registerFeatures30(on: On, d: Deps) {
     if (cl > 4_000_000) fail(413, 'too_big', 'too big');
     const bytes = await r!.arrayBuffer(); if (bytes.byteLength > 4_000_000) fail(413, 'too_big', 'too big');
     const res = new Response(bytes, { headers: { 'content-type': type, 'cache-control': 'public, max-age=86400', 'access-control-allow-origin': '*', 'cross-origin-resource-policy': 'cross-origin' } });
-    c.exec.waitUntil(caches.default.put(key, res.clone()));
+    c.exec.waitUntil(caches.default.put(key, res.clone()).catch(() => undefined));
     return res;
   });
 }

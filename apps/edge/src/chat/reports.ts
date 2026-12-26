@@ -3,7 +3,7 @@
 import { audit } from '../admin';
 import { moderate, ruleById } from '../ai';
 import { applyAuto, decide, GATED_ACTIONS, MOD_AGENTS, propose, scanLinks, ACTION_AR, AUTO_ACTIONS, type AutoAction, type GatedAction } from '../moderation';
-import { type Env, fail, nowIso, str } from '../util';
+import { type Env, fail, nowIso, safeDecode, str } from '../util';
 
 type On = (m: string, path: string, h: (c: any) => unknown) => void;
 type Deps = { need: (c: any) => Promise<{ user: { id: string } }>; needAdmin: (c: any) => Promise<string>; body: (c: any, max?: number) => Promise<Record<string, any>> };
@@ -95,7 +95,7 @@ export function registerChatAdmin(on: On, d: Deps) {
   });
   on('GET', '/api/v2/hub/chat/rooms/:id/messages', async (c) => {
     await d.needAdmin(c);
-    const room = decodeURIComponent(c.p[0]!);
+    const room = safeDecode(c.p[0]!);
     if (room.startsWith('dm:')) fail(403, 'private', 'الرسايل الخاصة مش للعرض');
     return { items: (await c.env.DB.prepare('SELECT id, author_id, text, status, created_at FROM messages WHERE room_id=? ORDER BY seq DESC LIMIT 40').bind(room).all()).results };
   });

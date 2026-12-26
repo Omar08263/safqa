@@ -23,9 +23,9 @@ function ageLabel(iso: string | null, tr: (ar: string, en: string) => string): s
 function Proof({ d }: { d: TopDeal }) {
   const tr = useTr();
   const pct = Math.round(d.pct);
-  if (d.proof === 'drop') return <span className="rounded-full bg-palm px-2 py-0.5 text-[11px] font-extrabold leading-4 text-white">{tr(`نزل ${pct}% فعلًا`, `Really dropped ${pct}%`)}</span>;
-  if (d.proof === 'median') return <span className="rounded-full bg-emerald-700/90 px-2 py-0.5 text-[11px] font-extrabold leading-4 text-white">{tr(`أقل من متوسطه بـ${pct}%`, `${pct}% under its 30-day median`)}</span>;
-  return <span className="rounded-full bg-black/60 px-2 py-0.5 text-[11px] font-bold leading-4 text-white" title={tr('خصم معلن من المتجر — مش متأكدين منه بتاريخ السعر لسه', 'Store-claimed discount — not yet confirmed by price history')}>{tr(`خصم معلن ${pct}%`, `Claimed −${pct}%`)}</span>;
+  if (d.proof === 'drop') return <span className="rounded-full bg-palm px-2 py-0.5 text-xs font-extrabold leading-4 text-white">{tr(`نزل ${pct}% فعلًا`, `Really dropped ${pct}%`)}</span>;
+  if (d.proof === 'median') return <span className="rounded-full bg-emerald-700/90 px-2 py-0.5 text-xs font-extrabold leading-4 text-white">{tr(`أقل من متوسطه بـ${pct}%`, `${pct}% under its 30-day median`)}</span>;
+  return <span className="rounded-full bg-black/60 px-2 py-0.5 text-xs font-bold leading-4 text-white" title={tr('خصم معلن من المتجر — مش متأكدين منه بتاريخ السعر لسه', 'Store-claimed discount — not yet confirmed by price history')}>{tr(`خصم معلن ${pct}%`, `Claimed −${pct}%`)}</span>;
 }
 
 function Tile({ d, i }: { d: TopDeal; i: number }) {
@@ -42,15 +42,15 @@ function Tile({ d, i }: { d: TopDeal; i: number }) {
           <img src={src} alt="" width={400} height={400} loading={eager ? 'eager' : 'lazy'} decoding={eager ? 'sync' : 'async'} fetchPriority={eager ? 'high' : 'low'} referrerPolicy="no-referrer" onError={onError} className="h-full w-full object-contain" />
         ) : <CategoryArt slug={d.cat} />}
         <span className="absolute start-1.5 top-1.5"><Proof d={d} /></span>
-        <span className="absolute end-1.5 top-1.5 grid h-6 w-6 place-items-center rounded-full bg-black/60 text-[11px] font-extrabold text-white">{i + 1}</span>
+        <span className="absolute end-1.5 top-1.5 grid h-6 w-6 place-items-center rounded-full bg-black/60 text-xs font-extrabold text-white">{i + 1}</span>
       </div>
       <p className="mt-2 line-clamp-2 min-h-[2.5rem] text-[13px] font-semibold leading-5">{title}</p>
       <p className="mt-1 flex flex-wrap items-baseline gap-x-1.5">
         <b className="num text-lg text-primary"><Money v={d.p} locale={locale} /></b>
         {d.was && d.was > d.p ? <s className="num text-xs text-muted"><Money v={d.was} locale={locale} strike /></s> : null}
       </p>
-      <p className="mt-0.5 truncate text-[11px] text-muted">{locale === 'ar' ? d.store.nameAr : d.store.nameEn}{d.stores > 1 ? tr(` · أرخص من ${d.stores - 1} متجر`, ` · cheapest of ${d.stores}`) : ''}</p>
-      <p className="truncate text-[10px] text-muted">{ageLabel(d.seenAt, tr)}</p>
+      <p className="mt-0.5 truncate text-xs text-muted">{locale === 'ar' ? d.store.nameAr : d.store.nameEn}{d.stores > 1 ? tr(` · أرخص من ${d.stores - 1} متجر`, ` · cheapest of ${d.stores}`) : ''}</p>
+      <p className="truncate text-xs text-muted">{ageLabel(d.seenAt, tr)}</p>
     </Link>
   );
 }

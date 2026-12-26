@@ -65,7 +65,7 @@ export function tierOf(method: string, path: string): Tier {
   if (/^\/api\/v2\/(admin|hub|owner)(\/|$)/.test(path) || /^\/api\/v6\/(hub|access|shield|invite-card)(\/|$)/.test(path)) return 'essential';
   if (/^\/api\/v5\/(hunter\/)?live-deals(\/|$)/.test(path)) return 'essential'; // Durable Object, no D1 rows
   if (path === '/api/v2/csp-report') return 'essential'; // in-memory secEvent only, no D1 rows
-  if (method === 'GET' && path === '/api/v2/news') return 'essential'; // KV + compiled seed only, zero D1 rows
+  if (method === 'GET' && (path === '/api/v2/news' || path === '/api/v2/events/active' || path === '/api/v5/home-top' || path === '/api/v5/home-deals')) return 'essential'; // KV/Cache-only (home-deals gates D1 rebuild on allow('background'))
   if (/^\/api\/v2\/me$|^\/api\/v5\/me(\/|$)/.test(path) && method !== 'GET') return 'essential';
   if (/^\/api\/v5\/hunter\//.test(path)) return 'background';
   if (/^\/api\/v2\/(telemetry|rum|sec\/beacon|leaderboard)(\/|$)/.test(path) || /^\/api\/v6\/(leaderboard|room-signal)(\/|$)/.test(path) || path === '/api/v5/observe') return 'background';

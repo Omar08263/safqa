@@ -38,9 +38,9 @@ describe('throttle order', () => {
 });
 
 describe('tiers', () => {
-  it('essential: auth, owner Hub, price push, live deals DO, csp-report, news', () => {
+  it('essential: auth, owner Hub, price push, live deals DO, csp-report, news, home-top/home-deals/events', () => {
     for (const p of ['/api/auth/register', '/api/auth/login', '/api/v2/admin/snapshot', '/api/v2/hub/overview', '/api/v2/admin/budget', '/api/v5/live-deals', '/api/v5/hunter/live-deals', '/api/health', '/api/v2/csp-report']) expect(tierOf('POST', p)).toBe('essential');
-    expect(tierOf('GET', '/api/v2/news')).toBe('essential');
+    for (const p of ['/api/v2/news', '/api/v2/events/active', '/api/v5/home-top', '/api/v5/home-deals']) expect(tierOf('GET', p)).toBe('essential');
   });
   it('background: hunters, telemetry, leaderboards', () => {
     for (const p of ['/api/v5/hunter/batch', '/api/v2/telemetry', '/api/v2/rum', '/api/v2/leaderboard', '/api/v6/leaderboard']) expect(tierOf('POST', p)).toBe('background');

@@ -156,7 +156,8 @@ export async function verifyJwt<T = Record<string, unknown>>(token: string, secr
   try { if (JSON.parse(new TextDecoder().decode(b64urlDecode(h))).alg !== 'HS256') return null; } catch { return null; }
   const ok = await crypto.subtle.verify('HMAC', await hmacKey(secret), b64urlDecode(s), enc.encode(`${h}.${p}`));
   if (!ok) return null;
-  const claims = JSON.parse(new TextDecoder().decode(b64urlDecode(p)));
+  let claims: Record<string, unknown>;
+  try { claims = JSON.parse(new TextDecoder().decode(b64urlDecode(p))) as Record<string, unknown>; } catch { return null; }
   if (typeof claims.exp !== 'number' || claims.exp * 1000 < Date.now()) return null;
   if (claims.iss !== undefined && claims.iss !== 'safqa-edge') return null;
   return claims as T;
@@ -176,6 +177,10 @@ export async function readJson<T = Record<string, unknown>>(req: Request, max = 
 }
 
 export const str = (v: unknown, max = 2000) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
+export const safeDecode = (s: string | undefined): string => {
+  if (!s) return '';
+  try { return decodeURIComponent(s); } catch { fail(400, 'bad_encoding', 'رابط غير صالح'); }
+};
 export const parseJ = <T>(s: string | null | undefined, d: T): T => {
   if (!s) return d;
   try {

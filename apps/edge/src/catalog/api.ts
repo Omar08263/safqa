@@ -143,12 +143,12 @@ async function cached(req: Request, ttl: number, fn: () => Promise<unknown>, exe
       const copy = swr > 0
         ? new Response(text, { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': `public, max-age=${ttl + swr}`, 'x-safqa-cached-at': String(Date.now()) } })
         : res.clone();
-      const put = cache.put(key, copy);
+      const put = cache.put(key, copy).catch(() => undefined);
       if (exec) exec.waitUntil(put); else await put;
     }
     return { res, stored: ok };
   };
-  const hit = await cache.match(key);
+  const hit = await cache.match(key).catch(() => undefined);
   if (hit) {
     if (swr <= 0) return hit;
     const at = Number(hit.headers.get('x-safqa-cached-at') ?? 0);

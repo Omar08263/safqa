@@ -50,8 +50,13 @@ export function installTrust({ PAGES, VIEWS, api, post, esc, ago, toast }) {
 
     v.querySelectorAll('.tr-thumb').forEach(async (el) => {
       const u = await blobUrl(el.dataset.mid);
-      if (!u) return;
-      el.innerHTML = el.dataset.type.startsWith('video') ? `<video src="${u}" controls muted playsinline></video>` : `<img src="${u}" alt="">`;
+      if (!u || !/^(blob:|https?:)/.test(String(u))) return;
+      const isVid = String(el.dataset.type || '').startsWith('video');
+      const m = document.createElement(isVid ? 'video' : 'img');
+      m.src = u;
+      if (isVid) { m.controls = true; m.muted = true; m.playsInline = true; }
+      else { m.alt = ''; }
+      el.replaceChildren(m);
     });
     const refresh = () => VIEWS.trust(v);
     const busy = (b, fn) => async () => { b.disabled = true; try { await fn(); refresh(); } catch (e) { toast(`⚠️ ${e.message}`); b.disabled = false; } };

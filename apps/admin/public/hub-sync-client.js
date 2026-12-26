@@ -40,7 +40,9 @@ function notify() {
   }
   const el = document.getElementById('hubSyncPill');
   if (el && state) {
-    el.innerHTML = `<span class="uh-dot ok"></span><span>متزامن v${state.syncVersion}</span>`;
+    const dot = document.createElement('span'); dot.className = 'uh-dot ok';
+    const txt = document.createElement('span'); txt.textContent = `متزامن v${state.syncVersion}`;
+    el.replaceChildren(dot, txt);
     el.title = `آخر مزامنة: ${cairoTime(state.updatedAt)} · Hash #${state.configHash} · Zero-D1 KV`;
   }
 }

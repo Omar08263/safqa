@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Automated API-contract & Admin-shell parity check (zero dependencies).
 // Verifies:
-//   1. Every /api/... endpoint called by apps/admin/public/*.js matches a registered route in apps/edge/src/**/*.ts
+//   1. Every /api/... endpoint called by apps/admin/public/*.js (+ advisory scan of apps/web/src, apps/mobile/src, apps/hub/src) matches a registered route in apps/edge/src/**/*.ts
 //   2. Every local .js/.css ref in apps/admin/public/index.html exists on disk and in sw.js SHELL (exact ?v= parity)
 //   3. No stale legacy route references in apps/admin/public/sw.js SHELL
 import fs from 'node:fs';
@@ -65,27 +65,41 @@ function matchesAny(p) {
   return prefixAllows.some((rx) => rx.test(norm));
 }
 
-// 2. Scan apps/admin/public/*.js for /api/... calls
-const missingRoutes = [];
-const callRe = /['"`](\/api\/[A-Za-z0-9_/${}.:?=&%-]+)['"`]/g;
-for (const f of walk(adminDir, ['.js'])) {
-  const src = fs.readFileSync(f, 'utf8');
-  const lines = src.split('\n');
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i];
-    if (/^\s*\/\//.test(line)) continue;
-    let m;
-    callRe.lastIndex = 0;
-    while ((m = callRe.exec(line))) {
-      let p = m[1].split('?')[0].replace(/['"`].*$/, '');
-      if (p.length <= 5 || p.endsWith('/')) continue;
-      // Ignore concatenation prefixes like '/api/v2/admin/payments/' + id
-      if (/\/(?:payments|codes|users|penalties|posts|comments|messages|news|events|rules|agents|members|invites|proposals|tickets|escalations|threads|tasks|channels)$/.test(p) && /[+]\s*/.test(line.slice(m.index + m[0].length, m.index + m[0].length + 6))) continue;
-      if (!matchesAny(p)) {
-        missingRoutes.push({ file: path.relative(root, f), line: i + 1, path: p });
+// 2. Scan client apps for /api/... calls
+const scanClient = (dir, exts, skipRe) => {
+  const misses = [];
+  if (!fs.existsSync(dir)) return misses;
+  const callRe = /['"`](\/api\/[A-Za-z0-9_/${}.:?=&%-]+)['"`]/g;
+  for (const f of walk(dir, exts)) {
+    const src = fs.readFileSync(f, 'utf8');
+    const lines = src.split('\n');
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+      if (/^\s*\/\//.test(line)) continue;
+      let m;
+      callRe.lastIndex = 0;
+      while ((m = callRe.exec(line))) {
+        let p = m[1].split('?')[0].replace(/['"`].*$/, '');
+        if (p.length <= 5 || p.endsWith('/')) continue;
+        if (skipRe && skipRe.test(p)) continue;
+        // Ignore concatenation prefixes like '/api/v2/admin/payments/' + id
+        if (/\/(?:payments|codes|users|penalties|posts|comments|messages|news|events|rules|agents|members|invites|proposals|tickets|escalations|threads|tasks|channels|product|report)$/.test(p) && /[+]\s*/.test(line.slice(m.index + m[0].length, m.index + m[0].length + 6))) continue;
+        if (!matchesAny(p)) misses.push({ file: path.relative(root, f), line: i + 1, path: p });
       }
     }
   }
+  return misses;
+};
+
+const missingRoutes = scanClient(adminDir, ['.js']);
+const extraTargets = [
+  ['web', path.join(root, 'apps/web/src'), ['.ts', '.tsx'], /^\/api\/(meta|events|products\/|alerts|watchlist)/],
+  ['mobile', path.join(root, 'apps/mobile/src'), ['.ts', '.tsx'], /^\/api\/(meta|products\/|alerts|watchlist)/],
+  ['hub', path.join(root, 'apps/hub/src'), ['.ts', '.tsx'], /^\/api\/meta$/],
+];
+const clientWarnings = [];
+for (const [label, dir, exts, skip] of extraTargets) {
+  for (const m of scanClient(dir, exts, skip)) clientWarnings.push({ label, ...m });
 }
 
 // 3. Check Admin index.html vs sw.js SHELL parity
@@ -118,6 +132,10 @@ if (missingRoutes.length) {
   console.error(`WARN/FAIL: ${missingRoutes.length} admin API call(s) not matched in apps/edge/src:`);
   for (const r of missingRoutes) console.error(`  - ${r.file}:${r.line}  ${r.path}`);
   failed = true;
+}
+if (clientWarnings.length) {
+  console.log(`ADVISORY: ${clientWarnings.length} web/mobile/hub API call(s) not matched in apps/edge/src:`);
+  for (const r of clientWarnings) console.log(`  - [${r.label}] ${r.file}:${r.line}  ${r.path}`);
 }
 
 if (!failed) {

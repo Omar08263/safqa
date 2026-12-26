@@ -65,7 +65,7 @@ import {
   saveNotificationPrefs,
   type NotificationCategory,
 } from './community-notifications';
-import { type Env, fail, json, nowIso, parseJ, str, uid } from './util';
+import { type Env, fail, json, nowIso, parseJ, safeDecode, str, uid } from './util';
 
 // ---------- Shared Types ----------
 
@@ -770,7 +770,7 @@ export function registerCommunityV2(
 
   on('POST', '/api/v6/community/stories/:id/react', async (c) => {
     const a = await need(c);
-    const storyId = decodeURIComponent(c.p[0] ?? '');
+    const storyId = safeDecode(c.p[0] ?? '');
     const b = await body(c, 1024);
     const emoji = str(b.emoji, 8);
     if (!STORY_EMOJIS.includes(emoji)) fail(400, 'invalid_emoji', 'اختر تفاعل متاح للستوري');
@@ -851,7 +851,7 @@ export function registerCommunityV2(
   });
 
   on('GET', '/api/v6/community/channels/:slug/messages', async (c) => {
-    const slug = decodeURIComponent(c.p[0] ?? '');
+    const slug = safeDecode(c.p[0] ?? '');
     const channels = await loadAllChannels(c.env);
     const ch = channels.find((x) => x.slug === slug);
     if (!ch) fail(404, 'channel_not_found', 'القناة غير موجودة');
@@ -874,7 +874,7 @@ export function registerCommunityV2(
 
   on('POST', '/api/v6/community/channels/:slug/messages', async (c) => {
     const a = await need(c);
-    const slug = decodeURIComponent(c.p[0] ?? '');
+    const slug = safeDecode(c.p[0] ?? '');
     const channels = await loadAllChannels(c.env);
     if (!channels.some((x) => x.slug === slug)) fail(404, 'channel_not_found', 'القناة غير موجودة');
 
@@ -927,7 +927,7 @@ export function registerCommunityV2(
 
   on('POST', '/api/v6/community/channels/:slug/polls', async (c) => {
     const a = await need(c);
-    const slug = decodeURIComponent(c.p[0] ?? '');
+    const slug = safeDecode(c.p[0] ?? '');
     const tier = await getTierFor(c.env, a);
     if (!tier.unlockedAbilities.includes('create_poll')) {
       if (tier.lockedByGuard.includes('create_poll')) {
@@ -975,7 +975,7 @@ export function registerCommunityV2(
 
   on('POST', '/api/v6/community/channels/:slug/vote', async (c) => {
     const a = await need(c);
-    const slug = decodeURIComponent(c.p[0] ?? '');
+    const slug = safeDecode(c.p[0] ?? '');
     const b = await body(c, 2048);
     const pollId = str(b.pollId, 80);
     const optionId = str(b.optionId, 40);
@@ -1010,7 +1010,7 @@ export function registerCommunityV2(
 
   on('POST', '/api/v6/community/channels/:slug/react', async (c) => {
     const a = await need(c);
-    const slug = decodeURIComponent(c.p[0] ?? '');
+    const slug = safeDecode(c.p[0] ?? '');
     const b = await body(c, 2048);
     const messageId = str(b.messageId, 80);
     const emoji = str(b.emoji, 8);
@@ -1026,7 +1026,7 @@ export function registerCommunityV2(
 
   on('POST', '/api/v6/community/channels/:slug/prefs', async (c) => {
     const a = await need(c);
-    const slug = decodeURIComponent(c.p[0] ?? '');
+    const slug = safeDecode(c.p[0] ?? '');
     const b = await body(c, 1024);
     const prefs = await readPrefs(c.env, a.user.id);
     if (typeof b.follow === 'boolean') {
@@ -1169,7 +1169,7 @@ export function registerCommunityV2(
 
   on('POST', '/api/v6/community/feed/:id/verify', async (c) => {
     const a = await need(c);
-    const postId = decodeURIComponent(c.p[0] ?? '');
+    const postId = safeDecode(c.p[0] ?? '');
     const b = await body(c, 1024);
     const verdict = b.verdict === 'changed' ? 'changed' : 'accurate';
 
@@ -1206,7 +1206,7 @@ export function registerCommunityV2(
 
   on('POST', '/api/v6/community/feed/:id/bookmark', async (c) => {
     const a = await need(c);
-    const postId = decodeURIComponent(c.p[0] ?? '');
+    const postId = safeDecode(c.p[0] ?? '');
     const b = await body(c, 1024);
     const collection = str(b.collection, 40) || 'محفوظاتي';
     const bms = await readBookmarks(c.env, a.user.id);
@@ -1220,7 +1220,7 @@ export function registerCommunityV2(
 
   on('POST', '/api/v6/community/feed/:id/comments', async (c) => {
     const a = await need(c);
-    const postId = decodeURIComponent(c.p[0] ?? '');
+    const postId = safeDecode(c.p[0] ?? '');
     const b = await body(c, 4096);
     const text = str(b.text, 500);
     if (!text) fail(400, 'text_required', 'اكتب تعليقك الأول');
@@ -1261,14 +1261,14 @@ export function registerCommunityV2(
 
   // ---- 4. «محادثات صفقة المطورة» (Upgraded Hunter Chats) ----
   on('GET', '/api/v6/community/chat/:roomId/messages', async (c) => {
-    const roomId = decodeURIComponent(c.p[0] ?? 'lobby');
+    const roomId = safeDecode(c.p[0] ?? 'lobby');
     const msgs = parseJ<ChatV2Message[]>(await c.env.KV.get(KV_CHAT(roomId)).catch(() => null), []);
     return { roomId, items: msgs };
   });
 
   on('POST', '/api/v6/community/chat/:roomId/messages', async (c) => {
     const a = await need(c);
-    const roomId = decodeURIComponent(c.p[0] ?? 'lobby');
+    const roomId = safeDecode(c.p[0] ?? 'lobby');
     const b = await body(c, 8192);
     const text = str(b.text, 800);
     if (!text) fail(400, 'text_required', 'اكتب رسالة الأول');
@@ -1316,7 +1316,7 @@ export function registerCommunityV2(
 
   on('POST', '/api/v6/community/chat/:roomId/react', async (c) => {
     const a = await need(c);
-    const roomId = decodeURIComponent(c.p[0] ?? 'lobby');
+    const roomId = safeDecode(c.p[0] ?? 'lobby');
     const b = await body(c, 1024);
     const messageId = str(b.messageId, 80);
     const emoji = str(b.emoji, 8);
@@ -1497,7 +1497,7 @@ export function registerCommunityV2(
   // ---- Founder / Guardian Pinning Perks ----
   on('POST', '/api/v6/community/channels/:slug/pin', async (c) => {
     const a = await need(c);
-    const slug = decodeURIComponent(c.p[0] ?? '');
+    const slug = safeDecode(c.p[0] ?? '');
     const founder = isFounderIdentity(c.env, a);
     const rec = await readUserVerifications(c.env, a.user.id);
     if (!founder && !rec.types.includes('community_guardian')) {
@@ -1518,7 +1518,7 @@ export function registerCommunityV2(
     if (!isFounderIdentity(c.env, a)) {
       fail(403, 'founder_only', 'تثبيت الإعلانات الرسمية في الفيد حصري لمؤسس صفقة.');
     }
-    const postId = decodeURIComponent(c.p[0] ?? '');
+    const postId = safeDecode(c.p[0] ?? '');
     const b = await body(c, 1024);
     const posts = parseJ<FeedPost[]>(await c.env.KV.get(KV_FEED).catch(() => null), []);
     const idx = posts.findIndex((p) => p.id === postId);
@@ -1651,7 +1651,7 @@ export function registerCommunityV2(
 
   on('POST', '/api/v6/community/verification/applications/:id/decision', async (c) => {
     await requireHubOrFounder(c);
-    const appId = decodeURIComponent(c.p[0] ?? '');
+    const appId = safeDecode(c.p[0] ?? '');
     const b = await body(c, 1024);
     const approve = b.approve === true;
     const res = await resolveVerificationApplication(c.env, appId, approve);
@@ -1672,7 +1672,7 @@ export function registerCommunityV2(
   on('POST', '/api/v6/community/complaints/:id/resolve', async (c) => {
     const who = await requireHubOrFounder(c);
     const adminEmail = who.email;
-    const ticketId = decodeURIComponent(c.p[0] ?? '');
+    const ticketId = safeDecode(c.p[0] ?? '');
     const b = await body(c, 2048);
     const status =
       b.status === 'dismissed' || b.status === 'action_taken' || b.status === 'resolved' ? b.status : 'resolved';
@@ -1691,7 +1691,7 @@ export function registerCommunityV2(
   // ---- 8. Multi-Complaint Target Lookup & Live Surprise Inspection System ----
   on('GET', '/api/v6/community/complaints/target/:safqaId', async (c) => {
     await requireHubOrFounder(c, true);
-    const targetSafqaId = decodeURIComponent(c.p[0] ?? '').toUpperCase();
+    const targetSafqaId = safeDecode(c.p[0] ?? '').toUpperCase();
     return getTargetComplaintSummary(c.env, targetSafqaId);
   });
 
@@ -1775,7 +1775,7 @@ export function registerCommunityV2(
 
   on('POST', '/api/v6/community/missions/:id/contribute', async (c) => {
     const a = await need(c);
-    const missionId = decodeURIComponent(c.p[0] ?? '');
+    const missionId = safeDecode(c.p[0] ?? '');
     const b = await body(c, 1024).catch(() => ({} as Record<string, any>));
     const res = await contributeToMission({
       env: c.env,
@@ -1833,7 +1833,7 @@ export function registerCommunityV2(
 
   on('POST', '/api/v6/community/proposals/:id/vote', async (c) => {
     const a = await need(c);
-    const id = decodeURIComponent(c.p[0] ?? '');
+    const id = safeDecode(c.p[0] ?? '');
     const proposal = await toggleProposalVote(c.env, id, a.user.id);
     if (!proposal) fail(404, 'proposal_not_found', 'المقترح غير موجود');
     return { ok: true, proposal };
@@ -1841,7 +1841,7 @@ export function registerCommunityV2(
 
   on('POST', '/api/v6/community/proposals/:id/status', async (c) => {
     await requireHubOrFounder(c);
-    const id = decodeURIComponent(c.p[0] ?? '');
+    const id = safeDecode(c.p[0] ?? '');
     const b = await body(c, 1024);
     const valid: CoDevProposal['status'][] = ['open', 'planned', 'shipped', 'declined'];
     const status: CoDevProposal['status'] = valid.includes(b.status) ? b.status : 'planned';

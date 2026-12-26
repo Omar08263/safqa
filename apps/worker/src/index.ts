@@ -119,7 +119,7 @@ async function crawlProduct(productId: string) {
       await debateQueue.add(
         'debate',
         { productId },
-        { priority: 2, removeOnComplete: 100 },
+        { jobId: `debate:${productId}`, priority: 2, removeOnComplete: 100, removeOnFail: 100 },
       );
       for (const item of raised) {
         await publish(item.userId, {

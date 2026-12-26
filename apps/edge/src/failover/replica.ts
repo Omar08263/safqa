@@ -13,7 +13,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import { isTursoPrimary, routedDb } from '../infra/tursodb';
 import type { Env } from '../util';
-import { parseJ } from '../util';
+import { parseJ, safeDecode } from '../util';
 import { CARD_COLS, observe, productView, submitLink, toCard, tursoEmptyFallback, vote } from '../catalog/api';
 import { normAr } from '../catalog/core';
 import { diversifyByStore, SHARD_STORES, shardMeta, shardProduct, shardSearch, unionProductRows } from '../catalog/shard';
@@ -112,7 +112,7 @@ export class CatalogReplicaDO extends DurableObject<Env> {
     if (path === '/api/v5/drops') return ok(M.drops(m, this.kget<Row[]>('drops', []), Number(sp.get('since') ?? 0) || 0, Math.min(Number(sp.get('limit') ?? 30) || 30, 60)));
     if (path === '/api/v5/compare') return ok({ items: (await Promise.all((sp.get('ids') ?? '').split(',').slice(0, 4).map((id) => this.productMerged(m, id)))).filter(Boolean) });
     const pm = /^\/api\/v5\/product\/([^/]+)$/.exec(path);
-    if (pm) { const p = await this.productMerged(m, decodeURIComponent(pm[1]!)); return p ? ok(p) : { status: 404, body: JSON.stringify({ error: { code: 'not_found', message: 'المنتج مش موجود' } }), at }; }
+    if (pm) { const p = await this.productMerged(m, safeDecode(pm[1]!)); return p ? ok(p) : { status: 404, body: JSON.stringify({ error: { code: 'not_found', message: 'المنتج مش موجود' } }), at }; }
     return null;
   }
   private metaView(m: M.Mem) { return M.meta(m, this.kget<Row>('catalogMeta', {}), this.kget<Row[]>('stores', []), this.kget<Row[]>('drops', []), { amazon: amazon.configured(this.env), noon: Boolean(this.env.NOON_FEED_URL) }); }

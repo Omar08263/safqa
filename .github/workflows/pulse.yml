@@ -1,13 +1,11 @@
-# STAGED: copy to .github/workflows/pulse.yml once the gh token has the `workflow` scope
-# (gh auth refresh -s workflow). Until then the Worker cron runs the same probes (apps/edge/src/systems/uptime.ts).
 # 🟢 نبض صفقة + ♿ مفتّش الجودة — free GitHub Actions (public repo).
-# Uptime probes every 10 min (Upptime-style) and a daily Lighthouse/axe audit.
+# Uptime probes every 6 h (independent of the Worker cron) and a daily Lighthouse audit.
 # Results go to the `status-data` branch (data only, never merged into main);
 # the site's /status page, the Hub and the master orchestrator read them via raw.githubusercontent.com.
 name: pulse
 on:
   schedule:
-    - cron: '0 */6 * * *'   # every 6 h: the Worker cron (apps/edge uptime.ts) covers the 10-min cadence; this job is the independent check + daily Lighthouse. 144 runs/day would burn ~4,320 min/month, over the 2,000 free private-repo quota.
+    - cron: '0 */6 * * *'   # every 6 h: the Worker cron (apps/edge uptime.ts) covers the 10-min cadence; this job is the independent check + daily Lighthouse.
     - cron: '30 1 * * *'   # 03:30 Cairo: quality audit
   workflow_dispatch:
     inputs:
@@ -21,18 +19,19 @@ concurrency:
   group: pulse
   cancel-in-progress: false
 jobs:
-  pulse:
+  probe:
     permissions:
-      contents: write
+      contents: read
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { path: main, sparse-checkout: deploy/status, persist-credentials: false }
-      - name: Check out status-data (create on first run)
-        run: |
-          git clone --depth 1 --branch status-data "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" data \
-            || { mkdir data && cd data && git init -q -b status-data && git remote add origin "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"; }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        continue-on-error: true
+        with: { ref: status-data, path: data, fetch-depth: 1, persist-credentials: false }
+      - name: Ensure data dir exists
+        run: mkdir -p data
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: { node-version: 22 }
       - name: Uptime probe
@@ -43,11 +42,33 @@ jobs:
           mkdir -p lh
           for p in "home|https://safqaeg.pages.dev/" "hot|https://safqaeg.pages.dev/hot" "product|https://safqaeg.pages.dev/p/p661a1c3904a9824f974a" "smart|https://safqaeg.pages.dev/smart" "status|https://safqaeg.pages.dev/status"; do
             n="${p%%|*}"; u="${p#*|}"
-            npx -y lighthouse@12 "$u" --quiet --chrome-flags="--headless=new --no-sandbox" --output=json --output-path="lh/$n.json" --only-categories=performance,accessibility,best-practices,seo || echo "lighthouse failed for $n"
+            npx -y lighthouse@12.8.2 "$u" --quiet --chrome-flags="--headless=new --no-sandbox" --output=json --output-path="lh/$n.json" --only-categories=performance,accessibility,best-practices,seo || echo "lighthouse failed for $n"
           done
           node main/deploy/status/quality.mjs lh data
-      - name: Publish
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pulse-data
+          path: data
+          retention-days: 3
+
+  publish:
+    needs: probe
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with: { name: pulse-data, path: incoming }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        continue-on-error: true
+        with: { ref: status-data, path: data, fetch-depth: 1 }
+      - name: Commit and push status-data
         run: |
+          if [ ! -d data/.git ]; then
+            mkdir -p data && cd data && git init -q -b status-data && git remote add origin "https://github.com/${{ github.repository }}.git" && cd ..
+          fi
+          cp -r incoming/. data/
           cd data
           git config user.name "safqa-pulse[bot]"; git config user.email "pulse@safqaeg.pages.dev"
           git add -A

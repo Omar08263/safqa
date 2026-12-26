@@ -26,11 +26,11 @@ export function FeaturedDeals() {
           <Link key={d.id} to={isV5Id(d.id) ? '/p/$id' : '/product/$id'} params={{ id: d.id }} data-sfx="coin" className="glass-tile press magnetic w-56 shrink-0 snap-start rounded-3xl p-3">
             <div className="relative mb-2 grid aspect-square place-items-center overflow-hidden rounded-2xl bg-white">
               {d.image ? <img src={d.image} alt="" loading="lazy" className="h-full w-full object-contain" /> : <Target className="h-10 w-10 text-muted-foreground" />}
-              <span className="absolute start-2 top-2 rounded-full bg-emerald-600 px-2 py-0.5 text-xs font-extrabold text-white">−{d.pct}%</span>
+              <span className="absolute start-2 top-2 rounded-full bg-emerald-700 px-2 py-0.5 text-xs font-extrabold text-white">−{d.pct}%</span>
             </div>
             <p className="line-clamp-2 text-sm font-semibold">{d.title}</p>
             <p className="mt-1"><b className="text-lg text-primary">{num(d.price)} ج</b> <s className="text-xs text-muted-foreground">{num(d.old)}</s></p>
-            <p className="line-clamp-2 text-[11px] text-muted-foreground">{d.store ? `${d.store} · ` : ''}{d.why}</p>
+            <p className="line-clamp-2 text-xs text-muted-foreground">{d.store ? `${d.store} · ` : ''}{d.why}</p>
           </Link>
         ))}
       </div>

@@ -17,7 +17,8 @@ if (origOn) Object.defineProperty(sound, 'on', { get() { return origOn.get.call(
 function ambient() {
   if (document.querySelector('.hx-ambient') || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   if (navigator.connection?.saveData || (navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 2)) return;
-  const el = document.createElement('div'); el.className = 'hx-ambient'; el.setAttribute('aria-hidden', 'true'); el.innerHTML = '<i></i><i></i><i></i>';
+  const el = document.createElement('div'); el.className = 'hx-ambient'; el.setAttribute('aria-hidden', 'true');
+  el.append(document.createElement('i'), document.createElement('i'), document.createElement('i'));
   document.body.prepend(el); requestAnimationFrame(() => el.classList.add('on'));
   document.addEventListener('visibilitychange', () => el.classList.toggle('paused', document.hidden));
 }
@@ -55,12 +56,24 @@ if (t) new MutationObserver((ms) => { for (const m of ms) for (const n of m.adde
 function panel() {
   const old = document.querySelector('.hx-panel'); if (old) return old.remove();
   const p = document.createElement('div'); p.className = 'hx-panel';
-  p.innerHTML = `<h4>🎛️ الصوت والحركة</h4>
-  <div class="r"><span>أصوات الواجهة<br><small>هادية وخفيفة افتراضيًا</small></span><button class="switch ${sound.on ? 'on' : ''}" data-k="snd" aria-label="أصوات الواجهة" data-sfx="none"></button></div>
-  <div class="r" style="display:block"><span>مستوى الصوت <small id="hxv">${Math.round(sound.vol * 100)}%</small></span><input type="range" min="0" max="100" value="${Math.round(sound.vol * 100)}" aria-label="مستوى الصوت"></div>
-  <div class="r"><span>حركات وتأثيرات<br><small>بتقف تلقائي مع «تقليل الحركة»</small></span><button class="switch ${animOn() ? 'on' : ''}" data-k="anim" aria-label="حركات وتأثيرات" data-sfx="none"></button></div>`;
-  const rng = p.querySelector('input');
-  rng.oninput = () => { sound.vol = rng.value / 100; localStorage.setItem('hub.vol.v1', String(sound.vol)); p.querySelector('#hxv').textContent = `${rng.value}%`; };
+  const h4 = document.createElement('h4'); h4.textContent = '🎛️ الصوت والحركة';
+  const r1 = document.createElement('div'); r1.className = 'r';
+  const s1 = document.createElement('span'); s1.append('أصوات الواجهة', document.createElement('br'));
+  const sm1 = document.createElement('small'); sm1.textContent = 'هادية وخفيفة افتراضيًا'; s1.append(sm1);
+  const sw1 = document.createElement('button'); sw1.className = `switch ${sound.on ? 'on' : ''}`; sw1.dataset.k = 'snd'; sw1.setAttribute('aria-label', 'أصوات الواجهة'); sw1.dataset.sfx = 'none';
+  r1.append(s1, sw1);
+  const r2 = document.createElement('div'); r2.className = 'r'; r2.style.display = 'block';
+  const s2 = document.createElement('span'); s2.textContent = 'مستوى الصوت ';
+  const hxv = document.createElement('small'); hxv.id = 'hxv'; hxv.textContent = `${Math.round(sound.vol * 100)}%`; s2.append(hxv);
+  const rng = document.createElement('input'); rng.type = 'range'; rng.min = '0'; rng.max = '100'; rng.value = String(Math.round(sound.vol * 100)); rng.setAttribute('aria-label', 'مستوى الصوت');
+  r2.append(s2, rng);
+  const r3 = document.createElement('div'); r3.className = 'r';
+  const s3 = document.createElement('span'); s3.append('حركات وتأثيرات', document.createElement('br'));
+  const sm3 = document.createElement('small'); sm3.textContent = 'بتقف تلقائي مع «تقليل الحركة»'; s3.append(sm3);
+  const sw3 = document.createElement('button'); sw3.className = `switch ${animOn() ? 'on' : ''}`; sw3.dataset.k = 'anim'; sw3.setAttribute('aria-label', 'حركات وتأثيرات'); sw3.dataset.sfx = 'none';
+  r3.append(s3, sw3);
+  p.append(h4, r1, r2, r3);
+  rng.oninput = () => { sound.vol = rng.value / 100; localStorage.setItem('hub.vol.v1', String(sound.vol)); hxv.textContent = `${rng.value}%`; };
   rng.onchange = () => play('tap');
   p.querySelectorAll('.switch').forEach((b) => (b.onclick = () => {
     const on = !b.classList.contains('on'); b.classList.toggle('on', on);

@@ -51,7 +51,7 @@ function line(parent, text, style = '') { const d = document.createElement('div'
     line(body, 'أسعار نفس المنتج في متاجر تانية:', 'opacity:.8');
     for (const it of items.slice(0, 3)) {
       const a = document.createElement('a');
-      a.href = `${SITE}/p/${it.id}`; a.target = '_blank'; a.rel = 'noopener';
+      a.href = `${SITE}/p/${encodeURIComponent(String(it.id ?? ''))}`; a.target = '_blank'; a.rel = 'noopener noreferrer';
       a.textContent = `${fmt(it.bestOffer?.priceEgp || 0)} · ${(it.bestOffer?.store?.nameAr || '')} — ${String(it.titleEn || it.titleAr).slice(0, 48)}`;
       a.style.cssText = 'display:block;color:#f6f0e6;text-decoration:none;padding:4px 0;border-bottom:1px solid #ffffff1a';
       body.append(a);

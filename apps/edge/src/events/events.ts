@@ -110,10 +110,10 @@ export function registerEvents(on: On, d: Deps) {
   on('GET', '/api/v2/events/active', async (c) => {
     const cache = (caches as unknown as { default: Cache }).default;
     const key = new Request('https://safqa-cache.internal/events/active');
-    const hit = await cache.match(key);
+    const hit = await cache.match(key).catch(() => undefined);
     if (hit) return new Response(hit.body, { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'public, max-age=120' } });
-    const doc = (await c.env.KV.get('events:active')) ?? JSON.stringify({ at: nowIso(), events: [] });
-    c.exec.waitUntil(cache.put(key, new Response(doc, { headers: { 'content-type': 'application/json', 'cache-control': 'public, max-age=120' } })));
+    const doc = (await c.env.KV.get('events:active').catch(() => null)) ?? JSON.stringify({ at: nowIso(), events: [] });
+    c.exec.waitUntil(cache.put(key, new Response(doc, { headers: { 'content-type': 'application/json', 'cache-control': 'public, max-age=120' } })).catch(() => undefined));
     return new Response(doc, { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'public, max-age=120' } });
   });
   on('GET', '/api/v2/events/preview/:id', async (c) => {

@@ -72,7 +72,7 @@ import * as SecAgents from './security/agents';
 import * as D1G from './infra/d1guard';
 import * as Strict from './infra/strict';
 import { open as openField } from './security/crypto';
-import { cairoDay, type Env, fail, HttpError, json, nowIso, parseJ, rateLimit, readJson, str, timingSafeEqual, uid, } from './util';
+import { cairoDay, type Env, fail, HttpError, json, nowIso, parseJ, rateLimit, readJson, safeDecode, str, timingSafeEqual, uid, } from './util';
 
 type Ctx = { req: Request; env: Env; url: URL; p: string[]; exec: ExecutionContext };
 type H = (c: Ctx) => Promise<unknown> | unknown;
@@ -584,7 +584,7 @@ async function canRead(c: Ctx, room: string): Promise<Authed | null> {
   return a;
 }
 on('GET', '/api/v2/chat/rooms/:id/messages', async (c) => {
-  const room = decodeURIComponent(c.p[0]!);
+  const room = safeDecode(c.p[0]!);
   await canRead(c, room);
   const after = Number(c.url.searchParams.get('after') ?? 0);
   const rows = (await c.env.DB.prepare(after ? "SELECT * FROM messages WHERE room_id=? AND seq>? AND status='visible' ORDER BY seq LIMIT 100" : "SELECT * FROM (SELECT * FROM messages WHERE room_id=? AND status='visible' ORDER BY seq DESC LIMIT 60) ORDER BY seq").bind(...(after ? [room, after] : [room])).all<Record<string, any>>()).results;
@@ -595,7 +595,7 @@ on('GET', '/api/v2/chat/rooms/:id/messages', async (c) => {
   };
 });
 on('POST', '/api/v2/chat/rooms/:id/messages', async (c) => {
-  const room = decodeURIComponent(c.p[0]!);
+  const room = safeDecode(c.p[0]!);
   const a = (await canRead(c, room)) ?? (await need(c));
   await requireRules(a);
   if (!(await rateLimit(c.env, `chat:${a.user.id}`, 8, 30))) fail(429, 'flood', 'براحة شوية — رسايل كتير ورا بعض (المادة 3.3)');
@@ -798,7 +798,7 @@ on('POST', '/api/v2/admin/members/:id/penalty', async (c) => {
 });
 on('GET', '/api/v2/admin/codes', async (c) => { await needAdmin(c); return { items: (await c.env.DB.prepare('SELECT * FROM codes ORDER BY created_at DESC').all<Record<string, any>>()).results.map((r) => ({ ...r, tiers: parseJ(r.tiers, []), active: Boolean(r.active) })) }; });
 on('POST', '/api/v2/admin/codes', async (c) => admin.upsertCode(c.env, await needAdmin(c), await body(c)));
-on('DELETE', '/api/v2/admin/codes/:code', async (c) => { const who = await needAdmin(c); await c.env.DB.prepare('DELETE FROM codes WHERE code=?').bind(decodeURIComponent(c.p[0]!)).run(); await admin.audit(c.env, who, 'code.delete', { code: c.p[0] }); return { ok: true }; });
+on('DELETE', '/api/v2/admin/codes/:code', async (c) => { const who = await needAdmin(c); await c.env.DB.prepare('DELETE FROM codes WHERE code=?').bind(safeDecode(c.p[0]!)).run(); await admin.audit(c.env, who, 'code.delete', { code: c.p[0] }); return { ok: true }; });
 on('GET', '/api/v2/admin/moderation', async (c) => {
   await needAdmin(c);
   const rows = (await c.env.DB.prepare('SELECT p.*, u.name AS user_name, u.email AS user_email FROM penalties p LEFT JOIN users u ON u.id=p.user_id ORDER BY (p.appeal_status=\'pending\') DESC, p.created_at DESC LIMIT 100').all<Record<string, any>>()).results;
