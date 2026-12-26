@@ -74,7 +74,7 @@ export function FeaturesPage() {
                     <p className="text-sm font-semibold opacity-80">{list.length} {tr('ميزة', 'features')}</p>
                     <h2 className="mt-1 text-3xl font-bold">{locale === 'ar' ? c.ar : c.en}</h2>
                   </div>
-                  <img src={`/features/${c.id}.webp`} alt={tr(`لقطة من ${c.ar}`, `Screenshot: ${c.en}`)} loading="lazy" className="float-slow hidden max-h-56 w-full rounded-2xl border border-white/30 object-cover object-top shadow-2xl md:block" onError={(e) = decoding="async"> { (e.currentTarget as HTMLImageElement).style.display = 'none'; }} />
+                  <img decoding="async" src={`/features/${c.id}.webp`} alt={tr(`لقطة من ${c.ar}`, `Screenshot: ${c.en}`)} loading="lazy" className="float-slow hidden max-h-56 w-full rounded-2xl border border-white/30 object-cover object-top shadow-2xl md:block" onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none'; }} />
                 </div>
               </div>
             </Reveal>

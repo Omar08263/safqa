@@ -72,7 +72,7 @@ export function PriceChallenge({ onWin, onDemon, onExpel, onPoints }: {
       <div className="gm-game-title-row"><p className="gm-game-title">💰 تحدّي الحارس</p><SoundToggle /></div>
       <p className="gm-game-sub">منتج حقيقي من الكتالوج — خمّن صح تكسب 6 نقاط. تحدٍّ واحد في اليوم.</p>
       <div className="gm-price-card">
-        {ch.product.image && <img className="gm-price-img" src={ch.product.image} alt={ch.product.title} loading="lazy" onError={(e) = decoding="async"> { (e.target as HTMLImageElement).style.display = 'none'; }} />}
+        {ch.product.image && <img decoding="async" className="gm-price-img" src={ch.product.image} alt={ch.product.title} loading="lazy" onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }} />}
         <p className="gm-price-title">{ch.product.title}</p>
         <p className="gm-price-store">{(ch.product.stores ?? []).map((s) => STORE_AR[s] ?? s).join(' · ')}</p>
       </div>

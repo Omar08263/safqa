@@ -80,7 +80,7 @@ export function AppPage() {
                 <div className="flex items-center gap-2"><img src="/brand/icon-64.png" alt="" className="h-7 w-7 rounded-lg" decoding="async" /><p className="font-bold">صفقة</p></div>
                 <div className="mt-3 rounded-2xl bg-primary/15 p-2 text-xs font-semibold">🔥 {tr('صور حقيقية من المنتجات اللي بنتابعها', 'Real photos of tracked products')}</div>
                 <div className="mt-3 grid grid-cols-2 gap-2">
-                  {(thumbs.length ? thumbs : Array.from({ length: 6 }, () => '')).map((t, i) => <div key={`${t}${i}`} className="aspect-square overflow-hidden rounded-xl bg-accent">{t ? <img src={t} alt="" className="h-full w-full object-contain p-1" loading="lazy" referrerPolicy="no-referrer" onError={(e) = decoding="async"> { e.currentTarget.style.display = 'none'; }} /> : null}</div>)}
+                  {(thumbs.length ? thumbs : Array.from({ length: 6 }, () => '')).map((t, i) => <div key={`${t}${i}`} className="aspect-square overflow-hidden rounded-xl bg-accent">{t ? <img decoding="async" src={t} alt="" className="h-full w-full object-contain p-1" loading="lazy" referrerPolicy="no-referrer" onError={(e) => { e.currentTarget.style.display = 'none'; }} /> : null}</div>)}
                 </div>
               </div>
             </div>

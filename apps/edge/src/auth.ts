@@ -97,8 +97,10 @@ export const getUser = (env: Env, id: string) => env.DB.prepare('SELECT * FROM u
 
 function handleFrom(name: string, email: string) {
   const base = (name || email.split('@')[0] || 'member').toLowerCase().replace(/[^a-z0-9_]+/gi, '_').replace(/^_+|_+$/g, '').slice(0, 16);
-  const n = crypto.getRandomValues(new Uint16Array(1))[0]! % 900 + 100;
-  return `${base || 'member'}_${n}`;
+  const buf = new Uint16Array(1);
+  let r = 65535;
+  while (r >= 64800) { crypto.getRandomValues(buf); r = buf[0]!; }
+  return `${base || 'member'}_${(r % 900) + 100}`;
 }
 
 async function createUser(env: Env, email: string, name: string, extra: Partial<UserRow>): Promise<UserRow> {
