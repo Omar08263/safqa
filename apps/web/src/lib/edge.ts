@@ -8,6 +8,7 @@
 // in-browser demo engine.
 import { EDGE_URL, refreshAccess, setNativeFetch } from './auth-tokens';
 import { getClearanceToken, inspectSentinelPayload } from './sentinel';
+import { sget } from './safe-storage';
 export { EDGE_URL };
 export const TELEGRAM_BOT_URL = `https://t.me/${import.meta.env.VITE_TELEGRAM_BOT || 'SafqaDealsBot'}`;
 
@@ -40,7 +41,7 @@ export const isEdgeToken = (t: string | null) => Boolean(t && t.split('.').lengt
 
 let realFetch: typeof fetch | null = null;
 
-const refreshTokens = () => (localStorage.getItem(REFRESH) ? refreshAccess() : Promise.resolve(null));
+const refreshTokens = () => (sget(REFRESH) ? refreshAccess() : Promise.resolve(null));
 
 export class EdgeError extends Error {
   constructor(public status: number, public code: string, message: string, public data?: unknown) {
@@ -51,7 +52,7 @@ export class EdgeError extends Error {
 /** Authenticated JSON call to the real backend. */
 export async function edge<T = any>(path: string, opts: { method?: string; body?: unknown; raw?: BodyInit; headers?: Record<string, string> } = {}, retried = false): Promise<T> {
   const f = realFetch ?? fetch;
-  const token = localStorage.getItem(ACCESS);
+  const token = sget(ACCESS);
   const clearance = getClearanceToken();
   const res = await f(EDGE_URL + path, {
     method: opts.method ?? (opts.body !== undefined || opts.raw ? 'POST' : 'GET'),
@@ -68,7 +69,7 @@ export async function edge<T = any>(path: string, opts: { method?: string; body?
 /** Moves a browser-only demo account to the real backend the first time it signs in. */
 async function migrateDemoAccount(email: string, password: string): Promise<Response | null> {
   try {
-    const state = JSON.parse(localStorage.getItem('safqa.demo.state.v1') ?? 'null');
+    const state = JSON.parse(sget('safqa.demo.state.v1') ?? 'null');
     const u = state?.users?.find((x: { email: string; password: string }) => x.email === email.toLowerCase() && x.password === password);
     if (!u || !realFetch || email === 'demo@safqa.app') return null;
     const reg = await realFetch(`${EDGE_URL}/api/auth/register`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email, password, name: u.user?.name ?? email }) });
@@ -98,7 +99,7 @@ export function installEdgeBridge() {
     const bearer = (headers.get('authorization') ?? '').replace(/^Bearer\s+/i, '');
     // A real backend session must never be answered by the in-browser demo: the demo
     // would say 401 and the session would be thrown away. Offline → a retryable 503.
-    const edgeSession = isEdgeToken(bearer) || (url.pathname.startsWith('/api/auth/') && isEdgeToken(localStorage.getItem(ACCESS)));
+    const edgeSession = isEdgeToken(bearer) || (url.pathname.startsWith('/api/auth/') && isEdgeToken(sget(ACCESS)));
     if (!(await edgeUp(edgeSession && healthy === false))) {
       if (!edgeSession) return demoFetch(input, init);
       return new Response(JSON.stringify({ error: { code: 'offline', message: 'جرّب تاني بعد شوية' } }), { status: 503, headers: { 'content-type': 'application/json' } });
@@ -127,7 +128,7 @@ export function installEdgeBridge() {
 export interface EdgeTier { id: 'free' | 'silver' | 'gold' | 'diamond'; ar: string; en: string; emoji: string; price: number; color: string; rank: number; perks: string[]; support: string; limits: Record<string, number> }
 export interface PayInfo { address: string; link: string; qr: string; currency: string }
 export interface Payment { id: string; tier: string; tierInfo: EdgeTier; months: number; listAmount: number; amount: number; code: string | null; refCode: string; status: 'awaiting' | 'pending' | 'provisional' | 'approved' | 'rejected' | 'revoked'; confidence: number | null; checks: { checks: { id: string; ok: boolean | null; ar: string }[]; reasons: string[] } | null; createdAt: string; note?: string; pay: PayInfo; messageAr?: string }
-export const signedInToBackend = () => isEdgeToken(localStorage.getItem(ACCESS));
+export const signedInToBackend = () => isEdgeToken(sget(ACCESS));
 
 /** Resize + JPEG-compress an image in the browser before upload (privacy + free quota). */
 export async function compressImage(file: File, max = 1400, quality = 0.82): Promise<{ b64: string; mime: string; blob: Blob }> {

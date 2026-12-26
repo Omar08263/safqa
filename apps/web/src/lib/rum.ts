@@ -2,16 +2,17 @@
 // rating, once, when the page is hidden (one sendBeacon). The edge aggregates counts only (apps/edge/src/rum.ts);
 // no ids, no URLs. The Android app (TWA, html[data-app=android]) is reported as its own surface.
 import { EDGE_URL } from './edge';
+import { sgetSession, ssetSession } from './safe-storage';
 
 const SAMPLE = 0.1;
 const KEY = 'safqa.rum.v1';
 
 function sampled(): boolean {
   try {
-    let v = sessionStorage.getItem(KEY);
+    let v = sgetSession(KEY);
     if (v === null) {
       v = Math.random() < SAMPLE ? '1' : '0';
-      sessionStorage.setItem(KEY, v);
+      ssetSession(KEY, v);
     }
     return v === '1' || new URLSearchParams(location.search).has('rum');
   } catch {

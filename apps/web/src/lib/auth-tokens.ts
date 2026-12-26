@@ -14,21 +14,23 @@
 // refresh is single-flight within the tab and serialised across tabs (Web Locks);
 // the access token is refreshed silently before it expires; the refresh token lives
 // 60 days and slides forward on every refresh ("remember me" by default).
+import { sdel, sget, sset } from './safe-storage';
+
 export const ACCESS = 'safqa.access';
 export const REFRESH = 'safqa.refresh';
 export const USER = 'safqa.user';
 export const EDGE_URL = String(import.meta.env.VITE_EDGE_URL ?? 'https://safqa-api.safqaeg.workers.dev').replace(/\/$/, '');
 
 export const isJwt = (t: string | null | undefined): t is string => Boolean(t && t.split('.').length === 3);
-export const getAccess = () => localStorage.getItem(ACCESS);
-export const getRefresh = () => localStorage.getItem(REFRESH);
+export const getAccess = () => sget(ACCESS);
+export const getRefresh = () => sget(REFRESH);
 
 export function saveTokens(access: string | null, refresh: string | null) {
-  if (access) localStorage.setItem(ACCESS, access);
-  else localStorage.removeItem(ACCESS);
-  if (refresh) localStorage.setItem(REFRESH, refresh);
-  else localStorage.removeItem(REFRESH);
-  if (!access && !refresh) localStorage.removeItem(USER);
+  if (access) sset(ACCESS, access);
+  else sdel(ACCESS);
+  if (refresh) sset(REFRESH, refresh);
+  else sdel(REFRESH);
+  if (!access && !refresh) sdel(USER);
   listeners.forEach((l) => l());
 }
 
@@ -79,6 +81,7 @@ async function doRefresh(seen: string | null): Promise<string | null> {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ refreshToken: current }),
+      signal: AbortSignal.timeout?.(10_000),
     });
   } catch {
     return null; // offline / blocked: keep the session, try again later
@@ -94,7 +97,7 @@ async function doRefresh(seen: string | null): Promise<string | null> {
   if (!res.ok) return null; // 5xx / rate limit: keep the session
   const j = (await res.json().catch(() => null)) as { accessToken?: string; refreshToken?: string; user?: unknown } | null;
   if (!j?.accessToken || !j.refreshToken) return null;
-  if (j.user) localStorage.setItem(USER, JSON.stringify(j.user));
+  if (j.user) sset(USER, JSON.stringify(j.user));
   saveTokens(j.accessToken, j.refreshToken);
   return j.accessToken;
 }
@@ -133,7 +136,7 @@ export function startSilentRefresh() {
 
 export function cachedUser<T>(): T | null {
   try {
-    return getAccess() || getRefresh() ? (JSON.parse(localStorage.getItem(USER) ?? 'null') as T | null) : null;
+    return getAccess() || getRefresh() ? (JSON.parse(sget(USER) ?? 'null') as T | null) : null;
   } catch {
     return null;
   }

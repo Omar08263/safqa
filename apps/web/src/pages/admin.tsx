@@ -3,6 +3,7 @@ import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 import { usePrefs } from '../lib/prefs';
 import { useSession } from '../lib/session';
+import { sgetSession, ssetSession } from '../lib/safe-storage';
 
 interface ProviderRow {
   id: string;
@@ -38,13 +39,13 @@ interface Overview {
 export function AdminPage() {
   const { client } = useSession();
   const { t } = usePrefs();
-  const [token, setToken] = useState(() => window.sessionStorage.getItem('safqa.admin') ?? '');
+  const [token, setToken] = useState(() => sgetSession('safqa.admin') ?? '');
   const [data, setData] = useState<Overview | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   async function load(event?: FormEvent) {
     event?.preventDefault();
-    window.sessionStorage.setItem('safqa.admin', token);
+    ssetSession('safqa.admin', token);
     setError(null);
     try {
       setData(await client.admin(token));

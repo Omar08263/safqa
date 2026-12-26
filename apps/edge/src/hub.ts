@@ -140,7 +140,7 @@ export function registerHub(on: On, d: Deps) {
       const [stats, agents, flags, esc, report, audit, errors24, hourly, budget, hunterRaw] = await Promise.all([
         statsCached(c.env),
         AP.agentsOut(c.env),
-        c.env.DB.prepare('SELECT * FROM flags ORDER BY key').all(),
+        c.env.DB.prepare('SELECT * FROM flags ORDER BY key LIMIT 200').all(),
         c.env.DB.prepare("SELECT * FROM escalations WHERE status='open' ORDER BY at DESC LIMIT 20").all(),
         c.env.DB.prepare('SELECT * FROM ops_reports ORDER BY day DESC LIMIT 1').first(),
         c.env.DB.prepare('SELECT * FROM ops_audit ORDER BY id DESC LIMIT 25').all(),
@@ -153,7 +153,7 @@ export function registerHub(on: On, d: Deps) {
       return { budget, hunter, stats, agents, flags: flags.results, escalations: esc.results.map((e: any) => ({ ...e, options: parseJ(e.options, []) })), report, audit: audit.results, errors24: Number(errors24?.n ?? 0), hourly: hourly.results, ranks: AP.OPS_RANKS, changelog: changelog.latest };
     });
   });
-  on('GET', '/api/v2/hub/flags', async (c) => { await d.needAdmin(c); return { items: (await c.env.DB.prepare('SELECT * FROM flags ORDER BY key').all()).results }; });
+  on('GET', '/api/v2/hub/flags', async (c) => { await d.needAdmin(c); return { items: (await c.env.DB.prepare('SELECT * FROM flags ORDER BY key LIMIT 200').all()).results }; });
   on('POST', '/api/v2/hub/flags/:key', async (c) => { const who = await d.needAdmin(c); await AP.setFlag(c.env, who, c.p[0]!, await d.body(c)); return { ok: true }; });
   on('GET', '/api/v2/hub/audit', async (c) => {
     await d.needAdmin(c);

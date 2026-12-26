@@ -6,6 +6,7 @@ import {
 } from '../lib/google-oauth';
 import { isStaticDemo } from '../lib/local';
 import { useTr } from '../lib/tr';
+import { sdelSession, sgetSession } from '../lib/safe-storage';
 
 const baseUrl = import.meta.env.VITE_API_URL || '';
 
@@ -91,9 +92,9 @@ export function GoogleButton({ onDone: _onDone }: { onDone: () => void }) {
   useEffect(() => {
     if (!isStaticDemo) return;
     try {
-      const code = window.sessionStorage.getItem(GOOGLE_OAUTH_ERROR_KEY);
+      const code = sgetSession(GOOGLE_OAUTH_ERROR_KEY);
       if (!code) return;
-      window.sessionStorage.removeItem(GOOGLE_OAUTH_ERROR_KEY);
+      sdelSession(GOOGLE_OAUTH_ERROR_KEY);
       setError(oauthErrorMessage(code, tr));
     } catch {
       // sessionStorage can throw in a blocked iframe; ignore.

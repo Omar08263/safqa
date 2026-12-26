@@ -22,8 +22,8 @@ export function installBrain({ PAGES, VIEWS, api, post, esc, ago, toast }) {
             <p style="margin:8px 0 0;font-size:15px;line-height:1.9">${esc(b.plan?.summary || 'لسه أول دورة جاية…')}</p>
           </div>
           <div class="col" style="gap:8px;align-items:flex-end">
-            <div class="row"><span class="small">يصلّح لوحده</span><button type="button" class="switch ${b.settings.auto ? 'on' : ''}" id="bauto" aria-label="العقل يصلّح لوحده"></button></div>
-            <div class="row"><span class="small">يفتح GitHub issues</span><button type="button" class="switch ${b.settings.github ? 'on' : ''}" id="bgh" aria-label="فتح issues تلقائي" ${b.github.token ? '' : 'disabled title="محتاج GITHUB_TOKEN"'}></button></div>
+            <div class="row"><span class="small">يصلّح لوحده</span><button type="button" role="switch" aria-checked="${(b.settings.auto) ? 'true' : 'false'}" class="switch ${b.settings.auto ? 'on' : ''}" id="bauto" aria-label="العقل يصلّح لوحده"></button></div>
+            <div class="row"><span class="small">يفتح GitHub issues</span><button type="button" role="switch" aria-checked="${(b.settings.github) ? 'true' : 'false'}" class="switch ${b.settings.github ? 'on' : ''}" id="bgh" aria-label="فتح issues تلقائي" ${b.github.token ? '' : 'disabled title="محتاج GITHUB_TOKEN"'}></button></div>
             <button type="button" class="btn p" id="brun" data-sfx="whoosh">⚡ شغّل دورة دلوقتي</button>
           </div>
         </div>

@@ -511,7 +511,7 @@ async function readOffer(env: Env, o: Offer): Promise<{ price: number | null; in
   }
   if (!(await robotsOk(env, u))) return null;
   if (SHOPIFY.has(o.s)) {
-    const r = await fetch(`${u.origin}${u.pathname}.js`, { headers: { 'user-agent': UA, accept: 'application/json' }, cf: { cacheTtl: 600 } } as RequestInit);
+    const r = await fetch(`${u.origin}${u.pathname}.js`, { headers: { 'user-agent': UA, accept: 'application/json' }, cf: { cacheTtl: 600 }, signal: AbortSignal.timeout(8_000) } as RequestInit);
     if (r.status === 403 || r.status === 429) return 'blocked';
     if (r.status === 404) return { price: null, inStock: false };
     if (!r.ok) return null;

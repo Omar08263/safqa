@@ -8,6 +8,7 @@ import { confetti, Logo, useToast } from '../fx/fx';
 import { formatAuthError } from '../lib/auth-errors';
 import { useSession } from '../lib/session';
 import { useTr } from '../lib/tr';
+import { sdel, sget, sset } from '../lib/safe-storage';
 
 type Mode = 'login' | 'register' | 'forgot' | 'reset';
 
@@ -85,7 +86,7 @@ export function LoginPage() {
   const [resetEmail, setResetEmail] = useState('');
   const alertRef = useRef<HTMLDivElement>(null);
   const [remember, setRemember] = useState(() => {
-    const saved = (window.localStorage.getItem('safqa.rememberEmail') ?? '').trim().toLowerCase();
+    const saved = (sget('safqa.rememberEmail') ?? '').trim().toLowerCase();
     return saved && saved !== 'demo@safqa.app' ? saved : '';
   });
 
@@ -134,8 +135,8 @@ export function LoginPage() {
       }
       if (mode === 'login') {
         await login(email, password);
-        if (data.get('remember') && email !== 'demo@safqa.app') window.localStorage.setItem('safqa.rememberEmail', email);
-        else window.localStorage.removeItem('safqa.rememberEmail');
+        if (data.get('remember') && email !== 'demo@safqa.app') sset('safqa.rememberEmail', email);
+        else sdel('safqa.rememberEmail');
         setRemember(data.get('remember') && email !== 'demo@safqa.app' ? email : '');
         done();
       } else if (mode === 'register') {

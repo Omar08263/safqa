@@ -33,8 +33,8 @@ export function installOpsTeam({ PAGES, VIEWS, api, post, esc, ago, toast }) {
             </div>
           </div>
           <div class="col" style="gap:8px;align-items:flex-end;min-width:200px">
-            <div class="row"><span class="small">الفريق شغال</span><button type="button" class="switch ${o.settings.enabled ? 'on' : ''}" id="oen" aria-label="تشغيل فريق التشغيل"></button></div>
-            <div class="row"><span class="small">ينفّذ الآمن لوحده</span><button type="button" class="switch ${o.settings.auto ? 'on' : ''}" id="oauto" aria-label="تنفيذ تلقائي للإجراءات الآمنة"></button></div>
+            <div class="row"><span class="small">الفريق شغال</span><button type="button" role="switch" aria-checked="${(o.settings.enabled) ? 'true' : 'false'}" class="switch ${o.settings.enabled ? 'on' : ''}" id="oen" aria-label="تشغيل فريق التشغيل"></button></div>
+            <div class="row"><span class="small">ينفّذ الآمن لوحده</span><button type="button" role="switch" aria-checked="${(o.settings.auto) ? 'true' : 'false'}" class="switch ${o.settings.auto ? 'on' : ''}" id="oauto" aria-label="تنفيذ تلقائي للإجراءات الآمنة"></button></div>
           </div>
         </div>
         <div class="vitals" style="position:relative">
@@ -57,7 +57,7 @@ export function installOpsTeam({ PAGES, VIEWS, api, post, esc, ago, toast }) {
             <span style="font-size:26px">${a.emoji}</span>
             <div class="col" style="flex:1;min-width:0;gap:2px"><b>${esc(a.ar)}</b><small class="muted">${esc(a.role)}</small>
               <small class="muted">آخر تشغيل: ${a.last ? ago(a.last) : 'لسه'}${a.summary ? ` · ${via(a.summary.via)}` : ''}</small></div>
-            <button type="button" class="switch ${a.cfg.on ? 'on' : ''}" data-on aria-label="تشغيل ${esc(a.ar)}"></button>
+            <button type="button" role="switch" aria-checked="${(a.cfg.on) ? 'true' : 'false'}" class="switch ${a.cfg.on ? 'on' : ''}" data-on aria-label="تشغيل ${esc(a.ar)}"></button>
           </div>
           ${a.summary ? `<p style="margin:8px 0;line-height:1.8">${esc(a.summary.text)}</p>` : ''}
           <div class="row" style="gap:6px;flex-wrap:wrap">

@@ -447,7 +447,7 @@ on('GET', '/api/v2/community/feed', async (c) => {
   const before = c.url.searchParams.get('before') ?? '9999';
   const posts = (await c.env.DB.prepare(`SELECT * FROM posts WHERE status='visible' AND created_at < ? ${g ? 'AND group_id=?' : ''} ORDER BY pinned DESC, created_at DESC LIMIT 30`).bind(before, ...(g ? [g] : [])).all<Record<string, any>>()).results;
   const ids = posts.map((p) => p.id);
-  const comments = ids.length ? (await c.env.DB.prepare(`SELECT * FROM comments WHERE status='visible' AND post_id IN (${ids.map(() => '?').join(',')}) ORDER BY created_at`).bind(...ids).all<Record<string, any>>()).results : [];
+  const comments = ids.length ? (await c.env.DB.prepare(`SELECT * FROM comments WHERE status='visible' AND post_id IN (${ids.map(() => '?').join(',')}) ORDER BY created_at LIMIT 500`).bind(...ids).all<Record<string, any>>()).results : [];
   const authors = await C.authorsFor(c.env, [...posts.map((p) => p.author_id), ...comments.map((x) => x.author_id)]);
   const groups = (await c.env.DB.prepare('SELECT g.*, (SELECT COUNT(*) FROM group_members m WHERE m.group_id=g.id) AS members FROM groups_ g').all()).results;
   return {
@@ -796,7 +796,7 @@ on('POST', '/api/v2/admin/members/:id/penalty', async (c) => {
   await admin.audit(c.env, who, `member.${action}`, { id: c.p[0] });
   return { ok: true };
 });
-on('GET', '/api/v2/admin/codes', async (c) => { await needAdmin(c); return { items: (await c.env.DB.prepare('SELECT * FROM codes ORDER BY created_at DESC').all<Record<string, any>>()).results.map((r) => ({ ...r, tiers: parseJ(r.tiers, []), active: Boolean(r.active) })) }; });
+on('GET', '/api/v2/admin/codes', async (c) => { await needAdmin(c); return { items: (await c.env.DB.prepare('SELECT * FROM codes ORDER BY created_at DESC LIMIT 200').all<Record<string, any>>()).results.map((r) => ({ ...r, tiers: parseJ(r.tiers, []), active: Boolean(r.active) })) }; });
 on('POST', '/api/v2/admin/codes', async (c) => admin.upsertCode(c.env, await needAdmin(c), await body(c)));
 on('DELETE', '/api/v2/admin/codes/:code', async (c) => { const who = await needAdmin(c); await c.env.DB.prepare('DELETE FROM codes WHERE code=?').bind(safeDecode(c.p[0]!)).run(); await admin.audit(c.env, who, 'code.delete', { code: c.p[0] }); return { ok: true }; });
 on('GET', '/api/v2/admin/moderation', async (c) => {

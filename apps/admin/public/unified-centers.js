@@ -177,15 +177,15 @@ export function installUnifiedCenters({ VIEWS, api, post, esc, fmt, toast }) {
             <h3 class="cn-h2">⚡ مفاتيح التحكم الفورية (متزامنة لايف)</h3>
             <div class="uh-row-toggle">
               <div><b>🚪 بوابة الدعوة والحارس</b><div class="small muted">FastPass مقفول نهائياً (GATE-02)</div></div>
-              <button type="button" class="switch ${gateOn ? 'on' : ''}" id="ovGateSw"></button>
+              <button type="button" role="switch" aria-checked="${(gateOn) ? 'true' : 'false'}" class="switch ${gateOn ? 'on' : ''}" id="ovGateSw" aria-label="تشغيل أو إيقاف البوابة"></button>
             </div>
             <div class="uh-row-toggle">
               <div><b>✨ مجتمع صفقة v2</b><div class="small muted">الستوري + القنوات + الفيد البصري</div></div>
-              <button type="button" class="switch ${ctrl.communityV2Enabled !== false ? 'on' : ''}" id="ovCommSw"></button>
+              <button type="button" role="switch" aria-checked="${(ctrl.communityV2Enabled !== false) ? 'true' : 'false'}" class="switch ${ctrl.communityV2Enabled !== false ? 'on' : ''}" id="ovCommSw" aria-label="تشغيل أو إيقاف المجتمع"></button>
             </div>
             <div class="uh-row-toggle">
               <div><b>🛠️ وضع الصيانة</b><div class="small muted">يعرض بانر صيانة حي على الموقع فوراً</div></div>
-              <button type="button" class="switch ${ctrl.maintenanceMode ? 'on' : ''}" id="ovMaintSw"></button>
+              <button type="button" role="switch" aria-checked="${(ctrl.maintenanceMode) ? 'true' : 'false'}" class="switch ${ctrl.maintenanceMode ? 'on' : ''}" id="ovMaintSw" aria-label="وضع الصيانة"></button>
             </div>
           </div>
 
@@ -382,7 +382,7 @@ export function installUnifiedCenters({ VIEWS, api, post, esc, fmt, toast }) {
             ].map(([k, label, hint]) => `
               <div class="uh-row-toggle">
                 <div><b>${label}</b><div class="small muted">${hint}</div></div>
-                <button type="button" class="switch ${c[k] !== false ? 'on' : ''}" data-sc-tog="${k}"></button>
+                <button type="button" role="switch" aria-checked="${(c[k] !== false) ? 'true' : 'false'}" class="switch ${c[k] !== false ? 'on' : ''}" data-sc-tog="${k}" aria-label="تبديل الإعداد ${esc(k)}"></button>
               </div>
             `).join('')}
             <div class="uh-row-toggle" id="scInvite3dSummary" style="flex-wrap:wrap">
@@ -396,7 +396,7 @@ export function installUnifiedCenters({ VIEWS, api, post, esc, fmt, toast }) {
             <p class="small muted">يظهر في أعلى <bdi dir="ltr">safqaeg.pages.dev</bdi> فوراً لكل الزوار بدون الحاجة لأي Deploy.</p>
             <div class="uh-row-toggle">
               <div><b>تفعيل البانر الحي</b></div>
-              <button type="button" class="switch ${ab.enabled ? 'on' : ''}" id="scBannerOn"></button>
+              <button type="button" role="switch" aria-checked="${(ab.enabled) ? 'true' : 'false'}" class="switch ${ab.enabled ? 'on' : ''}" id="scBannerOn" aria-label="إظهار أو إخفاء البانر"></button>
             </div>
             <div class="col" style="gap:8px;margin-top:8px">
               <input class="gt-in" id="scBannerText" placeholder="نص الإعلان (مثلاً: عروض نهاية الأسبوع بدأت الآن 🔥)" value="${esc(ab.text || '')}">
@@ -416,7 +416,7 @@ export function installUnifiedCenters({ VIEWS, api, post, esc, fmt, toast }) {
             <h3 class="cn-h2">🛠️ وضع الصيانة الطارئ</h3>
             <div class="uh-row-toggle">
               <div><b>تفعيل وضع الصيانة</b></div>
-              <button type="button" class="switch ${c.maintenanceMode ? 'on' : ''}" id="scMaintOn"></button>
+              <button type="button" role="switch" aria-checked="${(c.maintenanceMode) ? 'true' : 'false'}" class="switch ${c.maintenanceMode ? 'on' : ''}" id="scMaintOn" aria-label="تفعيل أو إيقاف وضع الصيانة"></button>
             </div>
             <div class="row" style="gap:8px;margin-top:8px">
               <input class="gt-in" id="scMaintMsg" placeholder="رسالة الصيانة للزوار" value="${esc(c.maintenanceMessage || '')}" style="flex:1">

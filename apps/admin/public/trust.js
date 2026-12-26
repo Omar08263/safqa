@@ -12,8 +12,9 @@ export function installTrust({ PAGES, VIEWS, api, post, esc, ago, toast }) {
   const steps = (s) => `<ol class="tr-steps">${(s || []).map((x) => `<li class="tr-${esc(x.status)}"><b>${ST[x.status] || ''} ${esc(x.name)}</b>${(x.detail || []).slice(0, 5).map((d) => `<div class="small muted">${esc(d)}</div>`).join('')}</li>`).join('')}</ol>`;
   async function blobUrl(id) {
     try {
-      const pass = localStorage.getItem('adm.2fa');
-      const r = await fetch(`${API}/api/v2/admin/trust/media/${encodeURIComponent(id)}`, { headers: { authorization: `Bearer ${localStorage.getItem('adm.access')}`, ...(pass ? { 'x-safqa-2fa': pass } : {}) }, signal: AbortSignal.timeout?.(12_000) });
+      let pass = null, tok = null;
+      try { pass = localStorage.getItem('adm.2fa'); tok = localStorage.getItem('adm.access'); } catch {}
+      const r = await fetch(`${API}/api/v2/admin/trust/media/${encodeURIComponent(id)}`, { headers: { authorization: `Bearer ${tok}`, ...(pass ? { 'x-safqa-2fa': pass } : {}) }, signal: AbortSignal.timeout?.(12_000) });
       return r.ok ? URL.createObjectURL(await r.blob()) : null;
     } catch { return null; }
   }

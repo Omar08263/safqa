@@ -109,7 +109,7 @@ export async function verifiedDeals(env: Env, limit: number) {
 async function ghApi(gh: { key: string | null; repo: string } | null | undefined, env: Env, path: string, init: RequestInit = {}) {
   if (!gh?.key) throw new Error('مفيش توكن GitHub متضاف في صفحة الفريق');
   const tok = await open(env.FIELD_KEYS, 'org-github', gh.key);
-  const r = await fetch(`https://api.github.com/repos/${gh.repo}${path}`, { ...init, headers: { authorization: `Bearer ${tok}`, accept: 'application/vnd.github+json', 'user-agent': 'SafqaOrg/1.0', 'content-type': 'application/json', ...(init.headers ?? {}) } });
+  const r = await fetch(`https://api.github.com/repos/${gh.repo}${path}`, { signal: AbortSignal.timeout(15_000), ...init, headers: { authorization: `Bearer ${tok}`, accept: 'application/vnd.github+json', 'user-agent': 'SafqaOrg/1.0', 'content-type': 'application/json', ...(init.headers ?? {}) } });
   const j = (await r.json().catch(() => ({}))) as Record<string, any>;
   if (!r.ok) throw new Error(`GitHub ${r.status}: ${String(j.message ?? '').slice(0, 100)}`);
   return j;

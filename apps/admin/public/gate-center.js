@@ -155,7 +155,7 @@ export function renderGateCenter({ api, post, esc, toast }) {
               <span class="pill mut">🔄 متزامن v${SYNC?.syncVersion ?? 1} · ${cairoTime(SYNC?.updatedAt)}</span>
             </div>
             <div class="row" style="gap:8px;align-items:center">
-              <button type="button" class="switch ${c.enabled ? 'on' : ''}" id="gcMasterToggle" aria-label="تشغيل أو إيقاف البوابة"></button>
+              <button type="button" role="switch" aria-checked="${(c.enabled) ? 'true' : 'false'}" class="switch ${c.enabled ? 'on' : ''}" id="gcMasterToggle" aria-label="تشغيل أو إيقاف البوابة"></button>
               <button class="btn s" id="gcRefresh" type="button">🔄 تحديث</button>
             </div>
           </div>
@@ -270,7 +270,7 @@ export function renderGateCenter({ api, post, esc, toast }) {
               <h3 class="cn-h2">📋 قائمة الانتظار وحصص الدعوة</h3>
               <div class="uh-row-toggle">
                 <div><b>تفعيل قائمة الانتظار</b><div class="small muted">السماح للزوار بتسجيل إيميلهم لطلب دعوة</div></div>
-                <button type="button" class="switch ${c3.waitlist ? 'on' : ''}" id="gcWaitlistToggle"></button>
+                <button type="button" role="switch" aria-checked="${(c3.waitlist) ? 'true' : 'false'}" class="switch ${c3.waitlist ? 'on' : ''}" id="gcWaitlistToggle" aria-label="تفعيل أو إيقاف قائمة الانتظار"></button>
               </div>
               <div class="row" style="gap:10px;flex-wrap:wrap;margin-top:10px">
                 <label class="col small muted">حصة دعوات العضو<input class="gt-in" id="gcQuota" type="number" min="0" max="20" value="${c3.memberQuota ?? 3}" style="width:90px"></label>
@@ -427,7 +427,7 @@ export function renderGateCenter({ api, post, esc, toast }) {
               <h3 class="cn-h2">🎮 التحكم المباشر بألعاب الحارس (Zero-D1 KV)</h3>
               <div class="uh-row-toggle">
                 <div><b>تفعيل ألعاب الحارس في البوابة</b><div class="small muted">تحدي السعر + عجلة الحارس + الفزورة</div></div>
-                <button type="button" class="switch ${syncCtrl.guardGamesEnabled !== false ? 'on' : ''}" id="gcGamesToggle"></button>
+                <button type="button" role="switch" aria-checked="${(syncCtrl.guardGamesEnabled !== false) ? 'true' : 'false'}" class="switch ${syncCtrl.guardGamesEnabled !== false ? 'on' : ''}" id="gcGamesToggle" aria-label="تفعيل أو إيقاف ألعاب البوابة"></button>
               </div>
               <div class="uh-row-toggle">
                 <div><b>نسبة السماح في تحدي السعر (±%)</b><div class="small muted">الافتراضي ±18% لفرصة فوز عادلة</div></div>

@@ -1,3 +1,4 @@
+import { sget, sset } from './safe-storage';
 /** Font, palette and design-system ids. Keep in sync with public/appearance.js. */
 export const FONT_KEY = 'safqa.font';
 export const SKIN_KEY = 'safqa.skin';
@@ -133,9 +134,9 @@ export const SKIN_TO_DESIGN: Record<SkinId, DesignId> = {
 
 /** #30 «وضع كبار السن»: bigger text, bigger tap targets, no motion, simpler home. Applied by public/appearance.js. */
 export const BIG_KEY = 'safqa.big';
-export function readBig(): boolean { try { return window.localStorage.getItem(BIG_KEY) === '1'; } catch { return false; } }
+export function readBig(): boolean { try { return sget(BIG_KEY) === '1'; } catch { return false; } }
 export function setBig(on: boolean) {
-  try { window.localStorage.setItem(BIG_KEY, on ? '1' : '0'); } catch {}
+  try { sset(BIG_KEY, on ? '1' : '0'); } catch {}
   if (on) document.documentElement.dataset.big = '1'; else delete document.documentElement.dataset.big;
   window.dispatchEvent(new Event('safqa:big'));
 }
@@ -151,22 +152,22 @@ export function isSkinId(v: string | null | undefined): v is SkinId { return !!v
 export function isDesignId(v: string | null | undefined): v is DesignId { return !!v && v in DESIGNS; }
 
 export function readFont(): FontId {
-  try { const v = window.localStorage.getItem(FONT_KEY); return isFontId(v) ? v : 'plex'; } catch { return 'plex'; }
+  try { const v = sget(FONT_KEY); return isFontId(v) ? v : 'plex'; } catch { return 'plex'; }
 }
 
 export function readSkin(): SkinId {
   try {
-    const v = window.localStorage.getItem(SKIN_KEY);
+    const v = sget(SKIN_KEY);
     if (isSkinId(v)) return v;
-    return window.localStorage.getItem(THEME_KEY) === 'light' ? 'sand' : 'dark';
+    return sget(THEME_KEY) === 'light' ? 'sand' : 'dark';
   } catch { return 'dark'; }
 }
 
 export function readDesign(): DesignId {
   try {
-    const d = window.localStorage.getItem(DESIGN_KEY);
+    const d = sget(DESIGN_KEY);
     if (isDesignId(d)) return d;
-    const s = window.localStorage.getItem(SKIN_KEY);
+    const s = sget(SKIN_KEY);
     if (isSkinId(s)) return SKIN_TO_DESIGN[s];
   } catch {}
   return 'obsidian';
@@ -174,7 +175,7 @@ export function readDesign(): DesignId {
 
 export function readMode(): Mode {
   try {
-    const t = window.localStorage.getItem(THEME_KEY);
+    const t = sget(THEME_KEY);
     if (t === 'light' || t === 'dark') return t;
     const s = readSkin();
     return SKINS[s].dark ? 'dark' : 'light';

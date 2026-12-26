@@ -30,7 +30,7 @@ export function NtfyCard() {
         <>
           <ol className="list-decimal space-y-1 ps-5">
             <li>{tr('نزّل تطبيق ntfy:', 'Install ntfy:')} <a className="font-semibold text-primary" href={d.android} target="_blank" rel="noopener noreferrer">Android</a> · <a className="font-semibold text-primary" href={d.ios} target="_blank" rel="noopener noreferrer">iPhone</a> · <a className="font-semibold text-primary" href={d.fdroid} target="_blank" rel="noopener noreferrer">F-Droid</a></li>
-            <li>{tr('اشترك في قناتك:', 'Subscribe to your channel:')} <code className="num select-all rounded bg-accent px-1.5 py-0.5" dir="ltr">{d.topic}</code> <button type="button" className="text-xs font-semibold text-primary" onClick={() => { navigator.clipboard?.writeText(d.topic); toast(tr('اتنسخ', 'Copied')); }}>{tr('انسخ', 'Copy')}</button> · <a className="font-semibold text-primary" href={d.web} target="_blank" rel="noopener noreferrer">{tr('أو افتحها في المتصفح', 'or open in browser')}</a></li>
+            <li>{tr('اشترك في قناتك:', 'Subscribe to your channel:')} <code className="num select-all rounded bg-accent px-1.5 py-0.5" dir="ltr">{d.topic}</code> <button type="button" className="text-xs font-semibold text-primary" onClick={() => { void navigator.clipboard?.writeText(d.topic).then(() => toast(tr('اتنسخ', 'Copied')), () => toast(tr('تعذّر النسخ', 'Copy failed'))); }}>{tr('انسخ', 'Copy')}</button> · <a className="font-semibold text-primary" href={d.web} target="_blank" rel="noopener noreferrer">{tr('أو افتحها في المتصفح', 'or open in browser')}</a></li>
             <li>{tr('فعّل الجرس هنا وجرّب.', 'Turn it on here and test.')}</li>
           </ol>
           <div className="flex flex-wrap gap-2">

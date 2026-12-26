@@ -139,7 +139,7 @@ export function installCommunity({ PAGES, VIEWS, api, post, esc, ago, toast }) {
   }
   async function rooms(el) {
     const o = await api('/api/v2/hub/chat/overview');
-    el.innerHTML = `<form class="card cm-row" id="newRoom"><input name="emoji" value="💬" maxlength="4" style="width:64px" aria-label="إيموجي"><input name="name" placeholder="اسم الغرفة الجديدة" maxlength="60" required><input name="topic" placeholder="موضوعها" maxlength="200"><button class="btn p">➕ أضف غرفة</button></form>
+    el.innerHTML = `<form class="card cm-row" id="newRoom"><input name="emoji" value="💬" maxlength="4" style="width:64px" aria-label="إيموجي"><input name="name" placeholder="اسم الغرفة الجديدة" maxlength="60" required><input name="topic" placeholder="موضوعها" maxlength="200"><button type="submit" class="btn p">➕ أضف غرفة</button></form>
       <div class="cm-list">${o.rooms.map((r) => `<div class="card"><div class="cm-row"><b>${esc(r.emoji || '💬')} ${esc(r.name)}</b><button type="button" class="btn s" data-room="${esc(r.id)}">👁️ آخر الرسايل</button></div><p class="small muted">${esc(r.topic || '')}</p><div data-msgs="${esc(r.id)}"></div></div>`).join('')}</div>`;
     el.querySelector('#newRoom').onsubmit = (e) => { e.preventDefault(); const f = new FormData(e.target); run(async () => { await post('/api/v2/hub/chat/rooms', Object.fromEntries(f)); toast('✅ الغرفة اتعملت'); rooms(el); }); };
     el.querySelectorAll('[data-room]').forEach((b) => (b.onclick = () => run(async () => {
@@ -175,7 +175,7 @@ export function installCommunity({ PAGES, VIEWS, api, post, esc, ago, toast }) {
     const sd = (m) => info.devices.find((d) => d.id === m.dev);
     const mine = info.devices.filter((d) => d.owner === 'support' && !d.revoked).map((d) => d.pub);
     const theirs = info.devices.filter((d) => d.owner !== 'support' && !d.revoked).map((d) => d.pub);
-    pane.innerHTML = `<div class="cm-row"><b>${esc(info.other?.name || 'عضو')}</b><span class="small muted">رقم الأمان: <bdi dir="ltr" class="mono">${theirs.length ? esc(await safetyNumber(mine, theirs)) : '—'}</bdi></span></div><div class="cm-thread" id="thr"></div><form class="cm-row" id="supf"><input class="input" name="t" placeholder="رد مشفّر…" maxlength="4000" required style="flex:1"><button class="btn p">إرسال 🔒</button></form>`;
+    pane.innerHTML = `<div class="cm-row"><b>${esc(info.other?.name || 'عضو')}</b><span class="small muted">رقم الأمان: <bdi dir="ltr" class="mono">${theirs.length ? esc(await safetyNumber(mine, theirs)) : '—'}</bdi></span></div><div class="cm-thread" id="thr"></div><form class="cm-row" id="supf"><input class="input" name="t" placeholder="رد مشفّر…" maxlength="4000" required style="flex:1"><button type="submit" class="btn p">إرسال 🔒</button></form>`;
     const thr = pane.querySelector('#thr');
     const seen = new Set();
     const bubble = (mine, text, at) => { const div = document.createElement('div'); div.className = `cm-bub ${mine ? 'me' : ''}`; div.textContent = text; const s = document.createElement('span'); s.className = 'small muted'; s.textContent = ` ${new Date(at).toLocaleTimeString('ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit' })}`; div.append(s); thr.append(div); thr.scrollTop = thr.scrollHeight; };

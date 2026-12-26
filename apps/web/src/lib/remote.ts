@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { APP_VERSION } from './version';
 import { EDGE_URL } from './edge';
 import { setRemoteSoundOff } from './sound';
+import { sget, sset } from './safe-storage';
 
 export interface Flag { on: boolean; rollout: number; value: unknown; platforms: string[] }
 export interface RemoteConfig { version: number; flags: Record<string, Flag>; curated: { headline: string; ids: string[]; ai?: boolean; day?: string } | null; suspectPrices: string[] }
@@ -12,12 +13,12 @@ export interface RemoteConfig { version: number; flags: Record<string, Flag>; cu
 const KEY = 'safqa.remote.v1';
 const SID_KEY = 'safqa.sid.v1';
 const EMPTY: RemoteConfig = { version: 0, flags: {}, curated: null, suspectPrices: [] };
-let current: RemoteConfig = (() => { try { return JSON.parse(localStorage.getItem(KEY) ?? 'null') ?? EMPTY; } catch { return EMPTY; } })();
+let current: RemoteConfig = (() => { try { return JSON.parse(sget(KEY) ?? 'null') ?? EMPTY; } catch { return EMPTY; } })();
 const subs = new Set<(c: RemoteConfig) => void>();
 
 export function sid(): string {
-  let s = localStorage.getItem(SID_KEY);
-  if (!s) { s = Math.random().toString(36).slice(2) + Date.now().toString(36); localStorage.setItem(SID_KEY, s); }
+  let s = sget(SID_KEY);
+  if (!s) { s = Math.random().toString(36).slice(2) + Date.now().toString(36); sset(SID_KEY, s); }
   return s;
 }
 /** Stable 0–99 bucket per browser for percentage rollouts. */
@@ -37,7 +38,7 @@ export const remoteConfig = () => current;
 
 function apply(c: RemoteConfig) {
   current = c;
-  try { localStorage.setItem(KEY, JSON.stringify(c)); } catch { /* quota */ }
+  try { sset(KEY, JSON.stringify(c)); } catch { /* quota */ }
   setRemoteSoundOff(!flagOn('ui_sounds'));
   document.documentElement.classList.toggle('no-premium-motion', !flagOn('premium_motion'));
   for (const s of subs) s(c);
@@ -130,7 +131,7 @@ export interface LiveSyncSnapshot {
 
 const SYNC_KEY = 'safqa.hubsync.v1';
 let currentSync: LiveSyncSnapshot | null = (() => {
-  try { return JSON.parse(localStorage.getItem(SYNC_KEY) ?? 'null'); } catch { return null; }
+  try { return JSON.parse(sget(SYNC_KEY) ?? 'null'); } catch { return null; }
 })();
 const syncSubs = new Set<(s: LiveSyncSnapshot) => void>();
 let lastSyncFetchAt = 0;
@@ -184,7 +185,7 @@ export async function refreshLiveSync(force = false) {
     if (r.ok) {
       const data = (await r.json()) as LiveSyncSnapshot;
       currentSync = data;
-      try { localStorage.setItem(SYNC_KEY, JSON.stringify(data)); } catch { /* quota */ }
+      try { sset(SYNC_KEY, JSON.stringify(data)); } catch { /* quota */ }
       document.documentElement.dataset.hubSyncVersion = String(data.syncVersion ?? 0);
       renderLiveBanner(data);
       for (const fn of syncSubs) fn(data);

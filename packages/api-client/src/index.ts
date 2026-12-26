@@ -75,7 +75,8 @@ export function createSafqaClient(options: SafqaClientOptions) {
       if (token) headers.set('Authorization', `Bearer ${token}`);
       if (init?.body && !headers.has('Content-Type'))
         headers.set('Content-Type', 'application/json');
-      return fetch(`${base}${path}`, { ...init, headers });
+      const signal = init?.signal ?? (typeof AbortSignal !== 'undefined' && 'timeout' in AbortSignal ? AbortSignal.timeout(15_000) : undefined);
+      return fetch(`${base}${path}`, { ...init, headers, ...(signal ? { signal } : {}) });
     };
 
     let response = await run(options.getAccessToken());

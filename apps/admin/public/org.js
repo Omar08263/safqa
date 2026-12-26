@@ -31,7 +31,7 @@ export function installOrg({ PAGES, VIEWS, api, post, esc, ago, toast }) {
       <div class="row" style="align-items:flex-start;gap:10px">
         <span class="org-ava" aria-hidden="true">${a.emoji}</span>
         <div class="col" style="flex:1;min-width:0;gap:2px"><b>${esc(a.ar)}</b><small class="muted">${esc(a.title)}</small></div>
-        ${a.every ? `<button type="button" class="switch ${on ? 'on' : ''}" data-en aria-label="تشغيل/إيقاف ${esc(a.ar)}"></button>` : ''}
+        ${a.every ? `<button type="button" role="switch" aria-checked="${(on) ? 'true' : 'false'}" class="switch ${on ? 'on' : ''}" data-en aria-label="تشغيل/إيقاف ${esc(a.ar)}"></button>` : ''}
       </div>
       <div class="row small" style="flex-wrap:wrap;gap:6px;margin-top:8px"><span class="pill ${st[1]}">${busy ? '<span class="spin sm"></span>' : ''}${st[0]}</span>
         ${a.every ? `<span class="pill mut">كل <bdi>${a.every >= 60 ? a.every / 60 : a.every}</bdi> ${a.every >= 60 ? 'ساعة' : 'دقيقة'}</span>` : a.id === 'deputy' ? '<span class="pill mut">دور MCP — نائب المالك</span>' : '<span class="pill mut">بيراجع قبل التنفيذ</span>'}
@@ -230,7 +230,7 @@ export function installOrg({ PAGES, VIEWS, api, post, esc, ago, toast }) {
     const on = d.cfg?.agents?.[a.id]?.enabled !== false;
     const status = ST[on ? rt.status : 'off'] || ST.idle;
     const busy = rt.status === 'queued' || rt.status === 'running';
-    return `<article class="agent-room-agent"><div class="row" style="gap:8px"><span class="org-ava">${a.emoji}</span><div style="flex:1;min-width:0"><b>${esc(a.ar)}</b><small class="muted" style="display:block">${esc(a.title)} · ${n(rt.runsToday)} تشغيل النهارده</small></div><span class="pill ${status[1]}">${busy ? '<span class="spin sm"></span>' : ''}${status[0]}</span></div><div class="row" style="gap:7px;margin-top:8px"><button type="button" class="switch ${on ? 'on' : ''}" data-room-toggle="${esc(a.id)}" data-enabled="${on}" aria-label="${on ? 'إيقاف' : 'تشغيل'} ${esc(a.ar)}" ${d.cfg?.kill && !on ? 'disabled' : ''}></button><span class="small muted">${on ? 'شغال' : 'متوقف'}</span><span class="sp"></span><button type="button" class="btn s" data-room-run="${esc(a.id)}" ${!on || busy || d.cfg?.kill ? 'disabled' : ''}>▶ شغّله</button></div></article>`;
+    return `<article class="agent-room-agent"><div class="row" style="gap:8px"><span class="org-ava">${a.emoji}</span><div style="flex:1;min-width:0"><b>${esc(a.ar)}</b><small class="muted" style="display:block">${esc(a.title)} · ${n(rt.runsToday)} تشغيل النهارده</small></div><span class="pill ${status[1]}">${busy ? '<span class="spin sm"></span>' : ''}${status[0]}</span></div><div class="row" style="gap:7px;margin-top:8px"><button type="button" role="switch" aria-checked="${(on) ? 'true' : 'false'}" class="switch ${on ? 'on' : ''}" data-room-toggle="${esc(a.id)}" data-enabled="${on}" aria-label="${on ? 'إيقاف' : 'تشغيل'} ${esc(a.ar)}" ${d.cfg?.kill && !on ? 'disabled' : ''}></button><span class="small muted">${on ? 'شغال' : 'متوقف'}</span><span class="sp"></span><button type="button" class="btn s" data-room-run="${esc(a.id)}" ${!on || busy || d.cfg?.kill ? 'disabled' : ''}>▶ شغّله</button></div></article>`;
   }).join('');
   const roomTasks = (items, agents) => (items || []).map((t) => {
     const a = agents.find((x) => x.id === t.agent);

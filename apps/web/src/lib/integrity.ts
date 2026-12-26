@@ -1,6 +1,7 @@
 // Intelligent startup integrity self-check & lightweight client-side tamper awareness.
 // Piggybacks on /api/health (zero extra D1 reads). Server remains the sole source of truth.
 import { EDGE_URL } from './auth-tokens';
+import { sdel, sget } from './safe-storage';
 
 export interface IntegrityReport {
   ok: boolean;
@@ -34,7 +35,7 @@ export function auditLocalGateState(now = Date.now()): { tamperPurged: string[];
   const tamperPurged: string[] = [];
   const recoveredKeys: string[] = [];
   try {
-    const tok = localStorage.getItem(TOKEN_KEY);
+    const tok = sget(TOKEN_KEY);
     let validTok = false;
     let tokenExpMs: number | null = null;
     if (tok) {
@@ -42,31 +43,31 @@ export function auditLocalGateState(now = Date.now()): { tamperPurged: string[];
       const exp = typeof p?.exp === 'number' ? p.exp * 1000 : null;
       const iat = typeof p?.iat === 'number' ? p.iat * 1000 : null;
       if (!p || p.typ !== 'gate' || (exp != null && exp <= now) || (iat != null && iat > now + 180_000)) {
-        localStorage.removeItem(TOKEN_KEY);
+        sdel(TOKEN_KEY);
         tamperPurged.push(TOKEN_KEY);
       } else {
         validTok = true;
         tokenExpMs = exp;
       }
     }
-    const rawTemp = localStorage.getItem(TEMP_KEY);
+    const rawTemp = sget(TEMP_KEY);
     if (rawTemp) {
       try {
         const parsed = JSON.parse(rawTemp) as { exp?: unknown; via?: unknown };
         const exp = typeof parsed?.exp === 'number' ? parsed.exp : 0;
         // Forged local temp session without a valid token, or extended past the server-signed token's exp
         if (!validTok || exp <= now || (tokenExpMs != null && exp > tokenExpMs + 60_000)) {
-          localStorage.removeItem(TEMP_KEY);
+          sdel(TEMP_KEY);
           tamperPurged.push(TEMP_KEY);
         }
       } catch {
-        localStorage.removeItem(TEMP_KEY);
+        sdel(TEMP_KEY);
         recoveredKeys.push(TEMP_KEY);
       }
     }
-    const wl = localStorage.getItem(WL_KEY);
+    const wl = sget(WL_KEY);
     if (wl && wl.split('.').length !== 3) {
-      localStorage.removeItem(WL_KEY);
+      sdel(WL_KEY);
       recoveredKeys.push(WL_KEY);
     }
   } catch { /* storage unavailable */ }

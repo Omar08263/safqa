@@ -6,7 +6,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 V=4.3.2
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
-( cd "$T" && npm init -y >/dev/null && npm i --ignore-scripts "@huggingface/transformers@$V" >/dev/null 2>&1 )
+( cd "$T" && npm init -y >/dev/null && npm i --ignore-scripts "@huggingface/transformers@4.3.2" >/dev/null 2>&1 )
 D=apps/admin/public/ai/vendor; mkdir -p "$D"
 cp "$T/node_modules/@huggingface/transformers/dist/transformers.min.js" "$D/transformers.min.js"
 O="$T/node_modules/onnxruntime-web/dist"

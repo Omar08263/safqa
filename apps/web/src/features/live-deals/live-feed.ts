@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from 'react';
 import { EDGE_URL } from '../../lib/auth-tokens';
 
 import { isNewDeal, mergeDeals, type LiveDeal, type LiveStatus } from './live-core';
+import { sdel, sget, sset } from '../../lib/safe-storage';
 export { isNewDeal, mergeDeals, NEW_BADGE_H, type LiveDeal, type LiveProof, type LiveStatus } from './live-core';
 
 const CACHE = 'safqa.live.v1';
@@ -18,36 +19,36 @@ export const earlyListeners = new Set<(on: boolean, min: number) => void>();
 let earlyState = { on: false, min: 0 };
 export const earlyInfo = () => earlyState;
 function earlyTicket(): string | null {
-  try { const v = JSON.parse(localStorage.getItem(EARLY) ?? 'null'); return v?.ticket && Number(v.exp) > Date.now() + 60_000 ? String(v.ticket) : null; } catch { return null; }
+  try { const v = JSON.parse(sget(EARLY) ?? 'null'); return v?.ticket && Number(v.exp) > Date.now() + 60_000 ? String(v.ticket) : null; } catch { return null; }
 }
 async function loadEarly(): Promise<string | null> {
   const have = earlyTicket();
   if (have) { earlyState = { on: true, min: earlyState.min }; return have; }
-  let tok: string | null = null; try { tok = localStorage.getItem('safqa.access'); } catch { /* */ }
+  let tok: string | null = null; try { tok = sget('safqa.access'); } catch { /* */ }
   if (!tok) return null;
   try {
     const r = await fetch(`${EDGE_URL}/api/v5/live-deals/early`, { headers: { authorization: `Bearer ${tok}` }, credentials: 'omit', signal: AbortSignal.timeout?.(8000) });
     if (!r.ok) return null;
     const j = (await r.json()) as { early: boolean; ticket?: string; headStartMin?: number };
-    if (!j.early || !j.ticket) { try { localStorage.removeItem(EARLY); } catch { /* */ } return null; }
+    if (!j.early || !j.ticket) { try { sdel(EARLY); } catch { /* */ } return null; }
     const exp = Number(j.ticket.split('.')[0]) || Date.now() + 3_600_000;
-    try { localStorage.setItem(EARLY, JSON.stringify({ ticket: j.ticket, exp })); } catch { /* */ }
+    try { sset(EARLY, JSON.stringify({ ticket: j.ticket, exp })); } catch { /* */ }
     earlyState = { on: true, min: Number(j.headStartMin ?? 10) };
     for (const l of earlyListeners) l(true, earlyState.min);
     return j.ticket;
   } catch { return null; }
 }
-const read = (): { seq: number; deals: LiveDeal[] } | null => { try { const v = JSON.parse(localStorage.getItem(CACHE) ?? 'null'); return v?.deals ? v : null; } catch { return null; } };
-const save = (seq: number, deals: LiveDeal[]) => { try { localStorage.setItem(CACHE, JSON.stringify({ seq, deals: deals.slice(0, 30).map(({ arrivedAt: _a, ...d }) => d) })); } catch { /* quota */ } };
+const read = (): { seq: number; deals: LiveDeal[] } | null => { try { const v = JSON.parse(sget(CACHE) ?? 'null'); return v?.deals ? v : null; } catch { return null; } };
+const save = (seq: number, deals: LiveDeal[]) => { try { sset(CACHE, JSON.stringify({ seq, deals: deals.slice(0, 30).map(({ arrivedAt: _a, ...d }) => d) })); } catch { /* quota */ } };
 
-export const notifyOptIn = () => { try { return localStorage.getItem(NOTIFY) === '1' && typeof Notification !== 'undefined' && Notification.permission === 'granted'; } catch { return false; } };
+export const notifyOptIn = () => { try { return sget(NOTIFY) === '1' && typeof Notification !== 'undefined' && Notification.permission === 'granted'; } catch { return false; } };
 export async function setNotify(on: boolean): Promise<boolean> {
   try {
-    if (!on) { localStorage.removeItem(NOTIFY); return false; }
+    if (!on) { sdel(NOTIFY); return false; }
     if (typeof Notification === 'undefined') return false;
     const p = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
     if (p !== 'granted') return false;
-    localStorage.setItem(NOTIFY, '1'); return true;
+    sset(NOTIFY, '1'); return true;
   } catch { return false; }
 }
 /** Only allow same-origin relative paths (/...) or https://safqaeg.pages.dev (blocks XSS & open redirects). */

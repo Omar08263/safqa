@@ -65,7 +65,7 @@ export function installNews({ PAGES, VIEWS, api, post, esc, toast }) {
     const src = { seed: 'جاهز من النظام', edited: 'معدّل من الـ Hub', hub: 'مكتوب من الـ Hub' }[e.src];
     return `<article class="card nw-item nb-ribbon-host" data-id="${esc(e.id)}" style="--acc:${esc(e.accent || '#E8B04A')}">
       ${e.status === 'published' ? `<span class="nb-ribbon"><span class="nb-ribbon__body"><span class="nb-lat">NEW</span>${esc(e.badge)}</span></span>` : ''}
-      ${e.image ? `<img class="nw-img" src="${esc(e.image.startsWith('/') ? `${D.site || ''}${e.image}` : e.image)}" alt="" loading="lazy">` : '<div class="nw-img nw-img--none">📰</div>'}
+      ${e.image ? `<img class="nw-img" src="${esc(e.image.startsWith('/') ? `${D.site || ''}${e.image}` : e.image)}" alt="" loading="lazy" decoding="async">` : '<div class="nw-img nw-img--none">📰</div>'}
       <div class="nw-body"><div class="nw-row"><b class="nw-t">${esc(e.title)}</b><span class="pill ${cls}">${lab}</span></div>
       <p class="small muted nw-sum">${esc(e.summary || '')}</p>
       <div class="nw-meta small"><span class="pill mut">${KIND[e.kind] || esc(e.kind)}</span><span class="pill mut">👥 ${AUD[e.aud] || esc(e.aud)}</span><span class="pill mut">${(e.where || []).map((w) => WHERE[w] || w).join(' + ')}</span>${e.story ? '<span class="pill mut">🎞️ في الجولة</span>' : ''}${e.pinned ? '<span class="pill mut">📌 مثبّت</span>' : ''}<span class="pill mut">${esc(src)}</span><span class="pill mut">🕒 ${dt(e.at)}</span></div>
@@ -108,7 +108,7 @@ export function installNews({ PAGES, VIEWS, api, post, esc, toast }) {
         bullets: String(d.get('bullets') || '').split('\n').map((s) => s.trim()).filter(Boolean).slice(0, 5), where: d.getAll('where'), story: d.has('story'), pinned: d.has('pinned'), at: new Date(String(d.get('at'))).toISOString(),
         cta: { label: d.get('ctaLabel'), to: d.get('ctaTo') } };
     };
-    const prev = () => { const b = read(); box.querySelector('#nwPrev').innerHTML = `<div class="nw-pcard nb-ribbon-host" style="--acc:${esc(b.accent)}"><span class="nb-ribbon"><span class="nb-ribbon__body"><span class="nb-lat">NEW</span>${esc(b.badge)}</span></span><img src="${esc((D.site || '') + b.image)}" alt=""><div><b>${esc(b.title || 'العنوان هنا')}</b><p class="small">${esc(b.summary || '')}</p><ul>${b.bullets.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>${b.cta.label ? `<span class="btn s p">${esc(b.cta.label)}</span>` : ''}</div></div>`; };
+    const prev = () => { const b = read(); box.querySelector('#nwPrev').innerHTML = `<div class="nw-pcard nb-ribbon-host" style="--acc:${esc(b.accent)}"><span class="nb-ribbon"><span class="nb-ribbon__body"><span class="nb-lat">NEW</span>${esc(b.badge)}</span></span><img src="${esc((D.site || '') + b.image)}" alt="" decoding="async"><div><b>${esc(b.title || 'العنوان هنا')}</b><p class="small">${esc(b.summary || '')}</p><ul>${b.bullets.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>${b.cta.label ? `<span class="btn s p">${esc(b.cta.label)}</span>` : ''}</div></div>`; };
     f.addEventListener('input', prev); prev();
     box.querySelector('[data-cancel]').onclick = () => (box.innerHTML = '');
     f.onsubmit = (ev) => { ev.preventDefault(); run(async () => {

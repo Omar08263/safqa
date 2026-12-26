@@ -428,7 +428,7 @@
     try {
       const r = await fetch(
         'https://api.github.com/repos/Omar08263/safqa/releases?per_page=20',
-        { headers: { accept: 'application/vnd.github+json' } },
+        { headers: { accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout?.(10_000) },
       );
       if (!r.ok) return;
       const list = await r.json();

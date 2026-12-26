@@ -9,6 +9,7 @@
  * whitelisted custom scheme safqa://auth/callback#... straight back into the Safqa app.
  */
 import { isNativeApp } from './app-mode';
+import { sset } from './safe-storage';
 
 export const GOOGLE_CLIENT_ID = String(
   import.meta.env.VITE_GOOGLE_CLIENT_ID ?? '',
@@ -357,10 +358,10 @@ export async function completeGoogleRedirectLogin(): Promise<
       storage()?.setItem(GOOGLE_OAUTH_ERROR_KEY, message);
       return { ok: false, error: message };
     }
-    window.localStorage.setItem('safqa.access', data.accessToken);
-    window.localStorage.setItem('safqa.refresh', data.refreshToken);
+    sset('safqa.access', data.accessToken);
+    sset('safqa.refresh', data.refreshToken);
     const pic = safeHttpsUrl(data.picture) ?? safeHttpsUrl(result.claims.picture);
-    if (pic) window.localStorage.setItem('safqa.googlePicture', pic);
+    if (pic) sset('safqa.googlePicture', pic);
     storage()?.removeItem(GOOGLE_OAUTH_ERROR_KEY);
     return { ok: true };
   } catch {

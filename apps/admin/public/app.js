@@ -45,7 +45,10 @@ const STATUS = { awaiting: ['مستني الإيصال', 'mut'], pending: ['مح
 const pill = (s) => { const entry = STATUS[s]; return `<span class="pill ${entry ? entry[1] : 'mut'}">${esc(entry ? entry[0] : s)}</span>`; };
 
 // ---------------- auth ----------------
-const store = { get a() { return localStorage.getItem('adm.access'); }, get r() { return localStorage.getItem('adm.refresh'); }, set(a, r) { a ? localStorage.setItem('adm.access', a) : localStorage.removeItem('adm.access'); r ? localStorage.setItem('adm.refresh', r) : localStorage.removeItem('adm.refresh'); } };
+const sget = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
+const sset = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
+const sdel = (k) => { try { localStorage.removeItem(k); } catch {} };
+const store = { get a() { return sget('adm.access'); }, get r() { return sget('adm.refresh'); }, set(a, r) { a ? sset('adm.access', a) : sdel('adm.access'); r ? sset('adm.refresh', r) : sdel('adm.refresh'); } };
 let me = null;
 let refreshing = null;
 // Single-flight refresh. The session ends ONLY when the server answers invalid_refresh; a 429/5xx, offline or a
@@ -62,7 +65,7 @@ function refreshSession() {
   return refreshing;
 }
 async function rawApi(path, opts = {}, retry = true) {
-  const pass = localStorage.getItem('adm.2fa');
+  const pass = sget('adm.2fa');
   const res = await fetch(API + path, { ...opts, signal: opts.signal || AbortSignal.timeout?.(15_000), headers: { 'content-type': 'application/json', ...(store.a ? { authorization: `Bearer ${store.a}` } : {}), ...(pass ? { 'x-safqa-2fa': pass } : {}), ...(opts.headers || {}) } });
   if (res.status === 401 && retry && store.r && (await refreshSession())) return rawApi(path, opts, false);
   const data = await res.json().catch(() => null);
@@ -76,7 +79,7 @@ const post = (p, b) => api(p, { method: 'POST', body: JSON.stringify(b ?? {}) })
 const rnd = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
 function googleLogin() {
   const state = `admin.${rnd()}`, nonce = rnd();
-  localStorage.setItem('adm.oauth', JSON.stringify({ state, nonce, at: Date.now() }));
+  sset('adm.oauth', JSON.stringify({ state, nonce, at: Date.now() }));
   const q = new URLSearchParams({ client_id: GOOGLE_CLIENT_ID, redirect_uri: GOOGLE_REDIRECT, response_type: 'id_token', scope: 'openid email profile', nonce, state, prompt: 'select_account' });
   location.href = `https://accounts.google.com/o/oauth2/v2/auth?${q}`;
 }
@@ -85,8 +88,8 @@ async function completeLogin() {
   if (!h.get('id_token') && !h.get('error')) return;
   history.replaceState(null, '', location.pathname);
   let saved = null;
-  try { saved = JSON.parse(localStorage.getItem('adm.oauth') || 'null'); } catch { saved = null; }
-  localStorage.removeItem('adm.oauth');
+  try { saved = JSON.parse(sget('adm.oauth') || 'null'); } catch { saved = null; }
+  sdel('adm.oauth');
   if (h.get('error')) return toast(`جوجل: ${h.get('error')}`);
   const tok = h.get('id_token');
   try {
@@ -190,11 +193,11 @@ function shell(title, body) {
   const cur = (LEGACY_REDIRECTS[rawCur]?.[0]) || rawCur;
   hubMarkSeen(cur, post);
   const nav = PAGES.map(([id, e, t]) => `<a href="#/${id}" class="${cur === id ? 'on' : ''}" title="${t}"><span class="nav-ico">${e}</span><span class="nav-lab">${t}</span>${counts[id] ? `<span class="badge">${counts[id]}</span>` : ''}${hubNewTag(id)}</a>`).join('');
-  $('#app').innerHTML = `<div class="layout"><header class="topbar"><div class="topbar-row"><div class="brand"><img src="/icons/admin-192.png" alt=""><div><b>Safqa Hub</b><small>مركز القيادة الموحّد</small></div></div><a href="#/site-sync-center" class="uh-sync-pill" id="hubSyncPill" title="المزامنة الحية مع الموقع"><span class="uh-dot ok"></span><span>متزامن لايف</span></a><a href="#/ai-hub" class="nx-hud" id="nxHud" title="Safqa Nexus OS"><span class="nx-dot"></span><span>⚡ Nexus</span></a><span class="sp"></span>${cmd.slotHtml()}${lookHtml()}<div class="me">${me?.picture ? `<img src="${esc(me.picture)}" alt="">` : ''}<span>${esc(me?.name || '')}</span><button type="button" class="btn s" id="logout">خروج</button></div></div><nav class="nav">${nav}</nav></header>
+  $('#app').innerHTML = `<div class="layout"><header class="topbar"><div class="topbar-row"><div class="brand"><img src="/icons/admin-192.png" alt="" decoding="async"><div><b>Safqa Hub</b><small>مركز القيادة الموحّد</small></div></div><a href="#/site-sync-center" class="uh-sync-pill" id="hubSyncPill" title="المزامنة الحية مع الموقع"><span class="uh-dot ok"></span><span>متزامن لايف</span></a><a href="#/ai-hub" class="nx-hud" id="nxHud" title="Safqa Nexus OS"><span class="nx-dot"></span><span>⚡ Nexus</span></a><span class="sp"></span>${cmd.slotHtml()}${lookHtml()}<div class="me">${me?.picture ? `<img src="${esc(me.picture)}" alt="" decoding="async">` : ''}<span>${esc(me?.name || '')}</span><button type="button" class="btn s" id="logout">خروج</button></div></div><nav class="nav">${nav}</nav></header>
   <main class="main"><div class="top"><h1>${title}</h1></div><div id="view">${body}</div></main></div>`;
   $('#logout').onclick = async () => { await post('/api/auth/logout', { refreshToken: store.r }).catch(() => 0); store.set(null, null); render(); };
   for (const b of document.querySelectorAll('[data-navcat]')) {
-    b.onclick = () => { localStorage.setItem('adm.navcat', b.dataset.navcat); shell(title, $('#view')?.innerHTML ?? body); };
+    b.onclick = () => { sset('adm.navcat', b.dataset.navcat); shell(title, $('#view')?.innerHTML ?? body); };
   }
   bindLookBtn();
   cmd.mount();
@@ -210,7 +213,7 @@ async function render() {
     if (!me || Date.now() - adminOkAt > 300_000) { const [m] = await Promise.all([me ? Promise.resolve(me) : api('/api/auth/me'), api('/api/v2/admin/whoami')]); me = m; adminOkAt = Date.now(); }
   } catch (e) {
     if (!store.a) return loginView();
-    if (e.code === 'otp_required') { localStorage.removeItem('adm.2fa'); return otpView($, esc, post, render); }
+    if (e.code === 'otp_required') { sdel('adm.2fa'); return otpView($, esc, post, render); }
     if ((e.status === 401 && !store.r) || e.status === 403) return loginView(`الحساب ده (${me?.email || ''}) مش مسموح له بالإدارة. ${e.message || ''}`);
     // Network / server hiccup: say that, don't pretend the account is blocked.
     // Turso-only (Omar 2026-12-04): no D1/quota wording ever reaches the owner.
@@ -225,10 +228,10 @@ async function render() {
   const p = PAGES.find((x) => x[0] === targetId) ?? PAGES[0];
   shell(`${p[1]} ${p[2]}`, loading);
   fetchLiveSync(api, false).catch(() => 0);
-  try { await VIEWS[p[0]]($('#view'), initialSub); } catch (e) { $('#view').innerHTML = `<div class="card">⚠️ ${esc(e.message)}</div>`; }
+  try { await VIEWS[p[0]]($('#view'), initialSub); } catch (e) { const vw = $('#view'); if (vw) { const card = document.createElement('div'); card.className = 'card'; card.textContent = `⚠️ ${e?.message || 'حصلت مشكلة'}`; vw.replaceChildren(card); } }
 }
 function loginView(err) {
-  $('#app').innerHTML = `<div class="login ds-login"><div class="login-look">${lookHtml()}</div><aside class="ds-login-side" aria-hidden="true"><img class="ds-login-img ds-light-only" src="/art/login-arch-768.webp" srcset="/art/login-arch-480.webp 480w, /art/login-arch-768.webp 768w" sizes="50vw" alt="" decoding="async" width="768" height="1024"><img class="ds-login-img ds-dark-only" src="/art/gold-arch-768.webp" srcset="/art/gold-arch-480.webp 480w, /art/gold-arch-768.webp 768w" sizes="50vw" alt="" decoding="async" width="768" height="1024"><div class="ds-login-side-txt"><b>صفقة Hub</b><span>مركز قيادة صفقة — نفس التصميم، نفس الألوان، في الموقع والتطبيق.</span></div></aside><div class="card ds-login-card"><div class="ds-login-brand"><img src="/icons/admin-192.png" alt=""><div><b>صفقة</b><small>Safqa Hub</small></div></div><h1>لوحة إدارة صفقة</h1><p class="muted">الدخول بحساب Google المسموح له بس. كل العمليات بتتسجل في سجل الإدارة.</p>
+  $('#app').innerHTML = `<div class="login ds-login"><div class="login-look">${lookHtml()}</div><aside class="ds-login-side" aria-hidden="true"><img class="ds-login-img ds-light-only" src="/art/login-arch-768.webp" srcset="/art/login-arch-480.webp 480w, /art/login-arch-768.webp 768w" sizes="50vw" alt="" decoding="async" width="768" height="1024"><img class="ds-login-img ds-dark-only" src="/art/gold-arch-768.webp" srcset="/art/gold-arch-480.webp 480w, /art/gold-arch-768.webp 768w" sizes="50vw" alt="" decoding="async" width="768" height="1024"><div class="ds-login-side-txt"><b>صفقة Hub</b><span>مركز قيادة صفقة — نفس التصميم، نفس الألوان، في الموقع والتطبيق.</span></div></aside><div class="card ds-login-card"><div class="ds-login-brand"><img src="/icons/admin-192.png" alt="" decoding="async"><div><b>صفقة</b><small>Safqa Hub</small></div></div><h1>لوحة إدارة صفقة</h1><p class="muted">الدخول بحساب Google المسموح له بس. كل العمليات بتتسجل في سجل الإدارة.</p>
   ${err ? `<p class="pill bad" style="white-space:normal">${esc(err)}</p>` : ''}<button type="button" class="gbtn" id="g"><svg width="20" height="20" viewBox="0 0 48 48"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2c-2 1.5-4.5 2.4-7.2 2.4-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>المواصلة باستخدام Google</button>
   ${err ? '<p><button type="button" class="btn s" id="out">خروج من الحساب ده</button></p>' : ''}</div></div>`;
   $('#g').onclick = googleLogin;
@@ -267,7 +270,7 @@ VIEWS.payments = async (v) => {
   const [a, b] = await Promise.all([api(`/api/v2/admin/payments?status=${status}`), status === 'pending' ? api('/api/v2/admin/payments?status=provisional') : { items: [] }]);
   const items = [...b.items, ...a.items];
   v.innerHTML = `<div class="tabs">${[['review', 'محتاج قرار'], ['provisional', 'متفعّل مبدئيًا'], ['approved', 'متأكد'], ['all', 'الكل']].map(([id, t]) => `<button type="button" class="${tab === id ? 'on' : ''}" data-href="#/payments?s=${id}">${t}</button>`).join('')}</div>
-  <div class="grid">${items.length ? items.map((p) => `<div class="card pay" data-id="${p.id}"><div>${p.hasReceipt ? `<img class="rc" data-rc="${p.id}" alt="إيصال" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=">` : '<div class="empty">مفيش إيصال لسه</div>'}</div>
+  <div class="grid">${items.length ? items.map((p) => `<div class="card pay" data-id="${p.id}"><div>${p.hasReceipt ? `<img class="rc" data-rc="${p.id}" alt="إيصال" decoding="async" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=">` : '<div class="empty">مفيش إيصال لسه</div>'}</div>
     <div class="col"><div class="row"><b>${esc(p.userName || '')}</b><span class="muted small mono">${esc(p.userEmail || '')}</span><span class="sp"></span>${pill(p.status)}${p.note === 'TEST' ? '<span class="pill warn">اختبار</span>' : ''}</div>
     <div class="row"><span>${tierName(p.tier)} × ${p.months} شهر</span><b style="font-size:20px">${fmt(p.amount)} ج</b>${p.code ? `<span class="pill info">كود ${esc(p.code)} (بدل ${fmt(p.listAmount)})</span>` : ''}</div>
     <div class="small muted">كود الدفع: <b class="mono">${esc(p.refCode)}</b> · الرقم المرجعي: <b class="mono">${esc(p.txnRef || '—')}</b> · ${ago(p.submittedAt || p.createdAt)}</div>
@@ -308,7 +311,7 @@ VIEWS.codes = async (v) => {
     <div><label>مرات لكل عضو</label><input class="input" id="pu" type="number" value="1"></div>
     <div><label>للباقات (فاضي = الكل)</label><div class="row small">${['silver', 'gold', 'diamond'].map((t) => `<label style="display:inline-flex;gap:4px"><input type="checkbox" value="${t}" class="tt">${tierName(t)}</label>`).join('')}</div></div>
   </div><div class="row" style="margin-top:10px"><input class="input" id="note" placeholder="ملاحظة داخلية (اختياري)" style="flex:1"><button type="button" class="btn p" id="save">حفظ الكود</button></div></div>
-  <div class="card tw" style="margin-top:12px"><table><thead><tr><th>الكود</th><th>النوع</th><th>الاستخدام</th><th>الصلاحية</th><th>الحالة</th><th></th></tr></thead><tbody>${r.items.map((c) => `<tr data-code="${esc(c.code)}"><td class="mono"><b>${esc(c.code)}</b><div class="small muted">${esc(c.note || '')}</div></td><td>${c.kind === 'percent' ? `خصم ${c.value}%` : c.kind === 'fixed' ? `خصم ${c.value} ج` : `ترقية ${tierName(c.upgrade_tier)} ${c.upgrade_days} يوم`}<div class="small muted">${c.tiers.length ? c.tiers.map(tierName).join('، ') : 'كل الباقات'}</div></td><td>${c.uses}/${c.max_uses ?? '∞'}</td><td class="small">${c.expires_at ? new Date(c.expires_at).toLocaleDateString('ar-EG') : 'مفتوح'}</td><td><button type="button" class="switch ${c.active ? 'on' : ''}" data-toggle></button></td><td><button type="button" class="btn s d" data-del>حذف</button></td></tr>`).join('')}</tbody></table>${r.items.length ? '' : '<div class="empty">مفيش أكواد لسه</div>'}</div>`;
+  <div class="card tw" style="margin-top:12px"><table><thead><tr><th>الكود</th><th>النوع</th><th>الاستخدام</th><th>الصلاحية</th><th>الحالة</th><th></th></tr></thead><tbody>${r.items.map((c) => `<tr data-code="${esc(c.code)}"><td class="mono"><b>${esc(c.code)}</b><div class="small muted">${esc(c.note || '')}</div></td><td>${c.kind === 'percent' ? `خصم ${c.value}%` : c.kind === 'fixed' ? `خصم ${c.value} ج` : `ترقية ${tierName(c.upgrade_tier)} ${c.upgrade_days} يوم`}<div class="small muted">${c.tiers.length ? c.tiers.map(tierName).join('، ') : 'كل الباقات'}</div></td><td>${c.uses}/${c.max_uses ?? '∞'}</td><td class="small">${c.expires_at ? new Date(c.expires_at).toLocaleDateString('ar-EG') : 'مفتوح'}</td><td><button type="button" role="switch" aria-checked="${(c.active) ? 'true' : 'false'}" class="switch ${c.active ? 'on' : ''}" data-toggle aria-label="تفعيل أو إيقاف الكود ${esc(c.code)}"></button></td><td><button type="button" class="btn s d" data-del>حذف</button></td></tr>`).join('')}</tbody></table>${r.items.length ? '' : '<div class="empty">مفيش أكواد لسه</div>'}</div>`;
   $('#save').onclick = async () => {
     try { await post('/api/v2/admin/codes', { code: $('#c').value, kind: $('#k').value, value: Number($('#val').value), upgradeTier: $('#ut').value, upgradeDays: Number($('#ud').value), expiresAt: $('#exp').value ? new Date(`${$('#exp').value}T23:59:59+02:00`).toISOString() : null, maxUses: $('#max').value ? Number($('#max').value) : null, perUser: Number($('#pu').value) || 1, tiers: [...v.querySelectorAll('.tt:checked')].map((x) => x.value), note: $('#note').value }); toast('الكود اتحفظ ✅'); render(); } catch (e) { toast(e.message); }
   };
@@ -329,7 +332,7 @@ VIEWS.content = async (v) => {
   const type = new URLSearchParams(location.hash.split('?')[1]).get('t') || 'posts';
   const r = await api(`/api/v2/admin/content?type=${type}`);
   const one = { posts: 'post', comments: 'comment', messages: 'message', reviews: 'review' }[type];
-  v.innerHTML = `<div class="tabs">${[['posts', 'المنشورات'], ['comments', 'التعليقات'], ['messages', 'الدردشة'], ['reviews', 'التقييمات']].map(([id, t]) => `<button class="${type === id ? 'on' : ''}" data-href="#/content?t=${id}">${t}</button>`).join('')}</div>
+  v.innerHTML = `<div class="tabs">${[['posts', 'المنشورات'], ['comments', 'التعليقات'], ['messages', 'الدردشة'], ['reviews', 'التقييمات']].map(([id, t]) => `<button type="button" class="${type === id ? 'on' : ''}" data-href="#/content?t=${id}">${t}</button>`).join('')}</div>
   <div class="grid">${r.items.map((x) => { const a = r.authors[x.author_id] || {}; return `<div class="card" data-id="${x.id}"><div class="row"><b>${esc(a.name || x.author_id)}</b>${a.ai ? '<span class="pill info">🤖 وكيل ذكي</span>' : ''}<span class="muted small">${ago(x.created_at)}${x.room_id ? ` · ${esc(x.room_id)}` : ''}${x.group_id ? ` · ${esc(x.group_id)}` : ''}</span><span class="sp"></span><span class="pill ${x.status === 'visible' ? 'ok' : 'bad'}">${esc(x.status)}</span></div><p style="white-space:pre-wrap;margin:8px 0">${x.stars ? '⭐'.repeat(x.stars) + '<br>' : ''}${esc(x.text)}</p><div class="row">${x.status === 'visible' ? '<button type="button" class="btn s d" data-st="hidden">إخفاء</button>' : '<button type="button" class="btn s" data-st="visible">إظهار</button>'}${type === 'posts' ? `<button type="button" class="btn s" data-pin>${x.pinned ? '📌 فك التثبيت' : '📌 تثبيت'}</button>` : ''}</div></div>`; }).join('') || '<div class="card empty">مفيش محتوى</div>'}</div>`;
   v.querySelectorAll('[data-st]').forEach((b) => (b.onclick = async () => { try { await post(`/api/v2/admin/content/${one}/${b.closest('[data-id]').dataset.id}/${b.dataset.st}`); render(); } catch (e) { toast(`⚠️ ${e.message}`); } }));
   v.querySelectorAll('[data-pin]').forEach((b) => (b.onclick = async () => { try { await post(`/api/v2/admin/posts/${b.closest('[data-id]').dataset.id}/pin`); render(); } catch (e) { toast(`⚠️ ${e.message}`); } }));
@@ -344,7 +347,7 @@ VIEWS.agents = async (v) => {
   const mx = Math.max(1, ...days.map((d) => d[1]));
   v.innerHTML = `<div class="grid g2"><div class="card"><b>🧠 الموديلات</b><div class="small muted" style="margin-top:6px">الدردشة: <span class="mono">${esc(r.models.chat)}</span><br>الاحتياطي: <span class="mono">${esc(r.models.fallback)}</span><br>قراءة الإيصالات: <span class="mono">${esc(r.models.vision)}</span></div></div>
   <div class="card"><div class="row"><b>📈 استهلاك Workers AI</b><span class="sp"></span><span class="small muted">فاضل النهارده ${Number(r.left || 0)}/${Number(r.budget || 0)}</span></div><div class="bar" style="margin-top:10px">${days.map(([d, n]) => `<i title="${esc(d)}: ${Number(n)}" style="height:${(n / mx) * 100}%"></i>`).join('')}</div><div class="small muted">لما الحصة المجانية تخلص الوكلاء بيكملوا بالمحرك الأوفلاين تلقائي.</div></div></div>
-  ${teams.map((t) => `<h3 style="margin:18px 0 8px">${esc(t)}</h3><div class="grid g2">${r.items.filter((a) => a.team === t).map((a) => `<div class="card" data-id="${esc(a.id)}"><div class="agent"><div class="av">${esc(Array.from(a.emoji || '🤖')[0] || '🤖')}</div><div><b>${esc(a.name)}</b> <span class="pill info">🤖 AI</span><div class="small muted">${esc(a.title)}</div></div><span class="sp"></span><button type="button" class="switch ${a.config?.enabled === 0 ? '' : 'on'}" aria-label="تفعيل ${esc(a.name)}" data-en></button></div>
+  ${teams.map((t) => `<h3 style="margin:18px 0 8px">${esc(t)}</h3><div class="grid g2">${r.items.filter((a) => a.team === t).map((a) => `<div class="card" data-id="${esc(a.id)}"><div class="agent"><div class="av">${esc(Array.from(a.emoji || '🤖')[0] || '🤖')}</div><div><b>${esc(a.name)}</b> <span class="pill info">🤖 AI</span><div class="small muted">${esc(a.title)}</div></div><span class="sp"></span><button type="button" role="switch" aria-checked="${(a.config?.enabled === 0) ? 'false' : 'true'}" class="switch ${a.config?.enabled === 0 ? '' : 'on'}" aria-label="تفعيل ${esc(a.name)}" data-en></button></div>
   <div class="row" style="margin-top:10px"><select data-mood style="max-width:180px"><option value="">المزاج التلقائي</option>${Object.entries(MOODS).map(([k, l]) => `<option value="${k}" ${a.config?.mood === k ? 'selected' : ''}>${l}</option>`).join('')}</select><button type="button" class="btn s" data-test>💬 جرّبه</button><button type="button" class="btn s" data-logs>📜 السجل</button></div>
   <textarea data-persona rows="2" style="margin-top:8px" placeholder="شخصية مخصصة (اختياري): ${esc(a.persona)}">${esc(a.config?.persona || '')}</textarea><div class="row" style="margin-top:6px"><button type="button" class="btn s p" data-save>حفظ الشخصية</button></div><div data-out class="small" style="margin-top:8px;white-space:pre-wrap"></div></div>`).join('')}</div>`).join('')}`;
   const id = (b) => encodeURIComponent(b.closest('[data-id]').dataset.id);
@@ -384,14 +387,14 @@ VIEWS.catalog = async (v) => {
 VIEWS.broadcast = async (v) => {
   const r = await api('/api/v2/admin/announcements');
   v.innerHTML = `<div class="card"><b>📣 إعلان جديد</b><div class="col" style="margin-top:10px"><input class="input" id="t" placeholder="العنوان"><textarea id="b" rows="3" placeholder="نص الإعلان"></textarea><div class="row"><select id="l" style="max-width:160px"><option value="info">معلومة</option><option value="deal">عرض 🔥</option><option value="warn">تنبيه ⚠️</option></select><label style="display:inline-flex;gap:6px;margin:0"><input type="checkbox" id="tg"> ابعته كمان لمشتركين تيليجرام</label><span class="sp"></span><button type="button" class="btn g" id="send">نشر</button></div></div></div>
-  <div class="grid" style="margin-top:12px">${r.items.map((a) => `<div class="card" data-id="${a.id}"><div class="row"><b>${esc(a.title)}</b><span class="pill mut">${esc(a.level)}</span><span class="sp"></span><span class="muted small">${ago(a.created_at)}</span><button type="button" class="switch ${a.active ? 'on' : ''}" data-tg></button></div><p class="muted">${esc(a.body)}</p></div>`).join('') || '<div class="card empty">مفيش إعلانات</div>'}</div>`;
+  <div class="grid" style="margin-top:12px">${r.items.map((a) => `<div class="card" data-id="${a.id}"><div class="row"><b>${esc(a.title)}</b><span class="pill mut">${esc(a.level)}</span><span class="sp"></span><span class="muted small">${ago(a.created_at)}</span><button type="button" role="switch" aria-checked="${(a.active) ? 'true' : 'false'}" class="switch ${a.active ? 'on' : ''}" data-tg aria-label="تفعيل أو إيقاف الإعلان ${esc(a.title)}"></button></div><p class="muted">${esc(a.body)}</p></div>`).join('') || '<div class="card empty">مفيش إعلانات</div>'}</div>`;
   $('#send').onclick = async () => { if (!$('#t').value || !$('#b').value) return toast('اكتب العنوان والنص'); if ($('#tg').checked && !confirm('هيتبعت لكل مشتركين تيليجرام. متأكد؟')) return; try { await post('/api/v2/admin/announcements', { title: $('#t').value, body: $('#b').value, level: $('#l').value, telegram: $('#tg').checked }); toast('اتنشر ✅'); render(); } catch (e) { toast(`⚠️ ${e.message}`); } };
   v.querySelectorAll('[data-tg]').forEach((b) => (b.onclick = async () => { try { await post(`/api/v2/admin/announcements/${b.closest('[data-id]').dataset.id}/toggle`); render(); } catch (e) { toast(`⚠️ ${e.message}`); } }));
 };
 
 VIEWS.settings = async (v) => {
   const r = await api('/api/v2/admin/settings');
-  v.innerHTML = `<div class="grid g2"><div class="card"><b>💳 إنستاباي</b><div class="row" style="margin-top:10px"><img src="/instapay-qr.jpg" style="width:120px;border-radius:12px;background:#fff" alt="QR"><div class="col"><span class="mono">${esc(r.pay.address)}</span><a href="${esc(r.pay.link)}" target="_blank" rel="noopener noreferrer">${esc(r.pay.link)}</a><span class="small muted">ده العنوان اللي بيظهر للأعضاء في صفحة الدفع.</span></div></div></div>
+  v.innerHTML = `<div class="grid g2"><div class="card"><b>💳 إنستاباي</b><div class="row" style="margin-top:10px"><img src="/instapay-qr.jpg" decoding="async" style="width:120px;border-radius:12px;background:#fff" alt="QR"><div class="col"><span class="mono">${esc(r.pay.address)}</span><a href="${esc(r.pay.link)}" target="_blank" rel="noopener noreferrer">${esc(r.pay.link)}</a><span class="small muted">ده العنوان اللي بيظهر للأعضاء في صفحة الدفع.</span></div></div></div>
   <div class="card"><b>✈️ تيليجرام</b><p class="muted">${r.telegram ? 'البوت @SafqaDealsBot شغال ✅' : 'مش متوصل'}</p><div class="row"><button type="button" class="btn s" id="wh">إعادة تسجيل الـ Webhook</button><button type="button" class="btn s" id="dg">ابعت الملخص اليومي دلوقتي</button></div></div>
   <div class="card"><b>🔗 روابط</b><div class="col small" style="margin-top:8px"><a href="${SITE}" target="_blank" rel="noopener noreferrer">الموقع</a><a href="${API}/api/v2/status" target="_blank" rel="noopener noreferrer">حالة الباك إند</a><a href="https://t.me/SafqaDealsBot" target="_blank" rel="noopener noreferrer">بوت تيليجرام</a><a href="https://github.com/Omar08263/safqa/blob/main/docs/backend.md" target="_blank" rel="noopener noreferrer">توثيق الباك إند</a></div></div></div>
   <div class="card tw" style="margin-top:12px"><b>📜 سجل الإدارة</b><table><tbody>${r.audit.map((a) => `<tr><td class="small">${ago(a.at)}</td><td>${esc(a.action)}</td><td class="small mono">${esc(a.detail)}</td><td class="small muted">${esc(a.admin)}</td></tr>`).join('')}</tbody></table></div>`;
@@ -405,7 +408,7 @@ VIEWS.ops = async (v) => {
   v.innerHTML = `<div class="card chat"><div class="msgs" id="msgs"></div><div class="row" style="margin-top:10px"><input class="input" id="m" placeholder="اسأل المهندس عادل عن حالة الموقع أو اطلب منه يعمل حاجة…" style="flex:1"><button type="button" class="btn p" id="s">إرسال</button></div>
   <div class="row small" style="margin-top:8px">${['إيه الوضع النهارده؟', 'في مدفوعات محتاجة مراجعة؟', 'اعمل كود خصم 15% للذهبي لمدة أسبوع لـ 50 استخدام', 'مين الوكلاء اللي اشتغلوا أكتر؟'].map((q) => `<button type="button" class="btn s" data-q="${esc(q)}">${esc(q)}</button>`).join('')}</div></div>`;
   const box = $('#msgs');
-  const draw = () => { box.innerHTML = opsHistory.map((m, i) => `<div class="msg ${m.role === 'user' ? 'u' : 'a'}">${esc(m.content)}${m.action ? `<div class="act"><b>${m.destructive ? '⚠️ أمر محتاج تأكيدك' : '⚡ اتنفذ'}:</b> <span class="mono">${esc(m.action.name)}</span><div class="mono small">${esc(JSON.stringify(m.action.args))}</div>${m.destructive && !m.done ? `<div class="row" style="margin-top:6px"><button type="button" class="btn s p" data-ok="${i}">تأكيد التنفيذ</button><button type="button" class="btn s" data-no="${i}">إلغاء</button></div>` : m.done ? `<div class="small">${esc(m.done)}</div>` : ''}</div>` : ''}${m.role === 'assistant' ? `<div class="small muted" style="margin-top:4px">🤖 ${m.ai === false ? 'أوفلاين' : 'وكيل ذكاء اصطناعي'}</div>` : ''}</div>`).join('') || '<div class="empty">أنا المهندس عادل 🛠️ (وكيل ذكاء اصطناعي). بشوف بيانات الموقع الحقيقية وأقدر أنفّذ أوامر آمنة، والأوامر المهمة بستنى تأكيدك.</div>'; box.scrollTop = box.scrollHeight; sessionStorage.setItem('adm.ops', JSON.stringify(opsHistory.slice(-30)));
+  const draw = () => { box.innerHTML = opsHistory.map((m, i) => `<div class="msg ${m.role === 'user' ? 'u' : 'a'}">${esc(m.content)}${m.action ? `<div class="act"><b>${m.destructive ? '⚠️ أمر محتاج تأكيدك' : '⚡ اتنفذ'}:</b> <span class="mono">${esc(m.action.name)}</span><div class="mono small">${esc(JSON.stringify(m.action.args))}</div>${m.destructive && !m.done ? `<div class="row" style="margin-top:6px"><button type="button" class="btn s p" data-ok="${i}">تأكيد التنفيذ</button><button type="button" class="btn s" data-no="${i}">إلغاء</button></div>` : m.done ? `<div class="small">${esc(m.done)}</div>` : ''}</div>` : ''}${m.role === 'assistant' ? `<div class="small muted" style="margin-top:4px">🤖 ${m.ai === false ? 'أوفلاين' : 'وكيل ذكاء اصطناعي'}</div>` : ''}</div>`).join('') || '<div class="empty">أنا المهندس عادل 🛠️ (وكيل ذكاء اصطناعي). بشوف بيانات الموقع الحقيقية وأقدر أنفّذ أوامر آمنة، والأوامر المهمة بستنى تأكيدك.</div>'; box.scrollTop = box.scrollHeight; try { sessionStorage.setItem('adm.ops', JSON.stringify(opsHistory.slice(-30))); } catch {}
     box.querySelectorAll('[data-ok]').forEach((b) => (b.onclick = async () => { const m = opsHistory[b.dataset.ok]; try { await post('/api/v2/admin/ops/confirm', m.action); m.done = '✅ اتنفذ'; } catch (e) { m.done = `❌ ${e.message}`; } draw(); }));
     box.querySelectorAll('[data-no]').forEach((b) => (b.onclick = () => { opsHistory[b.dataset.no].done = 'اتلغى'; draw(); })); };
   const send = async (text) => { if (!text.trim()) return; opsHistory.push({ role: 'user', content: text }); draw(); $('#m').value = ''; box.insertAdjacentHTML('beforeend', '<div class="msg a"><span class="spin"></span></div>');
@@ -439,6 +442,10 @@ document.addEventListener('click', (e) => { const t = e.target.closest?.('[data-
 installTaps();
 // The Android app bundles the Hub in the APK (apps/native): no service worker there.
 if ('serviceWorker' in navigator && !window.Capacitor?.isNativePlatform?.()) navigator.serviceWorker.register('/sw.js').catch(() => 0);
+document.addEventListener('click', (e) => {
+  const sw = e.target.closest?.('button.switch[role="switch"]');
+  if (sw) queueMicrotask(() => { if (sw.isConnected) sw.setAttribute('aria-checked', String(sw.classList.contains('on'))); });
+});
 await completeLogin();
 render();
 setInterval(async () => {

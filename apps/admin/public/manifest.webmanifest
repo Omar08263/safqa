@@ -4,10 +4,12 @@
   "description": "لوحة تحكم صاحب موقع صفقة: المدفوعات والأعضاء والأكواد والوكلاء والإشراف.",
   "lang": "ar",
   "dir": "rtl",
+  "id": "/",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait",
+  "categories": ["productivity", "utilities"],
   "background_color": "#0A0907",
   "theme_color": "#0A0907",
   "icons": [

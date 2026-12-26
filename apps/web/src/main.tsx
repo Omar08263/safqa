@@ -1,10 +1,11 @@
 import './lib/trusted-types'; // first: Trusted Types default policy before any DOM sink
 import './lib/admin-bounce';
 import { installSentry } from './lib/sentry';
+import { sget, sgetSession, sset, ssetSession } from './lib/safe-storage';
 installSentry();
 // A tab opened before a deploy asks for chunks that no longer exist: reload once to get the new build (not a blank page).
 window.addEventListener('vite:preloadError', (e) => {
-  try { const k = 'safqa:chunk-reload'; const last = Number(sessionStorage.getItem(k) || 0); if (Date.now() - last < 60_000) return; sessionStorage.setItem(k, String(Date.now())); e.preventDefault(); location.reload(); } catch { /* storage blocked */ }
+  try { const k = 'safqa:chunk-reload'; const last = Number(sgetSession(k) || 0); if (Date.now() - last < 60_000) return; ssetSession(k, String(Date.now())); e.preventDefault(); location.reload(); } catch { /* storage blocked */ }
 });
 import './lib/clean-url';
 import { isNativeApp } from './lib/app-mode';
@@ -86,7 +87,7 @@ if (import.meta.env.VITE_DEMO_MODE === 'static') {
     import('./lib/edge'),
     import('./lib/tiers'),
     Promise.resolve((() => {
-      try { return Boolean(sessionStorage.getItem('safqa.google.oauth.pending')); } catch { return false; }
+      try { return Boolean(sgetSession('safqa.google.oauth.pending')); } catch { return false; }
     })()),
   ]);
   await installDemoApi(`${import.meta.env.BASE_URL}demo/snapshot.json`);
@@ -126,10 +127,10 @@ if (ref) {
   // 2026-12-07 (whole-site sweep, P1): a corrupt value in this key + ?ref=
   // threw at boot and the whole app never mounted (blank page).
   let current: { code?: string; referredBy?: string } = {};
-  try { current = JSON.parse(window.localStorage.getItem(key) ?? '{}'); } catch { current = {}; }
+  try { current = JSON.parse(sget(key) ?? '{}'); } catch { current = {}; }
   if (current.code !== ref && !current.referredBy) {
     try {
-      window.localStorage.setItem(key, JSON.stringify({ ...current, referredBy: ref }));
+      sset(key, JSON.stringify({ ...current, referredBy: ref }));
     } catch { /* storage blocked or full */ }
   }
 }
@@ -172,7 +173,7 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator && !isNativeApp) {
     try {
       const html = await (await fetch(`/?v=${Date.now()}`, { cache: 'no-store' })).text();
       const live = html.match(/\/assets\/index-[^"']+\.js/)?.[0];
-      if (live && !mine.endsWith(live) && sessionStorage.getItem('safqa.reloadedFor') !== live) { sessionStorage.setItem('safqa.reloadedFor', live); location.reload(); }
+      if (live && !mine.endsWith(live) && sgetSession('safqa.reloadedFor') !== live) { ssetSession('safqa.reloadedFor', live); location.reload(); }
     } catch {}
   };
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') void check(); });

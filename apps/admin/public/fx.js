@@ -4,11 +4,11 @@
 import { play, sound } from './asmr.js';
 
 const calmMQ = matchMedia('(prefers-reduced-motion: reduce)');
-const animOn = () => localStorage.getItem('hub.anim.v1') !== 'off' && !calmMQ.matches;
+const animOn = () => { try { return localStorage.getItem('hub.anim.v1') !== 'off' && !calmMQ.matches; } catch { return !calmMQ.matches; } };
 const applyCalm = () => document.documentElement.classList.toggle('calm', !animOn());
 applyCalm(); calmMQ.addEventListener?.('change', applyCalm);
 try { if (navigator.audioSession) navigator.audioSession.type = 'ambient'; } catch {}
-if (localStorage.getItem('hub.vol.v1') == null) sound.vol = 0.35;
+try { if (localStorage.getItem('hub.vol.v1') == null) sound.vol = 0.35; } catch {}
 
 // Never chirp from a background tab.
 const origOn = Object.getOwnPropertyDescriptor(sound, 'on');
@@ -73,12 +73,12 @@ function panel() {
   const sw3 = document.createElement('button'); sw3.className = `switch ${animOn() ? 'on' : ''}`; sw3.dataset.k = 'anim'; sw3.setAttribute('aria-label', 'حركات وتأثيرات'); sw3.dataset.sfx = 'none';
   r3.append(s3, sw3);
   p.append(h4, r1, r2, r3);
-  rng.oninput = () => { sound.vol = rng.value / 100; localStorage.setItem('hub.vol.v1', String(sound.vol)); hxv.textContent = `${rng.value}%`; };
+  rng.oninput = () => { sound.vol = rng.value / 100; try { localStorage.setItem('hub.vol.v1', String(sound.vol)); } catch {} hxv.textContent = `${rng.value}%`; };
   rng.onchange = () => play('tap');
   p.querySelectorAll('.switch').forEach((b) => (b.onclick = () => {
     const on = !b.classList.contains('on'); b.classList.toggle('on', on);
     if (b.dataset.k === 'snd') { sound.on = on; const f = document.querySelector('.sfab'); if (f) f.textContent = on ? '🔊' : '🔇'; if (on) play('ok'); }
-    else { localStorage.setItem('hub.anim.v1', on ? 'on' : 'off'); applyCalm(); if (on) confetti(30); }
+    else { try { localStorage.setItem('hub.anim.v1', on ? 'on' : 'off'); } catch {} applyCalm(); if (on) confetti(30); }
   }));
   document.body.append(p);
   setTimeout(() => document.addEventListener('pointerdown', function away(e) { if (!p.contains(e.target) && !e.target.closest('.sfab')) { p.remove(); document.removeEventListener('pointerdown', away, true); } }, true), 0);

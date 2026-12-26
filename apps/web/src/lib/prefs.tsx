@@ -6,6 +6,7 @@ import {
   readDesign, readFont, readMode, readSkin, SKIN_KEY, SKINS, THEME_KEY,
   type DesignId, type FontId, type Mode, type SkinId,
 } from './skins';
+import { sget, sset } from './safe-storage';
 
 interface Prefs {
   locale: Locale;
@@ -26,7 +27,7 @@ const PrefsContext = createContext<Prefs | null>(null);
 
 export function PrefsProvider({ children }: { children: ReactNode }) {
   const [locale, setLocaleState] = useState<Locale>(() =>
-    window.localStorage.getItem('safqa.locale') === 'en' ? 'en' : 'ar',
+    sget('safqa.locale') === 'en' ? 'en' : 'ar',
   );
   const [skin, setSkinState] = useState<SkinId>(readSkin);
   const [design, setDesignState] = useState<DesignId>(readDesign);
@@ -36,16 +37,16 @@ export function PrefsProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     document.documentElement.lang = locale;
     document.documentElement.dir = locale === 'ar' ? 'rtl' : 'ltr';
-    window.localStorage.setItem('safqa.locale', locale);
+    sset('safqa.locale', locale);
   }, [locale]);
 
   useEffect(() => {
     applyAppearance(design, font, theme);
     try {
-      window.localStorage.setItem(DESIGN_KEY, design);
-      window.localStorage.setItem(SKIN_KEY, skin);
-      window.localStorage.setItem(THEME_KEY, theme);
-      window.localStorage.setItem(FONT_KEY, font);
+      sset(DESIGN_KEY, design);
+      sset(SKIN_KEY, skin);
+      sset(THEME_KEY, theme);
+      sset(FONT_KEY, font);
     } catch {}
   }, [design, font, theme, skin]);
 

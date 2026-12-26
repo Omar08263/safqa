@@ -2,9 +2,9 @@
 let ctx = null, bus = null;
 const K = 'hub.sound.v1';
 export const sound = {
-  get on() { return localStorage.getItem(K) !== 'off'; },
-  set on(v) { localStorage.setItem(K, v ? 'on' : 'off'); },
-  vol: Number(localStorage.getItem('hub.vol.v1') ?? 0.5),
+  get on() { try { return localStorage.getItem(K) !== 'off'; } catch { return true; } },
+  set on(v) { try { localStorage.setItem(K, v ? 'on' : 'off'); } catch {} },
+  vol: (() => { try { return Number(localStorage.getItem('hub.vol.v1') ?? 0.5); } catch { return 0.5; } })(),
 };
 function ac() {
   if (ctx) return ctx;

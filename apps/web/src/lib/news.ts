@@ -3,6 +3,7 @@
 import { useEffect, useSyncExternalStore } from 'react';
 import seedDoc from '../../../../packages/shared/src/news-seed.json';
 import { EDGE_URL, getAccess, isJwt, onTokens } from './auth-tokens';
+import { sget, sset } from './safe-storage';
 
 export type Badge = 'جديد' | 'حصري' | 'تحديث';
 export interface NewsEntry {
@@ -19,8 +20,8 @@ const DAY = 86400_000;
 const seed = (): NewsDoc => ({ at: '', badgeDays: seedDoc.badgeDays, source: 'seed', items: (seedDoc.items as unknown as NewsEntry[]).filter((e) => e.aud !== 'hub').sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)) || Date.parse(b.at) - Date.parse(a.at)) });
 
 // ---- tiny external store ----
-let doc: NewsDoc = (() => { try { const c = JSON.parse(localStorage.getItem(CACHE) || 'null') as NewsDoc | null; if (c?.items?.length) return c; } catch { /* ignore */ } return seed(); })();
-let seen = new Set<string>((() => { try { return JSON.parse(localStorage.getItem(SEEN) || '[]') as string[]; } catch { return []; } })());
+let doc: NewsDoc = (() => { try { const c = JSON.parse(sget(CACHE) || 'null') as NewsDoc | null; if (c?.items?.length) return c; } catch { /* ignore */ } return seed(); })();
+let seen = new Set<string>((() => { try { return JSON.parse(sget(SEEN) || '[]') as string[]; } catch { return []; } })());
 let version = 0;
 const subs = new Set<() => void>();
 const emit = () => { version++; for (const s of subs) s(); };
@@ -34,13 +35,13 @@ export function refreshNews(force = false) {
   fetch(`${EDGE_URL}/api/v2/news`, { signal: AbortSignal.timeout?.(10_000) }).then((r) => (r.ok ? r.json() : null)).then((j: NewsDoc | null) => {
     if (!j?.items?.length) return;
     doc = j;
-    try { localStorage.setItem(CACHE, JSON.stringify(j)); } catch { /* quota */ }
+    try { sset(CACHE, JSON.stringify(j)); } catch { /* quota */ }
     emit();
   }).catch(() => undefined);
 }
 
 // ---- seen ----
-const persist = () => { try { localStorage.setItem(SEEN, JSON.stringify([...seen].slice(-400))); } catch { /* quota */ } };
+const persist = () => { try { sset(SEEN, JSON.stringify([...seen].slice(-400))); } catch { /* quota */ } };
 let queue = new Set<string>();
 let timer = 0;
 const signedIn = () => isJwt(getAccess());
@@ -125,7 +126,7 @@ export function markRouteSeen(path: string) {
 }
 /** First-ever visitors: nothing is "new" to them — mark the current feed seen so badges start from the next release. */
 export function seedSeenForNewVisitor() {
-  if (localStorage.getItem(SEEN) != null) return;
+  if (sget(SEEN) != null) return;
   const ids: string[] = [];
   for (const e of doc.items) { ids.push(`n:${e.id}`); if (e.feature) ids.push(featureKey(e)); }
   for (const i of ids) seen.add(i);

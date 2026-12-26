@@ -63,18 +63,18 @@ export function installSecurity({ PAGES, VIEWS, api, post, esc, ago, toast }) {
       try {
         const r = await post('/api/v2/admin/2fa/setup');
         v.querySelector('#tfbox').innerHTML = `<ol class="small" style="line-height:1.9;padding-inline-start:18px"><li>افتح Google Authenticator (أو أي تطبيق مصادقة) ← إضافة ← إدخال مفتاح.</li><li>المفتاح: <b class="mono" style="user-select:all">${esc(r.secret.replace(/(.{4})/g, '$1 ').trim())}</b> — أو <a href="${esc(r.uri)}">افتح الرابط على الموبايل</a>.</li><li>اكتب الكود اللي ظهر:</li></ol><div class="row"><input class="input" id="tfc" inputmode="numeric" maxlength="6" placeholder="123456" style="width:140px"><button type="button" class="btn p" id="tfok">تأكيد</button></div>`;
-        v.querySelector('#tfok').onclick = async () => { try { const j = await post('/api/v2/admin/2fa/enable', { code: v.querySelector('#tfc').value }); localStorage.setItem('adm.2fa', j.pass); toast('2FA اتفعّل ✅'); VIEWS.security(v); } catch (e) { toast(e.message); } };
+        v.querySelector('#tfok').onclick = async () => { try { const j = await post('/api/v2/admin/2fa/enable', { code: v.querySelector('#tfc').value }); try { localStorage.setItem('adm.2fa', j.pass); } catch {} toast('2FA اتفعّل ✅'); VIEWS.security(v); } catch (e) { toast(e.message); } };
       } catch (e) { toast(e.message); }
     };
     const off = v.querySelector('#tfoff');
-    if (off) off.onclick = async () => { const code = prompt('اكتب كود 2FA الحالي عشان توقفه'); if (!code) return; try { await post('/api/v2/admin/2fa/disable', { code }); localStorage.removeItem('adm.2fa'); toast('2FA اتوقف'); VIEWS.security(v); } catch (e) { toast(e.message); } };
+    if (off) off.onclick = async () => { const code = prompt('اكتب كود 2FA الحالي عشان توقفه'); if (!code) return; try { await post('/api/v2/admin/2fa/disable', { code }); try { localStorage.removeItem('adm.2fa'); } catch {} toast('2FA اتوقف'); VIEWS.security(v); } catch (e) { toast(e.message); } };
   };
 }
 
 /** Full-screen prompt after Google sign-in when 2FA is on. Resolves once a pass is stored. */
 export function otpView($, esc, post, onDone, err = '') {
-  $('#app').innerHTML = `<div class="login"><div class="card"><img src="/icons/admin-512.png" alt=""><h2 style="margin:6px 0">🔐 التحقق بخطوتين</h2><p class="muted">اكتب الكود المكوّن من 6 أرقام من تطبيق المصادقة.</p>${err ? `<p class="pill bad" style="white-space:normal">${esc(err)}</p>` : ''}
+  $('#app').innerHTML = `<div class="login"><div class="card"><img src="/icons/admin-512.png" alt="" decoding="async"><h2 style="margin:6px 0">🔐 التحقق بخطوتين</h2><p class="muted">اكتب الكود المكوّن من 6 أرقام من تطبيق المصادقة.</p>${err ? `<p class="pill bad" style="white-space:normal">${esc(err)}</p>` : ''}
   <div class="row" style="justify-content:center"><input class="input" id="otp" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="123456" style="width:160px;text-align:center;font-size:22px;letter-spacing:4px"><button type="button" class="btn p" id="otpgo">دخول</button></div></div></div>`;
-  const go = async () => { try { const j = await post('/api/v2/admin/2fa/verify', { code: $('#otp').value }); if (j.pass) localStorage.setItem('adm.2fa', j.pass); onDone(); } catch (e) { otpView($, esc, post, onDone, e.message); } };
+  const go = async () => { try { const j = await post('/api/v2/admin/2fa/verify', { code: $('#otp').value }); if (j.pass) { try { localStorage.setItem('adm.2fa', j.pass); } catch {} } onDone(); } catch (e) { otpView($, esc, post, onDone, e.message); } };
   $('#otpgo').onclick = go; $('#otp').onkeydown = (e) => e.key === 'Enter' && go(); $('#otp').focus();
 }

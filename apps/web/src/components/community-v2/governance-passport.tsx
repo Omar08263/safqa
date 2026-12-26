@@ -37,9 +37,10 @@ export function SafqaIdPill({ safqaId }: { safqaId?: string | null }) {
     <button
       type="button"
       onClick={() => {
-        void navigator.clipboard?.writeText(safqaId);
-        setCopied(true);
-        setTimeout(() => setCopied(false), 1600);
+        void navigator.clipboard?.writeText(safqaId).then(() => {
+          setCopied(true);
+          setTimeout(() => setCopied(false), 1600);
+        }, () => {});
       }}
       title="اضغط لنسخ معرّف صفقة الدائم"
       className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 font-mono text-xs font-extrabold transition ${

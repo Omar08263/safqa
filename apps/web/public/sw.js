@@ -3,7 +3,7 @@
 //   so every page — including the 400-tool toolbox — opens with no connection.
 // - Hashed build assets & product photos: cache-first (they never change).
 // - Pages, demo snapshot and GET API calls: network-first, falling back to the last synced copy.
-const VERSION = 'safqa-v24';
+const VERSION = 'safqa-v25';
 const MEDIA = 'safqa-media-v1';
 // #24 offline: public (no auth) edge API reads — product pages, deals, meta, reports — network-first with the
 // last copy kept, so favourites/collections you opened before still show prices with no connection.

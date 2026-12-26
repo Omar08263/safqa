@@ -6,6 +6,7 @@
 // biome-ignore lint/suspicious/noExplicitAny: snapshot JSON mirrors API schemas validated by the client.
 type Json = any;
 import { limitsNow } from './tiers';
+import { sdel, sget, sset } from './safe-storage';
 
 interface Snapshot {
   recordedAt: string;
@@ -89,7 +90,7 @@ function buildDemo(snap: Snapshot, realFetch: typeof window.fetch): typeof windo
 
   const load = (): State => {
     try {
-      const raw = window.localStorage.getItem(KEY);
+      const raw = sget(KEY);
       if (raw) return JSON.parse(raw) as State;
     } catch {
       // fall through to a fresh state
@@ -105,7 +106,7 @@ function buildDemo(snap: Snapshot, realFetch: typeof window.fetch): typeof windo
     };
   };
   let state = load();
-  const save = () => window.localStorage.setItem(KEY, JSON.stringify(state));
+  const save = () => sset(KEY, JSON.stringify(state));
 
   const card = (id: string) =>
     snap.all.find((p) => p.id === id) ?? snap.products[id]?.detail;
@@ -534,7 +535,7 @@ function buildDemo(snap: Snapshot, realFetch: typeof window.fetch): typeof windo
   (window as unknown as { __safqaDemo: unknown }).__safqaDemo = {
     recordedAt: snap.recordedAt,
     reset: () => {
-      window.localStorage.removeItem(KEY);
+      sdel(KEY);
       state = load();
     },
   };

@@ -10,6 +10,7 @@ import { isV5Id } from '../lib/v5';
 import { play, soundEnabled } from '../lib/sound';
 import { ART, Piece } from './art';
 import './occasion.css';
+import { sget, sgetSession, sset, ssetSession } from '../lib/safe-storage';
 
 export interface OccasionDeal { id: string; title: string; price: number | null; was: number | null; pct: number | null; store: string | null; image: string | null }
 export interface Occasion {
@@ -52,7 +53,7 @@ export function OccasionLayer() {
   const full = path === '/' || path.startsWith('/hot') || path.startsWith('/drops') || preview;
   const [hidden, setHidden] = useState(false);
   const [, tick] = useState(0);
-  useEffect(() => { if (ev && !preview && localStorage.getItem(DISMISS) === ev.id) setHidden(true); }, [ev, preview]);
+  useEffect(() => { if (ev && !preview && sget(DISMISS) === ev.id) setHidden(true); }, [ev, preview]);
   useEffect(() => {
     if (!ev) return;
     const root = document.documentElement;
@@ -61,7 +62,7 @@ export function OccasionLayer() {
     root.dataset.event = ev.kind;
     if (ev.theme.tint) root.classList.add('event-tint');
     const seenKey = `safqa.event.chime.${ev.id}`;
-    if (ev.theme.sound && soundEnabled() && !sessionStorage.getItem(seenKey)) { sessionStorage.setItem(seenKey, '1'); setTimeout(() => play('chime'), 900); }
+    if (ev.theme.sound && soundEnabled() && !sgetSession(seenKey)) { ssetSession(seenKey, '1'); setTimeout(() => play('chime'), 900); }
     const t = setInterval(() => tick((x) => x + 1), 60_000);
     return () => { clearInterval(t); root.classList.remove('event-tint'); delete root.dataset.event; };
   }, [ev]);
@@ -102,7 +103,7 @@ export function OccasionLayer() {
                 {L ? <span className="text-xs text-muted">باقي <bdi className="tabular-nums">{L.d}</bdi> يوم و<bdi className="tabular-nums">{L.h}</bdi> ساعة{L.d === 0 ? <> و<bdi className="tabular-nums">{L.m}</bdi> دقيقة</> : null}</span> : null}
               </div>
             </div>
-            <button type="button" className="ev-x absolute end-2 top-2 grid h-8 w-8 place-items-center rounded-full" aria-label="إخفاء المناسبة" onClick={() => { if (!preview) localStorage.setItem(DISMISS, ev.id); setHidden(true); }}><X className="h-4 w-4" /></button>
+            <button type="button" className="ev-x absolute end-2 top-2 grid h-8 w-8 place-items-center rounded-full" aria-label="إخفاء المناسبة" onClick={() => { if (!preview) sset(DISMISS, ev.id); setHidden(true); }}><X className="h-4 w-4" /></button>
           </div>
           {full && ev.deals.length ? (
             <div className="ev-deals relative flex gap-3 overflow-x-auto px-4 pb-4 sm:px-5" role="list" aria-label="عروض المناسبة">

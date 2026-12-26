@@ -21,7 +21,7 @@ const STATUS: Record<Payment['status'], [string, string]> = {
 function CopyBtn({ text }: { text: string }) {
   const [ok, setOk] = useState(false);
   return (
-    <button type="button" className="press inline-flex items-center gap-1 rounded-full border border-border px-2.5 py-1 text-xs" onClick={() => { void navigator.clipboard.writeText(text); setOk(true); setTimeout(() => setOk(false), 1500); }}>
+    <button type="button" className="press inline-flex items-center gap-1 rounded-full border border-border px-2.5 py-1 text-xs" onClick={() => { void navigator.clipboard?.writeText(text).then(() => { setOk(true); setTimeout(() => setOk(false), 1500); }, () => setOk(false)); }}>
       {ok ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}{ok ? 'اتنسخ' : 'نسخ'}
     </button>
   );

@@ -14,6 +14,7 @@ import { haptic, play } from '../lib/sound';
 import { useCardImage } from '../lib/card-image';
 import { CategoryArt, StoreMark } from '../design/art';
 import { useAutoScroll } from '../design/marquee';
+import { sget, sset } from '../lib/safe-storage';
 
 export function RemoteThumb({ src, alt, slug, className = 'w-full', priority = false }: { src?: string | null; alt: string; slug?: string; className?: string; priority?: boolean }) {
   const { url: s, onError } = useCardImage(src, priority ? 800 : 400);
@@ -45,7 +46,7 @@ export function HeatBadge({ heat, compact = false }: { heat: number; compact?: b
 export function VoteBar({ id, hot, cold, heat, size = 'sm' }: { id: string; hot: number; cold: number; heat: number; size?: 'sm' | 'md' }) {
   const tr = useTr();
   const toast = useToast();
-  const [state, setState] = useState({ hot, cold, heat, mine: Number(localStorage.getItem(`safqa.vote.${id}`) ?? 0) });
+  const [state, setState] = useState({ hot, cold, heat, mine: Number(sget(`safqa.vote.${id}`) ?? 0) });
   async function cast(v: number, e: React.MouseEvent) {
     e.preventDefault(); e.stopPropagation();
     const next = state.mine === v ? 0 : v;
@@ -55,7 +56,7 @@ export function VoteBar({ id, hot, cold, heat, size = 'sm' }: { id: string; hot:
     try {
       const res = await v5.vote(id, next);
       setState({ hot: res.hot, cold: res.cold, heat: res.heat, mine: res.mine });
-      localStorage.setItem(`safqa.vote.${id}`, String(res.mine));
+      sset(`safqa.vote.${id}`, String(res.mine));
     } catch {
       setState(prev);
     }

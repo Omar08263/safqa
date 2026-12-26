@@ -31,17 +31,18 @@
   var loaded = { plex: 1, system: 1 };
   var loadedDesign = {};
   var OLD = { dark: 'obsidian', light: 'classic', white: 'classic', navy: 'classic' };
+  function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
   function getMode() {
-    var id = document.documentElement.classList.contains('dark') ? 'dark' : (localStorage.getItem(KEY) || 'dark');
+    var id = document.documentElement.classList.contains('dark') ? 'dark' : (lsGet(KEY) || 'dark');
     if (id === 'white' || id === 'light') return THEMES[1];
     return THEMES[0];
   }
   function getDesign() {
-    var id = document.documentElement.dataset.design || localStorage.getItem(DESIGN_KEY) || OLD[localStorage.getItem(KEY)] || 'obsidian';
+    var id = document.documentElement.dataset.design || lsGet(DESIGN_KEY) || OLD[lsGet(KEY)] || 'obsidian';
     return DESIGNS.find(function (t) { return t.id === id; }) || DESIGNS[0];
   }
   function getFont() {
-    var id = document.documentElement.dataset.font || localStorage.getItem(FONT_KEY);
+    var id = document.documentElement.dataset.font || lsGet(FONT_KEY);
     return FONTS.find(function (f) { return f.id === id; }) || FONTS[0];
   }
   function loadFont(f) {

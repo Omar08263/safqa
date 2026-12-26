@@ -22,6 +22,7 @@ import { useTr } from '../lib/tr';
 import { useQuery } from '@tanstack/react-query';
 import { edge, signedInToBackend } from '../lib/edge';
 import { PasswordInput, StrengthMeter } from './login';
+import { sdel, sgetJson } from '../lib/safe-storage';
 
 interface Profile { avatar?: string; city?: string; phone?: string; bio?: string; favStores?: string[] }
 
@@ -177,7 +178,7 @@ export function SettingsPage() {
     }
   }
   function exportAll() {
-    const data = Object.fromEntries(BACKUP_KEYS.map((k) => [k, JSON.parse(window.localStorage.getItem(k) ?? 'null')]));
+    const data = Object.fromEntries(BACKUP_KEYS.map((k) => [k, sgetJson(k, null)]));
     downloadFile(`safqa-backup-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify({ app: 'safqa', version: 1, data }, null, 2), 'application/json');
   }
   function importAll(e: ChangeEvent<HTMLInputElement>) {
@@ -268,7 +269,7 @@ export function SettingsPage() {
           <div className="flex flex-wrap gap-2">
             <Button onClick={exportAll}><Download className="h-4 w-4" />{tr('صدّر نسخة احتياطية', 'Export backup')}</Button>
             <label className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-full border border-border bg-card px-4 text-sm font-semibold hover:bg-accent"><Upload className="h-4 w-4" />{tr('استورد نسخة', 'Import backup')}<input type="file" accept="application/json" className="sr-only" onChange={importAll} /></label>
-            <Button variant="destructive" onClick={() => { if (window.confirm(tr('هيتمسح كل نشاطك المحلي. متأكد؟', 'This clears all local activity. Sure?'))) { for (const k of BACKUP_KEYS) window.localStorage.removeItem(k); window.location.reload(); } }}><Trash2 className="h-4 w-4" />{tr('امسح بياناتي المحلية', 'Clear local data')}</Button>
+            <Button variant="destructive" onClick={() => { if (window.confirm(tr('هيتمسح كل نشاطك المحلي. متأكد؟', 'This clears all local activity. Sure?'))) { for (const k of BACKUP_KEYS) sdel(k); window.location.reload(); } }}><Trash2 className="h-4 w-4" />{tr('امسح بياناتي المحلية', 'Clear local data')}</Button>
           </div>
         </Card>
       </div>

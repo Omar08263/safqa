@@ -390,9 +390,10 @@ export function DealFeed({
                     type="button"
                     onClick={() => {
                       const shareUrl = `${window.location.origin}/product/${p.deal.id}`;
-                      void navigator.clipboard?.writeText(shareUrl);
-                      setCopiedId(p.id);
-                      setTimeout(() => setCopiedId(null), 1800);
+                      void navigator.clipboard?.writeText(shareUrl).then(() => {
+                        setCopiedId(p.id);
+                        setTimeout(() => setCopiedId(null), 1800);
+                      }, () => {});
                     }}
                     className="inline-flex items-center gap-1 font-semibold text-muted hover:text-foreground"
                   >

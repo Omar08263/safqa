@@ -11,6 +11,7 @@ import { useV5Deals } from '../lib/v5';
 import { type CoachStep, CoachTour } from './coach';
 import { openStory } from './host';
 import './news.css';
+import { sget, sset } from '../lib/safe-storage';
 
 const WHERE: Record<string, string> = { web: 'الموقع', app: 'التطبيق', hub: 'الـ Hub' };
 const KIND: Record<string, string> = { feature: 'ميزة جديدة', update: 'تحديث', announcement: 'خبر', deal: 'عرض', store: 'متجر جديد' };
@@ -75,7 +76,7 @@ export function NewsPage() {
 
   // first visit: a short spotlight tour of the page itself
   useEffect(() => {
-    if (localStorage.getItem(COACH_KEY) || document.querySelector('.ns-root')) return undefined;
+    if (sget(COACH_KEY) || document.querySelector('.ns-root')) return undefined;
     const t = window.setTimeout(() => { if (!document.querySelector('.ns-root')) setCoach(true); }, 1400);
     return () => clearTimeout(t);
   }, []);
@@ -84,7 +85,7 @@ export function NewsPage() {
     { target: '[data-card]:first-of-type .nb-ribbon, [data-card]', title: 'الشارة الدهبية', body: 'يعني لسه ماقريتهاش. بتختفي لوحدها لما تفتح الميزة أو تقفل الصفحة.' },
     { target: '[data-coach="filters"]', title: 'فلتر النشرة', body: 'اختار ميزات أو تحديثات أو أخبار وعروض. الأرقام جنب كل اختيار بتقولك فيه كام خبر.' },
   ];
-  const doneCoach = useCallback(() => { localStorage.setItem(COACH_KEY, '1'); setCoach(false); }, []);
+  const doneCoach = useCallback(() => { sset(COACH_KEY, '1'); setCoach(false); }, []);
 
   // pointer parallax on the hero dial
   const onHeroMove = (ev: React.PointerEvent) => {

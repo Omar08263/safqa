@@ -5,6 +5,7 @@
 // Legacy /api/gate/redeem + /api/gate/chat stay as fallbacks only (old codes / old guard).
 import { lazy, Suspense, type ReactNode, useEffect, useRef, useState } from 'react';
 import { isInvitePath } from '../features/invite-3d/redeem';
+import { sdel, sdelSession, sget, sgetSession, sset, ssetSession } from '../lib/safe-storage';
 const Invite3DExperience = lazy(() => import('../features/invite-3d/Invite3DExperience').then((m) => ({ default: m.Invite3DExperience })));
 import { EDGE_URL } from '../lib/auth-tokens';
 import './gate.css';
@@ -40,7 +41,7 @@ async function call<T>(path: string, body: unknown, auth = false, timeoutMs = 25
   const headers: Record<string, string> = { 'content-type': 'application/json' };
   const clr = getClearanceToken();
   if (clr) headers['x-safqa-clearance'] = clr;
-  const at = auth ? localStorage.getItem('safqa.access') : null;
+  const at = auth ? sget('safqa.access') : null;
   if (at) headers.authorization = `Bearer ${at}`;
   const ctl = new AbortController();
   const t = setTimeout(() => ctl.abort(), timeoutMs);
@@ -56,8 +57,8 @@ const PARTS = Array.from({ length: 6 }, (_, i) => ({ x: `${(i * 19 + 11) % 92}%`
 
 function getSid(): string {
   try {
-    let s = localStorage.getItem(SID_KEY);
-    if (!s) { s = (crypto.randomUUID ? crypto.randomUUID() : `gk-${Date.now()}-${Math.random().toString(36).slice(2)}`); localStorage.setItem(SID_KEY, s); }
+    let s = sget(SID_KEY);
+    if (!s) { s = (crypto.randomUUID ? crypto.randomUUID() : `gk-${Date.now()}-${Math.random().toString(36).slice(2)}`); sset(SID_KEY, s); }
     return s;
   } catch { return 'anon'; }
 }
@@ -149,7 +150,7 @@ function useTimerDock() {
 
 function SessionTimer({ exp, now }: { exp: number; now: number }) {
   const [hidden, setHidden] = useState(() => {
-    try { return sessionStorage.getItem(TIMER_HIDDEN_KEY) === '1'; } catch { return false; }
+    try { return sgetSession(TIMER_HIDDEN_KEY) === '1'; } catch { return false; }
   });
   useTimerDock();
   const left = exp - now;
@@ -166,13 +167,13 @@ function SessionTimer({ exp, now }: { exp: number; now: number }) {
   if (hidden) {
     // Hidden for this tab session only: a small clock stays to bring it back.
     return (
-      <button type="button" className="gt-timer-mini" aria-label="إظهار الوقت المتبقي من الدعوة" title="إظهار الوقت المتبقي" onClick={() => { try { sessionStorage.removeItem(TIMER_HIDDEN_KEY); } catch { /* ignore */ } setHidden(false); }}>⏳</button>
+      <button type="button" className="gt-timer-mini" aria-label="إظهار الوقت المتبقي من الدعوة" title="إظهار الوقت المتبقي" onClick={() => { try { sdelSession(TIMER_HIDDEN_KEY); } catch { /* ignore */ } setHidden(false); }}>⏳</button>
     );
   }
   return (
     <div className={`gt-timer${isExpiringSoon(left) ? ' soon' : ''}`} role="timer" aria-label="الوقت المتبقي من الدعوة">
       <span className="gt-timer-dot" aria-hidden="true" />⏳ باقي من دعوتك <bdi className="gt-timer-num" dir="ltr">{formatHMS(left)}</bdi>
-      <button type="button" className="gt-timer-x" aria-label="إخفاء العدّاد" title="إخفاء العدّاد" onClick={() => { try { sessionStorage.setItem(TIMER_HIDDEN_KEY, '1'); } catch { /* ignore */ } setHidden(true); }}>✕</button>
+      <button type="button" className="gt-timer-x" aria-label="إخفاء العدّاد" title="إخفاء العدّاد" onClick={() => { try { ssetSession(TIMER_HIDDEN_KEY, '1'); } catch { /* ignore */ } setHidden(true); }}>✕</button>
     </div>
   );
 }
@@ -189,7 +190,7 @@ const FAIL_WHY: Record<string, string> = {
 export function Gate({ children }: { children: ReactNode }) {
   const [inviteActive, setInviteActive] = useState(() => isInvitePath(location.pathname));
   const skip = inviteActive || BOT.test(navigator.userAgent) || EXEMPT_PATH.test(location.pathname);
-  const cached = (() => { auditLocalGateState(); return !!localStorage.getItem(TOKEN) || !!localStorage.getItem('safqa.access'); })();
+  const cached = (() => { auditLocalGateState(); return !!sget(TOKEN) || !!sget('safqa.access'); })();
   const [step, setStep] = useState<Step>(skip || cached ? 'open' : 'check');
   const [tab, setTab] = useState<Tab>('code');
   // Guard v2: one chosen path per identity (server-enforced), 0–20 points.
@@ -226,7 +227,7 @@ export function Gate({ children }: { children: ReactNode }) {
   useEffect(() => onRestriction((r) => setRestricted(r)), []);
   const gameWin = (token: string, ttlMin: number, expiresAt: number) => {
     playGrant();
-    localStorage.setItem(TOKEN, token);
+    sset(TOKEN, token);
     writeTempSession({ exp: expiresAt, via: 'guard' });
     setTempExp(expiresAt);
     setProg(0); // the grant spent the 20-point balance
@@ -249,7 +250,7 @@ export function Gate({ children }: { children: ReactNode }) {
     } catch { /* network blip — the choose screen stays */ }
   };
   const expireSession = () => {
-    try { localStorage.removeItem(TOKEN); } catch { /* ignore */ }
+    try { sdel(TOKEN); } catch { /* ignore */ }
     clearTempSession();
     setTempExp(null);
     setStep('expired');
@@ -273,7 +274,7 @@ export function Gate({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (skip) return;
     let live = true;
-    const token = localStorage.getItem(TOKEN) ?? '';
+    const token = sget(TOKEN) ?? '';
     call<{ enabled: boolean; unlocked: boolean; endsAt?: number; expel?: ExpelMode; restriction?: Restriction; identity?: { points: number; path: Tab | null; msgsLeft: number } }>('/api/gate/status', { token, fp: getFingerprint() }, true)
       .then((r) => {
         if (!live) return;
@@ -286,7 +287,7 @@ export function Gate({ children }: { children: ReactNode }) {
           if (ends) { writeTempSession({ exp: ends, via: meta?.via ?? 'code' }); setTempExp(ends); }
           setStep('open');
         } else {
-          localStorage.removeItem(TOKEN);
+          sdel(TOKEN);
           clearTempSession();
           setTempExp(null);
           const lock = () => {
@@ -334,7 +335,7 @@ export function Gate({ children }: { children: ReactNode }) {
     const check = async () => {
       if (Date.now() >= tempExp) { expireSession(); return; }
       try {
-        const token = localStorage.getItem(TOKEN) ?? '';
+        const token = sget(TOKEN) ?? '';
         const r = await call<{ unlocked: boolean; expel?: ExpelMode; restriction?: Restriction }>('/api/gate/status', { token, fp: getFingerprint() }, true);
         if (r.expel) handleExpelMode(r.expel, r.restriction);
         if (!r.unlocked) expireSession();
@@ -371,7 +372,7 @@ export function Gate({ children }: { children: ReactNode }) {
     setCodeBusy(true); setCodeErr('');
     try {
       const r = await call<{ token: string }>('/api/gate/redeem', { code: c });
-      localStorage.setItem(TOKEN, r.token);
+      sset(TOKEN, r.token);
       openWith({ via: 'code', ttlMin: null, expiresAt: null });
       return true;
     } catch (e) { setCodeErr((e as Error).message); return false; } finally { setCodeBusy(false); }
@@ -382,7 +383,7 @@ export function Gate({ children }: { children: ReactNode }) {
       const r = await call<{ token: string; expiresAt?: number; ttlMin?: number; expel?: ExpelMode; restriction?: Restriction }>('/api/v6/access/verify', { code: c, fp: getFingerprint() });
       if (r.expel === 'restricted') { handleExpelMode(r.expel, r.restriction); return false; }
       playGrant();
-      localStorage.setItem(TOKEN, r.token);
+      sset(TOKEN, r.token);
       if (r.expiresAt) { writeTempSession({ exp: r.expiresAt, via: 'code' }); setTempExp(r.expiresAt); }
       openWith({ via: viaInvite ? 'invite' : 'code', ttlMin: r.ttlMin ?? null, expiresAt: r.expiresAt ?? null });
       return true;
@@ -417,7 +418,7 @@ export function Gate({ children }: { children: ReactNode }) {
       if (typeof r.points === 'number' && r.points > 0) setLastGain(`+${r.points} نقاط — رصيدك ${r.progress ?? prog}/20`);
       if (r.granted && r.token) {
         playGrant();
-        localStorage.setItem(TOKEN, r.token);
+        sset(TOKEN, r.token);
         const exp = Date.now() + (r.ttlMin ?? 30) * 60_000;
         writeTempSession({ exp, via: 'guard' });
         setTempExp(exp);

@@ -12,6 +12,7 @@ import { signedInToBackend } from '../lib/edge';
 import { usePrefs } from '../lib/prefs';
 import { useTr } from '../lib/tr';
 import { clearViewed, isV5Id, type NotifyPrefs, v5, viewedList } from '../lib/v5';
+import { sget, sset } from '../lib/safe-storage';
 
 type Tab = 'radar' | 'wars' | 'basket' | 'alerts' | 'seasons';
 const TABS: { id: Tab; ar: string; en: string; e: string }[] = [
@@ -124,11 +125,11 @@ function Alerts() {
   const [p, setP] = useState<NotifyPrefs | null>(null);
   useEffect(() => { if (q.data) setP(q.data.prefs); }, [q.data]);
   const save = useMutation({ mutationFn: (x: NotifyPrefs) => v5.saveNotify(x), onSuccess: () => toast(tr('اتحفظ ✓', 'Saved ✓'), 'success'), onError: () => toast(tr('مقدرناش نحفظ', 'Could not save'), 'error') });
-  const [auto, setAuto] = useState(() => localStorage.getItem('safqa.v5.autotrack') !== 'off');
+  const [auto, setAuto] = useState(() => sget('safqa.v5.autotrack') !== 'off');
   const viewed = viewedList().length;
   const local = (
     <div className="rounded-3xl border border-border bg-card p-4 text-sm">
-      <label className="flex items-center gap-2 font-semibold"><input type="checkbox" checked={auto} onChange={(e) => { setAuto(e.target.checked); localStorage.setItem('safqa.v5.autotrack', e.target.checked ? 'on' : 'off'); }} />{tr('تتبّع تلقائي لكل منتج بتفتحه', 'Auto-track every product you open')}</label>
+      <label className="flex items-center gap-2 font-semibold"><input type="checkbox" checked={auto} onChange={(e) => { setAuto(e.target.checked); sset('safqa.v5.autotrack', e.target.checked ? 'on' : 'off'); }} />{tr('تتبّع تلقائي لكل منتج بتفتحه', 'Auto-track every product you open')}</label>
       <p className="t-meta mt-1">{tr(`متتبَّع على الجهاز ده: ${viewed} منتج. بنعرضلك في الرئيسية لو سعر أي واحد فيهم نزل عن السعر اللي شفته بيه.`, `${viewed} products tracked on this device; Home shows any that got cheaper than when you saw them.`)}</p>
       {viewed ? <button type="button" onClick={() => { clearViewed(); toast(tr('اتمسح', 'Cleared')); }} className="mt-2 text-xs font-semibold text-primary">{tr('امسح المتتبَّع', 'Clear tracked')}</button> : null}
     </div>

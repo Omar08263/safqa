@@ -83,7 +83,7 @@ export function ChannelsCard({ items }: { items: ProductCard[] }) {
         <p className="t-body mt-1 text-muted">{tr('دوسة واحدة وتبعت أقوى 5 عروض حقيقية لنفسك أو لجروب العيلة. الرسالة بتتكتب لوحدها وإنت اللي بتدوس إرسال.', 'One tap to send the 5 strongest real deals to yourself or a family group. The message is pre-written; you press send.')}</p>
         <div className="mt-3 flex flex-wrap gap-2">
           <WhatsAppButton text={text} label={tr('ابعت العروض على واتساب', 'Send deals on WhatsApp')} />
-          <button type="button" className="press h-9 rounded-full border border-border px-3.5 text-sm hover:bg-accent" onClick={() => { void navigator.clipboard?.writeText(text).then(() => toast(tr('الرسالة اتنسخت 📋', 'Message copied 📋'))); }}>{tr('انسخ الرسالة', 'Copy message')}</button>
+          <button type="button" className="press h-9 rounded-full border border-border px-3.5 text-sm hover:bg-accent" onClick={() => { void navigator.clipboard?.writeText(text).then(() => toast(tr('الرسالة اتنسخت 📋', 'Message copied 📋')), () => toast(tr('تعذّر النسخ', 'Copy failed'))); }}>{tr('انسخ الرسالة', 'Copy message')}</button>
         </div>
         <p className="t-meta mt-2">{tr('بوت واتساب أوتوماتيك محتاج حساب واتساب بيزنس مدفوع، فمش متاح دلوقتي. بنقولها بصراحة.', 'An automatic WhatsApp bot needs a paid WhatsApp Business API account, so it is not available yet. We say so plainly.')}</p>
       </div>

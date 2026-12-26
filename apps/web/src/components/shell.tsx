@@ -26,6 +26,7 @@ import { RemoteBanner } from './remote-banner';
 import { OccasionLayer } from '../events/occasion';
 import { Button } from './ui/button';
 import { inApp } from '../lib/app-mode';
+import { sget } from '../lib/safe-storage';
 
 const WelcomeTour = lazy(() => import('./welcome').then((m) => ({ default: m.WelcomeTour })));
 const WhatsNew = lazy(() => import('./whats-new').then((m) => ({ default: m.WhatsNew })));
@@ -38,7 +39,7 @@ const BOT_UA = /bot|crawl|spider|slurp|facebookexternalhit|whatsapp|telegram|pre
 
 export function Avatar({ name, size = 32 }: { name: string; size?: number }) {
   const [profile] = useLocal<{ avatar?: string }>('safqa.profile.v1', {});
-  const picture = profile.avatar || window.localStorage.getItem('safqa.googlePicture');
+  const picture = profile.avatar || sget('safqa.googlePicture');
   const initials = name.trim().split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase();
   return picture ? (
     <img src={picture} alt="" width={size} height={size} className="rounded-full object-cover ring-2 ring-primary/40" style={{ width: size, height: size }} referrerPolicy="no-referrer" decoding="async" />

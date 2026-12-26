@@ -2,6 +2,7 @@ import { createSafqaClient, type SafqaClient } from '@safqa/api-client';
 import type { User } from '@safqa/shared';
 import { accessTtl, cachedUser, onTokens, refreshAccess, saveTokens, startSilentRefresh, USER } from './auth-tokens';
 import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { sget, sset } from './safe-storage';
 
 interface SessionValue {
   user: User | null;
@@ -31,14 +32,14 @@ const SessionContext = createContext<SessionValue | null>(null);
 const baseUrl = import.meta.env.VITE_API_URL || '';
 
 export function SessionProvider({ children }: { children: ReactNode }) {
-  const [access, setAccess] = useState<string | null>(() => window.localStorage.getItem('safqa.access'));
-  const [refresh, setRefresh] = useState<string | null>(() => window.localStorage.getItem('safqa.refresh'));
+  const [access, setAccess] = useState<string | null>(() => sget('safqa.access'));
+  const [refresh, setRefresh] = useState<string | null>(() => sget('safqa.refresh'));
   // Signed-in UI shows instantly (and offline) from the last known profile.
   const [user, setUserState] = useState<User | null>(() => cachedUser<User>());
   const [ready, setReady] = useState(false);
   const setUser = useCallback((u: User | null) => {
     setUserState(u);
-    if (u) window.localStorage.setItem(USER, JSON.stringify(u));
+    if (u) sset(USER, JSON.stringify(u));
   }, []);
 
   const store = useCallback((nextAccess: string | null, nextRefresh: string | null) => {
@@ -49,8 +50,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   useEffect(
     () =>
       onTokens(() => {
-        const a = window.localStorage.getItem('safqa.access');
-        const r = window.localStorage.getItem('safqa.refresh');
+        const a = sget('safqa.access');
+        const r = sget('safqa.refresh');
         setAccess(a);
         setRefresh(r);
         if (!a && !r) setUserState(null);
@@ -63,7 +64,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     () =>
       createSafqaClient({
         baseUrl,
-        getAccessToken: () => window.localStorage.getItem('safqa.access'),
+        getAccessToken: () => sget('safqa.access'),
         refresh: refreshAccess,
       }),
     [],
@@ -126,8 +127,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
             },
             body: body !== undefined ? JSON.stringify(body) : undefined,
           });
-        let res = await call(window.localStorage.getItem('safqa.access'));
-        if (res.status === 401 && window.localStorage.getItem('safqa.refresh')) {
+        let res = await call(sget('safqa.access'));
+        if (res.status === 401 && sget('safqa.refresh')) {
           const next = await refreshAccess();
           if (next) res = await call(next);
         }

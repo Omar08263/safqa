@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
+import { sget, sset } from './safe-storage';
 
 // Tiny localStorage store with cross-component (and cross-tab) sync.
 const EVENT = 'safqa:local';
 
 export function readLocal<T>(key: string, fallback: T): T {
   try {
-    const raw = window.localStorage.getItem(key);
+    const raw = sget(key);
     return raw == null ? fallback : (JSON.parse(raw) as T);
   } catch {
     return fallback;
@@ -13,7 +14,7 @@ export function readLocal<T>(key: string, fallback: T): T {
 }
 
 export function writeLocal<T>(key: string, value: T) {
-  window.localStorage.setItem(key, JSON.stringify(value));
+  sset(key, JSON.stringify(value));
   window.dispatchEvent(new CustomEvent(EVENT, { detail: key }));
 }
 

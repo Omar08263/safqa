@@ -9,6 +9,7 @@ import { takeEarly } from './early';
 import { play } from './sound';
 import { fallback, rememberGood } from './fallback';
 import { normalizeV5Product } from './v5-guards';
+import { sdel, sget, sset } from './safe-storage';
 
 export interface V5Extra { heat: number; hot: number; cold: number; low: number | null; med30: number | null; dropPct: number | null; dropAt: string | null; firstSeen: string; checkedAt: string | null }
 export type V5Card = ProductCard & { image?: string | null; /** store the photo came from (may differ from the best-price store) */ imageStore?: string | null; condition?: string; v5?: V5Extra };
@@ -61,7 +62,7 @@ const qs = (o: Record<string, string | number | boolean | undefined | null>) => 
 const META_KEY = 'safqa.v5.meta.last';
 function readMetaMirror(): { data: V5Meta; at: number } | null {
   try {
-    const raw = localStorage.getItem(META_KEY); if (!raw) return null;
+    const raw = sget(META_KEY); if (!raw) return null;
     const j = JSON.parse(raw) as { data?: V5Meta; at?: number };
     if (!j.data || typeof j.data.products !== 'number' || !(j.data.products > 0) || !Array.isArray(j.data.stores)) return null;
     return { data: j.data, at: typeof j.at === 'number' ? j.at : 0 };
@@ -70,7 +71,7 @@ function readMetaMirror(): { data: V5Meta; at: number } | null {
 function writeMetaMirror(data: V5Meta) {
   try {
     if (typeof data?.products !== 'number' || !(data.products > 0)) return;
-    localStorage.setItem(META_KEY, JSON.stringify({ data, at: Date.now() }));
+    sset(META_KEY, JSON.stringify({ data, at: Date.now() }));
   } catch { /* storage unavailable — the badge just waits for the network */ }
 }
 
@@ -143,20 +144,20 @@ export function useV5Deals(cat: string | undefined, sort: string) {
 // ---------------- interests (personalised feed, stays on this device) ----------------
 const INT_KEY = 'safqa.v5.interests';
 type Interests = { cats: Record<string, number>; brands: Record<string, number>; maxSeen: number[] };
-const readInt = (): Interests => { try { return { cats: {}, brands: {}, maxSeen: [], ...JSON.parse(localStorage.getItem(INT_KEY) ?? '{}') }; } catch { return { cats: {}, brands: {}, maxSeen: [] }; } };
+const readInt = (): Interests => { try { return { cats: {}, brands: {}, maxSeen: [], ...JSON.parse(sget(INT_KEY) ?? '{}') }; } catch { return { cats: {}, brands: {}, maxSeen: [] }; } };
 export function noteInterest(p: { category?: { slug: string } | null; brand?: string | null; lowestPriceEgp?: number | null }, weight = 1) {
   const i = readInt();
   if (p.category?.slug && p.category.slug !== 'other') i.cats[p.category.slug] = (i.cats[p.category.slug] ?? 0) + weight;
   if (p.brand) i.brands[p.brand.toLowerCase()] = (i.brands[p.brand.toLowerCase()] ?? 0) + weight;
   if (p.lowestPriceEgp) i.maxSeen = [...i.maxSeen.slice(-19), p.lowestPriceEgp];
-  localStorage.setItem(INT_KEY, JSON.stringify(i));
+  sset(INT_KEY, JSON.stringify(i));
 }
 export function topInterests() {
   const i = readInt();
   const top = (o: Record<string, number>, n: number) => Object.entries(o).sort((a, b) => b[1] - a[1]).slice(0, n).map(([k]) => k);
   return { cats: top(i.cats, 3), brands: top(i.brands, 3), hasAny: Object.keys(i.cats).length + Object.keys(i.brands).length > 0 };
 }
-export const clearInterests = () => localStorage.removeItem(INT_KEY);
+export const clearInterests = () => sdel(INT_KEY);
 
 // ---------------- live drops (SSE with polling fallback) ----------------
 export function useLiveDrops(max = 12) {
@@ -224,29 +225,29 @@ export async function v5AsPrediction(id: string) {
 // ---------------- auto price tracking for everything you view (on this device; synced if signed in) ----------------
 const VIEW_KEY = 'safqa.v5.viewed';
 export type Viewed = [string, number, string]; // id, price when viewed, ISO time
-export const viewedList = (): Viewed[] => { try { return JSON.parse(localStorage.getItem(VIEW_KEY) ?? '[]'); } catch { return []; } };
+export const viewedList = (): Viewed[] => { try { return JSON.parse(sget(VIEW_KEY) ?? '[]'); } catch { return []; } };
 export function noteView(id: string, price: number | null | undefined) {
-  if (!price || localStorage.getItem('safqa.v5.autotrack') === 'off') return;
+  if (!price || sget('safqa.v5.autotrack') === 'off') return;
   const cur = viewedList().filter((v) => v[0] !== id);
-  localStorage.setItem(VIEW_KEY, JSON.stringify([[id, price, new Date().toISOString()], ...cur].slice(0, 60)));
+  sset(VIEW_KEY, JSON.stringify([[id, price, new Date().toISOString()], ...cur].slice(0, 60)));
   scheduleSync();
 }
-export const clearViewed = () => localStorage.removeItem(VIEW_KEY);
+export const clearViewed = () => sdel(VIEW_KEY);
 const SEARCH_KEY = 'safqa.v5.searches';
 export function noteSearch(q: string) {
   const t = q.trim(); if (t.length < 3) return;
-  let cur: string[] = []; try { cur = JSON.parse(localStorage.getItem(SEARCH_KEY) ?? '[]'); } catch { /* */ }
-  localStorage.setItem(SEARCH_KEY, JSON.stringify([t, ...cur.filter((x) => x !== t)].slice(0, 20)));
+  let cur: string[] = []; try { cur = JSON.parse(sget(SEARCH_KEY) ?? '[]'); } catch { /* */ }
+  sset(SEARCH_KEY, JSON.stringify([t, ...cur.filter((x) => x !== t)].slice(0, 20)));
   scheduleSync();
 }
 let syncTimer: number | undefined;
 function scheduleSync() {
-  if (!localStorage.getItem('safqa.access')) return; // signed-in users only
+  if (!sget('safqa.access')) return; // signed-in users only
   window.clearTimeout(syncTimer);
   syncTimer = window.setTimeout(() => {
     let ints: { cats?: Record<string, number>; brands?: Record<string, number> } = {};
-    try { ints = JSON.parse(localStorage.getItem('safqa.v5.interests') ?? '{}'); } catch { /* */ }
-    let searches: string[] = []; try { searches = JSON.parse(localStorage.getItem(SEARCH_KEY) ?? '[]'); } catch { /* */ }
+    try { ints = JSON.parse(sget('safqa.v5.interests') ?? '{}'); } catch { /* */ }
+    let searches: string[] = []; try { searches = JSON.parse(sget(SEARCH_KEY) ?? '[]'); } catch { /* */ }
     void v5.syncInterests({ cats: ints.cats, brands: ints.brands, viewed: viewedList().slice(0, 40), searches }).catch(() => undefined);
   }, 4000);
 }

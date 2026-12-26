@@ -14,6 +14,7 @@ import { allTools, type Ctx, type Tool, toolById, toolCats, type Values } from '
 import { useTr } from '../lib/tr';
 import { isStaticDemo } from '../lib/local';
 import type { ProductCard } from '@safqa/shared';
+import { sget, sset } from '../lib/safe-storage';
 
 const FAV_KEY = 'safqa.toolbox.favs.v1';
 const RECENT_KEY = 'safqa.toolbox.recent.v1';
@@ -27,13 +28,13 @@ function useFx() {
           const r = await fetch('/api/fx');
           if (r.ok) {
             const j = (await r.json()) as { rates: Record<string, number>; updatedAt: string };
-            localStorage.setItem('safqa.fx.cache.v1', JSON.stringify(j));
+            sset('safqa.fx.cache.v1', JSON.stringify(j));
             return j;
           }
         } catch {}
       }
       try {
-        const c = localStorage.getItem('safqa.fx.cache.v1');
+        const c = sget('safqa.fx.cache.v1');
         return c ? (JSON.parse(c) as { rates: Record<string, number>; updatedAt: string }) : null;
       } catch {
         return null;
@@ -145,8 +146,8 @@ function ToolPanel({ tool, fav, onFav, onClose }: { tool: Tool; fav: boolean; on
         <div><p className="text-3xl">{tool.emoji}</p><h2 className="text-xl font-bold">{locale === 'ar' ? tool.ar : tool.en}</h2>{(locale === 'ar' ? tool.dar : tool.den) ? <p className="text-sm text-muted">{locale === 'ar' ? tool.dar : tool.den}</p> : null}</div>
         <div className="flex gap-1">
           <button type="button" onClick={onFav} className="rounded-full bg-accent p-2" aria-label={tr('مفضلة', 'Favourite')}><Star className={`h-4 w-4 ${fav ? 'fill-[var(--saffron)] text-[var(--saffron)]' : ''}`} /></button>
-          <button type="button" onClick={() => { void navigator.clipboard?.writeText(text); toast(tr('اتنسخت النتيجة', 'Result copied')); }} className="rounded-full bg-accent p-2" aria-label={tr('نسخ', 'Copy')}><Copy className="h-4 w-4" /></button>
-          <button type="button" onClick={() => { const url = `${location.origin}/toolbox?tool=${tool.id}`; if (navigator.share) void navigator.share({ title: tool.ar, text, url }).catch(() => {}); else { void navigator.clipboard?.writeText(url); toast(tr('اتنسخ اللينك', 'Link copied')); } }} className="rounded-full bg-accent p-2" aria-label={tr('مشاركة', 'Share')}><Share2 className="h-4 w-4" /></button>
+          <button type="button" onClick={() => { void navigator.clipboard?.writeText(text).then(() => toast(tr('اتنسخت النتيجة', 'Result copied')), () => toast(tr('تعذّر النسخ', 'Copy failed'))); }} className="rounded-full bg-accent p-2" aria-label={tr('نسخ', 'Copy')}><Copy className="h-4 w-4" /></button>
+          <button type="button" onClick={() => { const url = `${location.origin}/toolbox?tool=${tool.id}`; if (navigator.share) void navigator.share({ title: tool.ar, text, url }).catch(() => {}); else { void navigator.clipboard?.writeText(url).then(() => toast(tr('اتنسخ اللينك', 'Link copied')), () => toast(tr('تعذّر النسخ', 'Copy failed'))); } }} className="rounded-full bg-accent p-2" aria-label={tr('مشاركة', 'Share')}><Share2 className="h-4 w-4" /></button>
           <button type="button" onClick={onClose} className="rounded-full bg-accent p-2" aria-label={tr('قفل', 'Close')}><X className="h-4 w-4" /></button>
         </div>
       </div>

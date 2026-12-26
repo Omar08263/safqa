@@ -21,6 +21,7 @@ import { TwinsCard } from '../v6/twins';
 import { ShareImageButton } from '../f30/share-card';
 import { FollowButton } from '../f30/social';
 import { Countdown } from '../components/countdown';
+import { sgetSession, ssetSession } from '../lib/safe-storage';
 
 function GridSkeleton({ n = 8 }: { n?: number }) {
   return (
@@ -139,8 +140,8 @@ export function V5ProductPage({ id }: { id: string }) {
     const price = p.bestOffer?.priceEgp;
     const atLow = p.v5?.low != null && price != null && price <= p.v5.low;
     const key = `safqa.celebrated.${p.id}`;
-    if ((p.v5?.dropPct ?? 0) < 20 || !atLow || sessionStorage.getItem(key)) return undefined;
-    sessionStorage.setItem(key, '1');
+    if ((p.v5?.dropPct ?? 0) < 20 || !atLow || sgetSession(key)) return undefined;
+    ssetSession(key, '1');
     const t = setTimeout(() => confetti({ y: window.innerHeight * 0.3, count: 90 }), 700);
     return () => clearTimeout(t);
   }, [p]);
@@ -334,7 +335,7 @@ export function CouponsPage() {
                     {c.worked >= 3 && c.worked / Math.max(1, total) >= 0.7 ? <span data-qa="coupon-verified" className="rounded-full bg-palm/15 px-2 py-0.5 text-xs font-bold text-palm">✓ {tr(`اتأكد: اشتغل مع ${c.worked}`, `Verified by ${c.worked}`)}</span> : <span className="rounded-full bg-accent px-2 py-0.5 text-xs font-bold text-muted">{tr('لسه متأكدناش منه', 'Not verified yet')}</span>}</p>
                   {c.expires && /^\d{4}-\d{2}-\d{2}$/.test(c.expires) && Date.parse(`${c.expires}T23:59:59+02:00`) > Date.now() && Date.parse(`${c.expires}T23:59:59+02:00`) - Date.now() < 7 * 86400_000 ? <div className="mt-2" data-qa="coupon-countdown"><Countdown date={new Date(Date.parse(`${c.expires}T00:00:00+02:00`) + 86400_000 + 2 * 3600_000).toISOString().slice(0, 10)} compact /></div> : null}
                   <p className="mt-1 font-bold">{c.title}</p>
-                  {c.code ? <button type="button" onClick={() => { void navigator.clipboard?.writeText(c.code!); toast(tr('الكود اتنسخ ✓', 'Code copied ✓'), 'success'); }} className="press mt-2 inline-flex items-center gap-2 rounded-xl bg-accent px-3 py-2 font-mono font-bold tracking-wider"><Copy className="h-4 w-4" />{c.code}</button> : null}
+                  {c.code ? <button type="button" onClick={() => { void navigator.clipboard?.writeText(c.code!).then(() => toast(tr('الكود اتنسخ ✓', 'Code copied ✓'), 'success'), () => toast(tr('تعذّر النسخ', 'Copy failed'))); }} className="press mt-2 inline-flex items-center gap-2 rounded-xl bg-accent px-3 py-2 font-mono font-bold tracking-wider"><Copy className="h-4 w-4" />{c.code}</button> : null}
                   <div className="mt-3 flex items-center justify-between text-sm">
                     <span className="num text-muted">{total ? tr(`نجح ${c.worked} من ${total}`, `Worked ${c.worked}/${total}`) : tr('لسه محدش جرّبه', 'Not tried yet')}</span>
                     <span className="flex gap-1">

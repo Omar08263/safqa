@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Automated quality & security regression gates (zero dependencies).
-// Enforces standards established across Safqa Deep Audits (Rounds 1–7).
+// Enforces standards established across Safqa Deep Audits (Rounds 1–8).
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -83,8 +83,50 @@ for (const f of walk(path.join(root, 'apps/mobile/src'), ['.ts', '.tsx'])) {
 }
 check('mobile-fetch-timeout', badMobFetch.length, badMobFetch.slice(0, 5).join(', '));
 
+// 7. Every <button> in apps/admin/public has an explicit type= attribute
+const badAdminBtn = [];
+for (const f of walk(path.join(root, 'apps/admin/public'), ['.js', '.html'])) {
+  const s = fs.readFileSync(f, 'utf8');
+  for (const m of s.matchAll(/<button\b[^>]*>/g)) {
+    if (!/\btype=/.test(m[0])) badAdminBtn.push(path.relative(root, f));
+  }
+}
+check('admin-button-type', badAdminBtn.length, badAdminBtn.slice(0, 5).join(', '));
+
+// 8. Every .switch button in apps/admin/public has role="switch", aria-checked, and aria-label
+const badSwitch = [];
+for (const f of walk(path.join(root, 'apps/admin/public'), ['.js', '.html'])) {
+  const s = fs.readFileSync(f, 'utf8');
+  for (const m of s.matchAll(/<button\b[^>]*class="switch\b[^>]*>/g)) {
+    if (!/\brole="switch"/.test(m[0]) || !/\baria-checked=/.test(m[0]) || !/\baria-label=/.test(m[0])) {
+      badSwitch.push(path.relative(root, f));
+    }
+  }
+}
+check('admin-switch-aria', badSwitch.length, badSwitch.slice(0, 5).join(', '));
+
+// 9. Every <img> in apps/admin/public has alt= and decoding=
+const badAdminImg = [];
+for (const f of walk(path.join(root, 'apps/admin/public'), ['.js', '.html'])) {
+  const s = fs.readFileSync(f, 'utf8');
+  for (const m of s.matchAll(/<img\b[^>]*>/g)) {
+    if (!/\balt=/.test(m[0]) || !/\bdecoding=/.test(m[0])) badAdminImg.push(path.relative(root, f));
+  }
+}
+check('admin-img-decoding', badAdminImg.length, badAdminImg.slice(0, 5).join(', '));
+
+// 10. Zero console.log() in client bundles (web, admin, mobile, hub)
+const badLogs = [];
+for (const d of ['apps/web/src', 'apps/admin/public', 'apps/mobile/src', 'apps/hub/src']) {
+  for (const f of walk(path.join(root, d), ['.ts', '.tsx', '.js'])) {
+    const s = fs.readFileSync(f, 'utf8');
+    if (/\bconsole\.log\(/.test(s)) badLogs.push(path.relative(root, f));
+  }
+}
+check('client-no-console-log', badLogs.length, badLogs.slice(0, 5).join(', '));
+
 if (errors.length) {
   for (const e of errors) console.error(e);
   process.exit(1);
 }
-console.log('OK: All automated quality gates passed.');
+console.log('OK: All 10 automated quality gates passed.');
