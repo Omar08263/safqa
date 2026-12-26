@@ -33,5 +33,6 @@ export async function span(
         },
       ],
     }),
+    signal: AbortSignal.timeout(4_000),
   }).catch(() => undefined);
 }

@@ -560,7 +560,7 @@ export function Gate({ children }: { children: ReactNode }) {
             <p className="gt-hint">اكتب الكود اللي معاك — بيشتغل لحد ما ينتهي أو يتلغي.</p>
             <input className="gt-in code" dir="ltr" placeholder="SAFQA-XXXX-XXXX-XXXX" value={code} onChange={(e) => setCode(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && void verify(code)} />
             <div className="gt-err" role="alert">{codeErr}</div>
-            <button className="gt-btn gold" disabled={codeBusy || code.trim().length < 8} onClick={() => void verify(code)}>{codeBusy ? '...' : 'افتح البوابة'}</button>
+            <button type="button" className="gt-btn gold" disabled={codeBusy || code.trim().length < 8} onClick={() => void verify(code)}>{codeBusy ? '...' : 'افتح البوابة'}</button>
           </div>
         )}
         {tab === 'guard' && (
@@ -575,13 +575,13 @@ export function Gate({ children }: { children: ReactNode }) {
             <div className="gt-chat">{msgs.map((m, i) => <div key={i} className={`gt-m ${m.role === 'user' ? 'me' : 'bot'}`}>{m.content}</div>)}<div ref={end} /></div>
             {got ? (<>
               <div className="gt-code" dir="ltr">{got}</div>
-              <button className="gt-btn gold" disabled={guardBusy} onClick={() => void redeem(got)}>✨ افتح البوابة</button>
+              <button type="button" className="gt-btn gold" disabled={guardBusy} onClick={() => void redeem(got)}>✨ افتح البوابة</button>
             </>) : left === 0 ? (
               <div className="gt-err">خلّصت محاولات النهارده. جرّب بكرة 🌙</div>
             ) : (
               <div className="gt-row">
                 <input className="gt-in" maxLength={400} placeholder="اكتب للحارس..." value={text} disabled={guardBusy} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && void sendGuard()} />
-                <button className="gt-btn gold" disabled={guardBusy || !text.trim()} onClick={() => void sendGuard()}>{guardBusy ? '…' : 'ابعت'}</button>
+                <button type="button" className="gt-btn gold" disabled={guardBusy || !text.trim()} onClick={() => void sendGuard()}>{guardBusy ? '…' : 'ابعت'}</button>
               </div>
             )}
             <div className="gt-err" role="alert">{guardErr}</div>

@@ -45,10 +45,10 @@ export function SearchPage({ search }: { search: SearchFilters }) {
       {search.q ? <SemanticBoost query={search.q} /> : null}
       {d?.fuzzy ? <p className="mb-3 rounded-2xl bg-primary/10 px-4 py-2 text-sm">{tr(`ملقيناش «${search.q}» بالظبط — دي أقرب نتايج (بنستحمل الأخطاء الإملائية 😉)`, `No exact match for “${search.q}” — closest results`)}</p> : null}
       <div className="ds-search grid gap-6 lg:grid-cols-[240px_1fr]">
-        <aside className="ds-filters glass h-fit space-y-4 rounded-3xl p-4 lg:sticky lg:top-24">
+        <aside className="ds-filters glass h-fit min-h-[420px] space-y-4 rounded-3xl p-4 lg:sticky lg:top-24">
           <div>
             <p className="mb-2 text-sm font-bold">{tr('القسم', 'Category')}</p>
-            <div className="flex flex-wrap gap-1.5">
+            <div className="flex min-h-[120px] flex-wrap content-start gap-1.5">
               <button type="button" onClick={() => update({ category: undefined })} className={`press rounded-full px-3 py-1 text-xs font-semibold ${!search.category ? 'bg-foreground text-background' : 'bg-accent'}`}>{tr('الكل', 'All')}</button>
               {(d?.facets?.categories ?? (meta.data?.categories ?? []).filter((c) => c.n).map((c) => ({ id: c.slug, n: c.n }))).map((f) => (
                 <button key={f.id} type="button" onClick={() => update({ category: f.id })} className={`press rounded-full px-3 py-1 text-xs font-semibold ${search.category === f.id ? 'bg-foreground text-background' : 'bg-accent'}`}>{catName(f.id)} <span className="num opacity-60">{f.n}</span></button>

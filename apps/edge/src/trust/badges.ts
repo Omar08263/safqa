@@ -130,7 +130,7 @@ export async function startStoreClaim(env: Env, u: UserRow, rawDomain: string) {
   return { domain, token, dns: { type: 'TXT', name: domain, value: token }, file: { url: `https://${domain}/.well-known/safqa-verify.txt`, content: token } };
 }
 async function dnsTxt(domain: string): Promise<string[]> {
-  const r = await fetch(`https://cloudflare-dns.com/dns-query?name=${encodeURIComponent(domain)}&type=TXT`, { headers: { accept: 'application/dns-json' } }).catch(() => null);
+  const r = await fetch(`https://cloudflare-dns.com/dns-query?name=${encodeURIComponent(domain)}&type=TXT`, { headers: { accept: 'application/dns-json' }, signal: AbortSignal.timeout(8_000) }).catch(() => null);
   if (!r?.ok) return [];
   const j = (await r.json().catch(() => null)) as { Answer?: { data: string }[] } | null;
   return (j?.Answer ?? []).map((a) => a.data.replace(/^"|"$/g, '').replace(/"\s*"/g, ''));

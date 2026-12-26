@@ -76,6 +76,7 @@ async function sendExpo(input: DeliveryInput, env: NodeJS.ProcessEnv): Promise<D
       body: input.body,
       sound: 'default',
     }),
+    signal: AbortSignal.timeout(10_000),
   });
   if (!response.ok) return { channel: 'expo', delivered: false, reason: `http_${response.status}` };
   return { channel: 'expo', delivered: true };
@@ -91,6 +92,7 @@ async function sendTelegram(input: DeliveryInput, env: NodeJS.ProcessEnv): Promi
       chat_id: input.telegramChatId,
       text: `${input.title}\n${input.body}`,
     }),
+    signal: AbortSignal.timeout(10_000),
   });
   if (!response.ok) return { channel: 'telegram', delivered: false, reason: `http_${response.status}` };
   return { channel: 'telegram', delivered: true };

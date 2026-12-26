@@ -23,7 +23,7 @@ async function health(env: Env) {
   const ntfyUsers = await env.DB.prepare("SELECT COUNT(*) n FROM user_kv WHERE key='sys:ntfy' AND value='true'").first<{ n: number }>().catch(() => null);
   const remote = async (u?: string) => {
     if (!u?.startsWith('http')) return null;
-    try { const r = await fetch(u, { cf: { cacheTtl: 120 } } as RequestInit); return r.ok ? await r.json() : { error: r.status }; } catch (e) { return { error: String(e).slice(0, 80) }; }
+    try { const r = await fetch(u, { cf: { cacheTtl: 120 }, signal: AbortSignal.timeout(8_000) } as RequestInit); return r.ok ? await r.json() : { error: r.status }; } catch (e) { return { error: String(e).slice(0, 80) }; }
   };
   const extra: Record<string, unknown> = { ntfy: { optedIn: ntfyUsers?.n ?? null } };
   await Promise.all(SYSTEMS.filter((s) => s.statusUrl?.startsWith('http')).map(async (s) => { extra[s.id] = await remote(s.statusUrl); }));

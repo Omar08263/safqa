@@ -40,7 +40,7 @@ export function installConnections({ PAGES, VIEWS, api, post, esc, ago, toast })
         <span class="cn-ico" aria-hidden="true">${p.emoji || '🔌'}</span>
         <div class="cn-title"><b>${esc(c.name)}</b><span class="small muted">${esc(p.nameAr || c.provider)} · <bdi class="mono">${esc(host)}</bdi></span></div>
         ${status(c)}
-        <button class="switch ${c.enabled ? 'on' : ''}" data-en aria-label="تشغيل/إيقاف ${esc(c.name)}"></button>
+        <button type="button" class="switch ${c.enabled ? 'on' : ''}" data-en aria-label="تشغيل/إيقاف ${esc(c.name)}"></button>
       </div>
       <div class="cn-meta small">
         <span class="pill mut">🔑 <bdi class="mono">${c.hasKey ? esc(c.keyMask) : 'من غير مفتاح'}</bdi></span>
@@ -48,7 +48,7 @@ export function installConnections({ PAGES, VIEWS, api, post, esc, ago, toast })
         ${c.model ? `<span class="pill mut">🧠 <bdi class="mono">${esc(c.model)}</bdi></span>` : ''}
         <span class="pill mut">أولوية ${num(c.priority)}</span>
       </div>
-      ${c.hasKey ? `<div class="cn-reveal"><button class="btn s" data-reveal>👁️ إظهار المفتاح</button><bdi class="mono cn-secret" data-secret hidden></bdi><button class="btn s" data-copy hidden>📋 نسخ</button><button class="btn s" data-hide hidden>🙈 إخفاء</button></div>` : ''}
+      ${c.hasKey ? `<div class="cn-reveal"><button type="button" class="btn s" data-reveal>👁️ إظهار المفتاح</button><bdi class="mono cn-secret" data-secret hidden></bdi><button type="button" class="btn s" data-copy hidden>📋 نسخ</button><button type="button" class="btn s" data-hide hidden>🙈 إخفاء</button></div>` : ''}
       <div class="cn-meta small muted"><span>📍 ${esc(use)}</span><span>🎯 ${esc(pur)}</span></div>
       <div class="cn-usage">
         <div><span class="muted small">النهارده</span><b>${num(u.calls)}${c.dailyCap ? ` <span class="muted small">من ${num(c.dailyCap)}</span>` : ''}</b></div>
@@ -59,7 +59,7 @@ export function installConnections({ PAGES, VIEWS, api, post, esc, ago, toast })
         <div><span class="muted small">آخر رد</span><b>${u.lastStatus ? `${num(u.lastStatus)} · ${ms(u.lastMs)}` : '—'}</b></div>
       </div>
       ${u.lastErr ? `<p class="small cn-err">آخر خطأ: ${esc(u.lastErr)}</p>` : ''}
-      <div class="row cn-actions"><button class="btn s p" data-test>⚡ جرّب الاتصال</button><button class="btn s" data-edit>✏️ تعديل</button><button class="btn s" data-del>🗑️ حذف</button><span class="small cn-result" data-res aria-live="polite"></span></div>
+      <div class="row cn-actions"><button type="button" class="btn s p" data-test>⚡ جرّب الاتصال</button><button type="button" class="btn s" data-edit>✏️ تعديل</button><button type="button" class="btn s" data-del>🗑️ حذف</button><span class="small cn-result" data-res aria-live="polite"></span></div>
       <div class="cn-form-slot"></div>
     </div>`;
   }
@@ -159,9 +159,9 @@ export function installConnections({ PAGES, VIEWS, api, post, esc, ago, toast })
     const plat = (f) => { let a = []; try { a = JSON.parse(f.platforms || '[]'); } catch {} return a.map((x) => (x === 'web' ? 'الموقع' : x === 'app' ? 'التطبيق' : x)).join(' + ') || 'الكل'; };
     box.innerHTML = `
       <p class="muted small">مفاتيح التشغيل الموجودة فعلًا للموقع والتطبيق في مكان واحد. أي تغيير بيوصل للكل خلال دقايق. التفاصيل الكاملة (نسبة المستخدمين وحارس الأخطاء) في صفحة «المزايا والتحكم عن بعد».</p>
-      ${sy.items.length ? `<h4 class="cn-h">🧩 الأنظمة</h4><div class="cn-sw">${sy.items.map((s) => `<div class="cn-swi"><span>${s.emoji} ${esc(s.nameAr)}</span><button class="switch ${s.state?.on ? 'on' : ''}" data-sys="${esc(s.id)}" aria-label="${esc(s.nameAr)}"></button></div>`).join('')}</div>` : ''}
+      ${sy.items.length ? `<h4 class="cn-h">🧩 الأنظمة</h4><div class="cn-sw">${sy.items.map((s) => `<div class="cn-swi"><span>${s.emoji} ${esc(s.nameAr)}</span><button type="button" class="switch ${s.state?.on ? 'on' : ''}" data-sys="${esc(s.id)}" aria-label="${esc(s.nameAr)}"></button></div>`).join('')}</div>` : ''}
       <h4 class="cn-h">🎛️ مزايا الموقع والتطبيق</h4>
-      ${fl.items.length ? `<div class="cn-sw">${fl.items.map((f) => `<div class="cn-swi"><span class="col" style="gap:0"><b class="mono small" style="text-align:start">${esc(f.key)}</b><span class="small muted">${esc(f.description || '')} · ${esc(plat(f))}</span></span><button class="switch ${f.enabled ? 'on' : ''}" data-flag="${esc(f.key)}" aria-label="${esc(f.key)}"></button></div>`).join('')}</div>` : '<p class="muted small">مفيش مزايا متسجلة لسه.</p>'}`;
+      ${fl.items.length ? `<div class="cn-sw">${fl.items.map((f) => `<div class="cn-swi"><span class="col" style="gap:0"><b class="mono small" style="text-align:start">${esc(f.key)}</b><span class="small muted">${esc(f.description || '')} · ${esc(plat(f))}</span></span><button type="button" class="switch ${f.enabled ? 'on' : ''}" data-flag="${esc(f.key)}" aria-label="${esc(f.key)}"></button></div>`).join('')}</div>` : '<p class="muted small">مفيش مزايا متسجلة لسه.</p>'}`;
     box.querySelectorAll('[data-flag]').forEach((b) => (b.onclick = async () => { const on = !b.classList.contains('on'); b.classList.toggle('on', on); const r = await run(() => post(`/api/v2/hub/flags/${b.dataset.flag}`, { enabled: on })); if (!r) b.classList.toggle('on', !on); else toast('✅ اتحفظ'); }));
     box.querySelectorAll('[data-sys]').forEach((b) => (b.onclick = async () => { const on = !b.classList.contains('on'); b.classList.toggle('on', on); const r = await run(() => post(`/api/v6/hub/systems/${b.dataset.sys}`, { enabled: on })); if (!r) b.classList.toggle('on', !on); else toast('✅ اتحفظ'); }));
   }
@@ -183,7 +183,7 @@ export function installConnections({ PAGES, VIEWS, api, post, esc, ago, toast })
       <p class="muted small">لو قاعدة البيانات الأساسية (D1) وقفت أو خلصت حصتها، الموقع بيقرا أوتوماتيك من أول طبقة شغالة: ${esc((f.tiers || []).join(' ← '))}. الأسرار بتتحط كـ Worker secrets مش هنا (عشان تفضل شغالة حتى لو D1 وقعت).</p>
       <div class="row small"><span class="pill ${f.serving === 'd1' || f.serving === 'turso' ? 'ok' : 'warn'}">بيرد دلوقتي من: <bdi class="mono">${esc(f.serving)}</bdi></span>${f.turso?.products ? `<span class="pill mut">Turso: ${num(f.turso.products)} منتج</span>` : ''}${f.replica?.products ? `<span class="pill mut">النسخة الاحتياطية: ${num(f.replica.products)} منتج</span>` : ''}${(f.mirrors || []).map((m) => `<span class="pill mut">🪞 ${esc(m)}</span>`).join('')}</div>
       <div class="cn-sw">${(f.ext || []).map(row).join('')}</div>
-      <div class="row cn-actions"><button class="btn s p" data-sim>${sim ? '⏹️ وقّف التجربة' : '🧪 جرّب سقوط D1 (10 دقايق)'}</button><button class="btn s" data-sync>🔄 زامن الطبقات الخارجية دلوقتي</button><span class="small cn-result" data-fres aria-live="polite"></span></div>`;
+      <div class="row cn-actions"><button type="button" class="btn s p" data-sim>${sim ? '⏹️ وقّف التجربة' : '🧪 جرّب سقوط D1 (10 دقايق)'}</button><button type="button" class="btn s" data-sync>🔄 زامن الطبقات الخارجية دلوقتي</button><span class="small cn-result" data-fres aria-live="polite"></span></div>`;
     const res = box.querySelector('[data-fres]');
     box.querySelector('[data-sim]').onclick = async () => { if (!sim && !confirm('هتحاكي سقوط D1 لمدة 10 دقايق؟ الموقع هيقرا من الطبقات الاحتياطية.')) return; const r = await run(() => post('/api/v2/owner/failover/simulate', { minutes: sim ? 0 : 10 })); if (r) { play('ok'); toast(sim ? '✅ التجربة اتقفلت' : '🧪 التجربة شغالة 10 دقايق'); dbTiers(box).catch(() => {}); } };
     box.querySelector('[data-sync]').onclick = async (e) => { const b = e.currentTarget; b.disabled = true; res.className = 'small cn-result'; res.innerHTML = '<span class="spin"></span>'; const r = await run(() => post('/api/v2/owner/failover/sync', { ext: true })); b.disabled = false; res.innerHTML = r ? esc((r.notes || []).join(' · ')) : ''; };
@@ -197,15 +197,15 @@ export function installConnections({ PAGES, VIEWS, api, post, esc, ago, toast })
         <div class="card cn-top ${S.kill ? 'kill' : ''}">
           <div class="cn-top-row">
             <div class="col" style="gap:2px;flex:1;min-width:220px"><b>⛔ إيقاف شامل لكل الربط</b><span class="small muted">بيقفل كل المفاتيح فورًا (الذكاء الاصطناعي بيرجع للمدمج). تقدر ترجّعه في أي وقت.</span></div>
-            <button class="switch ${S.kill ? 'on' : ''}" id="kill" aria-label="إيقاف شامل"></button>
+            <button type="button" class="switch ${S.kill ? 'on' : ''}" id="kill" aria-label="إيقاف شامل"></button>
           </div>
           <div class="cn-top-row">
             <div class="col" style="gap:2px;flex:1;min-width:220px"><b>🛟 الرجوع لـ <bdi>Workers AI</bdi></b><span class="small muted">لو كل ربط الذكاء الاصطناعي فشل أو وصل حده، يكمّل الذكاء المدمج المجاني.</span></div>
-            <button class="switch ${S.workersAiFallback ? 'on' : ''}" id="wai" aria-label="الرجوع لـ Workers AI"></button>
+            <button type="button" class="switch ${S.workersAiFallback ? 'on' : ''}" id="wai" aria-label="الرجوع لـ Workers AI"></button>
           </div>
           <div class="row small"><span class="pill ${S.encryption ? 'ok' : 'bad'}">${S.encryption ? '🔒 التشفير شغّال (AES-256-GCM)' : '⚠️ التشفير مش متفعّل — مش هيتحفظ أي مفتاح'}</span><span class="pill mut">${num(S.items.length)} من ${num(S.max)} ربط</span><span class="small muted">الربط بنفس الأولوية الأقل رقمًا الأول، والباقي احتياطي بالترتيب.</span></div>
         </div>
-        <div class="row cn-bar"><h3 class="cn-h2">الربط</h3><span class="sp"></span><button class="btn p" id="add">➕ ربط جديد</button></div>
+        <div class="row cn-bar"><h3 class="cn-h2">الربط</h3><span class="sp"></span><button type="button" class="btn p" id="add">➕ ربط جديد</button></div>
         <div id="newslot"></div>
         <div class="cn-list">${S.items.length ? S.items.map(card).join('') : '<div class="card empty cn-empty"><b>مفيش ربط لسه</b><p class="muted small">اضغط «ربط جديد» وحط مفتاح API لوحده، أو مفتاح مع رابط حقيقي.</p></div>'}</div>
         <div class="card cn-ctrl"><h3 class="cn-h2">🎛️ تحكم شامل</h3><div id="ctrl"></div></div>

@@ -45,7 +45,7 @@ function apply(c: RemoteConfig) {
 
 export async function refreshConfig() {
   try {
-    const r = await fetch(`${EDGE_URL}/api/v2/config`, { cache: 'no-store' });
+    const r = await fetch(`${EDGE_URL}/api/v2/config`, { cache: 'no-store', signal: AbortSignal.timeout?.(10_000) });
     if (r.ok) apply(await r.json());
   } catch { /* offline: keep cached */ }
 }
@@ -180,7 +180,7 @@ export async function refreshLiveSync(force = false) {
   if (!force && now - lastSyncFetchAt < 15_000) return currentSync;
   lastSyncFetchAt = now;
   try {
-    const r = await fetch(`${EDGE_URL}/api/v6/hub/sync${force ? '?fresh=1' : ''}`, { cache: 'no-store' });
+    const r = await fetch(`${EDGE_URL}/api/v6/hub/sync${force ? '?fresh=1' : ''}`, { cache: 'no-store', signal: AbortSignal.timeout?.(10_000) });
     if (r.ok) {
       const data = (await r.json()) as LiveSyncSnapshot;
       currentSync = data;

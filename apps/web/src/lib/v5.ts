@@ -101,7 +101,7 @@ export const v5 = {
   wars: () => get<{ items: (V5Card & { war: { slug: string; nameAr: string; nameEn: string; drops: number }[] })[] }>('/api/v5/wars'),
   seasons: () => get<{ seasons: { id: string; ar: string; en: string; from: string; to: string }[]; now: SeasonInfo }>('/api/v5/seasons'),
   basket: async (ids: string[], fee?: number) => {
-    const r = await fetch(`${EDGE_URL}/api/v5/basket`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ids, fee }) });
+    const r = await fetch(`${EDGE_URL}/api/v5/basket`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ids, fee }), signal: AbortSignal.timeout?.(10_000) });
     if (!r.ok) throw new Error(`basket ${r.status}`);
     return r.json() as Promise<{ best: { total: number; fees: number; plan: { id: string; store: string; price: number }[]; stores: string[] } | null; single: { store: string; total: number } | null; missing: string[]; assumedFee: number; products: V5Card[]; stores: { slug: string; nameAr: string; nameEn: string }[] }>;
   },

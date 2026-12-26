@@ -46,7 +46,7 @@ export function installGovernance({ PAGES, VIEWS, api, post, esc, ago, toast }) 
             <h2>⚖️ مركز القيادة والحوكمة الموحّد</h2>
             <p>تحكم لحظي بضغطة واحدة في منظومة الـ 30 قانونًا، سجل التشفير SHA-256، طابور الحظر، الشكاوى المتعددة، التوثيق، التفتيش المفاجئ، والإشعارات الجماعية.</p>
           </div>
-          <button class="btn s" id="govRefresh">🔄 تحديث فوري</button>
+          <button type="button" class="btn s" id="govRefresh">🔄 تحديث فوري</button>
         </div>
         ${sentinelErr || hubErr ? `<div class="card" style="border-color:var(--warn)">⚠️ تعذّر تحميل بعض البيانات: ${esc([sentinelErr ? `Sentinel: ${sentinel._err}` : '', hubErr ? `Hub: ${hub._err}` : ''].filter(Boolean).join(' · '))}</div>` : ''}
 
@@ -108,8 +108,8 @@ export function installGovernance({ PAGES, VIEWS, api, post, esc, ago, toast }) 
                 </div>
                 <div class="small muted">${esc(b.reasonAr || b.detail || 'مخالفة متكررة')}</div>
                 <div class="gov-actions">
-                  <button class="btn d" data-ban-approve="${esc(b.id)}">✅ اعتماد الحظر الدائم</button>
-                  <button class="btn s" data-ban-reject="${esc(b.id)}">↩️ رفض وفك التوصية</button>
+                  <button type="button" class="btn d" data-ban-approve="${esc(b.id)}">✅ اعتماد الحظر الدائم</button>
+                  <button type="button" class="btn s" data-ban-reject="${esc(b.id)}">↩️ رفض وفك التوصية</button>
                 </div>
               </div>`).join('') : '<div class="gov-empty">✅ لا توجد طلبات حظر دائم معلّقة دلوقتي.</div>'}
             </div>
@@ -156,7 +156,7 @@ export function installGovernance({ PAGES, VIEWS, api, post, esc, ago, toast }) 
             <b>🔎 بحث فوري بـ SFQ-ID (سجل الشكاوى المتعددة)</b>
             <div class="gov-form-row" style="margin-top:8px">
               <input id="sfqLookupInput" placeholder="أدخل معرّف صفقة مثل SFQ-7A29C1" />
-              <button class="btn p" id="sfqLookupBtn">🔎 فحص ملف المستخدم</button>
+              <button type="button" class="btn p" id="sfqLookupBtn">🔎 فحص ملف المستخدم</button>
             </div>
             <div id="sfqLookupResult" style="margin-top:10px"></div>
           </div>
@@ -179,8 +179,8 @@ export function installGovernance({ PAGES, VIEWS, api, post, esc, ago, toast }) 
                     <div class="small muted">${esc(c.reason || c.evidenceText || '')}</div>
                     ${c.evidenceHash ? `<div class="gov-hash">دليل SHA-256: ${esc(String(c.evidenceHash).slice(0, 36))}…</div>` : ''}
                     ${open ? `<div class="gov-actions">
-                      <button class="btn p" data-cmp-ok="${esc(c.id)}">✅ تأكيد المخالفة وعقاب</button>
-                      <button class="btn s" data-cmp-no="${esc(c.id)}">✖️ رفض الشكوى</button>
+                      <button type="button" class="btn p" data-cmp-ok="${esc(c.id)}">✅ تأكيد المخالفة وعقاب</button>
+                      <button type="button" class="btn s" data-cmp-no="${esc(c.id)}">✖️ رفض الشكوى</button>
                     </div>` : ''}
                   </div>`;
                 }).join('') || '<div class="gov-empty">✅ لا توجد شكاوى في الطابور دلوقتي.</div>'}
@@ -198,8 +198,8 @@ export function installGovernance({ PAGES, VIEWS, api, post, esc, ago, toast }) 
                   </div>
                   <div class="small muted">${esc(a.note || 'طلب توثيق رسمي')}</div>
                   ${a.status === 'pending_hub_approval' ? `<div class="gov-actions">
-                    <button class="btn p" data-verif-ok="${esc(a.id)}">✅ اعتماد التوثيق</button>
-                    <button class="btn s" data-verif-no="${esc(a.id)}">✖️ رفض</button>
+                    <button type="button" class="btn p" data-verif-ok="${esc(a.id)}">✅ اعتماد التوثيق</button>
+                    <button type="button" class="btn s" data-verif-no="${esc(a.id)}">✖️ رفض</button>
                   </div>` : ''}
                 </div>`).join('') || '<div class="gov-empty">لا توجد طلبات توثيق معلّقة.</div>'}
               </div>
@@ -215,9 +215,9 @@ export function installGovernance({ PAGES, VIEWS, api, post, esc, ago, toast }) 
                   </div>
                   <div class="small muted">${esc(p.description || '')} · ${esc(p.authorSafqaId || '')}</div>
                   <div class="gov-actions">
-                    <button class="btn s" data-prop-status="${esc(p.id)}" data-st="planned">📌 مخطط</button>
-                    <button class="btn p" data-prop-status="${esc(p.id)}" data-st="shipped">🚀 تم الإطلاق</button>
-                    <button class="btn s" data-prop-status="${esc(p.id)}" data-st="declined">✖️ رفض</button>
+                    <button type="button" class="btn s" data-prop-status="${esc(p.id)}" data-st="planned">📌 مخطط</button>
+                    <button type="button" class="btn p" data-prop-status="${esc(p.id)}" data-st="shipped">🚀 تم الإطلاق</button>
+                    <button type="button" class="btn s" data-prop-status="${esc(p.id)}" data-st="declined">✖️ رفض</button>
                   </div>
                 </div>`).join('') || '<div class="gov-empty">لا توجد مقترحات في المختبر بعد.</div>'}
               </div>

@@ -9,7 +9,7 @@ import { useTr } from '../lib/tr';
 
 export interface Twin { id: string; t: string; p: number; s: string; i?: string | null; u: string; m: number }
 const shard = async (id: string): Promise<Record<string, Twin[]>> => {
-  const r = await fetch(`/ai/twins/${id.slice(1, 3)}.json`);
+  const r = await fetch(`/ai/twins/${id.slice(1, 3)}.json`, { signal: AbortSignal.timeout?.(8_000) });
   return r.ok ? r.json() : {};
 };
 

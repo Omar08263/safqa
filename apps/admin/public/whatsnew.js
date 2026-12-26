@@ -14,7 +14,7 @@ const safeColor = (c, f) => (/^#[0-9a-f]{6}$/i.test(c || '') ? c : f);
 let data = null;
 async function load() {
   if (data) return data;
-  const r = await fetch(`${API}/api/v2/changelog?audience=hub`, { credentials: 'omit' });
+  const r = await fetch(`${API}/api/v2/changelog?audience=hub`, { credentials: 'omit', signal: AbortSignal.timeout?.(10_000) });
   if (!r.ok) throw new Error(`changelog ${r.status}`);
   data = await r.json();
   return data;

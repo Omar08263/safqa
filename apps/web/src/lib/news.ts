@@ -31,7 +31,7 @@ let fetched = false;
 export function refreshNews(force = false) {
   if (fetched && !force) return;
   fetched = true;
-  fetch(`${EDGE_URL}/api/v2/news`).then((r) => (r.ok ? r.json() : null)).then((j: NewsDoc | null) => {
+  fetch(`${EDGE_URL}/api/v2/news`, { signal: AbortSignal.timeout?.(10_000) }).then((r) => (r.ok ? r.json() : null)).then((j: NewsDoc | null) => {
     if (!j?.items?.length) return;
     doc = j;
     try { localStorage.setItem(CACHE, JSON.stringify(j)); } catch { /* quota */ }
@@ -48,7 +48,7 @@ function flush() {
   timer = 0;
   if (!queue.size || !signedIn()) return;
   const ids = [...queue].slice(0, 40);
-  fetch(`${EDGE_URL}/api/v2/news/seen`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${getAccess()}` }, body: JSON.stringify({ ids }) })
+  fetch(`${EDGE_URL}/api/v2/news/seen`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${getAccess()}` }, body: JSON.stringify({ ids }), signal: AbortSignal.timeout?.(10_000) })
     .then((r) => (r.ok ? r.json() : null)).then((j: { ok?: boolean } | null) => { if (j?.ok) for (const i of ids) queue.delete(i); }).catch(() => undefined);
 }
 export function markSeen(ids: string | string[]) {
@@ -64,7 +64,7 @@ let synced = false;
 export function syncSeen() {
   if (synced || !signedIn()) return;
   synced = true;
-  fetch(`${EDGE_URL}/api/v2/news/seen`, { headers: { authorization: `Bearer ${getAccess()}` } }).then((r) => (r.ok ? r.json() : null)).then((j: { seen?: string[] } | null) => {
+  fetch(`${EDGE_URL}/api/v2/news/seen`, { headers: { authorization: `Bearer ${getAccess()}` }, signal: AbortSignal.timeout?.(10_000) }).then((r) => (r.ok ? r.json() : null)).then((j: { seen?: string[] } | null) => {
     const remote = new Set(j?.seen ?? []);
     let changed = false;
     for (const i of remote) if (!seen.has(i)) { seen.add(i); changed = true; }

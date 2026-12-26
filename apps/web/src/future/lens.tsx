@@ -24,8 +24,8 @@ async function makeDetector(): Promise<Detector> {
 
 async function lookup(code: string): Promise<Found> {
   const [byCode, meta] = await Promise.all([
-    fetch(`${EDGE_URL}/api/v5/search?q=${code}&limit=6`).then((r) => (r.ok ? r.json() : { items: [] })).catch(() => ({ items: [] })),
-    fetch(`${EDGE_URL}/api/v2/barcode/${code}`).then((r) => (r.ok ? r.json() : null)).catch(() => null),
+    fetch(`${EDGE_URL}/api/v5/search?q=${code}&limit=6`, { signal: AbortSignal.timeout?.(10_000) }).then((r) => (r.ok ? r.json() : { items: [] })).catch(() => ({ items: [] })),
+    fetch(`${EDGE_URL}/api/v2/barcode/${code}`, { signal: AbortSignal.timeout?.(10_000) }).then((r) => (r.ok ? r.json() : null)).catch(() => null),
   ]);
   let hits: Hit[] = (byCode.items ?? []).filter((p: { ean?: string | null }) => p.ean === code).map((p: any) => ({ id: p.id, t: p.titleAr || p.titleEn, p: p.lowestPriceEgp, s: p.bestOffer?.store?.nameAr ?? null, i: p.image, k: p.category?.slug, u: `/p/${p.id}`, score: 1 }));
   if (!hits.length && meta?.name) {

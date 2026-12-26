@@ -91,7 +91,7 @@ export function Riddle({ onWin, onDemon, onExpel, onPoints }: {
           {(res?.attemptsLeft ?? issue.attemptsLeft) > 0 ? (
             <div className="gt-row">
               <input className="gt-in" maxLength={80} placeholder="إجابتك…" value={answer} disabled={busy} onChange={(e) => setAnswer(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && void submit()} />
-              <button className="gt-btn gold" disabled={busy || !answer.trim()} onClick={() => void submit()}>{busy ? '…' : 'حلّها'}</button>
+              <button type="button" className="gt-btn gold" disabled={busy || !answer.trim()} onClick={() => void submit()}>{busy ? '…' : 'حلّها'}</button>
             </div>
           ) : (
             <p className="gm-note">خلّصت محاولاتك النهارده — جرّب بكرة 🌙</p>

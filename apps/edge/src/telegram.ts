@@ -13,7 +13,7 @@ export async function webhookSecret(env: Env) {
 
 type Btn = { text: string; callback_data?: string; url?: string };
 export async function tg(env: Env, method: string, body: Record<string, unknown>) {
-  const res = await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/${method}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  const res = await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/${method}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(10_000) });
   const j = (await res.json().catch(() => ({}))) as { ok?: boolean; description?: string; result?: unknown };
   if (!j.ok) console.log('tg', method, j.description);
   return j;

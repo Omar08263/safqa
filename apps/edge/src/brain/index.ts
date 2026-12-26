@@ -109,8 +109,8 @@ export async function sense(env: Env, st: BrainState): Promise<Signals> {
     const { uptimeSummary } = await import('../systems/uptime');
     const [flags, up, twins, qa] = await Promise.all([
       systemFlags(env), uptimeSummary(env).catch(() => null),
-      fetch(`${site}/ai/twins/meta.json`, { cf: { cacheTtl: 3600 } } as RequestInit).then((r) => (r.ok ? r.json() as Promise<{ at: string }> : null)).catch(() => null),
-      fetch('https://raw.githubusercontent.com/Omar08263/safqa/status-data/quality/latest.json', { cf: { cacheTtl: 3600 } } as RequestInit).then((r) => (r.ok ? r.json() as Promise<{ avg?: { accessibility?: number } }> : null)).catch(() => null),
+      fetch(`${site}/ai/twins/meta.json`, { cf: { cacheTtl: 3600 }, signal: AbortSignal.timeout(8_000) } as RequestInit).then((r) => (r.ok ? r.json() as Promise<{ at: string }> : null)).catch(() => null),
+      fetch('https://raw.githubusercontent.com/Omar08263/safqa/status-data/quality/latest.json', { cf: { cacheTtl: 3600 }, signal: AbortSignal.timeout(8_000) } as RequestInit).then((r) => (r.ok ? r.json() as Promise<{ avg?: { accessibility?: number } }> : null)).catch(() => null),
     ]);
     s.systems = SYSTEMS.map((x) => ({ id: x.id, flag: x.flag, on: flags[x.id]?.on ?? x.defaultOn,
       down: x.id === 'uptime' ? (up?.checks ?? []).filter((c) => !c.ok && c.id !== 'api').map((c) => c.name) : undefined,

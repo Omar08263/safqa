@@ -105,7 +105,7 @@ export function PriceChallenge({ onWin, onDemon, onExpel, onPoints }: {
           {!res && !ch.done && ch.mode === 'price' && (
             <div className="gt-row">
               <input className="gt-in" dir="ltr" inputMode="decimal" type="number" min={1} placeholder="أرخص سعر بالجنيه…" value={guess} disabled={busy} onChange={(e) => setGuess(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && guess.trim() && void submit(Number(guess))} />
-              <button className="gt-btn gold" disabled={busy || !guess.trim()} onClick={() => void submit(Number(guess))}>{busy ? '…' : 'خمّن'}</button>
+              <button type="button" className="gt-btn gold" disabled={busy || !guess.trim()} onClick={() => void submit(Number(guess))}>{busy ? '…' : 'خمّن'}</button>
             </div>
           )}
           {!res && !ch.done && ch.mode === 'store' && (

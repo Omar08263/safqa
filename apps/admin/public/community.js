@@ -19,9 +19,9 @@ export function installCommunity({ PAGES, VIEWS, api, post, esc, ago, toast }) {
   let E = null;
   VIEWS.events = async (v) => {
     E = await api('/api/v2/hub/occasions');
-    v.innerHTML = `<div class="card cm-top"><div class="cm-row"><h2 class="cm-h2">🎉 المناسبات</h2><button class="btn p" data-new>➕ مناسبة جديدة</button></div>
+    v.innerHTML = `<div class="card cm-top"><div class="cm-row"><h2 class="cm-h2">🎉 المناسبات</h2><button type="button" class="btn p" data-new>➕ مناسبة جديدة</button></div>
       <p class="small muted">كل مناسبة ليها ميعاد بداية ونهاية، وبتشتغل وتقفل لوحدها كل 10 دقايق. ليها ثيم وتأثير خاص وبانر وعروض مختارة، وحملة إشعارات للمشتركين اللي وافقوا بس (${num(E.optedIn)} مشترك دلوقتي). وتقدر تعاينها قبل ما تنزل.</p>
-      <div class="cm-presets">${E.presets.map((p) => `<button class="cm-preset" data-preset="${esc(p.id)}" style="--pa:${esc(p.theme.accent)};--pb:${esc(p.theme.accent2)}"><b>${esc(p.ar)}</b><span class="small muted">${esc(p.dates)}</span></button>`).join('')}</div></div>
+      <div class="cm-presets">${E.presets.map((p) => `<button type="button" class="cm-preset" data-preset="${esc(p.id)}" style="--pa:${esc(p.theme.accent)};--pb:${esc(p.theme.accent2)}"><b>${esc(p.ar)}</b><span class="small muted">${esc(p.dates)}</span></button>`).join('')}</div></div>
       <div id="evForm"></div>
       <div class="cm-list">${E.items.length ? E.items.map(evCard).join('') : '<div class="card cm-empty">لسه مفيش مناسبات. اختار قالب من فوق وابدأ.</div>'}</div>`;
     v.querySelector('[data-new]').onclick = () => form(v, null, 'custom');
@@ -45,9 +45,9 @@ export function installCommunity({ PAGES, VIEWS, api, post, esc, ago, toast }) {
       <div class="cm-meta small"><span class="pill mut">✨ ${esc(e.theme.effect || 'none')}</span><span class="pill mut">🖼️ ${esc(e.banner.art || 'none')}</span><span class="pill mut">🛍️ ${num((e.deals.ids || []).length)} منتج${e.deals.query ? ` · «${esc(e.deals.query)}»` : ''}</span>
       <span class="pill ${c.sentAt ? 'ok' : c.enabled ? 'warn' : 'mut'}">📣 ${c.sentAt ? `اتبعتت لـ ${num(c.sent)}` : c.enabled ? (c.auto ? 'هتتبعت أول ما تبدأ' : 'جاهزة للإرسال') : 'من غير حملة'}</span></div>
       <p class="cm-banner-prev"><b>${esc(e.banner.title)}</b><br><span class="small">${esc(e.banner.subtitle || '')}</span></p>
-      <div class="cm-row cm-actions"><button class="btn s p" data-prev>👁️ معاينة</button><button class="btn s" data-edit>✏️ تعديل</button>
-      ${e.status !== 'active' ? '<button class="btn s" data-to="active">▶️ شغّل دلوقتي</button>' : '<button class="btn s" data-to="ended">⏹️ وقّف</button>'}
-      ${c.enabled && !c.sentAt ? '<button class="btn s" data-camp>📣 ابعت الحملة</button>' : ''}<button class="btn s" data-del>🗑️</button></div></div>`;
+      <div class="cm-row cm-actions"><button type="button" class="btn s p" data-prev>👁️ معاينة</button><button type="button" class="btn s" data-edit>✏️ تعديل</button>
+      ${e.status !== 'active' ? '<button type="button" class="btn s" data-to="active">▶️ شغّل دلوقتي</button>' : '<button type="button" class="btn s" data-to="ended">⏹️ وقّف</button>'}
+      ${c.enabled && !c.sentAt ? '<button type="button" class="btn s" data-camp>📣 ابعت الحملة</button>' : ''}<button type="button" class="btn s" data-del>🗑️</button></div></div>`;
   }
   function form(v, ev, kind) {
     const p = E.presets.find((x) => x.id === kind) || E.presets.at(-1);
@@ -94,7 +94,7 @@ export function installCommunity({ PAGES, VIEWS, api, post, esc, ago, toast }) {
   let tab = 'overview';
   VIEWS.chats = async (v) => {
     const tabs = [['overview', '📊 نظرة عامة'], ['reports', '🚩 البلاغات'], ['proposals', '⚖️ مستني موافقتك'], ['log', '📜 سجل الإشراف'], ['support', '🔒 الدعم المشفّر'], ['rooms', '🏠 الغرف']];
-    v.innerHTML = `<div class="cm-tabs" role="tablist">${tabs.map(([id, ar]) => `<button class="cm-tab ${tab === id ? 'on' : ''}" role="tab" aria-selected="${tab === id}" data-tab="${id}">${ar}</button>`).join('')}</div><div id="cmBody"><div class="card">⏳</div></div>`;
+    v.innerHTML = `<div class="cm-tabs" role="tablist">${tabs.map(([id, ar]) => `<button type="button" class="cm-tab ${tab === id ? 'on' : ''}" role="tab" aria-selected="${tab === id}" data-tab="${id}">${ar}</button>`).join('')}</div><div id="cmBody"><div class="card">⏳</div></div>`;
     v.querySelectorAll('[data-tab]').forEach((b) => (b.onclick = () => { tab = b.dataset.tab; play('tap'); VIEWS.chats(v); }));
     const body = v.querySelector('#cmBody');
     await ({ overview, reports, proposals, log, support, rooms }[tab])(body, v);
@@ -114,7 +114,7 @@ export function installCommunity({ PAGES, VIEWS, api, post, esc, ago, toast }) {
       return `<div class="card cm-rep" data-id="${esc(x.id)}"><div class="cm-row"><b>🚩 ${esc(x.target_name || x.target)}</b><span class="pill ${x.verified ? 'ok' : 'warn'}">${x.verified ? 'متأكد (مطابق للرسالة الأصلية)' : 'غير متأكد'}</span><span class="pill mut">${x.where_ === 'room' ? 'غرفة عامة' : x.where_ === 'support' ? 'دعم' : 'رسالة خاصة'}</span><span class="small muted">${ago(x.at)}</span></div>
       <blockquote class="cm-quote">${esc(x.text)}</blockquote><p class="small">المبلّغ: ${esc(x.reporter_name || x.reporter)}${x.reason ? ` · السبب: ${esc(x.reason)}` : ''}</p>
       ${vd ? `<p class="small muted">🤖 رأي الوكيل: خطورة ${num(vd.sev)}${vd.reasons?.length ? ` · ${esc(vd.reasons.join('، '))}` : ''}${vd.note ? ` · ${esc(vd.note)}` : ''}</p>` : ''}
-      <div class="cm-row cm-actions">${[['warn', '⚠️ إنذار'], ['mute', '🔇 كتم ساعة'], ['hide', '🙈 إخفاء'], ['remove_link', '🛡️ حذف رابط'], ['slow', '🐢 تبطيء'], ['suspend', '⛔ إيقاف أسبوع'], ['ban', '🚫 حظر نهائي'], ['dismiss', '✖️ تجاهل']].map(([a, l]) => `<button class="btn s ${a === 'ban' || a === 'suspend' ? 'danger' : ''}" data-act="${a}">${l}</button>`).join('')}</div></div>`; }).join('') : '<div class="card cm-empty">🎉 مفيش بلاغات مفتوحة.</div>';
+      <div class="cm-row cm-actions">${[['warn', '⚠️ إنذار'], ['mute', '🔇 كتم ساعة'], ['hide', '🙈 إخفاء'], ['remove_link', '🛡️ حذف رابط'], ['slow', '🐢 تبطيء'], ['suspend', '⛔ إيقاف أسبوع'], ['ban', '🚫 حظر نهائي'], ['dismiss', '✖️ تجاهل']].map(([a, l]) => `<button type="button" class="btn s ${a === 'ban' || a === 'suspend' ? 'danger' : ''}" data-act="${a}">${l}</button>`).join('')}</div></div>`; }).join('') : '<div class="card cm-empty">🎉 مفيش بلاغات مفتوحة.</div>';
     el.querySelectorAll('.cm-rep').forEach((c) => c.querySelectorAll('[data-act]').forEach((b) => (b.onclick = () => run(async () => {
       const a = b.dataset.act;
       if ((a === 'ban' || a === 'suspend') && !confirm(a === 'ban' ? 'حظر نهائي؟ ده قرارك انت وهيتسجل في سجل الإدارة.' : 'إيقاف الحساب أسبوع؟')) return;
@@ -127,7 +127,7 @@ export function installCommunity({ PAGES, VIEWS, api, post, esc, ago, toast }) {
     el.innerHTML = `<div class="card small muted">الوكلاء مش مسموحلهم يحظروا نهائي، أو يوقفوا حساب أكتر من 24 ساعة، أو يمسحوا بيانات حد. أي حاجة زي دي بتستنى هنا لحد ما توافق أو ترفض.</div>` + (r.items.length ? r.items.map((p) => `<div class="card cm-prop" data-id="${esc(p.id)}"><div class="cm-row"><b>${esc(r.labels[p.action] || p.action)}</b><span class="pill warn">مستني</span><span class="small muted">${ago(p.at)} · الوكيل ${esc(p.agent)}</span></div>
       <p>العضو: <b>${esc(p.user_name || p.user_id)}</b>${p.user_handle ? ` <bdi dir="ltr">@${esc(p.user_handle)}</bdi>` : ''}${p.minutes ? ` · المدة المقترحة ${num(Math.round(p.minutes / 60))} ساعة` : ''}</p>
       <p class="small">السبب: ${esc(p.reason)}</p>${p.evidence ? `<blockquote class="cm-quote">${esc(p.evidence)}</blockquote>` : ''}
-      <div class="cm-row cm-actions"><button class="btn s danger" data-yes>✅ موافق</button><button class="btn s" data-no>✖️ ارفض</button></div></div>`).join('') : '<div class="card cm-empty">مفيش اقتراحات مستنية.</div>');
+      <div class="cm-row cm-actions"><button type="button" class="btn s danger" data-yes>✅ موافق</button><button type="button" class="btn s" data-no>✖️ ارفض</button></div></div>`).join('') : '<div class="card cm-empty">مفيش اقتراحات مستنية.</div>');
     el.querySelectorAll('.cm-prop').forEach((c) => {
       c.querySelector('[data-yes]').onclick = () => run(async () => { if (!confirm('متأكد؟ القرار ده هيتنفذ على طول وهيتسجل باسمك.')) return; const x = await post(`/api/v2/hub/moderation/proposals/${c.dataset.id}`, { approve: true }); toast(x.ok ? '✅ اتنفذ' : x.note); c.remove(); });
       c.querySelector('[data-no]').onclick = () => run(async () => { await post(`/api/v2/hub/moderation/proposals/${c.dataset.id}`, { approve: false }); toast('اترفض'); c.remove(); });
@@ -140,12 +140,12 @@ export function installCommunity({ PAGES, VIEWS, api, post, esc, ago, toast }) {
   async function rooms(el) {
     const o = await api('/api/v2/hub/chat/overview');
     el.innerHTML = `<form class="card cm-row" id="newRoom"><input name="emoji" value="💬" maxlength="4" style="width:64px" aria-label="إيموجي"><input name="name" placeholder="اسم الغرفة الجديدة" maxlength="60" required><input name="topic" placeholder="موضوعها" maxlength="200"><button class="btn p">➕ أضف غرفة</button></form>
-      <div class="cm-list">${o.rooms.map((r) => `<div class="card"><div class="cm-row"><b>${esc(r.emoji || '💬')} ${esc(r.name)}</b><button class="btn s" data-room="${esc(r.id)}">👁️ آخر الرسايل</button></div><p class="small muted">${esc(r.topic || '')}</p><div data-msgs="${esc(r.id)}"></div></div>`).join('')}</div>`;
+      <div class="cm-list">${o.rooms.map((r) => `<div class="card"><div class="cm-row"><b>${esc(r.emoji || '💬')} ${esc(r.name)}</b><button type="button" class="btn s" data-room="${esc(r.id)}">👁️ آخر الرسايل</button></div><p class="small muted">${esc(r.topic || '')}</p><div data-msgs="${esc(r.id)}"></div></div>`).join('')}</div>`;
     el.querySelector('#newRoom').onsubmit = (e) => { e.preventDefault(); const f = new FormData(e.target); run(async () => { await post('/api/v2/hub/chat/rooms', Object.fromEntries(f)); toast('✅ الغرفة اتعملت'); rooms(el); }); };
     el.querySelectorAll('[data-room]').forEach((b) => (b.onclick = () => run(async () => {
       const box = el.querySelector(`[data-msgs="${CSS.escape(b.dataset.room)}"]`);
       const r = await api(`/api/v2/hub/chat/rooms/${encodeURIComponent(b.dataset.room)}/messages`);
-      box.innerHTML = r.items.map((m) => `<div class="cm-msg ${m.status !== 'visible' ? 'hid' : ''}"><span class="small">${esc(m.text)}</span>${m.status === 'visible' && !m.author_id.startsWith('agent:') ? `<button class="btn s" data-hide="${esc(m.id)}">🙈</button>` : `<span class="pill mut">${esc(m.status)}</span>`}</div>`).join('') || '<p class="small muted">مفيش رسايل.</p>';
+      box.innerHTML = r.items.map((m) => `<div class="cm-msg ${m.status !== 'visible' ? 'hid' : ''}"><span class="small">${esc(m.text)}</span>${m.status === 'visible' && !m.author_id.startsWith('agent:') ? `<button type="button" class="btn s" data-hide="${esc(m.id)}">🙈</button>` : `<span class="pill mut">${esc(m.status)}</span>`}</div>`).join('') || '<p class="small muted">مفيش رسايل.</p>';
       box.querySelectorAll('[data-hide]').forEach((h) => (h.onclick = () => run(async () => { await post(`/api/v2/hub/chat/messages/${h.dataset.hide}/hide`, {}); toast('اتخفت واتسجلت كإنذار قابل للتظلم'); h.closest('.cm-msg').classList.add('hid'); h.remove(); })));
     })));
   }
@@ -165,7 +165,7 @@ export function installCommunity({ PAGES, VIEWS, api, post, esc, ago, toast }) {
     const dev = await supportDevice();
     const r = await api('/api/v2/e2e/convs?as=support');
     el.innerHTML = `<div class="card small">🔒 محادثات الدعم متشفّرة من طرف لطرف. مفتاح الدعم الخاص متخزن في المتصفح ده بس${dev.fp ? ` (بصمته <bdi dir="ltr" class="mono">${esc(dev.fp)}</bdi>)` : ''}. الرسايل اللي اتبعتت قبل ما تفتح الـ Hub من هنا مش هتتفتح هنا. لو فتحت الـ Hub من جهاز تاني، هيتسجل كجهاز دعم جديد.</div>
-      <div class="cm-sup"><div class="cm-sup-list">${r.items.map((c) => `<button class="cm-sup-item" data-c="${esc(c.id)}"><b>${esc(c.name || 'عضو')}</b><span class="small muted">${c.last_at ? ago(c.last_at) : 'جديدة'}</span></button>`).join('') || '<p class="small muted">مفيش محادثات دعم لسه.</p>'}</div><div class="cm-sup-pane" id="supPane"><p class="muted">اختار محادثة.</p></div></div>`;
+      <div class="cm-sup"><div class="cm-sup-list">${r.items.map((c) => `<button type="button" class="cm-sup-item" data-c="${esc(c.id)}"><b>${esc(c.name || 'عضو')}</b><span class="small muted">${c.last_at ? ago(c.last_at) : 'جديدة'}</span></button>`).join('') || '<p class="small muted">مفيش محادثات دعم لسه.</p>'}</div><div class="cm-sup-pane" id="supPane"><p class="muted">اختار محادثة.</p></div></div>`;
     el.querySelectorAll('[data-c]').forEach((b) => (b.onclick = () => openConv(el.querySelector('#supPane'), b.dataset.c, dev)));
   }
   async function openConv(pane, id, dev) {

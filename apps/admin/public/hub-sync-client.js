@@ -89,7 +89,7 @@ export async function runLiveSyncCheck(api) {
   const t0 = performance.now();
   const [syncRes, cfgRes] = await Promise.all([
     api('/api/v6/hub/sync?fresh=1'),
-    fetch(`${API}/api/v2/config`, { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).catch(() => null),
+    fetch(`${API}/api/v2/config`, { cache: 'no-store', signal: AbortSignal.timeout?.(8_000) }).then((r) => (r.ok ? r.json() : null)).catch(() => null),
   ]);
   const edgeMs = Math.round(performance.now() - t0);
   setSyncState(syncRes);

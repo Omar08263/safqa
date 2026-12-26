@@ -120,7 +120,7 @@ async function alertOwner(env: Env, a: Agg, banned: boolean) {
   if ((await notifyViaConnections(env, text).catch(() => 0)) > 0) return; // 🔌 owner's connections first
   if (!env.TELEGRAM_BOT_TOKEN) return;
   for (const chat of await ownerChatIds(env)) {
-    await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendMessage`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ chat_id: chat, text, parse_mode: 'HTML', disable_web_page_preview: true }) }).catch(() => undefined);
+    await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendMessage`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ chat_id: chat, text, parse_mode: 'HTML', disable_web_page_preview: true }), signal: AbortSignal.timeout(8_000) }).catch(() => undefined);
   }
 }
 

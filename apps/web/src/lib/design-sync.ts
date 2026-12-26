@@ -24,7 +24,7 @@ export async function pullDesign(): Promise<{ design: DesignId; mode: Mode } | n
   const token = getAccess();
   if (!token) return null;
   try {
-    const r = await fetch(`${EDGE_URL}/api/v2/sync`, { headers: { authorization: `Bearer ${token}` } });
+    const r = await fetch(`${EDGE_URL}/api/v2/sync`, { headers: { authorization: `Bearer ${token}` }, signal: AbortSignal.timeout?.(10_000) });
     if (!r.ok) return null;
     const j = await r.json() as { items?: Record<string, { value?: { design?: string; mode?: string }; updatedAt?: string }> };
     const v = j.items?.[KEY]?.value;

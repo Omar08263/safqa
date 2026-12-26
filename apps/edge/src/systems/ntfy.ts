@@ -22,6 +22,7 @@ export async function publish(env: Env, topic: string, p: Push): Promise<boolean
     const r = await fetch(server(env), {
       method: 'POST', headers: { 'content-type': 'application/json', 'user-agent': 'SafqaBot/6 (+https://safqaeg.pages.dev)' },
       body: JSON.stringify({ topic, title: p.title.slice(0, 120), message: p.message.slice(0, 900), click: p.click, tags: p.tags ?? ['moneybag'], priority: p.priority ?? 3, icon: 'https://safqaeg.pages.dev/apple-touch-icon.png' }),
+      signal: AbortSignal.timeout(8_000),
     });
     return r.ok;
   } catch { return false; }

@@ -22,9 +22,9 @@ export function installBrain({ PAGES, VIEWS, api, post, esc, ago, toast }) {
             <p style="margin:8px 0 0;font-size:15px;line-height:1.9">${esc(b.plan?.summary || 'لسه أول دورة جاية…')}</p>
           </div>
           <div class="col" style="gap:8px;align-items:flex-end">
-            <div class="row"><span class="small">يصلّح لوحده</span><button class="switch ${b.settings.auto ? 'on' : ''}" id="bauto" aria-label="العقل يصلّح لوحده"></button></div>
-            <div class="row"><span class="small">يفتح GitHub issues</span><button class="switch ${b.settings.github ? 'on' : ''}" id="bgh" aria-label="فتح issues تلقائي" ${b.github.token ? '' : 'disabled title="محتاج GITHUB_TOKEN"'}></button></div>
-            <button class="btn p" id="brun" data-sfx="whoosh">⚡ شغّل دورة دلوقتي</button>
+            <div class="row"><span class="small">يصلّح لوحده</span><button type="button" class="switch ${b.settings.auto ? 'on' : ''}" id="bauto" aria-label="العقل يصلّح لوحده"></button></div>
+            <div class="row"><span class="small">يفتح GitHub issues</span><button type="button" class="switch ${b.settings.github ? 'on' : ''}" id="bgh" aria-label="فتح issues تلقائي" ${b.github.token ? '' : 'disabled title="محتاج GITHUB_TOKEN"'}></button></div>
+            <button type="button" class="btn p" id="brun" data-sfx="whoosh">⚡ شغّل دورة دلوقتي</button>
           </div>
         </div>
         <div class="vitals" style="position:relative">
@@ -55,11 +55,11 @@ export function installBrain({ PAGES, VIEWS, api, post, esc, ago, toast }) {
       </div>
 
       <div class="card"><h3>🧑‍⚖️ محتاج قرارك <span class="small muted">(${b.pending.length})</span></h3>
-        ${b.pending.length ? b.pending.map((p) => `<div class="finding" data-p="${esc(p.id)}"><span>⏳</span><div style="flex:1"><b>${esc(p.title)}</b><small class="muted">${ago(p.at)}</small></div><button class="btn s p" data-d="apply" data-sfx="ok">✅ نفّذ</button><button class="btn s" data-d="skip" data-sfx="no">تجاهل</button></div>`).join('') : '<p class="muted small">مفيش حاجة مستنياك. الفلوس والحظر والمسح عمرهم ما بيتعملوا لوحدهم.</p>'}
+        ${b.pending.length ? b.pending.map((p) => `<div class="finding" data-p="${esc(p.id)}"><span>⏳</span><div style="flex:1"><b>${esc(p.title)}</b><small class="muted">${ago(p.at)}</small></div><button type="button" class="btn s p" data-d="apply" data-sfx="ok">✅ نفّذ</button><button type="button" class="btn s" data-d="skip" data-sfx="no">تجاهل</button></div>`).join('') : '<p class="muted small">مفيش حاجة مستنياك. الفلوس والحظر والمسح عمرهم ما بيتعملوا لوحدهم.</p>'}
       </div>
 
       <div class="card"><h3>🛠️ اللي عمله لوحده</h3>
-        ${b.done.length ? b.done.slice(0, 20).map((d) => `<div class="finding" data-u="${esc(d.id)}"><span>${d.by === 'auto' ? '🤖' : '👤'}</span><div style="flex:1;min-width:0"><b>${FIX[d.fix.t]} «${esc(d.fix.target)}»</b><small class="muted">${esc(d.note || '')} · ${ago(d.at)}</small></div><span class="pill ${(ST[d.status] || ['', 'mut'])[1]}">${(ST[d.status] || [d.status])[0]}</span>${['applied', 'verified', 'ineffective'].includes(d.status) && ['source_pause', 'source_resume', 'extractor_relearn', 'flag_off'].includes(d.fix.t) ? '<button class="btn s" data-undo data-sfx="whoosh">↩️ رجّع</button>' : ''}</div>`).join('') : '<p class="muted small">لسه ما احتاجش يصلّح حاجة.</p>'}
+        ${b.done.length ? b.done.slice(0, 20).map((d) => `<div class="finding" data-u="${esc(d.id)}"><span>${d.by === 'auto' ? '🤖' : '👤'}</span><div style="flex:1;min-width:0"><b>${FIX[d.fix.t]} «${esc(d.fix.target)}»</b><small class="muted">${esc(d.note || '')} · ${ago(d.at)}</small></div><span class="pill ${(ST[d.status] || ['', 'mut'])[1]}">${(ST[d.status] || [d.status])[0]}</span>${['applied', 'verified', 'ineffective'].includes(d.status) && ['source_pause', 'source_resume', 'extractor_relearn', 'flag_off'].includes(d.fix.t) ? '<button type="button" class="btn s" data-undo data-sfx="whoosh">↩️ رجّع</button>' : ''}</div>`).join('') : '<p class="muted small">لسه ما احتاجش يصلّح حاجة.</p>'}
       </div>
 
       <div class="card"><h3>🐙 مسودات GitHub <span class="small muted">${esc(b.github.repo)}${b.github.token ? '' : ' · من غير توكن: بتفتح صفحة issue جاهزة وانت اللي تبعت'}</span></h3>

@@ -29,7 +29,7 @@ function cleanFalseApk(s: StatusSummary): StatusSummary {
 
 export const fetchStatus = async (): Promise<StatusSummary> => {
   const [gh, wk] = await Promise.all([
-    fetch(STATUS_URL).then((r) => (r.ok ? (r.json() as Promise<StatusSummary>) : null)).catch(() => null),
+    fetch(STATUS_URL, { signal: AbortSignal.timeout?.(10_000) }).then((r) => (r.ok ? (r.json() as Promise<StatusSummary>) : null)).catch(() => null),
     edge<StatusSummary>('/api/v6/status').catch(() => null),
   ]);
   const ok = [gh, wk].filter((x): x is StatusSummary => Boolean(x?.at && x.checks?.length)).map(cleanFalseApk);

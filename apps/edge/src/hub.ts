@@ -37,7 +37,7 @@ async function deploys(env: Env) {
     const t0 = Date.now();
     // A Worker can't fetch its own workers.dev hostname — check the API from the inside (D1 + KV) instead.
     if (s.id === 'api') { try { await env.DB.prepare('SELECT 1').first(); await env.KV.get('hub:ping'); return { ...s, ok: true, status: 200, ms: Date.now() - t0 }; } catch (e) { return { ...s, ok: false, status: 500, ms: Date.now() - t0, error: String(e).slice(0, 80) }; } }
-    try { const r = await fetch(s.url, { method: 'GET', redirect: 'follow' }); return { ...s, ok: r.ok, status: r.status, ms: Date.now() - t0 }; } catch (e) { return { ...s, ok: false, status: 0, ms: Date.now() - t0, error: String(e).slice(0, 80) }; }
+    try { const r = await fetch(s.url, { method: 'GET', redirect: 'follow', signal: AbortSignal.timeout(8_000) }); return { ...s, ok: r.ok, status: r.status, ms: Date.now() - t0 }; } catch (e) { return { ...s, ok: false, status: 0, ms: Date.now() - t0, error: String(e).slice(0, 80) }; }
   }));
   const out = {
     at: nowIso(), surfaces: checks,
@@ -90,13 +90,13 @@ export function registerHub(on: On, d: Deps) {
     if (!(await rateLimit(c.env, `bc:${ip}`, 40, 3600))) fail(429, 'rate', 'استنى شوية');
     let out: { code: string; name: string | null; brand: string | null; image: string | null; source: string | null } = { code, name: null, brand: null, image: null, source: null };
     try {
-      const r = await fetch(`https://world.openfoodfacts.org/api/v2/product/${code}.json?fields=product_name,product_name_ar,brands,image_front_small_url`, { headers: { 'user-agent': 'SafqaEG/1.0 (price comparison; https://safqaeg.pages.dev)' } });
+      const r = await fetch(`https://world.openfoodfacts.org/api/v2/product/${code}.json?fields=product_name,product_name_ar,brands,image_front_small_url`, { headers: { 'user-agent': 'SafqaEG/1.0 (price comparison; https://safqaeg.pages.dev)' }, signal: AbortSignal.timeout(8_000) });
       const j: any = r.ok ? await r.json() : null;
       if (j?.status === 1 && (j.product?.product_name || j.product?.product_name_ar)) out = { code, name: j.product.product_name_ar || j.product.product_name, brand: j.product.brands ?? null, image: j.product.image_front_small_url ?? null, source: 'Open Food Facts' };
     } catch { /* next */ }
     if (!out.name) {
       try {
-        const r = await fetch(`https://api.upcitemdb.com/prod/trial/lookup?upc=${code}`, { headers: { accept: 'application/json', 'user-agent': 'SafqaEG/1.0' } });
+        const r = await fetch(`https://api.upcitemdb.com/prod/trial/lookup?upc=${code}`, { headers: { accept: 'application/json', 'user-agent': 'SafqaEG/1.0' }, signal: AbortSignal.timeout(8_000) });
         const j: any = r.ok ? await r.json() : null;
         const it = j?.items?.[0];
         if (it?.title) out = { code, name: it.title, brand: it.brand ?? null, image: it.images?.[0] ?? null, source: 'UPCitemdb' };

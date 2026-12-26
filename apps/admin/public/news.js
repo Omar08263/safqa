@@ -42,7 +42,7 @@ export function installNews({ PAGES, VIEWS, api, post, esc, toast }) {
     const all = [...D.items.map((r) => ({ ...r, src: D.seed.some((s) => s.id === r.id) ? 'edited' : 'hub' })), ...D.seed.filter((s) => !rows.has(s.id)).map((s) => ({ ...s, src: 'seed' }))]
       .sort((a, b) => (Date.parse(b.at) || 0) - (Date.parse(a.at) || 0));
     const live = all.filter((e) => e.status === 'published').length;
-    v.innerHTML = `<div class="card nw-top"><div class="nw-row"><h2 class="nw-h2">📰 النشرة <span class="nb nb--lg"><span class="nb-lat">NEW</span>جديد</span></h2><button class="btn p" data-new>➕ خبر جديد</button></div>
+    v.innerHTML = `<div class="card nw-top"><div class="nw-row"><h2 class="nw-h2">📰 النشرة <span class="nb nb--lg"><span class="nb-lat">NEW</span>جديد</span></h2><button type="button" class="btn p" data-new>➕ خبر جديد</button></div>
       <p class="small muted">كل خبر هنا بيظهر في «نشرة صفقة» على الموقع والتطبيق (والـ Hub لو الجمهور «الـ Hub»). الأخبار الجاهزة من النظام بتتعدّل من هنا: التعديل بيتحفظ كنسخة تغلب الأصلية، والأرشفة بتخفيها.</p>
       <div class="nw-stats"><span class="pill ok">منشور <bdi>${live}</bdi></span><span class="pill mut">كله <bdi>${all.length}</bdi></span>${D.migrated ? '' : '<span class="pill warn">الحفظ مستني تحديث القاعدة</span>'}</div>
       ${D.migrated ? '' : `<div class="nw-warn" role="status"><b>⏳ الكتابة لسه مقفولة</b><br>${esc(D.message || 'جدول النشرة هيتجهز مع تحديث القاعدة الجاي.')} لحد ما يحصل، الموقع والتطبيق بيعرضوا الأخبار الجاهزة وبيشتغلوا عادي، وتقدر تجهّز الخبر وتعاينه هنا.</div>`}</div>
@@ -69,9 +69,9 @@ export function installNews({ PAGES, VIEWS, api, post, esc, toast }) {
       <div class="nw-body"><div class="nw-row"><b class="nw-t">${esc(e.title)}</b><span class="pill ${cls}">${lab}</span></div>
       <p class="small muted nw-sum">${esc(e.summary || '')}</p>
       <div class="nw-meta small"><span class="pill mut">${KIND[e.kind] || esc(e.kind)}</span><span class="pill mut">👥 ${AUD[e.aud] || esc(e.aud)}</span><span class="pill mut">${(e.where || []).map((w) => WHERE[w] || w).join(' + ')}</span>${e.story ? '<span class="pill mut">🎞️ في الجولة</span>' : ''}${e.pinned ? '<span class="pill mut">📌 مثبّت</span>' : ''}<span class="pill mut">${esc(src)}</span><span class="pill mut">🕒 ${dt(e.at)}</span></div>
-      <div class="nw-row nw-actions"><button class="btn s" data-edit>✏️ تعديل</button>
-      ${e.status === 'published' ? '<button class="btn s" data-to="archived">🗄️ أرشفة</button>' : '<button class="btn s p" data-to="published">🚀 انشر</button>'}
-      ${e.src !== 'seed' ? `<button class="btn s" data-del>${e.src === 'edited' ? '↩️ رجّع الأصل' : '🗑️'}</button>` : ''}</div></div></article>`;
+      <div class="nw-row nw-actions"><button type="button" class="btn s" data-edit>✏️ تعديل</button>
+      ${e.status === 'published' ? '<button type="button" class="btn s" data-to="archived">🗄️ أرشفة</button>' : '<button type="button" class="btn s p" data-to="published">🚀 انشر</button>'}
+      ${e.src !== 'seed' ? `<button type="button" class="btn s" data-del>${e.src === 'edited' ? '↩️ رجّع الأصل' : '🗑️'}</button>` : ''}</div></div></article>`;
   }
 
   function form(v, e) {

@@ -155,7 +155,7 @@ export function renderGateCenter({ api, post, esc, toast }) {
               <span class="pill mut">🔄 متزامن v${SYNC?.syncVersion ?? 1} · ${cairoTime(SYNC?.updatedAt)}</span>
             </div>
             <div class="row" style="gap:8px;align-items:center">
-              <button class="switch ${c.enabled ? 'on' : ''}" id="gcMasterToggle" aria-label="تشغيل أو إيقاف البوابة"></button>
+              <button type="button" class="switch ${c.enabled ? 'on' : ''}" id="gcMasterToggle" aria-label="تشغيل أو إيقاف البوابة"></button>
               <button class="btn s" id="gcRefresh" type="button">🔄 تحديث</button>
             </div>
           </div>

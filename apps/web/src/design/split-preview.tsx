@@ -102,7 +102,7 @@ function Preview({ p, onClose }: { p: V5Card | ProductCard; onClose: () => void 
       </div>
       <div className="mt-4 grid gap-2">
         <Link to={isV5Id(p.id) ? '/p/$id' : '/product/$id'} params={{ id: p.id }} className="btn btn-primary press w-full">{tr('صفحة المنتج كاملة', 'Full product page')} <Arrow className="h-4 w-4" /></Link>
-        {o.url ? <a href={o.url} target="_blank" rel="noopener nofollow" className="btn btn-secondary press w-full"><ExternalLink className="h-4 w-4" />{tr(`افتح في ${store}`, `Open at ${store}`)}</a> : null}
+        {o.url ? <a href={o.url} target="_blank" rel="noopener noreferrer nofollow" className="btn btn-secondary press w-full"><ExternalLink className="h-4 w-4" />{tr(`افتح في ${store}`, `Open at ${store}`)}</a> : null}
       </div>
     </div>
   );

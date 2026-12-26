@@ -33,8 +33,8 @@ export function installOpsTeam({ PAGES, VIEWS, api, post, esc, ago, toast }) {
             </div>
           </div>
           <div class="col" style="gap:8px;align-items:flex-end;min-width:200px">
-            <div class="row"><span class="small">الفريق شغال</span><button class="switch ${o.settings.enabled ? 'on' : ''}" id="oen" aria-label="تشغيل فريق التشغيل"></button></div>
-            <div class="row"><span class="small">ينفّذ الآمن لوحده</span><button class="switch ${o.settings.auto ? 'on' : ''}" id="oauto" aria-label="تنفيذ تلقائي للإجراءات الآمنة"></button></div>
+            <div class="row"><span class="small">الفريق شغال</span><button type="button" class="switch ${o.settings.enabled ? 'on' : ''}" id="oen" aria-label="تشغيل فريق التشغيل"></button></div>
+            <div class="row"><span class="small">ينفّذ الآمن لوحده</span><button type="button" class="switch ${o.settings.auto ? 'on' : ''}" id="oauto" aria-label="تنفيذ تلقائي للإجراءات الآمنة"></button></div>
           </div>
         </div>
         <div class="vitals" style="position:relative">
@@ -46,7 +46,7 @@ export function installOpsTeam({ PAGES, VIEWS, api, post, esc, ago, toast }) {
         <div class="row" style="position:relative;gap:8px;flex-wrap:wrap;margin-top:10px">
           <label class="small">ميزانية DeepSeek اليومية للفريق <input id="obud" type="number" min="0" max="1000" value="${o.settings.budget}" style="width:80px"></label>
           <label class="small">جولات تفكير لكل تشغيل <select id="orounds">${[1, 2, 3].map((n) => `<option ${n === o.settings.rounds ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
-          <button class="btn s" id="osave" data-sfx="tap">💾 حفظ</button>
+          <button type="button" class="btn s" id="osave" data-sfx="tap">💾 حفظ</button>
           <span class="small muted">المفتاح نفسه عليه حد ${ds?.cap ?? '—'}/يوم ومشترك مع البوابة والموقع — غيّره من «الربط والمفاتيح».</span>
         </div>
       </div>
@@ -57,12 +57,12 @@ export function installOpsTeam({ PAGES, VIEWS, api, post, esc, ago, toast }) {
             <span style="font-size:26px">${a.emoji}</span>
             <div class="col" style="flex:1;min-width:0;gap:2px"><b>${esc(a.ar)}</b><small class="muted">${esc(a.role)}</small>
               <small class="muted">آخر تشغيل: ${a.last ? ago(a.last) : 'لسه'}${a.summary ? ` · ${via(a.summary.via)}` : ''}</small></div>
-            <button class="switch ${a.cfg.on ? 'on' : ''}" data-on aria-label="تشغيل ${esc(a.ar)}"></button>
+            <button type="button" class="switch ${a.cfg.on ? 'on' : ''}" data-on aria-label="تشغيل ${esc(a.ar)}"></button>
           </div>
           ${a.summary ? `<p style="margin:8px 0;line-height:1.8">${esc(a.summary.text)}</p>` : ''}
           <div class="row" style="gap:6px;flex-wrap:wrap">
             <select data-every aria-label="الجدول">${EVERY.map(([m, t]) => `<option value="${m}" ${m === a.cfg.every ? 'selected' : ''}>${t}</option>`).join('')}</select>
-            <button class="btn s p" data-run data-sfx="whoosh">⚡ شغّله دلوقتي</button>
+            <button type="button" class="btn s p" data-run data-sfx="whoosh">⚡ شغّله دلوقتي</button>
           </div>
           <div class="fixes" style="margin-top:6px">${a.actions.map((x) => `<span class="pill mut">${esc(x.ar)}</span>`).join('')}</div>
           <div style="margin-top:8px">${(o.findings[a.id] || []).slice(0, 6).map((f) => `<div class="finding"><span>${SEV[f.sev][2]}</span><div style="flex:1;min-width:0"><b>${esc(f.title)}</b>${f.detail ? `<small class="muted">${esc(f.detail)}</small>` : ''}<small class="muted">دليل: ${f.refs.map(esc).join('، ')} · ${via(f.via)}</small></div></div>`).join('') || '<p class="muted small">🟢 مفيش مشاكل في آخر تشغيل.</p>'}</div>
@@ -70,11 +70,11 @@ export function installOpsTeam({ PAGES, VIEWS, api, post, esc, ago, toast }) {
       </div>
 
       <div class="card"><h3>🧑‍⚖️ محتاج قرارك <span class="small muted">(${o.approvals.length})</span></h3>
-        ${o.approvals.length ? o.approvals.map((p) => `<div class="finding" data-p="${esc(p.id)}"><span>⏳</span><div style="flex:1;min-width:0"><b>${esc(o.actionAr[p.type] || p.type)} — ${esc(p.title || p.target)}</b><small class="muted">${esc(p.why)} · ${esc((o.agents.find((a) => a.id === p.agent) || {}).ar || p.agent)} · ${ago(p.at)}</small>${p.body ? `<details><summary class="small">التفاصيل</summary><pre style="white-space:pre-wrap;font-size:12px">${esc(p.body)}</pre></details>` : ''}</div><button class="btn s p" data-d="apply" data-sfx="ok">✅ وافق</button><button class="btn s" data-d="skip" data-sfx="no">ارفض</button></div>`).join('') : '<p class="muted small">مفيش حاجة مستنياك. رفع الحظر وقفل المزايا وفتح الـ issues عمرهم ما بيتعملوا من غيرك، والفلوس والمسح والنشر مش في صلاحيات الفريق أصلًا.</p>'}
+        ${o.approvals.length ? o.approvals.map((p) => `<div class="finding" data-p="${esc(p.id)}"><span>⏳</span><div style="flex:1;min-width:0"><b>${esc(o.actionAr[p.type] || p.type)} — ${esc(p.title || p.target)}</b><small class="muted">${esc(p.why)} · ${esc((o.agents.find((a) => a.id === p.agent) || {}).ar || p.agent)} · ${ago(p.at)}</small>${p.body ? `<details><summary class="small">التفاصيل</summary><pre style="white-space:pre-wrap;font-size:12px">${esc(p.body)}</pre></details>` : ''}</div><button type="button" class="btn s p" data-d="apply" data-sfx="ok">✅ وافق</button><button type="button" class="btn s" data-d="skip" data-sfx="no">ارفض</button></div>`).join('') : '<p class="muted small">مفيش حاجة مستنياك. رفع الحظر وقفل المزايا وفتح الـ issues عمرهم ما بيتعملوا من غيرك، والفلوس والمسح والنشر مش في صلاحيات الفريق أصلًا.</p>'}
       </div>
 
       <div class="card"><h3>🤖 اللي عمله لوحده</h3>
-        ${o.actions.length ? o.actions.slice(0, 20).map((d) => `<div class="finding" data-u="${esc(d.id)}"><span>${d.by.startsWith('agent:') ? '🤖' : '👤'}</span><div style="flex:1;min-width:0"><b>${esc(o.actionAr[d.type] || d.type)} «${esc(d.target)}»</b><small class="muted">${esc(d.why)} → ${esc(d.note)} · ${ago(d.at)}</small></div><span class="pill ${d.status === 'done' ? 'ok' : d.status === 'failed' ? 'bad' : 'mut'}">${d.status === 'done' ? 'اتنفذ' : d.status === 'failed' ? 'فشل' : 'اترجع'}</span>${d.status === 'done' && ['product.demote', 'flag.off'].includes(d.type) ? '<button class="btn s" data-undo data-sfx="whoosh">↩️ رجّع</button>' : ''}</div>`).join('') : '<p class="muted small">لسه ما احتاجش يعمل حاجة.</p>'}
+        ${o.actions.length ? o.actions.slice(0, 20).map((d) => `<div class="finding" data-u="${esc(d.id)}"><span>${d.by.startsWith('agent:') ? '🤖' : '👤'}</span><div style="flex:1;min-width:0"><b>${esc(o.actionAr[d.type] || d.type)} «${esc(d.target)}»</b><small class="muted">${esc(d.why)} → ${esc(d.note)} · ${ago(d.at)}</small></div><span class="pill ${d.status === 'done' ? 'ok' : d.status === 'failed' ? 'bad' : 'mut'}">${d.status === 'done' ? 'اتنفذ' : d.status === 'failed' ? 'فشل' : 'اترجع'}</span>${d.status === 'done' && ['product.demote', 'flag.off'].includes(d.type) ? '<button type="button" class="btn s" data-undo data-sfx="whoosh">↩️ رجّع</button>' : ''}</div>`).join('') : '<p class="muted small">لسه ما احتاجش يعمل حاجة.</p>'}
       </div>
 
       <div class="card"><h3>🐙 مسودات GitHub <span class="small muted">${e.github ? 'بتتفتح لما توافق' : 'من غير GITHUB_TOKEN: بتفتح صفحة issue جاهزة وانت اللي تبعت'}</span></h3>

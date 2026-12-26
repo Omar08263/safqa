@@ -12,10 +12,10 @@ export function installNexus({ PAGES, VIEWS, api, post, esc, ago, toast }) {
 
   async function loadNexusState() {
     const [latest, timeline, org, packs] = await Promise.all([
-      fetch(`${NEXUS_RAW}/state/latest.json`, { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).catch(() => null),
-      fetch(`${NEXUS_RAW}/state/timeline.json`, { cache: 'no-store' }).then((r) => (r.ok ? r.json() : [])).catch(() => []),
+      fetch(`${NEXUS_RAW}/state/latest.json`, { cache: 'no-store', signal: AbortSignal.timeout?.(8_000) }).then((r) => (r.ok ? r.json() : null)).catch(() => null),
+      fetch(`${NEXUS_RAW}/state/timeline.json`, { cache: 'no-store', signal: AbortSignal.timeout?.(8_000) }).then((r) => (r.ok ? r.json() : [])).catch(() => []),
       api('/api/v2/hub/org').catch(() => null),
-      Promise.all(PACK_IDS.map((id) => fetch(`${NEXUS_RAW}/packs/${id}.pack.json`, { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).catch(() => null))),
+      Promise.all(PACK_IDS.map((id) => fetch(`${NEXUS_RAW}/packs/${id}.pack.json`, { cache: 'no-store', signal: AbortSignal.timeout?.(8_000) }).then((r) => (r.ok ? r.json() : null)).catch(() => null))),
     ]);
     return { latest, timeline: Array.isArray(timeline) ? timeline : [], org, packs: packs.filter(Boolean) };
   }
@@ -40,7 +40,7 @@ export function installNexus({ PAGES, VIEWS, api, post, esc, ago, toast }) {
               <small class="muted">تحكم موحّد في <b>safqaeg.pages.dev</b> + <b>صفقة هاب</b> + <b>GitHub Actions ($0/شهر)</b> + الوكلاء الخارجيين (A2A &amp; MCP)</small>
             </div>
             <div class="row" style="gap:8px;flex-wrap:wrap">
-              <button class="btn" data-nx-refresh>🔄 تحديث حي</button>
+              <button type="button" class="btn" data-nx-refresh>🔄 تحديث حي</button>
               <a class="btn" href="${NEXUS_REPO}/actions" target="_blank" rel="noopener noreferrer">⚙️ Actions</a>
               <a class="btn" href="https://safqaeg.pages.dev/" target="_blank" rel="noopener noreferrer">🛒 الموقع الحي</a>
             </div>
@@ -81,7 +81,7 @@ export function installNexus({ PAGES, VIEWS, api, post, esc, ago, toast }) {
             ${(latest?.findings?.length
               ? latest.findings.map((f) => `<li class="nx-item">
                   <span><b>[${esc(f.severity)}]</b> ${esc(f.detail)}</span>
-                  ${(f.wake || []).map((w) => `<button class="btn" data-nx-wake="${esc(w)}">▶️ تشغيل ${esc(w)}</button>`).join('')}
+                  ${(f.wake || []).map((w) => `<button type="button" class="btn" data-nx-wake="${esc(w)}">▶️ تشغيل ${esc(w)}</button>`).join('')}
                 </li>`).join('')
               : '<li class="nx-item"><span>✅ لا توجد أعطال مرصودة في آخر دورة OODA.</span></li>')}
           </ul>
@@ -94,7 +94,7 @@ export function installNexus({ PAGES, VIEWS, api, post, esc, ago, toast }) {
               <h3 style="margin:0">🌐 فيدرالية الوكلاء الخارجيين (A2A + MCP + Webhook)</h3>
               <div class="nx-mono">بطاقة صفقة A2A: ${esc(A2A_CARD_URL)}</div>
             </div>
-            <button class="btn" data-nx-copy-card>📋 نسخ رابط A2A</button>
+            <button type="button" class="btn" data-nx-copy-card>📋 نسخ رابط A2A</button>
           </div>
           <div class="nx-form">
             <select data-nx-ext-kind>
@@ -107,8 +107,8 @@ export function installNexus({ PAGES, VIEWS, api, post, esc, ago, toast }) {
             <input type="password" data-nx-ext-token placeholder="Bearer Token (اختياري — يُشفّر بـ AES-GCM)" />
           </div>
           <div class="row" style="gap:8px;margin-top:8px;flex-wrap:wrap">
-            <button class="btn" data-nx-ext-discover>🔎 اكتشاف A2A Card</button>
-            <button class="btn primary" data-nx-ext-add>➕ إضافة وكيل خارجي</button>
+            <button type="button" class="btn" data-nx-ext-discover>🔎 اكتشاف A2A Card</button>
+            <button type="button" class="btn primary" data-nx-ext-add>➕ إضافة وكيل خارجي</button>
           </div>
           <ul class="nx-list">
             ${externals.length
@@ -119,8 +119,8 @@ export function installNexus({ PAGES, VIEWS, api, post, esc, ago, toast }) {
                     ${x.description ? `<small class="muted">${esc(x.description)}</small>` : ''}
                   </div>
                   <div class="row" style="gap:6px">
-                    <button class="btn" data-nx-ext-toggle="${esc(x.id)}">${x.enabled ? '⏸️ إيقاف' : '▶️ تفعيل'}</button>
-                    <button class="btn bad" data-nx-ext-del="${esc(x.id)}">🗑️ حذف</button>
+                    <button type="button" class="btn" data-nx-ext-toggle="${esc(x.id)}">${x.enabled ? '⏸️ إيقاف' : '▶️ تفعيل'}</button>
+                    <button type="button" class="btn bad" data-nx-ext-del="${esc(x.id)}">🗑️ حذف</button>
                   </div>
                 </li>`).join('')
               : '<li class="nx-item"><span class="muted">لا يوجد وكلاء خارجيون مسجلون بعد — يمكنك إضافة أي وكيل A2A أو خادم MCP من الأعلى.</span></li>'}
