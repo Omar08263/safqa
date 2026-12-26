@@ -19,7 +19,7 @@ type Release = { version: string; codename?: string; headline: string; lede: str
 const DUR = 7000;
 
 export async function fetchChangelog(): Promise<{ latest: string; releases: Release[] } | null> {
-  try { const r = await fetch(`${API_URL}/api/v2/changelog`); return r.ok ? await r.json() : null; } catch { return null; }
+  try { const r = await fetch(`${API_URL}/api/v2/changelog`, { signal: AbortSignal.timeout?.(10_000) }); return r.ok ? await r.json() : null; } catch { return null; }
 }
 
 function Confetti() {

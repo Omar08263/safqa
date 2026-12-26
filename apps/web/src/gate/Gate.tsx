@@ -490,12 +490,12 @@ export function Gate({ children }: { children: ReactNode }) {
       </>
     );
   }
-  if (step === 'check') return <div className="gt" aria-busy="true"><div className="gt-glow" style={{ top: '50%' }} /><div className="sf-brand"><img src="/brand/safqa-mark-small-128.webp" alt="" width={104} height={104} /><p className="n">صفقة</p><p className="t">ذكاء الأسعار في مصر</p><p className="s" role="status">{CHK_LINE[chk.s]}</p>{chk.s === 'error' && <button type="button" className="gt-btn gold" style={{ marginTop: 12 }} onClick={() => location.reload()}>جرّب تاني</button>}</div></div>;
-  const logo = <img className="gt-logo" src="/brand/safqa-mark-small-128.webp" alt="صفقة" width={104} height={104} />;
+  if (step === 'check') return <div className="gt" aria-busy="true"><div className="gt-glow" style={{ top: '50%' }} /><div className="sf-brand"><img src="/brand/safqa-mark-small-128.webp" alt="" width={104} height={104} decoding="async" /><p className="n">صفقة</p><p className="t">ذكاء الأسعار في مصر</p><p className="s" role="status">{CHK_LINE[chk.s]}</p>{chk.s === 'error' && <button type="button" className="gt-btn gold" style={{ marginTop: 12 }} onClick={() => location.reload()}>جرّب تاني</button>}</div></div>;
+  const logo = <img className="gt-logo" src="/brand/safqa-mark-small-128.webp" alt="صفقة" width={104} height={104} decoding="async" />;
   if (step === 'expired') {
     return (
       <Shell cls="gt-wel" overlay={demonOverlay}><div className="gt-card">
-        <img className="gt-logo big" src="/brand/safqa-mark-small-128.webp" alt="" width={104} height={104} />
+        <img className="gt-logo big" src="/brand/safqa-mark-small-128.webp" alt="" width={104} height={104} decoding="async" />
         <span className="gt-badge">انتهت الدعوة ✦</span>
         <h1>انتهت مدة الدعوة</h1>
         <p>خلص وقت دعوتك المؤقتة — الموقع اتقفل تاني لحد ما تدخل بدعوة جديدة.</p>
@@ -506,7 +506,7 @@ export function Gate({ children }: { children: ReactNode }) {
   if (step === 'welcome') {
     return (
       <Shell cls="gt-wel" overlay={demonOverlay}><div className="gt-card">
-        <img className="gt-logo big" src="/brand/safqa-mark-small-128.webp" alt="" width={104} height={104} />
+        <img className="gt-logo big" src="/brand/safqa-mark-small-128.webp" alt="" width={104} height={104} decoding="async" />
         <span className="gt-badge">أهلاً بيك ✦</span>
         <h1>اتفتحت لك البوابة</h1>
         <p>دخلت نادي صفقة. أحسن عروض الإلكترونيات في مصر مستنياك.</p>
@@ -611,10 +611,10 @@ export function Gate({ children }: { children: ReactNode }) {
           />
         </div>
         <WaitlistBox onInvite={(c) => { setChoosing(false); setTab('code'); setCode(c); void verify(c, true); }} />
-        <p className="gt-privacy">حماية متعددة الطبقات ضد البوتات · الدخول مؤقت للجميع · <a href="/privacy#gate-protection" target="_blank" rel="noreferrer">الخصوصية</a></p>
+        <p className="gt-privacy">حماية متعددة الطبقات ضد البوتات · الدخول مؤقت للجميع · <a href="/privacy#gate-protection" target="_blank" rel="noopener noreferrer">الخصوصية</a></p>
         {flagged && (
           <p className="gm-note" style={{ textAlign: 'center' }}>
-            شايف إن ده غلط؟ <a href={appealUrl(getFingerprint())} target="_blank" rel="noreferrer">أنا مش روبوت — قدّم تظلم</a>
+            شايف إن ده غلط؟ <a href={appealUrl(getFingerprint())} target="_blank" rel="noopener noreferrer">أنا مش روبوت — قدّم تظلم</a>
           </p>
         )}
       </div>

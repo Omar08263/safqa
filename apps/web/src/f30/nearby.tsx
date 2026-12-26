@@ -77,7 +77,7 @@ export function NearbyPage() {
         <div className="grid gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
           <div className="relative mx-auto w-full max-w-[720px] overflow-hidden rounded-3xl border border-border bg-accent" style={{ aspectRatio: `${W} / ${H}` }} dir="ltr" data-qa="nearby-map">
             <div className="absolute left-0 top-0 origin-top-left" style={{ width: W, height: H, transform: 'scale(var(--map-s,1))' }} ref={(el) => { if (el?.parentElement) el.style.setProperty('--map-s', String(el.parentElement.clientWidth / W)); }}>
-              {tiles.map((t) => <img key={t.k} src={`https://tile.openstreetmap.org/${t.k}.png`} alt="" width={256} height={256} className="absolute max-w-none select-none" style={{ left: t.left, top: t.top }} referrerPolicy="strict-origin-when-cross-origin" draggable={false} />)}
+              {tiles.map((t) => <img key={t.k} src={`https://tile.openstreetmap.org/${t.k}.png`} alt="" width={256} height={256} className="absolute max-w-none select-none" style={{ left: t.left, top: t.top }} referrerPolicy="strict-origin-when-cross-origin" draggable={false} decoding="async" />)}
               <span className="absolute h-4 w-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white bg-blue-600 shadow" style={pos(me)} aria-label={tr('مكانك', 'You')} />
               {list?.map((b) => { const p = pos(b); if (p.left < -10 || p.top < -10 || p.left > W + 10 || p.top > H + 10) return null; return (
                 <button key={b.id} type="button" onClick={() => setSel(b.id)} className={`absolute -translate-x-1/2 -translate-y-full text-2xl ${sel === b.id ? 'z-10 scale-125' : ''}`} style={p} aria-label={b.name}>📍</button>

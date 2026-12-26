@@ -162,7 +162,7 @@ export function WhatsNewPlayer({ release, onClose }: { release: Release; onClose
         ) : (
           <>
             <div className="wn-img" key={s.id} onPointerDown={() => setPaused(true)} onPointerUp={() => setPaused(calm)}>
-              {s.image ? <img src={`${base}${s.image}`} alt="" draggable={false} /> : <ArtHero color={color} emoji={s.emoji} accent={release.accent} />}
+              {s.image ? <img src={`${base}${s.image}`} alt="" draggable={false} decoding="async" /> : <ArtHero color={color} emoji={s.emoji} accent={release.accent} />}
               {s.image && <span className="wn-emoji absolute bottom-3 start-4 z-10" aria-hidden="true">{s.emoji}</span>}
             </div>
             <div className="wn-stagger px-5 pb-2" key={`t-${s.id}`}>
@@ -239,7 +239,7 @@ export function WhatsNewPage() {
             {r.slides.map((s) => (
               <div key={s.id} className="overflow-hidden rounded-2xl bg-accent">
                 {s.image ? (
-                  <img src={`${import.meta.env.BASE_URL}${s.image}`} alt="" loading="lazy" width={320} height={240} className="aspect-[4/3] w-full object-cover" />
+                  <img src={`${import.meta.env.BASE_URL}${s.image}`} alt="" loading="lazy" width={320} height={240} className="aspect-[4/3] w-full object-cover" decoding="async" />
                 ) : (
                   <div className="grid aspect-[4/3] w-full place-items-center text-4xl" style={{ background: `radial-gradient(circle at 30% 25%, ${s.color ?? r.accent}55, #14110b 80%)` }} aria-hidden="true">
                     <span>{s.emoji}</span>

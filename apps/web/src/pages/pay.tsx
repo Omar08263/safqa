@@ -148,8 +148,8 @@ export function PayPage() {
           {payment && pay ? (
             <div className="mt-5 grid gap-5 md:grid-cols-[220px_1fr]">
               <div className="text-center">
-                <img src={`${import.meta.env.BASE_URL}pay/instapay-qr.jpg`} alt="InstaPay QR" className="mx-auto w-52 rounded-2xl bg-white p-2" />
-                <a href={pay.link} target="_blank" rel="noreferrer" className="press mt-3 inline-flex items-center gap-1.5 rounded-full bg-[#5b2a86] px-4 py-2 text-sm font-semibold text-white"><ExternalLink className="h-4 w-4" />{tr('افتح إنستاباي', 'Open InstaPay')}</a>
+                <img src={`${import.meta.env.BASE_URL}pay/instapay-qr.jpg`} alt="InstaPay QR" className="mx-auto w-52 rounded-2xl bg-white p-2" decoding="async" />
+                <a href={pay.link} target="_blank" rel="noopener noreferrer" className="press mt-3 inline-flex items-center gap-1.5 rounded-full bg-[#5b2a86] px-4 py-2 text-sm font-semibold text-white"><ExternalLink className="h-4 w-4" />{tr('افتح إنستاباي', 'Open InstaPay')}</a>
               </div>
               <div className="space-y-3">
                 <ol className="t-body list-inside list-decimal space-y-2">

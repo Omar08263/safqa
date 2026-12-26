@@ -88,7 +88,7 @@ export function SearchTop({ search, count }: { search: SearchFilters; count?: nu
           {sugg.map((s) => (
             <li key={s.id} role="option" aria-selected="false">
               <Link to="/p/$id" params={{ id: s.id }} onClick={() => setOpen(false)} className="flex items-center gap-3 rounded-2xl p-2 hover:bg-accent">
-                <span className="media-tile h-11 w-11 flex-none rounded-xl">{s.image ? <img src={/cdn\.shopify/.test(s.image) ? `${s.image}${s.image.includes('?') ? '&' : '?'}width=120` : s.image} alt="" loading="lazy" referrerPolicy="no-referrer" /> : null}</span>
+                <span className="media-tile h-11 w-11 flex-none rounded-xl">{s.image ? <img src={/cdn\.shopify/.test(s.image) ? `${s.image}${s.image.includes('?') ? '&' : '?'}width=120` : s.image} alt="" loading="lazy" referrerPolicy="no-referrer" decoding="async" /> : null}</span>
                 <span className="min-w-0 flex-1 truncate text-sm">{s.title}</span>
                 <span className="num flex-none text-sm font-bold">{formatEGP(s.price, locale)}</span>
               </Link>

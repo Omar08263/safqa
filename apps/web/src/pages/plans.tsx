@@ -50,7 +50,7 @@ export function PlansPage() {
               <div className="absolute inset-x-0 top-0 h-28 opacity-25" style={{ background: `linear-gradient(135deg, ${t.colors[0]}, ${t.colors[2]})` }} aria-hidden="true" />
               <div className="relative flex items-start justify-between gap-3">
                 <button type="button" onClick={() => { play(t.sound, true); setPreview(t.id); setTimeout(() => setPreview(null), 900); }} className={`press relative h-20 w-20 flex-none ${t.id === 'gold' || t.id === 'diamond' ? 'tier-shimmer rounded-3xl' : ''}`} aria-label={tr(`اسمع صوت باقة ${t.ar}`, `Hear the ${t.en} sound`)} title={tr('دوس تسمع صوت الباقة', 'Tap to hear the plan sound')}>
-                  <img src={t.badge} alt="" className={`h-20 w-20 drop-shadow-xl transition duration-500 ${preview === t.id ? 'scale-110 rotate-6' : ''}`} />
+                  <img src={t.badge} alt="" className={`h-20 w-20 drop-shadow-xl transition duration-500 ${preview === t.id ? 'scale-110 rotate-6' : ''}`} decoding="async" />
                   {t.id === 'diamond' ? <span className="sparkle absolute -end-1 -top-1 text-lg" aria-hidden="true">✨</span> : null}
                 </button>
                 <span className={`num rounded-full px-2.5 py-1 text-[12px] font-bold ${t.priceEgp === 0 ? 'bg-palm/15 text-palm' : 'bg-primary/15 text-primary'}`}>
@@ -89,7 +89,7 @@ export function PlansPage() {
             <thead className="sticky top-0 bg-card">
               <tr className="border-b border-border">
                 <th scope="col" className="p-3 text-start font-semibold">{tr('الميزة', 'Perk')}</th>
-                {tiers.map((t) => <th key={t.id} scope="col" className="p-3 text-center font-semibold"><img src={t.badge} alt="" className="mx-auto mb-1 h-8 w-8" />{locale === 'ar' ? t.ar : t.en}</th>)}
+                {tiers.map((t) => <th key={t.id} scope="col" className="p-3 text-center font-semibold"><img src={t.badge} alt="" className="mx-auto mb-1 h-8 w-8" decoding="async" />{locale === 'ar' ? t.ar : t.en}</th>)}
               </tr>
             </thead>
             <tbody>

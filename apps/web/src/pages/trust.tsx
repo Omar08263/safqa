@@ -311,7 +311,7 @@ export function UploadPage() {
                 <div className="mt-3 flex flex-wrap gap-2">
                   {files.map((p, i) => (
                     <div key={p.preview} className="thumb relative h-20 w-20 overflow-hidden rounded-xl border border-border">
-                      <img src={p.preview} alt="" className="h-full w-full object-cover" />
+                      <img src={p.preview} alt="" className="h-full w-full object-cover" decoding="async" />
                       {p.kind === 'video' ? <Film className="absolute bottom-1 start-1 h-4 w-4 text-white drop-shadow" /> : null}
                       <button type="button" className="absolute end-1 top-1 rounded-full bg-black/60 px-1.5 text-xs text-white" aria-label={tr('شيل', 'Remove')} onClick={() => setFiles(files.filter((_, j) => j !== i))}>×</button>
                     </div>

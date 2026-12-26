@@ -70,7 +70,7 @@ export function Gallery({ media, slug, title }: { media: ProductMedia | null | u
           tabIndex={0}
           aria-label={tr('كبّر الصورة', 'Enlarge image')}
         >
-          <img src={cur.full} alt="" className="h-full w-full select-none object-contain p-3 transition duration-300" draggable={false} style={lens && !spin ? { transform: 'scale(2.2)', transformOrigin: `${lens.x}% ${lens.y}%` } : undefined} />
+          <img src={cur.full} alt="" className="h-full w-full select-none object-contain p-3 transition duration-300" draggable={false} style={lens && !spin ? { transform: 'scale(2.2)', transformOrigin: `${lens.x}% ${lens.y}%` } : undefined} decoding="async" />
         </div>
         <div aria-hidden="true" className="pointer-events-none absolute start-3 top-3 flex gap-1.5">
           <span className="rounded-full bg-black/60 px-2.5 py-1 text-xs font-semibold text-white">{i + 1}/{n}</span>
@@ -92,7 +92,7 @@ export function Gallery({ media, slug, title }: { media: ProductMedia | null | u
         <div className="flex gap-2 overflow-x-auto pb-1">
           {imgs.map((im, k) => (
             <button key={im.thumb} type="button" onClick={() => setI(k)} onMouseEnter={() => setI(k)} className={`h-16 w-16 flex-none overflow-hidden rounded-xl border-2 bg-white transition ${k === i ? 'border-primary' : 'border-transparent opacity-70 hover:opacity-100'}`} aria-label={`${k + 1}`}>
-              <img src={im.thumb} alt="" className="h-full w-full object-contain p-1" loading="lazy" />
+              <img src={im.thumb} alt="" className="h-full w-full object-contain p-1" loading="lazy" decoding="async" />
             </button>
           ))}
         </div>
@@ -100,15 +100,15 @@ export function Gallery({ media, slug, title }: { media: ProductMedia | null | u
       {full ? (
         <div role="dialog" aria-modal="true" className="fixed inset-0 z-[90] flex flex-col bg-black/92 backdrop-blur" onClick={() => setFull(false)} onKeyDown={() => undefined}>
           <div className="flex items-center justify-between p-3 text-white">
-            <span className="text-sm">{i + 1}/{n} · {tr('المصدر', 'Source')}: <a href={cur.src} target="_blank" rel="noreferrer" className="underline" onClick={(e) => e.stopPropagation()}>{storeLabel(cur.store, locale)}</a></span>
+            <span className="text-sm">{i + 1}/{n} · {tr('المصدر', 'Source')}: <a href={cur.src} target="_blank" rel="noopener noreferrer" className="underline" onClick={(e) => e.stopPropagation()}>{storeLabel(cur.store, locale)}</a></span>
             <button type="button" className="grid h-10 w-10 place-items-center rounded-full bg-white/15" aria-label={tr('قفل', 'Close')}><X className="h-5 w-5" /></button>
           </div>
           <div className="relative flex-1" onClick={(e) => e.stopPropagation()} onKeyDown={() => undefined}>
-            <img src={cur.full} alt={title} className="absolute inset-0 m-auto max-h-full max-w-full object-contain p-4" />
+            <img src={cur.full} alt={title} className="absolute inset-0 m-auto max-h-full max-w-full object-contain p-4" decoding="async" />
             {n > 1 ? <><button type="button" onClick={() => go(-1)} className="absolute start-3 top-1/2 grid h-12 w-12 -translate-y-1/2 place-items-center rounded-full bg-white/15 text-white"><ChevronRight className="h-6 w-6 ltr:rotate-180" /></button><button type="button" onClick={() => go(1)} className="absolute end-3 top-1/2 grid h-12 w-12 -translate-y-1/2 place-items-center rounded-full bg-white/15 text-white"><ChevronLeft className="h-6 w-6 ltr:rotate-180" /></button></> : null}
           </div>
           <div className="flex justify-center gap-2 overflow-x-auto p-3" onClick={(e) => e.stopPropagation()} onKeyDown={() => undefined}>
-            {imgs.map((im, k) => <button key={im.thumb} type="button" onClick={() => setI(k)} className={`h-14 w-14 flex-none overflow-hidden rounded-lg bg-white ${k === i ? 'ring-2 ring-primary' : 'opacity-60'}`}><img src={im.thumb} alt="" className="h-full w-full object-contain" /></button>)}
+            {imgs.map((im, k) => <button key={im.thumb} type="button" onClick={() => setI(k)} className={`h-14 w-14 flex-none overflow-hidden rounded-lg bg-white ${k === i ? 'ring-2 ring-primary' : 'opacity-60'}`}><img src={im.thumb} alt="" className="h-full w-full object-contain" decoding="async" /></button>)}
           </div>
         </div>
       ) : null}
@@ -170,7 +170,7 @@ export function DescriptionCard({ media }: { media: ProductMedia | null | undefi
         {(more ? lines : short).map((l, k) => (l ? <p key={`${k}-${l.slice(0, 8)}`} className={/:$/.test(l) ? 'mt-2 font-semibold' : l.startsWith('-') ? 'ps-3 text-muted' : ''}>{l}</p> : null))}
       </div>
       {lines.length > short.length ? <button type="button" className="mt-2 text-sm font-semibold text-primary" onClick={() => setMore((m) => !m)}>{more ? tr('اعرض أقل', 'Show less') : tr('اقرا أكتر', 'Read more')}</button> : null}
-      <p className="mt-3 text-xs text-muted">{tr('الوصف منقول كما هو من صفحة', 'Description quoted from')} <a href={d.url} target="_blank" rel="noreferrer" className="underline">{storeLabel(d.store, locale)}</a></p>
+      <p className="mt-3 text-xs text-muted">{tr('الوصف منقول كما هو من صفحة', 'Description quoted from')} <a href={d.url} target="_blank" rel="noopener noreferrer" className="underline">{storeLabel(d.store, locale)}</a></p>
     </Card>
   );
 }
@@ -268,7 +268,7 @@ export function ReviewsSection({ item, media }: { item: ProductDetail; media: Pr
             <Card>
               <p className="text-sm font-bold">{tr('تقييمات المتاجر (حقيقية)', 'Store ratings (real)')}</p>
               {(media?.ratings ?? []).map((r) => (
-                <a key={r.store} href={r.url} target="_blank" rel="noreferrer" className="mt-2 flex items-center justify-between rounded-xl bg-accent px-3 py-2 text-sm hover:bg-primary/10">
+                <a key={r.store} href={r.url} target="_blank" rel="noopener noreferrer" className="mt-2 flex items-center justify-between rounded-xl bg-accent px-3 py-2 text-sm hover:bg-primary/10">
                   <span>{storeLabel(r.store, locale)}</span>
                   <span className="flex items-center gap-1"><Stars value={r.value} /><span className="num font-bold">{r.value}</span>{r.count ? <span className="text-xs text-muted">({r.count})</span> : null}<ExternalLink className="h-3 w-3" /></span>
                 </a>
@@ -553,7 +553,7 @@ export function StickyBuyBar({ item, title }: { item: ProductDetail; title: stri
         <ProductThumb id={item.id} slug={item.category?.slug} className="w-10 flex-none" />
         <p className="line-clamp-1 flex-1 text-sm font-semibold">{title}</p>
         <p className="num font-bold">{formatEGP(b.priceEgp, locale)}</p>
-        <a href={b.url} target="_blank" rel="noreferrer"><Button size="sm">{tr('روح للمتجر', 'Go to store')} <ExternalLink className="h-3.5 w-3.5" /></Button></a>
+        <a href={b.url} target="_blank" rel="noopener noreferrer"><Button size="sm">{tr('روح للمتجر', 'Go to store')} <ExternalLink className="h-3.5 w-3.5" /></Button></a>
       </div>
     </div>
   );

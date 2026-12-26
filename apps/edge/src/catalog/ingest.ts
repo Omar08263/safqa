@@ -24,7 +24,7 @@ interface State { rot: number; deep: Record<string, number>; blocked: Record<str
 interface RunLog { at: string; store: string; page: number; items: number; updated: number; created: number; drops: number; skipped: number; ms: number; note?: string }
 
 async function readFeed(base: string, page: number, limit: number) {
-  const r = await fetch(`${base}/products.json?limit=${limit}&page=${page}`, { headers: { 'user-agent': UA, accept: 'application/json' } });
+  const r = await fetch(`${base}/products.json?limit=${limit}&page=${page}`, { headers: { 'user-agent': UA, accept: 'application/json' }, signal: AbortSignal.timeout(10_000) });
   if (r.status === 403 || r.status === 429 || r.status === 503) return 'blocked' as const;
   if (!r.ok) return null;
   // biome-ignore lint/suspicious/noExplicitAny: Shopify JSON.

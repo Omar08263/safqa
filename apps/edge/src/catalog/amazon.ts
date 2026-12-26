@@ -14,14 +14,14 @@ export const configured = (env: Env) => Boolean(env.AMAZON_CREATORS_CLIENT_ID &&
 let tok: { v: string; exp: number } | null = null;
 async function token(env: Env): Promise<string> {
   if (tok && tok.exp > Date.now() + 60_000) return tok.v;
-  const r = await fetch(TOKEN_URL, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ grant_type: 'client_credentials', client_id: env.AMAZON_CREATORS_CLIENT_ID, client_secret: env.AMAZON_CREATORS_CLIENT_SECRET, scope: 'creatorsapi::default' }) });
+  const r = await fetch(TOKEN_URL, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ grant_type: 'client_credentials', client_id: env.AMAZON_CREATORS_CLIENT_ID, client_secret: env.AMAZON_CREATORS_CLIENT_SECRET, scope: 'creatorsapi::default' }), signal: AbortSignal.timeout(10_000) });
   if (!r.ok) throw new Error(`amazon token ${r.status}`);
   const j = (await r.json()) as { access_token: string; expires_in: number };
   tok = { v: j.access_token, exp: Date.now() + j.expires_in * 1000 };
   return tok.v;
 }
 async function call(env: Env, op: 'getItems' | 'searchItems', body: Record<string, unknown>) {
-  const r = await fetch(`${API}/${op}`, { method: 'POST', headers: { authorization: `Bearer ${await token(env)}`, 'content-type': 'application/json', 'x-marketplace': MARKET }, body: JSON.stringify({ ...body, marketplace: MARKET, partnerTag: env.AMAZON_PARTNER_TAG, resources: RESOURCES }) });
+  const r = await fetch(`${API}/${op}`, { method: 'POST', headers: { authorization: `Bearer ${await token(env)}`, 'content-type': 'application/json', 'x-marketplace': MARKET }, body: JSON.stringify({ ...body, marketplace: MARKET, partnerTag: env.AMAZON_PARTNER_TAG, resources: RESOURCES }), signal: AbortSignal.timeout(10_000) });
   if (!r.ok) throw new Error(`amazon ${op} ${r.status}`);
   return r.json() as Promise<Record<string, any>>;
 }

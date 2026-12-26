@@ -311,7 +311,7 @@ export function DealFeed({
                       src={p.image || p.deal.image || ''}
                       alt={p.deal.title}
                       loading="lazy"
-                      className="h-20 w-20 shrink-0 rounded-xl bg-white/5 object-contain p-1"
+                      className="h-20 w-20 shrink-0 rounded-xl bg-white/5 object-contain p-1" decoding="async"
                     />
                   ) : (
                     <div className="grid h-20 w-20 shrink-0 place-items-center rounded-xl bg-primary/10 text-2xl">

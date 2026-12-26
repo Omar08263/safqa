@@ -92,7 +92,7 @@ export function RestrictedPage({ fp, restriction }: { fp: string; restriction: R
         <p className="gm-ban-muted">لو إنت مش السبب (مثلاً بتستخدم نفس شبكة موبايل مع ناس تانية)، ابعت تظلم وهنراجعه بنفسنا.</p>
         <button type="button" className="gm-ban-btn ap-open-main" onClick={() => setChat(true)}>اتظلمت؟ 💬</button>
         {chat && <AppealChat fp={fp} onClose={() => setChat(false)} />}
-        <a className="gm-ban-link" href={appealUrl(fp)} target="_blank" rel="noreferrer">أو قدّم تظلم مكتوب للمراجعة اليدوية</a>
+        <a className="gm-ban-link" href={appealUrl(fp)} target="_blank" rel="noopener noreferrer">أو قدّم تظلم مكتوب للمراجعة اليدوية</a>
         <a className="gm-ban-link" href="/privacy">إزاي بنحمي بياناتك؟</a>
       </div>
     </main>

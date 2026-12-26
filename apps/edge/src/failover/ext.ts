@@ -25,15 +25,15 @@ const now = () => Date.now();
 const upstash: Store = {
   id: 'upstash', label: 'Upstash Redis', free: '256 MB · 500k commands/month · no card',
   configured: (e) => Boolean(e.UPSTASH_REDIS_REST_URL && e.UPSTASH_REDIS_REST_TOKEN),
-  async get(e, k) { const r = await need(await fetch(e.UPSTASH_REDIS_REST_URL!, { method: 'POST', headers: { authorization: `Bearer ${e.UPSTASH_REDIS_REST_TOKEN}` }, body: JSON.stringify(['GET', `fo:${k}`]) }), 'upstash get'); return ((await r.json()) as { result: string | null }).result; },
-  async putMany(e, rows) { await need(await fetch(`${e.UPSTASH_REDIS_REST_URL}/pipeline`, { method: 'POST', headers: { authorization: `Bearer ${e.UPSTASH_REDIS_REST_TOKEN}` }, body: JSON.stringify(rows.map(([k, v]) => ['SET', `fo:${k}`, v, 'EX', 14 * 86400])) }), 'upstash set'); },
-  async ping(e) { await need(await fetch(e.UPSTASH_REDIS_REST_URL!, { method: 'POST', headers: { authorization: `Bearer ${e.UPSTASH_REDIS_REST_TOKEN}` }, body: '["PING"]' }), 'upstash ping'); },
+  async get(e, k) { const r = await need(await fetch(e.UPSTASH_REDIS_REST_URL!, { method: 'POST', headers: { authorization: `Bearer ${e.UPSTASH_REDIS_REST_TOKEN}` }, body: JSON.stringify(['GET', `fo:${k}`]), signal: AbortSignal.timeout(5_000) }), 'upstash get'); return ((await r.json()) as { result: string | null }).result; },
+  async putMany(e, rows) { await need(await fetch(`${e.UPSTASH_REDIS_REST_URL}/pipeline`, { method: 'POST', headers: { authorization: `Bearer ${e.UPSTASH_REDIS_REST_TOKEN}` }, body: JSON.stringify(rows.map(([k, v]) => ['SET', `fo:${k}`, v, 'EX', 14 * 86400])), signal: AbortSignal.timeout(5_000) }), 'upstash set'); },
+  async ping(e) { await need(await fetch(e.UPSTASH_REDIS_REST_URL!, { method: 'POST', headers: { authorization: `Bearer ${e.UPSTASH_REDIS_REST_TOKEN}` }, body: '["PING"]', signal: AbortSignal.timeout(5_000) }), 'upstash ping'); },
 };
 
 // ---------------------------------------------------------------- Neon (HTTP SQL)
 const neonHost = (e: Env) => { try { return new URL(e.NEON_DATABASE_URL!).host; } catch { return ''; } };
 async function neonSql(e: Env, queries: { query: string; params?: unknown[] }[]) {
-  const r = await need(await fetch(`https://${neonHost(e)}/sql`, { method: 'POST', headers: { 'neon-connection-string': e.NEON_DATABASE_URL!, 'content-type': 'application/json' }, body: JSON.stringify(queries.length === 1 ? queries[0] : { queries }) }), 'neon sql');
+  const r = await need(await fetch(`https://${neonHost(e)}/sql`, { method: 'POST', headers: { 'neon-connection-string': e.NEON_DATABASE_URL!, 'content-type': 'application/json' }, body: JSON.stringify(queries.length === 1 ? queries[0] : { queries }), signal: AbortSignal.timeout(5_000) }), 'neon sql');
   return (await r.json()) as { rows?: { v: string }[]; results?: { rows: { v: string }[] }[] };
 }
 const neon: Store = {
@@ -50,7 +50,7 @@ const tursoBase = (e: Env) => e.TURSO_URL!.replace(/^libsql:\/\//, 'https://').r
 type Arg = { type: 'text' | 'integer'; value: string };
 const tx = (v: string): Arg => ({ type: 'text', value: v });
 async function tursoRun(e: Env, stmts: { sql: string; args?: Arg[] }[]) {
-  const r = await need(await fetch(`${tursoBase(e)}/v2/pipeline`, { method: 'POST', headers: { authorization: `Bearer ${e.TURSO_TOKEN}`, 'content-type': 'application/json' }, body: JSON.stringify({ requests: [...stmts.map((s) => ({ type: 'execute', stmt: { sql: s.sql, args: s.args ?? [] } })), { type: 'close' }] }) }), 'turso');
+  const r = await need(await fetch(`${tursoBase(e)}/v2/pipeline`, { method: 'POST', headers: { authorization: `Bearer ${e.TURSO_TOKEN}`, 'content-type': 'application/json' }, body: JSON.stringify({ requests: [...stmts.map((s) => ({ type: 'execute', stmt: { sql: s.sql, args: s.args ?? [] } })), { type: 'close' }] }), signal: AbortSignal.timeout(5_000) }), 'turso');
   const j = (await r.json()) as { results: { type: string; response?: { result?: { rows: { value?: string }[][] } }; error?: { message: string } }[] };
   const bad = j.results.find((x) => x.type === 'error'); if (bad) throw new Error(`turso ${bad.error?.message ?? 'error'}`.slice(0, 160));
   return j.results;
@@ -69,9 +69,9 @@ const sbH = (e: Env, extra: Record<string, string> = {}) => ({ apikey: e.SUPABAS
 const supabase: Store = {
   id: 'supabase', label: 'Supabase Postgres', free: '500 MB · pauses after 7 idle days (the sync keeps it warm) · no card',
   configured: (e) => Boolean(e.SUPABASE_URL && e.SUPABASE_SERVICE_KEY),
-  async get(e, k) { const r = await need(await fetch(`${e.SUPABASE_URL}/rest/v1/fo_blob?k=eq.${encodeURIComponent(k)}&select=v`, { headers: sbH(e) }), 'supabase get'); return ((await r.json()) as { v: string }[])[0]?.v ?? null; },
-  async putMany(e, rows) { await need(await fetch(`${e.SUPABASE_URL}/rest/v1/fo_blob?on_conflict=k`, { method: 'POST', headers: sbH(e, { 'content-type': 'application/json', prefer: 'resolution=merge-duplicates,return=minimal' }), body: JSON.stringify(rows.map(([k, v]) => ({ k, v, at: now() }))) }), 'supabase upsert'); },
-  async ping(e) { await need(await fetch(`${e.SUPABASE_URL}/rest/v1/fo_blob?select=k&limit=1`, { headers: sbH(e) }), 'supabase ping'); },
+  async get(e, k) { const r = await need(await fetch(`${e.SUPABASE_URL}/rest/v1/fo_blob?k=eq.${encodeURIComponent(k)}&select=v`, { headers: sbH(e), signal: AbortSignal.timeout(5_000) }), 'supabase get'); return ((await r.json()) as { v: string }[])[0]?.v ?? null; },
+  async putMany(e, rows) { await need(await fetch(`${e.SUPABASE_URL}/rest/v1/fo_blob?on_conflict=k`, { method: 'POST', headers: sbH(e, { 'content-type': 'application/json', prefer: 'resolution=merge-duplicates,return=minimal' }), body: JSON.stringify(rows.map(([k, v]) => ({ k, v, at: now() }))), signal: AbortSignal.timeout(5_000) }), 'supabase upsert'); },
+  async ping(e) { await need(await fetch(`${e.SUPABASE_URL}/rest/v1/fo_blob?select=k&limit=1`, { headers: sbH(e), signal: AbortSignal.timeout(5_000) }), 'supabase ping'); },
 };
 
 export const STORES: Store[] = [turso, neon, supabase, upstash]; // default order: biggest free read allowance first

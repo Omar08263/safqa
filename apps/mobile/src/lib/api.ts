@@ -137,7 +137,11 @@ export async function hydrateAuth() {
     }
     const u = await AsyncStorage.getItem(USER);
     const t = await AsyncStorage.getItem(TIERS_KEY);
-    set({ user: u ? JSON.parse(u) : null, tiers: t ? JSON.parse(t) : TIERS, ready: true });
+    let user = null;
+    let tiers = TIERS;
+    try { user = u ? JSON.parse(u) : null; } catch { user = null; }
+    try { const parsedT = t ? JSON.parse(t) : null; if (Array.isArray(parsedT) && parsedT.length) tiers = parsedT; } catch { tiers = TIERS; }
+    set({ user, tiers, ready: true });
   } catch {
     set({ ready: true });
   }

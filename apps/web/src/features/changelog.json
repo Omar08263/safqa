@@ -135,7 +135,7 @@
           "cue": "pop",
           "color": "#f59e0b",
           "kind": "new",
-          "image": "whats-new/art/7.3.1-multi-layer-shield.jpg"
+          "image": "whats-new/art/7.3.1-multi-layer-shield.webp"
         }
       ]
     },
@@ -179,7 +179,7 @@
           "cue": "soft",
           "color": "#3b82f6",
           "kind": "new",
-          "image": "whats-new/art/7.3.1-multi-layer-shield.jpg"
+          "image": "whats-new/art/7.3.1-multi-layer-shield.webp"
         }
       ],
       "highlights": [
@@ -503,7 +503,7 @@
             "web",
             "app"
           ],
-          "image": "whats-new/art/6.10.0-earlylive.jpg"
+          "image": "whats-new/art/6.10.0-earlylive.webp"
         },
         {
           "id": "notesoptin",
@@ -517,7 +517,7 @@
             "web",
             "app"
           ],
-          "image": "whats-new/art/6.10.0-notesoptin.jpg"
+          "image": "whats-new/art/6.10.0-notesoptin.webp"
         },
         {
           "id": "hubsync",
@@ -530,7 +530,7 @@
           "audience": [
             "hub"
           ],
-          "image": "whats-new/art/6.10.0-hubsync.jpg"
+          "image": "whats-new/art/6.10.0-hubsync.webp"
         }
       ]
     },

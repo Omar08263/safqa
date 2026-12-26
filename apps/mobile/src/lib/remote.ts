@@ -18,7 +18,7 @@ export async function initRemote() {
 }
 export async function refreshRemote() {
   try {
-    const r = await fetch(`${API_URL}/api/v2/config?platform=app`);
+    const r = await fetch(`${API_URL}/api/v2/config?platform=app`, { signal: AbortSignal.timeout?.(10_000) });
     if (!r.ok) return;
     const j = await r.json();
     flags = j.flags ?? {};

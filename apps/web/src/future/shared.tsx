@@ -27,7 +27,7 @@ export function HitCard({ h, i = 0, badge }: { h: Hit; i?: number; badge?: React
   return (
     <Link to={h.u as '/'} className="magnetic spring-in group block overflow-hidden rounded-2xl border border-border bg-[var(--elev)] shadow-sm" style={{ '--d': `${Math.min(i, 12) * 45}ms` } as CSSProperties}>
       <div className="relative aspect-square overflow-hidden bg-white">
-        {h.i ? <img src={h.i} alt="" loading="lazy" className="h-full w-full object-contain p-2 transition duration-500 group-hover:scale-105" referrerPolicy="no-referrer" /> : <div className="grid h-full place-items-center text-4xl">🛍️</div>}
+        {h.i ? <img src={h.i} alt="" loading="lazy" className="h-full w-full object-contain p-2 transition duration-500 group-hover:scale-105" referrerPolicy="no-referrer" decoding="async" /> : <div className="grid h-full place-items-center text-4xl">🛍️</div>}
         {badge ? <span className="absolute start-2 top-2">{badge}</span> : null}
       </div>
       <div className="p-2.5">

@@ -158,7 +158,7 @@ export function LensPage() {
             {found && (
               <div className="glass spring-in rounded-3xl p-4">
                 <div className="flex items-center gap-3">
-                  {found.image ? <img src={found.image} alt="" className="h-14 w-14 rounded-xl bg-white object-contain" referrerPolicy="no-referrer" /> : <span className="grid h-14 w-14 place-items-center rounded-xl bg-accent text-2xl">📦</span>}
+                  {found.image ? <img src={found.image} alt="" className="h-14 w-14 rounded-xl bg-white object-contain" referrerPolicy="no-referrer" decoding="async" /> : <span className="grid h-14 w-14 place-items-center rounded-xl bg-accent text-2xl">📦</span>}
                   <div className="min-w-0">
                     <p className="truncate font-bold">{found.name ?? tr('منتج مش معروف', 'Unknown product')}</p>
                     <p className="text-xs text-muted" dir="ltr">{found.code}{found.source ? ` · ${found.source}` : ''}</p>

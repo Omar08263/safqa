@@ -109,7 +109,11 @@ installTapSounds();
 installPremiumFx();
 void import('./fx/ambient').then((m) => m.installAmbient());
 // 6.4: card depth (3D tilt + gold glint) for every card on the site — one delegated listener, after idle.
-void import('./fx3d/tilt').then((m) => setTimeout(m.installTilt, 1500));
+void import('./fx3d/tilt').then((m) => {
+  const ric = (window as unknown as { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => void }).requestIdleCallback;
+  if (ric) ric(m.installTilt, { timeout: 2500 });
+  else setTimeout(m.installTilt, 2000);
+});
 // TanStack's View Transition rejects with AbortError when a second navigation starts mid-transition (redirect routes): harmless, not a page error.
 window.addEventListener('unhandledrejection', (e) => { const r = e.reason as { name?: string; message?: string } | undefined; if (r?.name === 'AbortError' && /transition/i.test(r.message || '')) e.preventDefault(); });
 const { router } = await routerModule;
@@ -123,11 +127,11 @@ if (ref) {
   // threw at boot and the whole app never mounted (blank page).
   let current: { code?: string; referredBy?: string } = {};
   try { current = JSON.parse(window.localStorage.getItem(key) ?? '{}'); } catch { current = {}; }
-  if (current.code !== ref && !current.referredBy)
-    window.localStorage.setItem(
-      key,
-      JSON.stringify({ ...current, referredBy: ref }),
-    );
+  if (current.code !== ref && !current.referredBy) {
+    try {
+      window.localStorage.setItem(key, JSON.stringify({ ...current, referredBy: ref }));
+    } catch { /* storage blocked or full */ }
+  }
 }
 
 createRoot(root).render(

@@ -28,7 +28,7 @@ jobs:
       - name: Install smoke deps
         working-directory: e2e-smoke
         run: |
-          npm ci --ignore-scripts || npm install --ignore-scripts
+          npm ci --ignore-scripts
           npx playwright install --with-deps chromium
       - name: Run @smoke suite
         working-directory: e2e-smoke

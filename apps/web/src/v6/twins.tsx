@@ -31,7 +31,7 @@ export function TwinsCard({ id, price, stores }: { id: string; price: number; st
         {list.map((t) => (
           <li key={t.id}>
             <Link to="/p/$id" params={{ id: t.id }} className="press flex items-center gap-3 rounded-2xl border border-border p-2 hover:border-primary">
-              {t.i ? <img src={t.i} alt="" loading="lazy" className="h-14 w-14 shrink-0 rounded-xl bg-white object-contain" /> : <span className="grid h-14 w-14 place-items-center rounded-xl bg-accent">🛍️</span>}
+              {t.i ? <img src={t.i} alt="" loading="lazy" className="h-14 w-14 shrink-0 rounded-xl bg-white object-contain" decoding="async" /> : <span className="grid h-14 w-14 place-items-center rounded-xl bg-accent">🛍️</span>}
               <span className="min-w-0 flex-1">
                 <span className="line-clamp-2 text-sm font-semibold" dir="auto">{t.t}</span>
                 <span className="t-meta flex flex-wrap gap-x-2"><b className="num text-foreground">{formatEGP(t.p, locale)}</b><span>{t.s}</span>{t.p < price ? <span className="font-bold text-palm">↓ {formatEGP(price - t.p, locale)}</span> : null}<span title={tr('درجة التطابق', 'Match score')}>🎯 {Math.round(t.m * 100)}%</span></span>

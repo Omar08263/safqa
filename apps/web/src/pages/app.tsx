@@ -70,17 +70,17 @@ export function AppPage() {
             </div>
             <p className="text-xs text-muted">
               {rel.isLoading ? tr('بنشيك على آخر إصدار…', 'Checking the latest release…') : apk && rel.data ? tr(`آخر إصدار ${rel.data.tag_name} · ${(apk.size / 1048576).toFixed(1)} ميجا · ${new Date(rel.data.published_at).toLocaleDateString('ar-EG-u-nu-latn')} · اتنزّل ${apk.download_count} مرة`, `Latest ${rel.data.tag_name} · ${(apk.size / 1048576).toFixed(1)} MB · ${new Date(rel.data.published_at).toLocaleDateString()} · ${apk.download_count} downloads`) : tr('ملف التطبيق (APK) على GitHub Releases الخاص بالمشروع المفتوح المصدر.', 'The APK lives on the open-source project’s GitHub Releases.')}{' '}
-              <a href={RELEASES_URL} target="_blank" rel="noreferrer" className="text-primary underline">{tr('كل الإصدارات', 'All releases')}</a>
+              <a href={RELEASES_URL} target="_blank" rel="noopener noreferrer" className="text-primary underline">{tr('كل الإصدارات', 'All releases')}</a>
             </p>
           </div>
           <div className="relative mx-auto">
             <div className="float relative h-[30rem] w-60 rounded-[2.6rem] border-[10px] border-[#1c1915] bg-background shadow-2xl">
               <div className="absolute inset-x-16 top-1 h-4 rounded-full bg-[#1c1915]" />
               <div className="h-full overflow-hidden rounded-[2rem] p-3 pt-7">
-                <div className="flex items-center gap-2"><img src="/brand/icon-64.png" alt="" className="h-7 w-7 rounded-lg" /><p className="font-bold">صفقة</p></div>
+                <div className="flex items-center gap-2"><img src="/brand/icon-64.png" alt="" className="h-7 w-7 rounded-lg" decoding="async" /><p className="font-bold">صفقة</p></div>
                 <div className="mt-3 rounded-2xl bg-primary/15 p-2 text-xs font-semibold">🔥 {tr('صور حقيقية من المنتجات اللي بنتابعها', 'Real photos of tracked products')}</div>
                 <div className="mt-3 grid grid-cols-2 gap-2">
-                  {(thumbs.length ? thumbs : Array.from({ length: 6 }, () => '')).map((t, i) => <div key={`${t}${i}`} className="aspect-square overflow-hidden rounded-xl bg-accent">{t ? <img src={t} alt="" className="h-full w-full object-contain p-1" loading="lazy" referrerPolicy="no-referrer" onError={(e) => { e.currentTarget.style.display = 'none'; }} /> : null}</div>)}
+                  {(thumbs.length ? thumbs : Array.from({ length: 6 }, () => '')).map((t, i) => <div key={`${t}${i}`} className="aspect-square overflow-hidden rounded-xl bg-accent">{t ? <img src={t} alt="" className="h-full w-full object-contain p-1" loading="lazy" referrerPolicy="no-referrer" onError={(e) = decoding="async"> { e.currentTarget.style.display = 'none'; }} /> : null}</div>)}
                 </div>
               </div>
             </div>
@@ -100,7 +100,7 @@ export function AppPage() {
             <button type="button" onClick={() => setQrTarget('apk')} className={`rounded-full px-3 py-1 ${qrTarget === 'apk' ? 'bg-primary text-primary-foreground' : ''}`}>APK</button>
             <button type="button" onClick={() => setQrTarget('site')} className={`rounded-full px-3 py-1 ${qrTarget === 'site' ? 'bg-primary text-primary-foreground' : ''}`}>{tr('الموقع', 'Website')}</button>
           </div>
-          {qr ? <img src={qr} alt="QR" className="mx-auto mt-3 w-56 rounded-2xl border border-border" /> : <div className="skeleton mx-auto mt-3 h-56 w-56 rounded-2xl" />}
+          {qr ? <img src={qr} alt="QR" className="mx-auto mt-3 w-56 rounded-2xl border border-border" decoding="async" /> : <div className="skeleton mx-auto mt-3 h-56 w-56 rounded-2xl" />}
           <p className="mt-2 break-all text-xs text-muted" dir="ltr">{qrTarget === 'apk' ? APK_URL : SITE_URL}</p>
         </Card>
         <Card>

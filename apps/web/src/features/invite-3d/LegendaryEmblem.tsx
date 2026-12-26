@@ -47,7 +47,7 @@ export function LegendaryEmblem({ theme, ignited, onIgnite }: Props) {
           alt="رمز صفقة الأسطوري"
           className="inv3d-crest-mark"
           width={76}
-          height={76}
+          height={76} decoding="async"
         />
         <span className="inv3d-crest-shimmer" />
       </span>

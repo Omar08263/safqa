@@ -20,7 +20,7 @@ function Attachments({ items }: { items: Att[] }) {
   if (!items?.length) return null;
   return (
     <div className="mt-2 flex flex-wrap gap-2">
-      {items.map((a) => a.type.startsWith('image/') ? <img key={a.id} src={mediaUrl(a.url)} alt={a.name} loading="lazy" className="max-h-56 max-w-full rounded-xl object-contain" /> : a.type.startsWith('video/') ? <video key={a.id} src={mediaUrl(a.url)} controls className="max-h-64 rounded-xl" /> : <a key={a.id} href={mediaUrl(a.url)} target="_blank" rel="noreferrer" className="underline">📎 {a.name}</a>)}
+      {items.map((a) => a.type.startsWith('image/') ? <img key={a.id} src={mediaUrl(a.url)} alt={a.name} loading="lazy" className="max-h-56 max-w-full rounded-xl object-contain" decoding="async" /> : a.type.startsWith('video/') ? <video key={a.id} src={mediaUrl(a.url)} controls className="max-h-64 rounded-xl" /> : <a key={a.id} href={mediaUrl(a.url)} target="_blank" rel="noopener noreferrer" className="underline">📎 {a.name}</a>)}
     </div>
   );
 }

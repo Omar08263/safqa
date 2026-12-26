@@ -15,6 +15,7 @@ async function jwks(forceRefresh = false): Promise<Jwk[]> {
   if (!forceRefresh && cache && cache.exp > Date.now()) return cache.keys;
   const res = await fetch('https://www.googleapis.com/oauth2/v3/certs', {
     cf: { cacheTtl: forceRefresh ? 0 : 3600 },
+    signal: AbortSignal.timeout(8_000),
   } as RequestInit);
   if (!res.ok) throw new Error(`jwks ${res.status}`);
   const body = (await res.json()) as { keys?: Jwk[] };

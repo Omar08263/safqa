@@ -525,7 +525,7 @@ async function readOffer(env: Env, o: Offer): Promise<{ price: number | null; in
     if (v.price / 100 >= MAX_SANE_PRICE) return null; // store placeholder price: keep the last real one
     return { price: v.price / 100, inStock: avail.length > 0, listPrice: v.compare_at_price ? v.compare_at_price / 100 : null };
   }
-  const r = await fetch(o.u, { headers: { 'user-agent': UA, accept: 'text/html' }, redirect: 'follow' });
+  const r = await fetch(o.u, { headers: { 'user-agent': UA, accept: 'text/html' }, redirect: 'follow', signal: AbortSignal.timeout(8_000) });
   if (r.status === 403 || r.status === 429 || r.status === 503) return 'blocked';
   if (r.status === 404 || r.status === 410) return { price: null, inStock: false };
   if (!r.ok) return null;
@@ -570,7 +570,7 @@ export async function robotsOk(env: Env, u: URL): Promise<boolean> {
   const key = `robots:${u.host}`;
   let txt = await edgeCacheGet<string>(key);
   if (txt === null) {
-    const r = await fetch(`${u.origin}/robots.txt`, { headers: { 'user-agent': UA } }).catch(() => null);
+    const r = await fetch(`${u.origin}/robots.txt`, { headers: { 'user-agent': UA }, signal: AbortSignal.timeout(8_000) }).catch(() => null);
     txt = r?.ok ? (await r.text()).slice(0, 20000) : '';
     await edgeCachePut(key, txt, 86400);
   }

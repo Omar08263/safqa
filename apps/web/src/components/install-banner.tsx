@@ -30,7 +30,7 @@ export function SmartInstallBanner() {
     <div className="no-print page-enter fixed inset-x-3 bottom-[calc(var(--bottom-bar,0px)+12px)] z-[65] mx-auto max-w-xl overflow-hidden rounded-3xl border border-primary/40 bg-card/95 p-3 shadow-2xl backdrop-blur md:bottom-6">
       <div className="mesh absolute inset-0 opacity-30" aria-hidden />
       <div className="relative flex flex-wrap items-center gap-x-3 gap-y-2">
-        <img src="/brand/icon-192.png" alt="" className="float h-12 w-12 rounded-2xl shadow-lg" />
+        <img src="/brand/icon-192.png" alt="" className="float h-12 w-12 rounded-2xl shadow-lg" decoding="async" />
         <div className="min-w-0 flex-1 basis-[55%]">
           <p className="font-bold">{tr('صفقة في جيبك 📲', 'Safqa in your pocket 📲')}</p>
           <p className="text-xs text-muted">{p === 'ios' ? tr('اضغط زرار المشاركة ⬆️ وبعدين «إضافة إلى الشاشة الرئيسية»', 'Tap Share ⬆️ then “Add to Home Screen”') : tr('تنبيهات فورية للتخفيضات + بيشتغل من غير نت', 'Instant drop alerts + works offline')}</p>

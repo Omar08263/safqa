@@ -278,7 +278,7 @@ export function ProductPage({ id }: { id: string }) {
                   <p className="num text-xl font-bold">{formatEGP(offer.priceEgp, locale)}</p>
                   {offer.listPriceEgp ? <p className="text-xs text-muted line-through">{formatEGP(offer.listPriceEgp, locale)}</p> : null}
                 </div>
-                <a className="inline-flex items-center gap-1 text-sm font-semibold text-primary" href={offer.url} target="_blank" rel="noreferrer">{t('action.openStore')} <ExternalLink className="h-3.5 w-3.5" /></a>
+                <a className="inline-flex items-center gap-1 text-sm font-semibold text-primary" href={offer.url} target="_blank" rel="noopener noreferrer">{t('action.openStore')} <ExternalLink className="h-3.5 w-3.5" /></a>
               </article>
             );
           })}

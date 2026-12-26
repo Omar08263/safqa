@@ -27,7 +27,7 @@ const SURFACES = [
 async function deploys(env: Env) {
   const cached = await edgeCacheGet<any>('hub:deploys');
   if (cached) return cached;
-  const gh = (p: string) => fetch(`https://api.github.com/repos/${REPO}${p}`, { headers: { 'user-agent': 'safqa-hub', accept: 'application/vnd.github+json' } }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  const gh = (p: string) => fetch(`https://api.github.com/repos/${REPO}${p}`, { headers: { 'user-agent': 'safqa-hub', accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(8_000) }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
   const [commits, releases, space] = await Promise.all([
     gh('/commits?per_page=8') as Promise<any[] | null>,
     gh('/releases?per_page=6') as Promise<any[] | null>,

@@ -76,7 +76,7 @@ export function BulletinStory({ entries, startId, onClose }: { entries: NewsEntr
         <nav className="ns-index" aria-label="كل الجديد">
           {entries.map((e, n) => (
             <button key={e.id} type="button" aria-current={n === i} onClick={() => go(n)}>
-              <img src={e.image} alt="" loading="lazy" width="40" height="40" />
+              <img src={e.image} alt="" loading="lazy" width="40" height="40" decoding="async" />
               <span className="min-w-0">{e.title}</span>
               {unread.has(e.id) ? <span className="u"><NewBadge variant="dot" /></span> : null}
             </button>

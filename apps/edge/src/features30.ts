@@ -64,7 +64,11 @@ async function aiTrack(env: Env, kind: string, ok: boolean) {
 const ipOf = (c: Ctx) => c.req.headers.get('cf-connecting-ip') ?? '0';
 const textOf = (o: unknown): string => typeof o === 'string' ? o : String((o as { response?: unknown; text?: unknown })?.response ?? (o as { text?: unknown })?.text ?? '');
 function jsonIn(t: string): Row | null { const m = /\{[\s\S]*\}/.exec(t); if (!m) return null; try { return JSON.parse(m[0]) as Row; } catch { return null; } }
-function b64ToBytes(b64: string): Uint8Array { const bin = atob(b64); const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; }
+function b64ToBytes(b64: string): Uint8Array {
+  let bin: string;
+  try { bin = atob(b64); } catch { fail(400, 'invalid_base64', 'بيانات غير صالحة'); }
+  const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u;
+}
 
 // Image hosts the share-card proxy may fetch (store CDNs we already link to). Anything else → 400.
 const IMG_HOSTS = [/\.shopify\.com$/, /\.jumia\.is$/, /\.jumia\.com\.eg$/, /(^|\.)btech\.com$/, /(^|\.)2b\.com\.eg$/, /(^|\.)rayashop\.com$/, /(^|\.)elarabygroup\.com$/, /(^|\.)sigma-computer\.com$/, /(^|\.)noon\.com$/, /(^|\.)nooncdn\.com$/, /(^|\.)media-amazon\.com$/, /(^|\.)ssl-images-amazon\.com$/, /(^|\.)elbadrgroupeg\.store$/, /(^|\.)tradelinestores\.com$/, /(^|\.)compumarts\.com$/, /(^|\.)kimostore\.net$/];

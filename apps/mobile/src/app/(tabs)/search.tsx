@@ -22,7 +22,10 @@ export default function Search() {
   const [sort, setSort] = useState<Sort>('match');
   const [recent, setRecent] = useState<string[]>([]);
   useEffect(() => {
-    void AsyncStorage.getItem(RECENT_KEY).then((r) => r && setRecent(JSON.parse(r)));
+    void AsyncStorage.getItem(RECENT_KEY).then((r) => {
+      if (!r) return;
+      try { const p = JSON.parse(r); if (Array.isArray(p)) setRecent(p); } catch { /* ignore corrupt storage */ }
+    });
   }, []);
   const remember = (term: string) => {
     const v = term.trim();

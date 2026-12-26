@@ -49,7 +49,7 @@ export async function seedSeenForNewInstall() {
 export const getNews = () => doc;
 export async function refreshNews() {
   try {
-    const r = await fetch(`${API_URL}/api/v2/news`);
+    const r = await fetch(`${API_URL}/api/v2/news`, { signal: AbortSignal.timeout?.(10_000) });
     if (!r.ok) return;
     const j = (await r.json()) as Doc;
     if (!j?.items?.length) return;

@@ -181,7 +181,7 @@ export function StoriesBar({
             >
               <span className="relative grid h-full w-full place-items-center overflow-hidden rounded-full bg-card text-lg font-bold">
                 {s.image ? (
-                  <img src={s.image} alt={s.authorName} className="h-full w-full object-cover" loading="lazy" />
+                  <img src={s.image} alt={s.authorName} className="h-full w-full object-cover" loading="lazy" decoding="async" />
                 ) : (
                   <span>{s.official ? '⚡' : tierBadgeOf(s.authorTier)}</span>
                 )}
@@ -302,7 +302,7 @@ export function StoriesBar({
                 <img
                   src={activeStory.image}
                   alt={activeStory.caption}
-                  className="mb-4 max-h-60 w-full rounded-2xl border border-white/10 bg-white/5 object-contain p-2"
+                  className="mb-4 max-h-60 w-full rounded-2xl border border-white/10 bg-white/5 object-contain p-2" decoding="async"
                 />
               ) : null}
 

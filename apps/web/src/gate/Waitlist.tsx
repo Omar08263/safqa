@@ -49,7 +49,7 @@ export function WaitlistBox({ onInvite }: { onInvite: (code: string) => void }) 
         <p className="wl-small">سيب إيميلك وخد رقمك الحقيقي في الطابور. الدخول لما ييجي دورك بيكون مؤقت زي أي دعوة.</p>
         <input className="gt-in" dir="ltr" type="email" inputMode="email" autoComplete="email" placeholder="you@example.com" value={email} onChange={(e) => setEmail(e.target.value)} />
         <label className="wl-check"><input type="checkbox" checked={optIn} onChange={(e) => setOptIn(e.target.checked)} /> ابعتولي إيميل واحد لما دوري ييجي (اختياري)</label>
-        <p className="wl-small">بنحفظ بصمة مشفّرة للإيميل عشان مايتكررش. الإيميل نفسه بنحفظه مشفّر <b>بس لو</b> علّمت على الإيميل، ونمسحه لو خرجت من القائمة. <a href="/privacy#gate-protection" target="_blank" rel="noreferrer">الخصوصية</a></p>
+        <p className="wl-small">بنحفظ بصمة مشفّرة للإيميل عشان مايتكررش. الإيميل نفسه بنحفظه مشفّر <b>بس لو</b> علّمت على الإيميل، ونمسحه لو خرجت من القائمة. <a href="/privacy#gate-protection" target="_blank" rel="noopener noreferrer">الخصوصية</a></p>
         <div className="gt-err" role="alert">{err}</div>
         <button type="button" className="gt-btn gold" disabled={busy || !/^\S+@\S+\.\S{2,}$/.test(email.trim())} onClick={() => void join()}>{busy ? '…' : 'سجّلني'}</button>
       </>)}

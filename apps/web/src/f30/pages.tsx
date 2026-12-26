@@ -20,7 +20,7 @@ function Empty({ emoji, text }: { emoji: string; text: string }) {
   return <div className="rounded-3xl border border-dashed border-border p-8 text-center"><p className="text-4xl" aria-hidden="true">{emoji}</p><p className="mt-2 text-muted">{text}</p></div>;
 }
 function Avatar({ name, picture, size = 44 }: { name: string; picture: string | null; size?: number }) {
-  return picture ? <img src={picture} alt="" width={size} height={size} referrerPolicy="no-referrer" className="flex-none rounded-full object-cover" style={{ width: size, height: size }} />
+  return picture ? <img src={picture} alt="" width={size} height={size} referrerPolicy="no-referrer" className="flex-none rounded-full object-cover" style={{ width: size, height: size }} decoding="async" />
     : <span className="grid flex-none place-items-center rounded-full bg-accent font-bold" style={{ width: size, height: size }} aria-hidden="true">{name.slice(0, 1)}</span>;
 }
 

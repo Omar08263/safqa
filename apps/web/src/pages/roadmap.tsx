@@ -303,8 +303,8 @@ export function RoadmapPage() {
 
       <Reveal>
         <p className="flex flex-wrap gap-3 text-sm">
-          <a className="press rounded-full border border-border bg-card px-4 py-2 font-semibold hover:border-primary" href={DOCS.plan} target="_blank" rel="noreferrer">{tr('اقرأ خطة الترقية كاملة', 'Read the full upgrade plan')}</a>
-          <a className="press rounded-full border border-border bg-card px-4 py-2 font-semibold hover:border-primary" href={DOCS.features} target="_blank" rel="noreferrer">{tr('الـ 30 ميزة الصعبة', 'The 30 hard features')}</a>
+          <a className="press rounded-full border border-border bg-card px-4 py-2 font-semibold hover:border-primary" href={DOCS.plan} target="_blank" rel="noopener noreferrer">{tr('اقرأ خطة الترقية كاملة', 'Read the full upgrade plan')}</a>
+          <a className="press rounded-full border border-border bg-card px-4 py-2 font-semibold hover:border-primary" href={DOCS.features} target="_blank" rel="noopener noreferrer">{tr('الـ 30 ميزة الصعبة', 'The 30 hard features')}</a>
           <Link to="/status" className="press rounded-full border border-border bg-card px-4 py-2 font-semibold hover:border-primary">{tr('حالة الأنظمة', 'System status')}</Link>
           <a className="press rounded-full border border-border bg-card px-4 py-2 font-semibold hover:border-primary" href="#pillars">{tr('المجتمع والوكلاء والمتاجر', 'Community, agents, stores')}</a>
         </p>

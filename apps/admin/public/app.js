@@ -84,7 +84,8 @@ async function completeLogin() {
   const h = new URLSearchParams(location.hash.slice(1));
   if (!h.get('id_token') && !h.get('error')) return;
   history.replaceState(null, '', location.pathname);
-  const saved = JSON.parse(localStorage.getItem('adm.oauth') || 'null');
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem('adm.oauth') || 'null'); } catch { saved = null; }
   localStorage.removeItem('adm.oauth');
   if (h.get('error')) return toast(`جوجل: ${h.get('error')}`);
   const tok = h.get('id_token');
@@ -398,7 +399,8 @@ VIEWS.settings = async (v) => {
   $('#dg').onclick = async () => { if (!confirm('ابعت الملخص لكل المشتركين دلوقتي؟')) return; try { const j = await post('/api/v2/admin/telegram/digest'); toast(`اتحط في الطابور لـ ${j.queued} مشترك`); } catch (e) { toast(`⚠️ ${e.message}`); } };
 };
 
-const opsHistory = JSON.parse(sessionStorage.getItem('adm.ops') || '[]');
+let opsHistory = [];
+try { const _oh = JSON.parse(sessionStorage.getItem('adm.ops') || '[]'); if (Array.isArray(_oh)) opsHistory = _oh; } catch { opsHistory = []; }
 VIEWS.ops = async (v) => {
   v.innerHTML = `<div class="card chat"><div class="msgs" id="msgs"></div><div class="row" style="margin-top:10px"><input class="input" id="m" placeholder="اسأل المهندس عادل عن حالة الموقع أو اطلب منه يعمل حاجة…" style="flex:1"><button class="btn p" id="s">إرسال</button></div>
   <div class="row small" style="margin-top:8px">${['إيه الوضع النهارده؟', 'في مدفوعات محتاجة مراجعة؟', 'اعمل كود خصم 15% للذهبي لمدة أسبوع لـ 50 استخدام', 'مين الوكلاء اللي اشتغلوا أكتر؟'].map((q) => `<button class="btn s" data-q="${esc(q)}">${esc(q)}</button>`).join('')}</div></div>`;

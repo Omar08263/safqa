@@ -26,7 +26,7 @@ async function save(a: string | null, r: string | null) {
 export const signedIn = () => Boolean(access);
 export async function logout() {
   try {
-    if (refresh) await fetch(`${API}/api/auth/logout`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ refreshToken: refresh }) });
+    if (refresh) await fetch(`${API}/api/auth/logout`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ refreshToken: refresh }), signal: AbortSignal.timeout?.(10_000) });
   } catch {}
   adminPass = null;
   await SecureStore.deleteItemAsync('hub.2fa').catch(() => undefined);
@@ -38,7 +38,7 @@ async function doRefresh() {
   if (!refresh) return false;
   refreshing ??= (async () => {
     try {
-      const r = await fetch(`${API}/api/auth/refresh`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ refreshToken: refresh }) });
+      const r = await fetch(`${API}/api/auth/refresh`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ refreshToken: refresh }), signal: AbortSignal.timeout?.(10_000) });
       if (r.ok) { const j = await r.json(); await save(j.accessToken, j.refreshToken); return true; }
       // Only the server's explicit verdict ends the session — not a 429/5xx, a signature/clock 401 or a proxy page.
       if (r.status === 401 && (await r.json().catch(() => null))?.error?.code === 'invalid_refresh') await save(null, null);
@@ -70,7 +70,7 @@ export async function api<T = any>(path: string, init: { method?: string; body?:
 export const post = <T = any>(path: string, body?: unknown) => api<T>(path, { method: 'POST', body: body ?? {} });
 
 export async function claim(code: string) {
-  const r = await fetch(`${API}/api/v2/hub/pair/claim`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code, device: 'Safqa Hub Android' }) });
+  const r = await fetch(`${API}/api/v2/hub/pair/claim`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code, device: 'Safqa Hub Android' }), signal: AbortSignal.timeout?.(10_000) });
   const j = await r.json().catch(() => null);
   if (!r.ok) throw new Error(j?.error?.message || 'الكود مش شغال');
   if (j.adminPass) { adminPass = j.adminPass; await SecureStore.setItemAsync('hub.2fa', j.adminPass); }

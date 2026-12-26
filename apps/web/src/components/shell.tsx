@@ -41,7 +41,7 @@ export function Avatar({ name, size = 32 }: { name: string; size?: number }) {
   const picture = profile.avatar || window.localStorage.getItem('safqa.googlePicture');
   const initials = name.trim().split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase();
   return picture ? (
-    <img src={picture} alt="" width={size} height={size} className="rounded-full object-cover ring-2 ring-primary/40" style={{ width: size, height: size }} referrerPolicy="no-referrer" />
+    <img src={picture} alt="" width={size} height={size} className="rounded-full object-cover ring-2 ring-primary/40" style={{ width: size, height: size }} referrerPolicy="no-referrer" decoding="async" />
   ) : (
     <span className="grid place-items-center rounded-full bg-gradient-to-br from-[var(--saffron)] to-[var(--palm)] text-xs font-bold text-white" style={{ width: size, height: size }}>{initials || '؟'}</span>
   );

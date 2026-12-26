@@ -187,7 +187,7 @@ const REPO = (env: Env) => env.GITHUB_REPO || 'Omar08263/safqa';
 export const issueLink = (env: Env, i: Issue) => `https://github.com/${REPO(env)}/issues/new?${new URLSearchParams({ title: `[brain] ${i.title}`, body: `${i.body}\n\n— drafted by العقل الرئيسي (Safqa master AI), ${i.at}`, labels: 'brain' }).toString()}`;
 async function fileIssue(env: Env, i: Issue): Promise<string | null> {
   if (!env.GITHUB_TOKEN) return null;
-  const r = await fetch(`https://api.github.com/repos/${REPO(env)}/issues`, { method: 'POST', headers: { authorization: `Bearer ${env.GITHUB_TOKEN}`, accept: 'application/vnd.github+json', 'user-agent': 'SafqaBrain', 'content-type': 'application/json' }, body: JSON.stringify({ title: `[brain] ${i.title}`, body: `${i.body}\n\n— filed by العقل الرئيسي (Safqa master AI)`, labels: ['brain'] }) }).catch(() => null);
+  const r = await fetch(`https://api.github.com/repos/${REPO(env)}/issues`, { method: 'POST', headers: { authorization: `Bearer ${env.GITHUB_TOKEN}`, accept: 'application/vnd.github+json', 'user-agent': 'SafqaBrain', 'content-type': 'application/json' }, body: JSON.stringify({ title: `[brain] ${i.title}`, body: `${i.body}\n\n— filed by العقل الرئيسي (Safqa master AI)`, labels: ['brain'] }), signal: AbortSignal.timeout(10_000) }).catch(() => null);
   if (!r?.ok) return null;
   return ((await r.json()) as { html_url?: string }).html_url ?? null;
 }

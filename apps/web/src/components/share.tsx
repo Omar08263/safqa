@@ -47,7 +47,7 @@ export function ShareBar({ url, title, text }: { url: string; title: string; tex
           <Dialog.Overlay className="fixed inset-0 z-[80] bg-black/40 backdrop-blur-sm" />
           <Dialog.Content className="page-enter fixed inset-x-4 top-[12vh] z-[81] mx-auto max-w-sm rounded-3xl border border-border bg-card p-6 text-center shadow-2xl" aria-describedby={undefined}>
             <Dialog.Title className="text-lg font-bold">{tr('امسح الكود بالموبايل', 'Scan with your phone')}</Dialog.Title>
-            {qr ? <img src={qr} alt={tr('كود QR للينك', 'QR code for the link')} className="mx-auto mt-4 w-64 rounded-2xl" /> : <div className="skeleton mx-auto mt-4 h-64 w-64 rounded-2xl" />}
+            {qr ? <img src={qr} alt={tr('كود QR للينك', 'QR code for the link')} className="mx-auto mt-4 w-64 rounded-2xl" decoding="async" /> : <div className="skeleton mx-auto mt-4 h-64 w-64 rounded-2xl" />}
             <p className="mt-3 break-all text-xs text-muted" dir="ltr">{url}</p>
             <div className="mt-4 flex justify-center gap-2">
               {qr ? (

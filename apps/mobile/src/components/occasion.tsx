@@ -31,7 +31,7 @@ function Star({ a }: { a: string }) {
 export function OccasionBanner() {
   const [ev, setEv] = useState<Ev | null>(null);
   const [hidden, setHidden] = useState(false);
-  useEffect(() => { fetch(`${API_URL}/api/v2/events/active`).then((r) => (r.ok ? r.json() : null)).then((j) => setEv(j?.events?.[0] ?? null)).catch(() => undefined); }, []);
+  useEffect(() => { fetch(`${API_URL}/api/v2/events/active`, { signal: AbortSignal.timeout?.(10_000) }).then((r) => (r.ok ? r.json() : null)).then((j) => setEv(j?.events?.[0] ?? null)).catch(() => undefined); }, []);
   if (!ev || hidden) return null;
   const days = Math.max(0, Math.floor((Date.parse(ev.endsAt) - Date.now()) / 86400_000));
   const light = /^#(f|e)/i.test(ev.theme.accent);

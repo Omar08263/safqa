@@ -75,8 +75,14 @@ export function SearchPage({ search }: { search: SearchFilters }) {
           </label>
           {d?.facets?.stores.length ? <div className="t-meta">{tr('في', 'In')}: {d.facets.stores.slice(0, 5).map((s) => `${storeName(s.id)} (${s.n})`).join(' · ')}</div> : null}
         </aside>
-        <section className="min-w-0">
-          {res.isPending ? <StateMessage kind="loading" /> : d && d.items.length === 0 ? (
+        <section className="min-h-[640px] min-w-0">
+          {res.isPending ? (
+            <div className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 xl:grid-cols-4" aria-busy="true" aria-label={tr('جاري التحميل…', 'Loading…')}>
+              {Array.from({ length: 8 }, (_, i) => (
+                <div key={i} className="h-[320px] animate-pulse rounded-3xl border border-border bg-card p-3" />
+              ))}
+            </div>
+          ) : d && d.items.length === 0 ? (
             <div className="rounded-3xl border border-dashed border-border bg-card px-6 py-10 text-center">
               <p className="text-4xl" aria-hidden="true">🔎</p>
               <p className="mt-2 font-bold">{tr('ملقيناش حاجة بالاسم ده', 'Nothing found')}</p>
@@ -195,7 +201,7 @@ function LegacySearchPage({ search }: { search: SearchFilters }) {
           </select>
         </label>
       </aside>
-      <section>
+      <section className="min-h-[240px]">
         <p className="mb-4 text-sm text-muted">
           {results.data ? `${results.data.items.length} ${t('search.results')}` : t('common.loading')}
         </p>

@@ -97,7 +97,7 @@ function SinceViewed() {
       <ul className="mt-2 grid gap-2 sm:grid-cols-2">
         {q.data.slice(0, 6).map(({ p, was, now }) => (
           <li key={p.id}><Link to="/p/$id" params={{ id: p.id }} className="flex items-center gap-3 rounded-2xl bg-card p-2 hover:bg-accent">
-            {p.image ? <img src={p.image} alt="" loading="lazy" className="h-12 w-12 flex-none rounded-xl bg-white object-contain" /> : null}
+            {p.image ? <img src={p.image} alt="" loading="lazy" className="h-12 w-12 flex-none rounded-xl bg-white object-contain" decoding="async" /> : null}
             <span className="min-w-0 flex-1"><span className="line-clamp-1 text-sm font-semibold">{localized(locale, { ar: p.titleAr, en: p.titleEn })}</span><span className="num text-xs"><s className="text-muted">{formatEGP(was, locale)}</s> → <b className="text-palm">{formatEGP(now, locale)}</b> (−{Math.round(((was - now) / was) * 100)}%)</span></span>
           </Link></li>
         ))}

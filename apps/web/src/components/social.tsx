@@ -40,7 +40,7 @@ export function WhatsAppButton({ text, url, compact = false, label }: { text: st
     <a
       href={waLink(full)}
       target="_blank"
-      rel="noreferrer"
+      rel="noopener noreferrer"
       onClick={() => { track.share(); feedback('pop'); }}
       className={`press inline-flex items-center justify-center gap-1.5 rounded-full bg-[#25D366] font-semibold text-[#06391c] transition hover:brightness-105 ${compact ? 'h-9 w-9' : 'h-9 px-3.5 text-sm'}`}
       aria-label={label ?? tr('شارك على واتساب', 'Share on WhatsApp')}
@@ -58,7 +58,7 @@ export function TelegramButton({ text, url, compact = false }: { text: string; u
     <a
       href={tgShareLink(url, text)}
       target="_blank"
-      rel="noreferrer"
+      rel="noopener noreferrer"
       onClick={() => { track.share(); feedback('pop'); }}
       className={`press inline-flex items-center justify-center gap-1.5 rounded-full bg-[#229ED9] font-semibold text-white transition hover:brightness-105 ${compact ? 'h-9 w-9' : 'h-9 px-3.5 text-sm'}`}
       aria-label={tr('شارك على تيليجرام', 'Share on Telegram')}
@@ -91,7 +91,7 @@ export function ChannelsCard({ items }: { items: ProductCard[] }) {
         <h2 className="flex items-center gap-2 text-lg font-bold"><Send className="h-5 w-5 text-[#229ED9]" />{tr('صفقة على تيليجرام', 'Safqa on Telegram')}</h2>
         <p className="t-body mt-1 text-muted">{tr('بوت @SafqaDealsBot بيبعتلك أقوى عروض اليوم بأسعار حقيقية، وبينبهك لما منتج في قايمة متابعتك ينزل. دوس «ابدأ» في البوت وخلاص.', '@SafqaDealsBot sends the strongest real deals of the day and pings you when a watched product drops. Just press Start in the bot.')}</p>
         <div className="mt-3 flex flex-wrap gap-2">
-          <a href={TELEGRAM_BOT_URL} target="_blank" rel="noreferrer" className="press inline-flex h-9 items-center gap-1.5 rounded-full bg-[#229ED9] px-3.5 text-sm font-semibold text-white"><Send className="h-4 w-4" />{tr('تابعنا على تيليجرام', 'Follow us on Telegram')}</a>
+          <a href={TELEGRAM_BOT_URL} target="_blank" rel="noopener noreferrer" className="press inline-flex h-9 items-center gap-1.5 rounded-full bg-[#229ED9] px-3.5 text-sm font-semibold text-white"><Send className="h-4 w-4" />{tr('تابعنا على تيليجرام', 'Follow us on Telegram')}</a>
           <TelegramButton text={text} url={appUrl('/radar')} />
         </div>
       </div>

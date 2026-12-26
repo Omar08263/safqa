@@ -124,7 +124,7 @@ async function robotsAllows(u: URL): Promise<boolean> {
   const key = `robots-strict:${u.host}`;
   let txt = await edgeCacheGet<string>(key);
   if (txt === null) {
-    const r = await fetch(`${u.origin}/robots.txt`, { headers: { 'user-agent': AMAZON_UA } }).catch(() => null);
+    const r = await fetch(`${u.origin}/robots.txt`, { headers: { 'user-agent': AMAZON_UA }, signal: AbortSignal.timeout(8_000) }).catch(() => null);
     if (!r) return false;
     if (r.status === 404 || r.status === 410) txt = '';
     else if (r.ok) txt = (await r.text()).slice(0, 60000);
@@ -171,7 +171,7 @@ async function get(env: Env, url: string, follow = true): Promise<Response | Ama
     if (!outboundOk(u) || !isAmazonHost(u.hostname)) return res('unsupported');
     if (!(await robotsAllows(u))) return res('robots');
     if (!(await gate(env))) return res('busy');
-    const r = await fetch(u.toString(), { headers: { 'user-agent': AMAZON_UA, accept: 'text/html', 'accept-language': 'ar,en;q=0.8' }, redirect: 'manual' }).catch(() => null);
+    const r = await fetch(u.toString(), { headers: { 'user-agent': AMAZON_UA, accept: 'text/html', 'accept-language': 'ar,en;q=0.8' }, redirect: 'manual', signal: AbortSignal.timeout(8_000) }).catch(() => null);
     if (!r) return res('error');
     if (follow && r.status >= 300 && r.status < 400) { const loc = r.headers.get('location'); if (!loc) return res('error'); cur = new URL(loc, cur).toString(); continue; }
     return r;
