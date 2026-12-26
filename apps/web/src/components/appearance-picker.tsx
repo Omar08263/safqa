@@ -80,7 +80,7 @@ export function DesignGallery({ compact = false }: { compact?: boolean }) {
           <MoonStar className="h-4 w-4" />{tr('ليلي', 'Dark')}
         </button>
       </div>
-      <p className="mt-1.5 text-[11px] text-muted">{tr(DESIGNS[design].blurbAr, DESIGNS[design].blurbEn)}</p>
+      <p className="mt-1.5 text-xs text-muted">{tr(DESIGNS[design].blurbAr, DESIGNS[design].blurbEn)}</p>
     </div>
   );
 }

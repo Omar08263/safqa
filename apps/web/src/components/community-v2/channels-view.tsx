@@ -224,7 +224,7 @@ export function ChannelsView({
           <button
             type="button"
             onClick={() => (canCreateRoom ? setRoomOpen(true) : onOpenRoadmap())}
-            className="inline-flex items-center gap-1 rounded-full bg-accent px-2.5 py-1 text-[11px] font-bold hover:text-primary"
+            className="inline-flex items-center gap-1 rounded-full bg-accent px-2.5 py-1 text-xs font-bold hover:text-primary"
           >
             <Plus className="h-3 w-3" /> غرفة مؤقتة
           </button>
@@ -252,10 +252,10 @@ export function ChannelsView({
                 </span>
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-xs font-bold">{ch.nameAr}</p>
-                  <p className="hidden truncate text-[10px] text-muted lg:block">{ch.descriptionAr}</p>
+                  <p className="hidden truncate text-xs text-muted lg:block">{ch.descriptionAr}</p>
                 </div>
                 {ch.temporary ? (
-                  <span className="rounded-full bg-amber-500/20 px-1.5 py-0.5 text-[9px] font-bold text-amber-300">24h</span>
+                  <span className="rounded-full bg-amber-500/20 px-1.5 py-0.5 text-xs font-bold text-amber-300">24h</span>
                 ) : null}
               </button>
             );
@@ -272,7 +272,7 @@ export function ChannelsView({
               <span className="text-xl">{activeChannel.emoji}</span>
               <div className="min-w-0">
                 <h3 className="truncate text-sm font-extrabold">{activeChannel.nameAr}</h3>
-                <p className="truncate text-[11px] text-muted">{activeChannel.descriptionAr}</p>
+                <p className="truncate text-xs text-muted">{activeChannel.descriptionAr}</p>
               </div>
             </div>
             <div className="flex items-center gap-1.5">
@@ -307,7 +307,7 @@ export function ChannelsView({
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-amber-500/10 px-4 py-2.5 text-xs">
             <div className="flex items-center gap-2 min-w-0">
               <Pin className="h-3.5 w-3.5 shrink-0 text-amber-400" />
-              <span className="rounded-full bg-amber-500/20 px-2 py-0.5 text-[10px] font-bold text-amber-300">
+              <span className="rounded-full bg-amber-500/20 px-2 py-0.5 text-xs font-bold text-amber-300">
                 صفقة مثبتة · {pinnedDeal.storeAr}
               </span>
               <span className="truncate font-semibold">{pinnedDeal.title}</span>
@@ -317,7 +317,7 @@ export function ChannelsView({
               <Link
                 to="/product/$id"
                 params={{ id: pinnedDeal.id }}
-                className="inline-flex items-center gap-1 rounded-full bg-amber-400 px-2.5 py-1 text-[11px] font-extrabold text-zinc-950"
+                className="inline-flex items-center gap-1 rounded-full bg-amber-400 px-2.5 py-1 text-xs font-extrabold text-zinc-950"
               >
                 افتح <ExternalLink className="h-3 w-3" />
               </Link>
@@ -334,7 +334,7 @@ export function ChannelsView({
                 <div key={poll.id} className="rounded-2xl border border-primary/25 bg-card p-3.5">
                   <div className="flex items-center justify-between gap-2 text-xs">
                     <span className="font-extrabold">📊 {poll.question}</span>
-                    <span className="num text-[11px] text-muted">{total} صوت</span>
+                    <span className="num text-xs text-muted">{total} صوت</span>
                   </div>
                   <div className="mt-2.5 space-y-2">
                     {poll.options.map((opt) => {
@@ -386,7 +386,7 @@ export function ChannelsView({
                 <div className="flex flex-wrap items-center gap-1.5">
                   <VerifiedName name={m.authorName} verification={m.authorVerification} size="xs" showRolePill />
                   {m.pinned ? (
-                    <span className="rounded-full bg-amber-500/20 px-2 py-0.5 text-[10px] font-bold text-amber-300">
+                    <span className="rounded-full bg-amber-500/20 px-2 py-0.5 text-xs font-bold text-amber-300">
                       📌 مثبت
                     </span>
                   ) : null}
@@ -432,7 +432,7 @@ export function ChannelsView({
               </div>
 
               {m.replyTo ? (
-                <div className="mt-1.5 rounded-xl border-s-2 border-primary bg-black/20 px-2.5 py-1.5 text-[11px] text-muted">
+                <div className="mt-1.5 rounded-xl border-s-2 border-primary bg-black/20 px-2.5 py-1.5 text-xs text-muted">
                   <span className="font-bold text-foreground">{m.replyTo.authorName}: </span>
                   <span>{m.replyTo.excerpt}</span>
                 </div>
@@ -443,7 +443,7 @@ export function ChannelsView({
               {m.deal ? (
                 <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-card px-3 py-2 text-xs">
                   <div className="min-w-0">
-                    <span className="text-[10px] font-bold text-primary">{m.deal.storeAr}</span>
+                    <span className="text-xs font-bold text-primary">{m.deal.storeAr}</span>
                     <p className="truncate font-semibold">{m.deal.title}</p>
                   </div>
                   <div className="flex items-center gap-2">
@@ -451,7 +451,7 @@ export function ChannelsView({
                     <Link
                       to="/product/$id"
                       params={{ id: m.deal.id }}
-                      className="rounded-full bg-primary/15 px-2.5 py-1 text-[11px] font-bold text-primary"
+                      className="rounded-full bg-primary/15 px-2.5 py-1 text-xs font-bold text-primary"
                     >
                       افتح الصفقة
                     </Link>
@@ -467,7 +467,7 @@ export function ChannelsView({
                       key={em}
                       type="button"
                       onClick={() => react(m.id, em)}
-                      className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] transition ${
+                      className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs transition ${
                         cnt > 0
                           ? 'border-primary/40 bg-primary/15 text-foreground'
                           : 'border-transparent bg-card/60 text-muted hover:border-border'
@@ -502,7 +502,7 @@ export function ChannelsView({
                 aria-label="إرفاق صفقة"
                 value={attachDealId}
                 onChange={(e) => setAttachDealId(e.target.value)}
-                className="h-9 max-w-[200px] rounded-xl border border-border bg-card px-2.5 text-[11px] outline-none"
+                className="h-9 max-w-[200px] rounded-xl border border-border bg-card px-2.5 text-xs outline-none"
               >
                 <option value="">🏷️ إرفاق صفقة (اختياري)</option>
                 {liveDeals.map((d) => (

@@ -54,7 +54,7 @@ export function FeaturesPage() {
             const count = c.id === 'all' ? features.length : features.filter((f) => f.cat === c.id).length;
             return (
               <button key={c.id} type="button" role="tab" aria-selected={cat === c.id} onClick={() => setCat(c.id)} className={`press flex items-center gap-2 rounded-full border px-4 py-2 text-sm font-semibold transition ${cat === c.id ? 'border-transparent text-white shadow-lg' : 'border-border bg-card'}`} style={cat === c.id ? { background: `linear-gradient(120deg, ${c.from}, ${c.to})` } : undefined}>
-                {locale === 'ar' ? c.ar : c.en}<span className="num rounded-full bg-black/15 px-1.5 text-[11px]">{count}</span>
+                {locale === 'ar' ? c.ar : c.en}<span className="num rounded-full bg-black/15 px-1.5 text-xs">{count}</span>
               </button>
             );
           })}

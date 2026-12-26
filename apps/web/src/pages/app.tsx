@@ -78,7 +78,7 @@ export function AppPage() {
               <div className="absolute inset-x-16 top-1 h-4 rounded-full bg-[#1c1915]" />
               <div className="h-full overflow-hidden rounded-[2rem] p-3 pt-7">
                 <div className="flex items-center gap-2"><img src="/brand/icon-64.png" alt="" className="h-7 w-7 rounded-lg" /><p className="font-bold">صفقة</p></div>
-                <div className="mt-3 rounded-2xl bg-primary/15 p-2 text-[11px] font-semibold">🔥 {tr('صور حقيقية من المنتجات اللي بنتابعها', 'Real photos of tracked products')}</div>
+                <div className="mt-3 rounded-2xl bg-primary/15 p-2 text-xs font-semibold">🔥 {tr('صور حقيقية من المنتجات اللي بنتابعها', 'Real photos of tracked products')}</div>
                 <div className="mt-3 grid grid-cols-2 gap-2">
                   {(thumbs.length ? thumbs : Array.from({ length: 6 }, () => '')).map((t, i) => <div key={`${t}${i}`} className="aspect-square overflow-hidden rounded-xl bg-accent">{t ? <img src={t} alt="" className="h-full w-full object-contain p-1" loading="lazy" referrerPolicy="no-referrer" onError={(e) => { e.currentTarget.style.display = 'none'; }} /> : null}</div>)}
                 </div>
@@ -101,7 +101,7 @@ export function AppPage() {
             <button type="button" onClick={() => setQrTarget('site')} className={`rounded-full px-3 py-1 ${qrTarget === 'site' ? 'bg-primary text-primary-foreground' : ''}`}>{tr('الموقع', 'Website')}</button>
           </div>
           {qr ? <img src={qr} alt="QR" className="mx-auto mt-3 w-56 rounded-2xl border border-border" /> : <div className="skeleton mx-auto mt-3 h-56 w-56 rounded-2xl" />}
-          <p className="mt-2 break-all text-[11px] text-muted" dir="ltr">{qrTarget === 'apk' ? APK_URL : SITE_URL}</p>
+          <p className="mt-2 break-all text-xs text-muted" dir="ltr">{qrTarget === 'apk' ? APK_URL : SITE_URL}</p>
         </Card>
         <Card>
           <p className="font-bold">{tr('إزاي أثبّت؟', 'How to install')}</p>

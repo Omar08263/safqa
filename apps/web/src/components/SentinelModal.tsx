@@ -64,12 +64,12 @@ export function SentinelModal({ decision }: { decision: SentinelDecision }) {
             </span>
             <div className="min-w-0">
               <p className="text-sm font-bold text-[#f4d078]">خبير الأمان الذكي — تحقق فوري</p>
-              <p className="truncate text-[11px] text-[#b8ab93]">
+              <p className="truncate text-xs text-[#b8ab93]">
                 القاعدة {decision.ruleId} · {decision.ruleTitleAr}
               </p>
             </div>
           </div>
-          <span className="shrink-0 rounded-full border border-[#e6ba56]/30 bg-[#e6ba56]/10 px-2.5 py-1 text-[11px] font-bold text-[#f4d078]">
+          <span className="shrink-0 rounded-full border border-[#e6ba56]/30 bg-[#e6ba56]/10 px-2.5 py-1 text-xs font-bold text-[#f4d078]">
             {turnsLeft} محاولات
           </span>
         </div>

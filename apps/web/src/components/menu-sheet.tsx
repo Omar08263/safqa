@@ -88,7 +88,7 @@ export function MenuSheet({ open, onClose }: { open: boolean; onClose: () => voi
 
 function Toggle({ on, onClick, icon, text }: { on: boolean; onClick: () => void; icon: React.ReactNode; text: string }) {
   return (
-    <button type="button" onClick={onClick} aria-pressed={on} className={`flex min-h-11 flex-col items-center justify-center gap-1 rounded-2xl border px-2 py-2 text-[11px] ${on ? 'border-primary/40 bg-primary/10 text-primary' : 'border-border bg-card text-muted'}`}>
+    <button type="button" onClick={onClick} aria-pressed={on} className={`flex min-h-11 flex-col items-center justify-center gap-1 rounded-2xl border px-2 py-2 text-xs ${on ? 'border-primary/40 bg-primary/10 text-primary' : 'border-border bg-card text-muted'}`}>
       {icon}
       <span className="whitespace-nowrap">{text}</span>
     </button>

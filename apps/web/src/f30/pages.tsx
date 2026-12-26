@@ -46,7 +46,7 @@ export function LeaderboardPage() {
                   <span className="w-9 flex-none text-center text-xl font-bold">{MEDAL[r.rank - 1] ?? <bdi className="num text-base text-muted">{r.rank}</bdi>}</span>
                   <Avatar name={r.member.name} picture={r.member.picture} />
                   <div className="min-w-0 flex-1"><p className="flex items-center gap-1 truncate font-bold">{r.member.name} <VerifiedMark userId={r.member.id} size={15} /></p><p className="t-meta">{rk.emoji} {tr(rk.ar, rk.en)}</p></div>
-                  <span className="text-end"><bdi className="num text-lg font-black">{num(r.points)}</bdi><span className="block text-[11px] text-muted">{tr('نقطة', 'pts')}</span></span>
+                  <span className="text-end"><bdi className="num text-lg font-black">{num(r.points)}</bdi><span className="block text-xs text-muted">{tr('نقطة', 'pts')}</span></span>
                 </Link>
               </li>
             );

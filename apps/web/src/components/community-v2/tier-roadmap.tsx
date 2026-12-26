@@ -29,7 +29,7 @@ export function TierStrip({
               {tier ? `المستوى ${tier.level}: ${tier.nameAr}` : 'مسار فتح الميزات ومستويات الصيادين'}
             </span>
             {tier?.restriction ? (
-              <span className="inline-flex items-center gap-1 rounded-full bg-red-500/15 px-2 py-0.5 text-[11px] font-bold text-red-400">
+              <span className="inline-flex items-center gap-1 rounded-full bg-red-500/15 px-2 py-0.5 text-xs font-bold text-red-400">
                 <ShieldAlert className="h-3 w-3" /> تقييد نشط
               </span>
             ) : null}
@@ -117,13 +117,13 @@ export function TierRoadmapModal({
                       <p className="text-sm font-bold">
                         المستوى {lv.level} — {lv.nameAr}
                       </p>
-                      <p className="num text-[11px] text-muted">
+                      <p className="num text-xs text-muted">
                         {lv.minPoints === 0 ? 'مفتوح للجميع فور التسجيل' : `يفتح عند ${lv.minPoints} نقطة`}
                       </p>
                     </div>
                   </div>
                   <span
-                    className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                    className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${
                       reached ? 'bg-emerald-500/20 text-emerald-300' : 'bg-accent text-muted'
                     }`}
                   >

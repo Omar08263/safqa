@@ -21,7 +21,10 @@ export function installNexus({ PAGES, VIEWS, api, post, esc, ago, toast }) {
   }
 
   VIEWS.nexus = async (el) => {
-    el.innerHTML = '<div class="card"><div class="row"><b>⚡ جاري تحميل لوحة Nexus OS السيادية...</b></div></div>';
+    const ld = document.createElement('div'); ld.className = 'card';
+    const ldr = document.createElement('div'); ldr.className = 'row';
+    const ldb = document.createElement('b'); ldb.textContent = '⚡ جاري تحميل لوحة Nexus OS السيادية...';
+    ldr.append(ldb); ld.append(ldr); el.replaceChildren(ld);
     const data = await loadNexusState();
     const { latest, timeline, org, packs } = data;
     const score = latest?.score ?? null;
@@ -38,8 +41,8 @@ export function installNexus({ PAGES, VIEWS, api, post, esc, ago, toast }) {
             </div>
             <div class="row" style="gap:8px;flex-wrap:wrap">
               <button class="btn" data-nx-refresh>🔄 تحديث حي</button>
-              <a class="btn" href="${NEXUS_REPO}/actions" target="_blank" rel="noopener">⚙️ Actions</a>
-              <a class="btn" href="https://safqaeg.pages.dev/" target="_blank" rel="noopener">🛒 الموقع الحي</a>
+              <a class="btn" href="${NEXUS_REPO}/actions" target="_blank" rel="noopener noreferrer">⚙️ Actions</a>
+              <a class="btn" href="https://safqaeg.pages.dev/" target="_blank" rel="noopener noreferrer">🛒 الموقع الحي</a>
             </div>
           </div>
           <div class="nx-grid" style="margin-top:14px">

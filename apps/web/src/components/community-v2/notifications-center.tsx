@@ -115,7 +115,7 @@ export function NotificationsCenterButton({
         <Bell className="h-4 w-4" />
         <span>الإشعارات</span>
         {unread > 0 ? (
-          <span className="num -me-1 rounded-full bg-amber-400 px-1.5 py-0.5 text-[10px] font-black text-zinc-950">
+          <span className="num -me-1 rounded-full bg-amber-400 px-1.5 py-0.5 text-xs font-black text-zinc-950">
             {unread}
           </span>
         ) : null}
@@ -211,7 +211,7 @@ export function NotificationsCenterButton({
                       <button
                         type="button"
                         onClick={markAllRead}
-                        className="inline-flex items-center gap-1 text-[11px] font-bold text-primary hover:underline"
+                        className="inline-flex items-center gap-1 text-xs font-bold text-primary hover:underline"
                       >
                         <CheckCheck className="h-3.5 w-3.5" /> تحديد الكل كمقروء
                       </button>
@@ -234,7 +234,7 @@ export function NotificationsCenterButton({
                       }`}
                     >
                       <p className="font-bold">{n.titleAr}</p>
-                      <p className="text-[11px] leading-relaxed text-muted">{n.bodyAr}</p>
+                      <p className="text-xs leading-relaxed text-muted">{n.bodyAr}</p>
                     </div>
                   ))}
                 </>

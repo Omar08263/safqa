@@ -66,7 +66,7 @@ export function installOrg({ PAGES, VIEWS, api, post, esc, ago, toast }) {
           <input class="input" id="pbase" dir="ltr" placeholder="https://qwen.example.com/v1" />
           <input class="input" id="pkey" type="password" dir="ltr" autocomplete="new-password" placeholder="API key (اختياري للسيرفر الخاص)" />
           <input class="input" id="pmodels" dir="ltr" placeholder="qwen3:8b" />
-          <div class="row" style="gap:8px"><button class="btn p" type="submit">حفظ</button><a class="btn s" id="psign" target="_blank" rel="noopener" style="display:none">جيب مفتاح مجاني ↗</a></div>
+          <div class="row" style="gap:8px"><button class="btn p" type="submit">حفظ</button><a class="btn s" id="psign" target="_blank" rel="noopener noreferrer" style="display:none">جيب مفتاح مجاني ↗</a></div>
           <p class="small muted">🔒 المفتاح بيتشفّر (AES-GCM) ومش بيرجع للصفحة تاني. حساب ومفتاح واحد لكل مزوّد — من غير تجميع حصص.</p>
         </form></details>
       <details class="org-add"><summary>🐙 توكن GitHub (لفتح Pull Requests للمحتوى بس)</summary>

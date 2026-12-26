@@ -96,11 +96,11 @@ export function TimeMachinePage() {
               </svg>
               <input type="range" min={minDays} max={45} value={cursor} aria-label={tr('سافر في الزمن', 'Travel in time')} className="sfx-range mt-2 w-full" dir="ltr"
                 onChange={(e) => { const v = Number(e.target.value); const side = Math.sign(v); if (side !== lastSide.current) { play(side > 0 ? 'magic' : side < 0 ? 'whoosh' : 'soft'); haptic('medium'); lastSide.current = side; } setCursor(v); }} />
-              <div className="flex justify-between text-[11px] text-white/50" dir="ltr"><span>{fmtDay(pastStart)}</span><span>+45 {tr('يوم', 'days')}</span></div>
+              <div className="flex justify-between text-xs text-white/50" dir="ltr"><span>{fmtDay(pastStart)}</span><span>+45 {tr('يوم', 'days')}</span></div>
               <div className={`mt-4 rounded-3xl p-4 ${f.verdict === 'wait' ? 'bg-sky-500/15' : f.verdict === 'buy_now' ? 'bg-emerald-500/15' : 'bg-white/10'}`}>
                 <p className="text-lg font-extrabold">{f.verdict === 'wait' ? tr('⏳ استنى شوية', '⏳ Wait a bit') : f.verdict === 'buy_now' ? tr('✅ اشتري دلوقتي', '✅ Buy now') : tr('🤝 السعر مستقر', '🤝 Price is stable')}</p>
                 <p className="mt-1 text-sm text-white/80">{tr(f.reasonAr, '')} {tr('أقل سعر متوقع', 'Expected low')}: <b>{egp(f.low.p)}</b>{f.low.t > now ? ` ${tr('يوم', 'on')} ${fmtDay(f.low.t)}` : ''}.</p>
-                <p className="mt-2 text-[11px] text-white/50">{tr('ثقة التوقع', 'Confidence')} {Math.round(f.confidence * 100)}% · {tr(`${pts.length} نقطة سعر حقيقية · ده تقدير مش وعد.`, `${pts.length} real price points · an estimate, not a promise.`)}</p>
+                <p className="mt-2 text-xs text-white/50">{tr('ثقة التوقع', 'Confidence')} {Math.round(f.confidence * 100)}% · {tr(`${pts.length} نقطة سعر حقيقية · ده تقدير مش وعد.`, `${pts.length} real price points · an estimate, not a promise.`)}</p>
                 {f.verdict === 'wait' && <button type="button" className="press mt-3 rounded-full bg-sky-400 px-4 py-2 text-sm font-bold text-black" onClick={(e) => { void client.addWatch(pick.id, Math.round(f.low.p)).then(() => { confetti({ x: e.clientX, y: e.clientY, count: 90 }); play('success'); }).catch(() => play('error')); }}>🔔 {tr('نبّهني لما يوصل', 'Alert me at')} {egp(f.low.p)}</button>}
               </div>
             </div>

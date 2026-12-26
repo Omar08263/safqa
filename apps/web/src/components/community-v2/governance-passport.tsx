@@ -42,7 +42,7 @@ export function SafqaIdPill({ safqaId }: { safqaId?: string | null }) {
         setTimeout(() => setCopied(false), 1600);
       }}
       title="اضغط لنسخ معرّف صفقة الدائم"
-      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 font-mono text-[11px] font-extrabold transition ${
+      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 font-mono text-xs font-extrabold transition ${
         isFounder
           ? 'safqa-founder-pill'
           : 'border border-border bg-accent/80 text-foreground hover:border-primary/50'
@@ -144,7 +144,7 @@ export function GovernancePassportView({
           {passport ? (
             <div className="flex items-center gap-3 rounded-2xl border border-border bg-card/80 px-4 py-2.5">
               <div className="text-center">
-                <p className="text-[10px] text-muted">درجة الثقة</p>
+                <p className="text-xs text-muted">درجة الثقة</p>
                 <p className="num text-xl font-black text-emerald-400">{passport.trustScore}/100</p>
               </div>
               <div className="h-8 w-px bg-border" />
@@ -155,7 +155,7 @@ export function GovernancePassportView({
                   size="sm"
                   showRolePill
                 />
-                <p className="text-[11px] text-muted">
+                <p className="text-xs text-muted">
                   المستوى {passport.tier.level}: {passport.tier.nameAr}
                 </p>
               </div>
@@ -168,7 +168,7 @@ export function GovernancePassportView({
         {passport ? (
           <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-4 text-xs">
             <div className="rounded-2xl border border-border bg-card/70 p-3">
-              <p className="text-[11px] text-muted">حالة القوانين</p>
+              <p className="text-xs text-muted">حالة القوانين</p>
               <p className="mt-1 font-bold flex items-center gap-1">
                 {passport.standing === 'good' ? (
                   <>
@@ -182,15 +182,15 @@ export function GovernancePassportView({
               </p>
             </div>
             <div className="rounded-2xl border border-border bg-card/70 p-3">
-              <p className="text-[11px] text-muted">المخالفات النشطة</p>
+              <p className="text-xs text-muted">المخالفات النشطة</p>
               <p className="num mt-1 font-extrabold">{passport.strikes}</p>
             </div>
             <div className="rounded-2xl border border-border bg-card/70 p-3">
-              <p className="text-[11px] text-muted">إجمالي البلاغات</p>
+              <p className="text-xs text-muted">إجمالي البلاغات</p>
               <p className="num mt-1 font-extrabold">{passport.complaintsSummary.total}</p>
             </div>
             <div className="rounded-2xl border border-border bg-card/70 p-3">
-              <p className="text-[11px] text-muted">إجراءات فورية نُفّذت</p>
+              <p className="text-xs text-muted">إجراءات فورية نُفّذت</p>
               <p className="num mt-1 font-extrabold text-emerald-400">{passport.complaintsSummary.actionTaken}</p>
             </div>
           </div>
@@ -212,7 +212,7 @@ export function GovernancePassportView({
             <p className="font-bold text-emerald-300">
               ✅ تم تسجيل التذكرة <span className="font-mono">{justFiled.id}</span> — {STATUS_AR[justFiled.status].label}
             </p>
-            <p className="font-mono text-[10px] text-muted truncate">SHA-256 Seal: {justFiled.evidenceHash}</p>
+            <p className="font-mono text-xs text-muted truncate">SHA-256 Seal: {justFiled.evidenceHash}</p>
             {justFiled.enforcementSummaryAr ? <p className="text-foreground">{justFiled.enforcementSummaryAr}</p> : null}
           </div>
         ) : null}
@@ -264,16 +264,16 @@ export function GovernancePassportView({
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <span className="font-mono font-extrabold text-primary">{t.id}</span>
-                  <span className="font-mono text-[11px] text-muted">ضد {t.targetSafqaId}</span>
+                  <span className="font-mono text-xs text-muted">ضد {t.targetSafqaId}</span>
                 </div>
-                <span className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${STATUS_AR[t.status].cls}`}>
+                <span className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${STATUS_AR[t.status].cls}`}>
                   {STATUS_AR[t.status].label}
                 </span>
               </div>
               <p className="font-semibold">{t.reason}</p>
               {t.enforcementSummaryAr ? <p className="text-emerald-300">{t.enforcementSummaryAr}</p> : null}
               {t.resolutionNoteAr ? <p className="text-sky-300">رد الإدارة: {t.resolutionNoteAr}</p> : null}
-              <p className="font-mono text-[10px] text-muted truncate">SHA-256: {t.evidenceHash}</p>
+              <p className="font-mono text-xs text-muted truncate">SHA-256: {t.evidenceHash}</p>
             </div>
           ))}
         </div>
@@ -337,7 +337,7 @@ export function QuickComplaintModal({
               ✅ تم تسجيل التذكرة <span className="font-mono">{done.id}</span> — {STATUS_AR[done.status].label}
             </p>
             {done.enforcementSummaryAr ? <p>{done.enforcementSummaryAr}</p> : null}
-            <p className="font-mono text-[10px] text-muted truncate">SHA-256: {done.evidenceHash}</p>
+            <p className="font-mono text-xs text-muted truncate">SHA-256: {done.evidenceHash}</p>
             <div className="flex justify-end pt-1">
               <Button size="sm" onClick={onClose}>تم</Button>
             </div>
@@ -346,7 +346,7 @@ export function QuickComplaintModal({
           <>
             <div className="rounded-xl bg-accent/50 p-2.5 text-xs space-y-1">
               <p className="text-muted">المُبلّغ عنه: <span className="font-mono font-bold text-foreground">{draft.targetSafqaId}</span></p>
-              {draft.evidenceText ? <p className="line-clamp-2 text-[11px] opacity-80">«{draft.evidenceText}»</p> : null}
+              {draft.evidenceText ? <p className="line-clamp-2 text-xs opacity-80">«{draft.evidenceText}»</p> : null}
             </div>
             <select
               value={category}

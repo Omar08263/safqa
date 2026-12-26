@@ -251,12 +251,12 @@ export function DealFeed({
                     showRolePill
                   />
                   {p.official ? (
-                    <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-bold text-amber-300">
+                    <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-xs font-bold text-amber-300">
                       إعلان صفقة الرسمي
                     </span>
                   ) : null}
                   {p.pinned ? (
-                    <span className="rounded-full bg-amber-500/20 px-2 py-0.5 text-[10px] font-bold text-amber-300">
+                    <span className="rounded-full bg-amber-500/20 px-2 py-0.5 text-xs font-bold text-amber-300">
                       📌 مثبت من المؤسس
                     </span>
                   ) : null}
@@ -320,11 +320,11 @@ export function DealFeed({
                   )}
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="rounded-full bg-primary/15 px-2 py-0.5 text-[10px] font-bold text-primary">
+                      <span className="rounded-full bg-primary/15 px-2 py-0.5 text-xs font-bold text-primary">
                         {p.deal.storeAr}
                       </span>
                       {p.deal.discountPct ? (
-                        <span className="num rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
+                        <span className="num rounded-full bg-emerald-500/15 px-2 py-0.5 text-xs font-bold text-emerald-300">
                           خصم {p.deal.discountPct}%
                         </span>
                       ) : null}
@@ -349,7 +349,7 @@ export function DealFeed({
 
               {/* Live Community Price Verification Bar */}
               <div className="mx-4 mt-3 rounded-2xl border border-border/70 bg-accent/35 p-2.5">
-                <div className="mb-1.5 flex items-center justify-between text-[11px]">
+                <div className="mb-1.5 flex items-center justify-between text-xs">
                   <span className="font-bold text-muted">تأكيد السعر المباشر من المجتمع</span>
                   <span className="num font-bold text-emerald-400">{accPct}% صادق</span>
                 </div>
@@ -426,7 +426,7 @@ export function DealFeed({
                             setReplyParent((prev) => ({ ...prev, [p.id]: cm.id }));
                             setCommentText((prev) => ({ ...prev, [p.id]: `@${cm.authorName} ` }));
                           }}
-                          className="text-[10px] font-bold text-primary"
+                          className="text-xs font-bold text-primary"
                         >
                           رد
                         </button>

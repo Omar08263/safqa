@@ -226,7 +226,7 @@ export function renderGateCenter({ api, post, esc, toast }) {
             </div>
             <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:12px;align-items:center">
               <button type="button" class="btn p" id="iv3dSave">💾 حفظ ومزامنة فورية</button>
-              <a class="btn s" id="iv3dPreview" href="${esc(previewInviteUrl)}" target="_blank" rel="noopener">👁️ معاينة دعوة 3D</a>
+              <a class="btn s" id="iv3dPreview" href="${esc(previewInviteUrl)}" target="_blank" rel="noopener noreferrer">👁️ معاينة دعوة 3D</a>
               <span class="small" id="iv3dStatus" role="status" aria-live="polite"></span>
             </div>
           </div>`;

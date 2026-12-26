@@ -1,4 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
+import { isStaticDemo } from './local';
+
+const HAS_MEDIA_API = isStaticDemo || Boolean(import.meta.env.VITE_API_URL);
 
 /** Store-published product facts captured by the crawler (packages/db/src/crawl-media.ts). */
 export interface ProductMedia {
@@ -23,6 +26,7 @@ async function getJson<T>(path: string): Promise<T | null> {
 export function useMediaMap() {
   return useQuery({
     queryKey: ['media-map'],
+    enabled: HAS_MEDIA_API,
     queryFn: async () => (await getJson<{ items: Record<string, { thumb: string; full: string; count: number }> }>('/api/media'))?.items ?? {},
     staleTime: Number.POSITIVE_INFINITY,
   });
@@ -31,6 +35,7 @@ export function useMediaMap() {
 export function useProductMedia(id: string) {
   return useQuery({
     queryKey: ['media', id],
+    enabled: HAS_MEDIA_API && Boolean(id),
     queryFn: () => getJson<ProductMedia>(`/api/products/${id}/media`),
     staleTime: Number.POSITIVE_INFINITY,
   });

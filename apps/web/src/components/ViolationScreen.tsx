@@ -91,11 +91,11 @@ export function ViolationScreen({ decision }: { decision: SentinelDecision }) {
 
           <div className="grid grid-cols-2 gap-2.5 text-center">
             <div className="rounded-xl border border-white/10 bg-[#141210] p-2.5">
-              <p className="text-[11px] text-[#9e917d]">عدد المخالفات</p>
+              <p className="text-xs text-[#9e917d]">عدد المخالفات</p>
               <p className="mt-0.5 text-base font-extrabold text-[#f4d078]">{decision.strikes}</p>
             </div>
             <div className="rounded-xl border border-white/10 bg-[#141210] p-2.5">
-              <p className="text-[11px] text-[#9e917d]">مستوى الخطورة</p>
+              <p className="text-xs text-[#9e917d]">مستوى الخطورة</p>
               <p className="mt-0.5 text-base font-extrabold text-red-300">{decision.riskScore} / 200</p>
             </div>
           </div>

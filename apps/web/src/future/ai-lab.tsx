@@ -34,7 +34,7 @@ export function BrainCard({ compact = false }: { compact?: boolean }) {
           {s.status === 'loading' ? (
             <div className="mt-3">
               <div className="h-2 overflow-hidden rounded-full bg-border"><div className="h-full rounded-full bg-gradient-to-l from-violet-500 to-amber-400 transition-all" style={{ width: `${s.stage === 'index' ? 100 : pct}%` }} /></div>
-              <p className="mt-1 text-[11px] text-muted">{s.stage === 'index' ? tr('بنجهّز فهرس المنتجات…', 'Preparing the product index…') : tr(`بنزّل العقل… ${pct}% ${mb(s.loaded)} / ${mb(s.total)}`, `Downloading… ${pct}% ${mb(s.loaded)} / ${mb(s.total)}`)}</p>
+              <p className="mt-1 text-xs text-muted">{s.stage === 'index' ? tr('بنجهّز فهرس المنتجات…', 'Preparing the product index…') : tr(`بنزّل العقل… ${pct}% ${mb(s.loaded)} / ${mb(s.total)}`, `Downloading… ${pct}% ${mb(s.loaded)} / ${mb(s.total)}`)}</p>
             </div>
           ) : (
             <button type="button" data-sfx="magic" className="press mt-3 inline-flex items-center gap-2 rounded-full bg-gradient-to-l from-violet-600 to-fuchsia-500 px-4 py-2 text-sm font-bold text-white shadow-lg shadow-violet-500/30" onClick={(e) => { sparkle(e.clientX, e.clientY); startBrain(); }}>
@@ -104,7 +104,7 @@ export function ReviewInsight({ texts }: { texts: string[] }) {
         <div><p className="text-xs font-bold text-emerald-600">👍 {tr('بيحبوا', 'Likes')}</p><ul className="mt-1 space-y-1 text-sm">{r.pros.length ? r.pros.map((p) => <li key={p}>• {p}</li>) : <li className="text-muted">—</li>}</ul></div>
         <div><p className="text-xs font-bold text-red-500">👎 {tr('بيشتكوا من', 'Complaints')}</p><ul className="mt-1 space-y-1 text-sm">{r.cons.length ? r.cons.map((p) => <li key={p}>• {p}</li>) : <li className="text-muted">—</li>}</ul></div>
       </div>
-      <p className="mt-2 text-[11px] text-muted">{tr(`اتحلّل على جهازك من ${r.n} جملة — مفيش حاجة اتبعتت لأي سيرفر.`, `Analysed on your device from ${r.n} sentences; nothing was sent to any server.`)}</p>
+      <p className="mt-2 text-xs text-muted">{tr(`اتحلّل على جهازك من ${r.n} جملة — مفيش حاجة اتبعتت لأي سيرفر.`, `Analysed on your device from ${r.n} sentences; nothing was sent to any server.`)}</p>
     </div>
   );
 }
@@ -135,7 +135,7 @@ function OfflineChat() {
       <div>
         <p className="text-sm text-muted">{tr(`نموذج لغة صغير (${LLM_MODEL.split('-q')[0]}, ≈400 MB مرة واحدة) بيرد عليك بالمصري من غير إنترنت، ومربوط بالبحث الأوفلاين علشان يرشحلك منتجات حقيقية بأسعارها.`, `A small language model (${LLM_MODEL.split('-q')[0]}, ≈400 MB once) answers offline and is wired to offline search to suggest real products with prices.`)}</p>
         {l.status === 'loading' ? (
-          <div className="mt-3"><div className="h-2 overflow-hidden rounded-full bg-border"><div className="h-full rounded-full bg-gradient-to-l from-amber-400 to-pink-500 transition-all" style={{ width: `${Math.round((l.progress ?? 0) * 100)}%` }} /></div><p className="mt-1 truncate text-[11px] text-muted" dir="ltr">{l.text}</p></div>
+          <div className="mt-3"><div className="h-2 overflow-hidden rounded-full bg-border"><div className="h-full rounded-full bg-gradient-to-l from-amber-400 to-pink-500 transition-all" style={{ width: `${Math.round((l.progress ?? 0) * 100)}%` }} /></div><p className="mt-1 truncate text-xs text-muted" dir="ltr">{l.text}</p></div>
         ) : (
           <button type="button" data-sfx="magic" className="press mt-3 inline-flex items-center gap-2 rounded-full bg-gradient-to-l from-amber-500 to-pink-500 px-4 py-2 text-sm font-bold text-white" onClick={() => void startLlm()}><Cpu className="h-4 w-4" /> {l.status === 'error' ? tr('جرّب تاني', 'Try again') : tr('شغّل المساعد الأوفلاين', 'Start the offline assistant')}</button>
         )}
@@ -195,7 +195,7 @@ export function AiLabPage() {
             <div className="mt-3"><OfflineChat /></div>
           </section>
         </Feature>
-        <p className="mt-4 text-center text-[11px] text-muted">{tr('النماذج: Xenova/multilingual-e5-small (MIT) عبر transformers.js، و Qwen2.5-0.5B-Instruct (Apache-2.0) عبر WebLLM. بتتخزّن في متصفحك بس.', 'Models: Xenova/multilingual-e5-small (MIT) via transformers.js and Qwen2.5-0.5B-Instruct (Apache-2.0) via WebLLM. Stored only in your browser.')}</p>
+        <p className="mt-4 text-center text-xs text-muted">{tr('النماذج: Xenova/multilingual-e5-small (MIT) عبر transformers.js، و Qwen2.5-0.5B-Instruct (Apache-2.0) عبر WebLLM. بتتخزّن في متصفحك بس.', 'Models: Xenova/multilingual-e5-small (MIT) via transformers.js and Qwen2.5-0.5B-Instruct (Apache-2.0) via WebLLM. Stored only in your browser.')}</p>
       </div>
     </Feature>
   );

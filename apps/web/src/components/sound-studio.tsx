@@ -50,11 +50,11 @@ export function SoundStudio() {
             <button key={p.cue} type="button" data-sfx="none" onClick={() => { play(p.cue, true); setLast(p.cue); }} className={`press glass-tile rounded-2xl p-2 text-center ${last === p.cue ? 'ring-2 ring-primary' : ''}`}>
               <span className={`block text-2xl ${last === p.cue ? 'sfx-bounce' : ''}`} key={last === p.cue ? Date.now() : p.cue}>{p.emoji}</span>
               <span className="block text-xs font-semibold">{tr(p.ar, p.en)}</span>
-              <span className="block text-[11px] text-muted">{tr(p.mood, p.moodEn)}</span>
+              <span className="block text-xs text-muted">{tr(p.mood, p.moodEn)}</span>
             </button>
           ))}
         </div>
-        <p className="text-[11px] text-muted">{tr('كل الأصوات أصلية ومتولّدة بـ WebAudio، ومنشورة CC0. بتحترم وضع «حركة أقل» والاهتزاز ليه مفتاح لوحده.', 'All sounds are original WebAudio synthesis, released CC0.')}</p>
+        <p className="text-xs text-muted">{tr('كل الأصوات أصلية ومتولّدة بـ WebAudio، ومنشورة CC0. بتحترم وضع «حركة أقل» والاهتزاز ليه مفتاح لوحده.', 'All sounds are original WebAudio synthesis, released CC0.')}</p>
       </div>
     </div>
   );

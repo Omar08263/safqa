@@ -43,16 +43,16 @@ export function GuardFeedbackBanner({
                 : 'تنبيه فوري من حارس القوانين'}
           </span>
           {alert.ruleId ? (
-            <span className="rounded-full bg-black/25 px-2 py-0.5 font-mono text-[11px]">{alert.ruleId}</span>
+            <span className="rounded-full bg-black/25 px-2 py-0.5 font-mono text-xs">{alert.ruleId}</span>
           ) : null}
           {alert.retryAfterSec ? (
-            <span className="num rounded-full bg-black/25 px-2 py-0.5 text-[11px]">
+            <span className="num rounded-full bg-black/25 px-2 py-0.5 text-xs">
               انتظر {alert.retryAfterSec} ثانية
             </span>
           ) : null}
         </div>
         <p className="text-xs leading-relaxed opacity-90">{alert.messageAr}</p>
-        <div className="flex items-center gap-3 pt-0.5 text-[11px]">
+        <div className="flex items-center gap-3 pt-0.5 text-xs">
           <Link to="/rules" className="font-semibold underline underline-offset-2">
             راجع قوانين مجتمع صفقة
           </Link>

@@ -148,7 +148,14 @@ export function makeApi(raw, { toast, esc }) {
     const slot = document.getElementById('cmdSlot'); if (!slot) return;
     const running = entries.filter((x) => x.status === 'running').length, failed = entries.filter((x) => x.status === 'failed').length;
     const btn = slot.querySelector('#cmdBtn');
-    if (btn) btn.innerHTML = `${running ? '<span class="spin"></span>' : '🧾'} الأوامر${running ? ` <b class="cmd-n">${running}</b>` : failed ? ` <b class="cmd-n bad">${failed}</b>` : ''}`;
+    if (btn) {
+      const nodes = [];
+      if (running) { const sp = document.createElement('span'); sp.className = 'spin'; nodes.push(sp, ' الأوامر '); }
+      else nodes.push('🧾 الأوامر');
+      if (running) { const b = document.createElement('b'); b.className = 'cmd-n'; b.textContent = String(running); nodes.push(b); }
+      else if (failed) { const b = document.createElement('b'); b.className = 'cmd-n bad'; b.textContent = String(failed); nodes.push(' ', b); }
+      btn.replaceChildren(...nodes);
+    }
     const panel = slot.querySelector('#cmdPanel'); if (!panel) return;
     panel.classList.toggle('on', panelOpen);
     if (!panelOpen) return;

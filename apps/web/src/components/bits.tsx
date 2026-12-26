@@ -46,8 +46,8 @@ export function DealCard({ product, index = 0 }: { product: ProductCard; index?:
       <div className="relative">
         <ProductThumb id={product.id} slug={product.category?.slug} seed={index} alt={title} />
         <div className="pointer-events-none absolute start-2 top-2 flex flex-col items-start gap-1">
-          {pct > 0 && !offer.fakeDiscount ? <span className={`num temp temp-${pct >= 40 ? 4 : pct >= 25 ? 3 : pct >= 15 ? 2 : pct >= 5 ? 1 : 0} !px-2 !py-0.5 !text-[11px] leading-4`}>-{pct}%</span> : null}
-          {offer.fakeDiscount ? <span className="flex items-center gap-1 rounded-full bg-destructive px-2 py-0.5 text-[11px] font-bold leading-4 text-white"><ShieldAlert className="h-3 w-3" />{t('deal.fake')}</span> : null}
+          {pct > 0 && !offer.fakeDiscount ? <span className={`num temp temp-${pct >= 40 ? 4 : pct >= 25 ? 3 : pct >= 15 ? 2 : pct >= 5 ? 1 : 0} !px-2 !py-0.5 !text-xs leading-4`}>-{pct}%</span> : null}
+          {offer.fakeDiscount ? <span className="flex items-center gap-1 rounded-full bg-destructive px-2 py-0.5 text-xs font-bold leading-4 text-white"><ShieldAlert className="h-3 w-3" />{t('deal.fake')}</span> : null}
         </div>
         <button
           type="button"

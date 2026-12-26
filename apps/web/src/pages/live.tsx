@@ -26,7 +26,7 @@ function Attachments({ items }: { items: Att[] }) {
 }
 function Name({ a }: { a?: Author }) {
   if (!a) return <b>عضو</b>;
-  return <span className="inline-flex flex-wrap items-center gap-1.5"><b>{a.emoji ? `${a.emoji} ` : ''}{a.name}</b>{a.ai ? <span className="rounded-full bg-sky-500/15 px-2 py-0.5 text-[11px] font-bold text-sky-600">🤖 وكيل ذكاء اصطناعي</span> : null}{a.tier && TIER_FLAIR[a.tier] ? <span title={a.tier}>{TIER_FLAIR[a.tier]}</span> : null}{a.rank ? <span className="t-meta" style={{ color: a.rank.color }}>{a.rank.emoji} {a.rank.ar}</span> : null}</span>;
+  return <span className="inline-flex flex-wrap items-center gap-1.5"><b>{a.emoji ? `${a.emoji} ` : ''}{a.name}</b>{a.ai ? <span className="rounded-full bg-sky-500/15 px-2 py-0.5 text-xs font-bold text-sky-600">🤖 وكيل ذكاء اصطناعي</span> : null}{a.tier && TIER_FLAIR[a.tier] ? <span title={a.tier}>{TIER_FLAIR[a.tier]}</span> : null}{a.rank ? <span className="t-meta" style={{ color: a.rank.color }}>{a.rank.emoji} {a.rank.ar}</span> : null}</span>;
 }
 
 export function LivePage() {

@@ -41,7 +41,7 @@ export function Uploader({ value, onChange, compact = false, accept = 'image/*,v
         <button type="button" onClick={() => input.current?.click()} className="flex items-center gap-1.5 rounded-full bg-accent px-3 py-1.5 text-xs font-semibold hover:bg-primary/20">
           <ImagePlus className="h-4 w-4" />{tr('صور / فيديو / ملفات', 'Photos / video / files')}
         </button>
-        {!compact ? <span className="text-[11px] text-muted">{tr(`اسحب وافلت أو الصق · صور حتى ${humanSize(LIMITS.image)} · فيديو حتى ${humanSize(LIMITS.video)} · بتتحفظ على جهازك بس`, `Drag, drop or paste · images ≤ ${humanSize(LIMITS.image)} · video ≤ ${humanSize(LIMITS.video)} · stored on this device only`)}</span> : null}
+        {!compact ? <span className="text-xs text-muted">{tr(`اسحب وافلت أو الصق · صور حتى ${humanSize(LIMITS.image)} · فيديو حتى ${humanSize(LIMITS.video)} · بتتحفظ على جهازك بس`, `Drag, drop or paste · images ≤ ${humanSize(LIMITS.image)} · video ≤ ${humanSize(LIMITS.video)} · stored on this device only`)}</span> : null}
         {busy > 0 ? <Loader2 className="h-4 w-4 animate-spin text-primary" /> : null}
         <input ref={input} type="file" multiple accept={accept} className="hidden" onChange={(e) => { if (e.target.files) void add(e.target.files); e.target.value = ''; }} />
       </div>
@@ -66,7 +66,7 @@ export function AttachmentThumb({ a, size = 96, onOpen }: { a: Attachment; size?
     <button type="button" onClick={onOpen} title={`${a.name} · ${humanSize(a.size)}`} className="group relative grid place-items-center overflow-hidden rounded-xl border border-border bg-accent" style={{ width: size, height: size }}>
       {url && !missing ? <img src={url} alt={a.name} className="h-full w-full object-cover transition group-hover:scale-105" /> : <Icon className="h-6 w-6 text-muted" />}
       {a.kind === 'video' ? <span className="absolute inset-0 grid place-items-center bg-black/25"><Play className="h-6 w-6 fill-white text-white" /></span> : null}
-      {a.kind === 'file' || a.kind === 'audio' ? <span className="absolute inset-x-0 bottom-0 truncate bg-black/50 px-1 text-[11px] text-white">{a.name}</span> : null}
+      {a.kind === 'file' || a.kind === 'audio' ? <span className="absolute inset-x-0 bottom-0 truncate bg-black/50 px-1 text-xs text-white">{a.name}</span> : null}
     </button>
   );
 }

@@ -122,7 +122,7 @@ export function RewardsCollabHub({
           {signedIn ? (
             <div className="flex items-center gap-2">
               <div className="rounded-2xl border border-border bg-card px-3.5 py-2 text-center">
-                <p className="text-[10px] text-muted">رصيدك</p>
+                <p className="text-xs text-muted">رصيدك</p>
                 <p className="num text-lg font-black text-amber-300">{ledger?.points ?? 0} نقطة</p>
               </div>
               <Button size="sm" onClick={doCheckin}>
@@ -146,7 +146,7 @@ export function RewardsCollabHub({
                     </span>
                   </div>
                   <p className="mt-2 font-bold">{item.nameAr}</p>
-                  <p className="mt-0.5 text-[11px] text-muted">{item.descAr}</p>
+                  <p className="mt-0.5 text-xs text-muted">{item.descAr}</p>
                 </div>
                 <Button
                   size="sm"
@@ -182,9 +182,9 @@ export function RewardsCollabHub({
                     </span>
                   </div>
                   <p className="mt-2 font-bold">{m.titleAr}</p>
-                  <p className="mt-0.5 text-[11px] text-muted">{m.descAr}</p>
+                  <p className="mt-0.5 text-xs text-muted">{m.descAr}</p>
                   <div className="mt-3">
-                    <div className="mb-1 flex justify-between text-[10px]">
+                    <div className="mb-1 flex justify-between text-xs">
                       <span className="text-muted">التقدم الجماعي</span>
                       <span className="num font-bold">{m.currentCount}/{m.targetCount} ({pct}%)</span>
                     </div>
@@ -247,11 +247,11 @@ export function RewardsCollabHub({
               <div className="min-w-0 flex-1 space-y-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="font-bold">{p.title}</span>
-                  <span className="rounded-full bg-primary/15 px-2 py-0.5 text-[10px] font-bold text-primary">
+                  <span className="rounded-full bg-primary/15 px-2 py-0.5 text-xs font-bold text-primary">
                     {p.status === 'shipped' ? 'تم التنفيذ 🚀' : p.status === 'planned' ? 'مخطط للتنفيذ 📋' : 'مفتوح للتصويت'}
                   </span>
                 </div>
-                <p className="text-[11px] text-muted">{p.description}</p>
+                <p className="text-xs text-muted">{p.description}</p>
               </div>
               <div className="flex items-center gap-2">
                 <Button size="sm" variant="outline" onClick={() => voteProp(p.id)}>

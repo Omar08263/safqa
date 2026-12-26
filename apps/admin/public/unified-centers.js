@@ -218,7 +218,7 @@ export function installUnifiedCenters({ VIEWS, api, post, esc, fmt, toast }) {
               <span class="pill ok">FastPass مقفول: ${r.fastPassLockedOff ? 'نعم 🔒' : 'لا'}</span>
               <span class="pill mut">Remote Flags: ${r.remoteFlagsCount}</span>
             </div>
-            <p class="small muted" style="margin:8px 0 0">آخر مصدر تغيير: <b>${esc(r.lastSource)}</b> · ${cairoTime(r.updatedAt)} · متزامن مع <a href="${r.siteUrl}" target="_blank" rel="noopener">safqaeg.pages.dev</a></p>
+            <p class="small muted" style="margin:8px 0 0">آخر مصدر تغيير: <b>${esc(r.lastSource)}</b> · ${cairoTime(r.updatedAt)} · متزامن مع <a href="${esc(r.siteUrl)}" target="_blank" rel="noopener noreferrer">safqaeg.pages.dev</a></p>
           </div>`;
         } catch (e) { play('no'); box.innerHTML = `<div class="card">⚠️ تعذر فحص المزامنة: ${esc(e.message)}</div>`; }
       });

@@ -301,12 +301,12 @@ function PostCard({ postId, state, products, me, index }: { postId: string; stat
           <MemberAvatar m={author} size={44} />
           <div className="min-w-0 flex-1">
             <MemberName m={author} />
-            <p className="text-[11px] text-muted">{group ? `${group.emoji} ${locale === 'ar' ? group.name : group.nameEn} · ` : ''}{timeAgo(p.at, locale)}{p.pinned ? <span className="ms-1 inline-flex items-center gap-0.5 text-primary"><Pin className="h-3 w-3" />{tr('مثبّت', 'Pinned')}</span> : null}</p>
+            <p className="text-xs text-muted">{group ? `${group.emoji} ${locale === 'ar' ? group.name : group.nameEn} · ` : ''}{timeAgo(p.at, locale)}{p.pinned ? <span className="ms-1 inline-flex items-center gap-0.5 text-primary"><Pin className="h-3 w-3" />{tr('مثبّت', 'Pinned')}</span> : null}</p>
           </div>
-          {p.kind === 'deal' ? <span className="rounded-full bg-primary px-2 py-0.5 text-[11px] font-bold text-primary-foreground">🎯 {tr('صفقة اليوم', 'Deal of the day')}</span> : null}
+          {p.kind === 'deal' ? <span className="rounded-full bg-primary px-2 py-0.5 text-xs font-bold text-primary-foreground">🎯 {tr('صفقة اليوم', 'Deal of the day')}</span> : null}
         </header>
         <p className="mt-3 whitespace-pre-line text-[15px] leading-7" dir="auto">{p.text}</p>
-        {p.warned ? <div className="mt-2 flex items-center gap-1 text-[11px] text-muted">{tr('اتنشر مع إنذار:', 'Published with a warning:')} {p.warned.split('، ').map((r) => <RuleChip key={r} id={r} />)}</div> : null}
+        {p.warned ? <div className="mt-2 flex items-center gap-1 text-xs text-muted">{tr('اتنشر مع إنذار:', 'Published with a warning:')} {p.warned.split('، ').map((r) => <RuleChip key={r} id={r} />)}</div> : null}
         <Attachments items={p.attachments} size={110} />
         {product ? (
           <Link to="/product/$id" params={{ id: product.id }} className="mt-3 flex items-center gap-3 rounded-2xl border border-border bg-background p-2 hover:border-primary">
@@ -348,7 +348,7 @@ function MyRankCard({ m }: { m: Member }) {
       <p className="mt-1 text-xl font-bold" style={{ color: r.color }}>{r.emoji} {tr(r.ar, r.en)}</p>
       <p className="num text-sm">Lv {r.level} · {m.xp} XP</p>
       <div className="mt-2 h-2 overflow-hidden rounded-full bg-accent"><div className="bar-grow h-full rounded-full" style={{ width: `${r.progress * 100}%`, background: r.color }} /></div>
-      {r.next ? <p className="mt-1 text-[11px] text-muted">{tr(`فاضل ${r.next.min - m.xp} XP على «${r.next.ar}»`, `${r.next.min - m.xp} XP to “${r.next.en}”`)}</p> : null}
+      {r.next ? <p className="mt-1 text-xs text-muted">{tr(`فاضل ${r.next.min - m.xp} XP على «${r.next.ar}»`, `${r.next.min - m.xp} XP to “${r.next.en}”`)}</p> : null}
       <div className="mt-3 flex flex-wrap gap-1">{m.badges.map((b) => { const d = communityBadges.find((x) => x.id === b); return d ? <span key={b} title={tr(d.ar, d.en)} className="rounded-full bg-accent px-2 py-0.5 text-sm">{d.emoji}</span> : null; })}</div>
     </Card>
   );
@@ -395,7 +395,7 @@ function Leaderboard({ state }: { state: CommunityState }) {
       <Card>
         <table className="w-full text-sm">
           <thead><tr className="text-xs text-muted"><th className="py-2 text-start">#</th><th className="text-start">{tr('العضو', 'Member')}</th><th className="text-start">{tr('الرتبة', 'Rank')}</th><th className="text-start">XP</th><th className="text-start">{tr('الشارات', 'Badges')}</th></tr></thead>
-          <tbody>{list.map((m, i) => { const r = rankOf(m.xp); return <tr key={m.id} className="border-t border-border"><td className="num py-2">{i + 1}</td><td><span className="flex items-center gap-2"><MemberAvatar m={m} size={26} /><MemberName m={m} showRank={false} /></span></td><td><span className="rounded-full px-2 py-0.5 text-[11px] font-bold text-white" style={{ background: r.color }}>{r.emoji} {tr(r.ar, r.en)}</span></td><td className="num">{m.xp}</td><td>{m.badges.map((b) => communityBadges.find((x) => x.id === b)?.emoji).join(' ')}</td></tr>; })}</tbody>
+          <tbody>{list.map((m, i) => { const r = rankOf(m.xp); return <tr key={m.id} className="border-t border-border"><td className="num py-2">{i + 1}</td><td><span className="flex items-center gap-2"><MemberAvatar m={m} size={26} /><MemberName m={m} showRank={false} /></span></td><td><span className="rounded-full px-2 py-0.5 text-xs font-bold text-white" style={{ background: r.color }}>{r.emoji} {tr(r.ar, r.en)}</span></td><td className="num">{m.xp}</td><td>{m.badges.map((b) => communityBadges.find((x) => x.id === b)?.emoji).join(' ')}</td></tr>; })}</tbody>
         </table>
       </Card>
       <Card>

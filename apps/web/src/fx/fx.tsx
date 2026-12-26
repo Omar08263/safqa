@@ -293,11 +293,11 @@ export function Spotlight({ children, className }: { children: ReactNode; classN
 export function Logo({ size = 40, withText = true, sub }: { size?: number; withText?: boolean; sub?: string }) {
   return (
     <span className="flex items-center gap-2.5">
-      <img src={size <= 56 ? '/brand/safqa-mark-small-128.webp' : '/brand/safqa-mark-512.webp'} width={size} height={size} alt="" className="logo-mark drop-shadow-md" />
+      <img src={size <= 56 ? '/brand/safqa-mark-64.webp' : '/brand/safqa-mark-512.webp'} width={size} height={size} alt="" className="logo-mark drop-shadow-md" />
       {withText ? (
         <span className="leading-tight">
           <span className="block text-lg font-bold tracking-tight"><span lang="ar">صفقة</span> <span className="hidden text-xs font-semibold tracking-[0.3em] text-primary sm:inline">SAFQA</span></span>
-          {sub ? <span className="hidden text-[11px] font-normal text-muted sm:block">{sub}</span> : null}
+          {sub ? <span className="hidden text-xs font-normal text-muted sm:block">{sub}</span> : null}
         </span>
       ) : null}
     </span>

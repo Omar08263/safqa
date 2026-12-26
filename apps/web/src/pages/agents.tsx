@@ -48,7 +48,7 @@ export function AgentsPage() {
       <Card>
         <h2 className="flex items-center gap-2 text-lg font-bold"><Activity className="h-5 w-5 text-primary" />{tr('سجل نشاط الوكلاء', 'Agent activity log')}</h2>
         <ul className="mt-3 max-h-96 space-y-2 overflow-y-auto">
-          {log.slice(0, 60).map((e) => { const a = agentById(e.agentId); return a ? <li key={e.id} className="flex items-center gap-2 text-sm"><AgentAvatar agent={a} size={28} /><span className="font-semibold">{a.name}</span><span className="flex-1 text-muted">{locale === 'ar' ? e.ar : e.en}</span><span className="text-[11px] text-muted">{timeAgo(e.at, locale)}</span></li> : null; })}
+          {log.slice(0, 60).map((e) => { const a = agentById(e.agentId); return a ? <li key={e.id} className="flex items-center gap-2 text-sm"><AgentAvatar agent={a} size={28} /><span className="font-semibold">{a.name}</span><span className="flex-1 text-muted">{locale === 'ar' ? e.ar : e.en}</span><span className="text-xs text-muted">{timeAgo(e.at, locale)}</span></li> : null; })}
           {log.length === 0 ? <li className="text-sm text-muted">{tr('لسه مفيش نشاط مسجل على الجهاز ده.', 'No activity on this device yet.')}</li> : null}
         </ul>
       </Card>
@@ -70,7 +70,7 @@ function AgentCard({ a }: { a: Agent }) {
         <div className="min-w-0">
           <p className="font-bold">{locale === 'ar' ? a.name : a.nameEn}</p>
           <p className="text-xs text-muted">{locale === 'ar' ? a.title : a.titleEn}</p>
-          <p className="mt-1 text-[11px]"><span style={{ color: statusLabel[st][2] }}>● {tr(statusLabel[st][0], statusLabel[st][1])}</span> · {moodLabel[mood][2]} {tr(moodLabel[mood][0], moodLabel[mood][1])}</p>
+          <p className="mt-1 text-xs"><span style={{ color: statusLabel[st][2] }}>● {tr(statusLabel[st][0], statusLabel[st][1])}</span> · {moodLabel[mood][2]} {tr(moodLabel[mood][0], moodLabel[mood][1])}</p>
         </div>
       </div>
       <p className="mt-3 line-clamp-2 text-xs text-muted">🛠 {locale === 'ar' ? task[0] : task[1]}</p>
@@ -130,7 +130,7 @@ export function AgentPage({ id }: { id: string }) {
         </Card>
         <Card>
           <p className="font-bold">{tr('السجل', 'Log')}</p>
-          <ul className="mt-2 max-h-64 space-y-1.5 overflow-y-auto text-sm">{mine.slice(0, 40).map((e) => <li key={e.id}><span className="text-[11px] text-muted">{timeAgo(e.at, locale)}</span> · {locale === 'ar' ? e.ar : e.en}</li>)}{mine.length === 0 ? <li className="text-muted">{tr('لسه مفيش أحداث على الجهاز ده', 'No events on this device yet')}</li> : null}</ul>
+          <ul className="mt-2 max-h-64 space-y-1.5 overflow-y-auto text-sm">{mine.slice(0, 40).map((e) => <li key={e.id}><span className="text-xs text-muted">{timeAgo(e.at, locale)}</span> · {locale === 'ar' ? e.ar : e.en}</li>)}{mine.length === 0 ? <li className="text-muted">{tr('لسه مفيش أحداث على الجهاز ده', 'No events on this device yet')}</li> : null}</ul>
         </Card>
       </div>
       <Card>
@@ -144,7 +144,7 @@ export function AgentPage({ id }: { id: string }) {
           ))}
         </div>
         <div className="mt-3"><Composer compact allowFiles={false} placeholder={tr('اسأله أي حاجة عن الأسعار أو الموقع…', 'Ask about prices or the site…')} onSubmit={async (q) => { setTalk((l) => [...l, { q, a: think(a, q, { products, mood, seed: `${q}${l.length}` }).text }]); return true; }} /></div>
-        <p className="mt-2 text-[11px] text-muted">{tr('الردود أوفلاين من محرك قواعد على بيانات صفقة الحقيقية — مش ذكاء اصطناعي سحابي ومش إنسان.', 'Replies come from an offline rule engine over Safqa’s real data — not a cloud AI, not a human.')}</p>
+        <p className="mt-2 text-xs text-muted">{tr('الردود أوفلاين من محرك قواعد على بيانات صفقة الحقيقية — مش ذكاء اصطناعي سحابي ومش إنسان.', 'Replies come from an offline rule engine over Safqa’s real data — not a cloud AI, not a human.')}</p>
       </Card>
     </div>
   );

@@ -87,7 +87,7 @@ export function NearbyPage() {
               <button type="button" onClick={() => setZ(Math.min(16, z + 1))} className="grid h-9 w-9 place-items-center rounded-full bg-card shadow" aria-label={tr('قرّب', 'Zoom in')}><Plus className="h-4 w-4" /></button>
               <button type="button" onClick={() => setZ(Math.max(11, z - 1))} className="grid h-9 w-9 place-items-center rounded-full bg-card shadow" aria-label={tr('بعّد', 'Zoom out')}><Minus className="h-4 w-4" /></button>
             </div>
-            <p className="absolute bottom-0 start-0 bg-card/80 px-2 text-[10px]">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer" className="underline">OpenStreetMap</a> contributors</p>
+            <p className="absolute bottom-0 start-0 bg-card/80 px-2 text-xs">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer" className="underline">OpenStreetMap</a> contributors</p>
           </div>
           <div className="space-y-2">
             <p className="font-bold">{list ? tr(`لقينا ${list.length} فرع في حدود 8 كم`, `${list.length} branches within 8 km`) : tr('بنحمّل…', 'Loading…')}</p>

@@ -139,10 +139,10 @@ export function installHub({ PAGES, VIEWS, api, post, esc, fmt, ago, toast }) {
 
   VIEWS.deploys = async (v) => {
     const d = await api('/api/v2/hub/deploys');
-    v.innerHTML = `<div class="grid g4">${d.surfaces.map((s) => `<div class="card kpi"><span class="e">${s.ok ? '🟢' : '🔴'}</span><div class="v" style="font-size:20px">${esc(s.ar)}</div><div class="l">${s.ok ? `شغال · ${s.ms}ms` : `واقع (${s.status})`}</div><a class="small" href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.url.replace('https://', ''))}</a></div>`).join('')}
+    v.innerHTML = `<div class="grid g4">${d.surfaces.map((s) => `<div class="card kpi"><span class="e">${s.ok ? '🟢' : '🔴'}</span><div class="v" style="font-size:20px">${esc(s.ar)}</div><div class="l">${s.ok ? `شغال · ${s.ms}ms` : `واقع (${s.status})`}</div><a class="small" href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">${esc(s.url.replace('https://', ''))}</a></div>`).join('')}
       <div class="card kpi"><span class="e">✨</span><div class="v" style="font-size:20px">${esc(d.changelog)}</div><div class="l">آخر إصدار في «الجديد»</div></div></div>
       <div class="grid g2" style="margin-top:14px"><div class="card"><b>🧾 آخر التعديلات (GitHub)</b><div class="tl" style="margin-top:8px">${d.commits.map((c) => `<div><span class="mono small">${esc(c.sha)}</span><div><b>${esc(c.msg)}</b><small class="muted">${esc(c.author)} · ${ago(c.at)}</small></div></div>`).join('')}</div></div>
-      <div class="card"><b>📦 الإصدارات وملفات APK</b><div class="col" style="margin-top:8px">${d.releases.map((r) => `<div class="row"><a href="${esc(r.url)}" target="_blank" rel="noopener"><b>${esc(r.tag)}</b></a><span class="small muted">${ago(r.at)}</span><span class="sp"></span>${r.assets.map((a) => `<a class="btn s" href="${esc(a.url)}">⬇ ${esc(a.name)} · ${(a.size / 1048576).toFixed(0)}MB · ${a.downloads}</a>`).join('')}</div>`).join('') || '<div class="empty">مفيش</div>'}</div></div></div>
+      <div class="card"><b>📦 الإصدارات وملفات APK</b><div class="col" style="margin-top:8px">${d.releases.map((r) => `<div class="row"><a href="${esc(r.url)}" target="_blank" rel="noopener noreferrer"><b>${esc(r.tag)}</b></a><span class="small muted">${ago(r.at)}</span><span class="sp"></span>${r.assets.map((a) => `<a class="btn s" href="${esc(a.url)}">⬇ ${esc(a.name)} · ${(a.size / 1048576).toFixed(0)}MB · ${a.downloads}</a>`).join('')}</div>`).join('') || '<div class="empty">مفيش</div>'}</div></div></div>
       <p class="small muted">بيتحدّث كل 5 دقايق · ${ago(d.at)}</p>`;
   };
 
@@ -162,7 +162,7 @@ export function installHub({ PAGES, VIEWS, api, post, esc, fmt, ago, toast }) {
     v.innerHTML = `<div class="card pairc" style="max-width:560px;text-align:center"><div style="font-size:54px">📱</div><h2 style="margin:4px 0">اربط تطبيق Safqa Hub</h2>
       <p class="muted">نزّل تطبيق Safqa Hub على أندرويد، وافتحه، واكتب الكود ده. الكود صالح 5 دقايق ولمرة واحدة، وبيتسجل في السجل.</p>
       <button class="btn g" id="mk" data-sfx="coin">🔑 اعمل كود ربط</button><div id="code"></div>
-      <p class="small"><a id="apk" href="https://github.com/Omar08263/safqa/releases" target="_blank" rel="noopener">⬇ تنزيل تطبيق Safqa Hub (APK)</a></p></div>`;
+      <p class="small"><a id="apk" href="https://github.com/Omar08263/safqa/releases" target="_blank" rel="noopener noreferrer">⬇ تنزيل تطبيق Safqa Hub (APK)</a></p></div>`;
     api('/api/v2/hub/deploys').then((d) => { const a = d.releases.flatMap((r) => r.assets).find((x) => /hub/i.test(x.name)); if (a) v.querySelector('#apk').href = a.url; }).catch(() => 0);
     let timer;
     v.querySelector('#mk').onclick = async () => {

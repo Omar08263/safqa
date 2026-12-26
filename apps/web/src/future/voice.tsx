@@ -178,7 +178,7 @@ export function VoicePage() {
             <input value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={tr('أو اكتب: هدية لماما تحت ٢٠٠٠', 'Or type: a gift for mom under 2,000')} className="flex-1 rounded-full border border-border bg-transparent px-4 py-2.5 text-sm" />
             <button type="submit" className="press rounded-full bg-primary px-5 text-sm font-bold text-primary-foreground">{tr('اسأل', 'Ask')}</button>
           </form>
-          <p className="mt-2 text-[11px] text-muted">{llm.status === 'ready' ? tr('🧠 الرد من النموذج الأوفلاين على جهازك', '🧠 Answer from the offline model on your device') : tr('☁️ الرد من وكلاء صفقة على Workers AI', '☁️ Answer from Safqa agents on Workers AI')}{!native && supported ? tr(' · 🎧 الصوت بيتفهم بـ Whisper', ' · 🎧 speech via Whisper') : ''} · {brain.status === 'ready' ? tr('البحث أوفلاين', 'offline search') : tr('البحث سحابي', 'cloud search')}</p>
+          <p className="mt-2 text-xs text-muted">{llm.status === 'ready' ? tr('🧠 الرد من النموذج الأوفلاين على جهازك', '🧠 Answer from the offline model on your device') : tr('☁️ الرد من وكلاء صفقة على Workers AI', '☁️ Answer from Safqa agents on Workers AI')}{!native && supported ? tr(' · 🎧 الصوت بيتفهم بـ Whisper', ' · 🎧 speech via Whisper') : ''} · {brain.status === 'ready' ? tr('البحث أوفلاين', 'offline search') : tr('البحث سحابي', 'cloud search')}</p>
         </div>
         {hits.length > 0 && <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">{hits.map((h, i) => <HitCard key={h.id} h={h} i={i} />)}</div>}
         {brain.status !== 'ready' && <div className="mt-5"><BrainCard /></div>}

@@ -159,7 +159,7 @@ export function AgentsRuntime() {
         <div className="relative flex items-start gap-3">
           {agent ? <AgentAvatar agent={agent} mood="excited" size={52} /> : null}
           <div className="min-w-0 flex-1">
-            <p className="flex items-center gap-1 text-[11px] font-bold text-primary"><Sparkles className="h-3 w-3" />{agent?.name} · {tr('تنبيه من بيانات حقيقية', 'Alert from real data')}</p>
+            <p className="flex items-center gap-1 text-xs font-bold text-primary"><Sparkles className="h-3 w-3" />{agent?.name} · {tr('تنبيه من بيانات حقيقية', 'Alert from real data')}</p>
             <p className="mt-0.5 font-bold leading-6">{banner.headline}</p>
             <p className="text-xs text-muted">{banner.body}</p>
             <Link to="/product/$id" params={{ id: banner.productId }} onClick={() => setBanner(null)} className="mt-2 inline-block rounded-full bg-primary px-3 py-1 text-xs font-bold text-primary-foreground">{tr('شوف العرض', 'See the deal')}</Link>

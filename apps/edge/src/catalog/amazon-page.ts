@@ -4,7 +4,7 @@
 // Only public /dp/{ASIN} pages that robots.txt allows. Parsing is pure and unit-tested against saved fixtures.
 import { edgeCacheGet, edgeCachePut } from '../infra/state';
 import { outboundOk } from '../security/outbound';
-import type { Env } from '../util';
+import { type Env, parseJ } from '../util';
 
 export const AMAZON_UA = 'SafqaBot/5.0 (+https://safqaeg.pages.dev/about; price comparison)';
 const HOST = 'www.amazon.eg';
@@ -151,7 +151,7 @@ async function gate(env: Env): Promise<boolean> {
   for (let attempt = 0; attempt < 2; attempt++) {
     const now = Date.now();
     const day = new Date(now).toISOString().slice(0, 10);
-    const g = JSON.parse((await env.KV.get('amz:gate').catch(() => null)) ?? '{}') as { t?: number; d?: string; n?: number };
+    const g = parseJ<{ t?: number; d?: string; n?: number }>(await env.KV.get('amz:gate').catch(() => null), {});
     const wait = Math.max(GAP_MS - (now - lastAt), g.t ? GAP_MS - (now - g.t) : 0);
     if (wait > 0) { if (attempt === 0 && wait <= GAP_MS) { await sleep(wait + 50); continue; } return false; }
     const n = g.d === day ? (g.n ?? 0) : 0;

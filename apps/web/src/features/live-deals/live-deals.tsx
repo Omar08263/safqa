@@ -23,7 +23,7 @@ function ago(iso: string, tr: (a: string, e: string) => string, now: number) {
 function Why({ d }: { d: LiveDeal }) {
   const tr = useTr(); const pct = Math.round(d.pct);
   const txt = d.proof === 'drop' ? tr(`نزل ${pct}% دلوقتي`, `Just dropped ${pct}%`) : d.proof === 'low' ? tr(`أقل سعر شفناه (−${pct}%)`, `Lowest we've seen (−${pct}%)`) : tr(`أقل من متوسطه بـ${pct}%`, `${pct}% under its 30-day median`);
-  return <span className="rounded-full bg-palm px-2 py-0.5 text-[11px] font-extrabold leading-4 text-white">{txt}</span>;
+  return <span className="rounded-full bg-palm px-2 py-0.5 text-xs font-extrabold leading-4 text-white">{txt}</span>;
 }
 
 function Tile({ d, now }: { d: LiveDeal; now: number }) {
@@ -37,14 +37,14 @@ function Tile({ d, now }: { d: LiveDeal; now: number }) {
       <div className="relative aspect-square overflow-hidden rounded-2xl bg-white">
         {src ? <img src={src} alt="" width={400} height={400} loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={onError} className="h-full w-full object-contain" /> : <div className="grid h-full place-items-center text-4xl" aria-hidden="true">🛍️</div>}
         <span className="absolute start-1.5 top-1.5"><Why d={d} /></span>
-        {fresh ? <span data-qa="live-new" className="ld-new absolute end-1.5 top-1.5 rounded-full px-2 py-0.5 text-[11px] font-black leading-4 text-white shadow">{tr('جديد', 'NEW')}</span> : null}
+        {fresh ? <span data-qa="live-new" className="ld-new absolute end-1.5 top-1.5 rounded-full px-2 py-0.5 text-xs font-black leading-4 text-white shadow">{tr('جديد', 'NEW')}</span> : null}
       </div>
       <p className="mt-2 line-clamp-2 min-h-[2.5rem] text-[13px] font-semibold leading-5">{d.t}</p>
       <p className="mt-1 flex flex-wrap items-baseline gap-x-1.5">
         <b className="num text-lg text-primary"><Money v={d.p} locale={locale} /></b>
         {d.was > d.p ? <s className="num text-xs text-muted"><Money v={d.was} locale={locale} strike /></s> : null}
       </p>
-      <p className="truncate text-[11px] text-muted">{d.storeAr} · {ago(d.publishedAt ?? d.detectedAt, tr, now)}</p>
+      <p className="truncate text-xs text-muted">{d.storeAr} · {ago(d.publishedAt ?? d.detectedAt, tr, now)}</p>
     </>
   );
   const cls = `ld-tile v5-card press flex w-[44vw] max-w-[190px] shrink-0 snap-start flex-col rounded-3xl border bg-card p-2 sm:w-[180px] ${fresh ? 'border-red-400/70' : 'border-border'} ${arrived ? 'is-arrived' : ''}`;
@@ -78,8 +78,8 @@ export function LiveDeals() {
         <div className="min-w-0">
           <h2 id="live-deals-h" className="flex items-center gap-2 text-xl font-extrabold sm:text-2xl">
             ⚡ {tr('عروض لايف', 'Live deals')}
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-border px-2 py-0.5 text-[11px] font-bold" role="status" aria-live="polite"><i className={`ld-dot ${dot}`} aria-hidden="true" />{statusTxt}</span>
-            {early.on ? <span data-qa="live-early" className="rounded-full border border-amber-400/70 px-2 py-0.5 text-[11px] font-bold text-amber-300">⚡ {tr(`دخول مبكر${early.min ? ` — قبلك بـ${early.min} دقايق` : ''}`, `Early access${early.min ? ` — ${early.min} min head start` : ''}`)}</span> : null}
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-border px-2 py-0.5 text-xs font-bold" role="status" aria-live="polite"><i className={`ld-dot ${dot}`} aria-hidden="true" />{statusTxt}</span>
+            {early.on ? <span data-qa="live-early" className="rounded-full border border-amber-400/70 px-2 py-0.5 text-xs font-bold text-amber-300">⚡ {tr(`دخول مبكر${early.min ? ` — قبلك بـ${early.min} دقايق` : ''}`, `Early access${early.min ? ` — ${early.min} min head start` : ''}`)}</span> : null}
           </h2>
           <p className="text-xs text-muted">{tr('بتظهر هنا لحظة ما الصياد يلاقي سعر نزل فعلًا — من غير ما تعمل تحديث للصفحة', 'Appear here the moment the hunter sees a real price fall — no reload needed')}{stats?.today ? tr(` · ${stats.today} عرض النهارده`, ` · ${stats.today} today`) : ''}</p>
         </div>

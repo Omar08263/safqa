@@ -14,7 +14,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import { activePenalty } from '../community';
 import { slowUntil } from '../moderation';
-import { type Env, b64url, b64urlDecode, fail, nowIso, rateLimit, str, timingSafeEqual } from '../util';
+import { type Env, b64url, b64urlDecode, fail, nowIso, parseJ, rateLimit, str, timingSafeEqual } from '../util';
 
 type On = (m: string, path: string, h: (c: any) => unknown) => void;
 const enc = new TextEncoder();
@@ -68,7 +68,7 @@ export class ChatDO extends DurableObject<Env> {
     const at = nowIso();
     this.ctx.storage.sql.exec('INSERT INTO msgs (id,sender,dev,iv,ct,wraps,commit_,at) VALUES (?,?,?,?,?,?,?,?)', m.id, m.sender, m.dev, m.iv, m.ct, m.wraps, m.commit, at);
     const seq = Number(this.ctx.storage.sql.exec('SELECT last_insert_rowid() AS s').one().s);
-    const out = { t: 'msg', m: { seq, id: m.id, sender: m.sender, dev: m.dev, iv: m.iv, ct: m.ct, wraps: JSON.parse(m.wraps), commit: m.commit, at } };
+    const out = { t: 'msg', m: { seq, id: m.id, sender: m.sender, dev: m.dev, iv: m.iv, ct: m.ct, wraps: parseJ(m.wraps, {}), commit: m.commit, at } };
     const s = JSON.stringify(out);
     for (const ws of this.ctx.getWebSockets()) try { ws.send(s); } catch { /* closed */ }
     this.unflushed++;
@@ -82,7 +82,7 @@ export class ChatDO extends DurableObject<Env> {
     const rows = after
       ? this.ctx.storage.sql.exec('SELECT * FROM msgs WHERE seq > ? AND hidden=0 ORDER BY seq LIMIT ?', after, limit).toArray()
       : this.ctx.storage.sql.exec('SELECT * FROM (SELECT * FROM msgs WHERE hidden=0 ORDER BY seq DESC LIMIT ?) ORDER BY seq', limit).toArray();
-    return rows.map((r) => ({ seq: r.seq, id: r.id, sender: r.sender, dev: r.dev, iv: r.iv, ct: r.ct, wraps: JSON.parse(String(r.wraps)), commit: r.commit_, at: r.at }));
+    return rows.map((r) => ({ seq: r.seq, id: r.id, sender: r.sender, dev: r.dev, iv: r.iv, ct: r.ct, wraps: parseJ(String(r.wraps), {}), commit: r.commit_, at: r.at }));
   }
   async one(id: string) {
     this.init();

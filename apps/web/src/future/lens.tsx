@@ -139,7 +139,7 @@ export function LensPage() {
                 {box && <div className="pointer-events-none absolute rounded-lg border-2 border-amber-300 shadow-[0_0_30px_rgba(245,181,68,.8)] transition-all duration-150" style={{ left: box.x, top: box.y, width: box.w, height: box.h }} />}
                 {box && best && (
                   <div className="pointer-events-none absolute spring-in rounded-2xl bg-black/70 px-3 py-2 text-white backdrop-blur" style={{ left: Math.max(8, box.x), top: Math.max(8, box.y - 64) }}>
-                    <p className="text-[11px] text-white/70">{tr('أونلاين من', 'Online at')} {best.s}</p><p className="text-lg font-extrabold text-amber-300">{egp(best.p)}</p>
+                    <p className="text-xs text-white/70">{tr('أونلاين من', 'Online at')} {best.s}</p><p className="text-lg font-extrabold text-amber-300">{egp(best.p)}</p>
                   </div>
                 )}
                 <button type="button" className="absolute end-3 top-3 grid h-10 w-10 place-items-center rounded-full bg-black/60 text-white" aria-label={tr('اقفل الكاميرا', 'Close camera')} onClick={stop}><X className="h-5 w-5" /></button>
@@ -179,7 +179,7 @@ export function LensPage() {
                 ) : <p className="mt-3 text-sm text-muted">{tr('لسه معندناش المنتج ده في المتاجر اللي بنتابعها. جرّب تدوّر باسمه من البحث، أو استخدم «الصق رابط منتج».', 'We don’t track this product in our stores yet. Search for it by name, or use “Paste a product link”.')}</p>}
               </div>
             )}
-            <p className="text-[11px] text-muted">{tr('الباركود بيتقري على جهازك (BarcodeDetector أو zxing-wasm). صورة من غير باركود بتتبعت لـ Workers AI يتعرّف على المنتج ومبتتحفظش. اسم المنتج من Open Food Facts و UPCitemdb، والأسعار من كتالوج صفقة.', 'Barcodes are read on your device (BarcodeDetector or zxing-wasm). Product names come from Open Food Facts and UPCitemdb; prices from Safqa’s catalog.')}</p>
+            <p className="text-xs text-muted">{tr('الباركود بيتقري على جهازك (BarcodeDetector أو zxing-wasm). صورة من غير باركود بتتبعت لـ Workers AI يتعرّف على المنتج ومبتتحفظش. اسم المنتج من Open Food Facts و UPCitemdb، والأسعار من كتالوج صفقة.', 'Barcodes are read on your device (BarcodeDetector or zxing-wasm). Product names come from Open Food Facts and UPCitemdb; prices from Safqa’s catalog.')}</p>
           </div>
         </div>
       </div>

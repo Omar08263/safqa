@@ -93,7 +93,7 @@ export function RadarPage() {
                 <Link to="/product/$id" params={{ id: x.productId }} className="absolute inset-0 z-0 rounded-3xl" aria-label={locale === 'ar' ? x.headline : x.headlineEn} />
                 <ProductThumb id={x.productId} className="w-16 flex-none sm:w-20" />
                 <div className="min-w-0 flex-1">
-                  <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${kindLabel[x.kind][2]}`}>{tr(kindLabel[x.kind][0], kindLabel[x.kind][1])}{x.exceptional ? ' ⚡' : ''}</span>
+                  <span className={`rounded-full px-2 py-0.5 text-xs font-bold ${kindLabel[x.kind][2]}`}>{tr(kindLabel[x.kind][0], kindLabel[x.kind][1])}{x.exceptional ? ' ⚡' : ''}</span>
                   <p className="t-title mt-1 !min-h-0">{locale === 'ar' ? x.headline : x.headlineEn}</p>
                   <p className="t-meta line-clamp-2">{x.body}</p>
                 </div>
@@ -112,7 +112,7 @@ export function RadarPage() {
               <label className="block"><span className="flex items-center gap-2"><Zap className="h-4 w-4" />{tr(`أقل نسبة تخفيض: ${prefs.minPct}%`, `Minimum drop: ${prefs.minPct}%`)}</span><input type="range" min={1} max={30} value={prefs.minPct} onChange={(e) => setPrefs({ ...prefs, minPct: Number(e.target.value) })} className="mt-1 w-full accent-[var(--saffron)]" /></label>
               <label className="flex items-center justify-between gap-2"><span className="flex items-center gap-2"><Moon className="h-4 w-4" />{tr('ساعات هدوء 11م–8ص (القاهرة)', 'Quiet hours 11pm–8am (Cairo)')}</span><input type="checkbox" checked={Boolean(prefs.quietHours)} onChange={(e) => setPrefs({ ...prefs, quietHours: e.target.checked ? [23, 8] : null })} className="h-4 w-4 accent-[var(--saffron)]" /></label>
               <div className="flex flex-wrap gap-1">{['phones', 'laptops', 'tablets', 'audio', 'tvs', 'appliances', 'kitchen', 'gaming', 'lifestyle'].map((c) => { const on = prefs.categories.includes(c); return <button key={c} type="button" onClick={() => setPrefs({ ...prefs, categories: on ? prefs.categories.filter((x) => x !== c) : [...prefs.categories, c] })} className={`rounded-full px-2.5 py-1 text-xs ${on ? 'bg-primary text-primary-foreground' : 'bg-accent'}`}>{({ phones: tr('موبايلات', 'Phones'), laptops: tr('لابتوب', 'Laptops'), tablets: tr('تابلت', 'Tablets'), audio: tr('صوتيات', 'Audio'), tvs: tr('شاشات', 'TVs'), appliances: tr('أجهزة', 'Appliances'), kitchen: tr('مطبخ', 'Kitchen'), gaming: tr('ألعاب', 'Gaming'), lifestyle: tr('ساعات', 'Wearables') } as Record<string, string>)[c]}</button>; })}</div>
-              <p className="text-[11px] text-muted">{tr('لو ماختارتش أقسام، هيوصلك من كل الأقسام.', 'No category selected = all categories.')}</p>
+              <p className="text-xs text-muted">{tr('لو ماختارتش أقسام، هيوصلك من كل الأقسام.', 'No category selected = all categories.')}</p>
               <Button size="sm" variant="outline" onClick={(e) => { confetti({ x: e.clientX, y: e.clientY }); void showBrowserNotification(tr('⚡ تجربة تنبيه من صفقة', '⚡ Safqa test alert'), tr('كده التنبيهات شغالة تمام.', 'Alerts are working.'), '/radar'); toast(tr('اتبعت تنبيه تجربة', 'Test alert sent')); }}>{tr('جرّب تنبيه', 'Send a test alert')}</Button>
             </div>
           </Card>
@@ -127,7 +127,7 @@ export function RadarPage() {
                 onClick={(e) => { if (!consent || !/\S+@\S+\.\S+/.test(email)) { e.preventDefault(); toast(tr('اكتب إيميل صحيح ووافق الأول', 'Enter a valid email and tick consent'), 'error'); return; } setPrefs({ ...prefs, email: { address: email, at: new Date().toISOString(), status: 'requested' } }); }}
                 className="inline-flex items-center gap-1.5 rounded-full bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground"
               ><Send className="h-4 w-4" />{tr('أكّد الاشتراك من إيميلك', 'Confirm from your email')}</a>
-              <p className="text-[11px] leading-5 text-muted">{tr(`ليه كده؟ الموقع ثابت ومجاني ومفيهوش سيرفر يخزن إيميلات. فبنفتحلك رسالة جاهزة لـ ${DIGEST_INBOX} — لما تبعتها من إيميلك، ده بيثبت إن الإيميل بتاعك وإنك موافق (Double opt-in). الملخص بيتبعت بس للي اشتركوا بالطريقة دي (أول إرسال أول ما خدمة الإرسال اليومي تتفعّل). لإلغاء الاشتراك ابعت UNSUBSCRIBE.`, `Why? The site is static and free with no server to store emails. We open a ready message to ${DIGEST_INBOX}; sending it from your own mailbox proves the address is yours and that you opted in. The digest goes only to addresses that subscribed this way (first send once the daily sender is switched on). Send UNSUBSCRIBE to stop.`)}</p>
+              <p className="text-xs leading-5 text-muted">{tr(`ليه كده؟ الموقع ثابت ومجاني ومفيهوش سيرفر يخزن إيميلات. فبنفتحلك رسالة جاهزة لـ ${DIGEST_INBOX} — لما تبعتها من إيميلك، ده بيثبت إن الإيميل بتاعك وإنك موافق (Double opt-in). الملخص بيتبعت بس للي اشتركوا بالطريقة دي (أول إرسال أول ما خدمة الإرسال اليومي تتفعّل). لإلغاء الاشتراك ابعت UNSUBSCRIBE.`, `Why? The site is static and free with no server to store emails. We open a ready message to ${DIGEST_INBOX}; sending it from your own mailbox proves the address is yours and that you opted in. The digest goes only to addresses that subscribed this way (first send once the daily sender is switched on). Send UNSUBSCRIBE to stop.`)}</p>
               {prefs.email ? <p className="rounded-xl bg-accent px-2 py-1 text-xs">{tr('آخر طلب اشتراك:', 'Last subscription request:')} {prefs.email.address} · {timeAgo(prefs.email.at, locale)}</p> : null}
             </div>
           </Card>
@@ -135,7 +135,7 @@ export function RadarPage() {
           <Card>
             <p className="font-bold">{tr('اللي وصلك', 'Delivered to you')}</p>
             <ul className="mt-2 max-h-72 space-y-2 overflow-y-auto text-sm">
-              {feed.slice(0, 30).map((x) => <li key={`${x.id}${x.deliveredAt}`} className="border-t border-border pt-2"><Link to="/product/$id" params={{ id: x.productId }} className="font-semibold hover:underline">{locale === 'ar' ? x.headline : x.headlineEn}</Link><p className="text-[11px] text-muted">{timeAgo(x.deliveredAt, locale)} · {x.via.join(' + ') || tr('سجل بس', 'log only')}</p></li>)}
+              {feed.slice(0, 30).map((x) => <li key={`${x.id}${x.deliveredAt}`} className="border-t border-border pt-2"><Link to="/product/$id" params={{ id: x.productId }} className="font-semibold hover:underline">{locale === 'ar' ? x.headline : x.headlineEn}</Link><p className="text-xs text-muted">{timeAgo(x.deliveredAt, locale)} · {x.via.join(' + ') || tr('سجل بس', 'log only')}</p></li>)}
               {feed.length === 0 ? <li className="text-muted">{tr('لسه مفيش تنبيهات — هتظهر أول ما يحصل تخفيض حقيقي.', 'No alerts yet — they appear on the first real drop.')}</li> : null}
             </ul>
           </Card>

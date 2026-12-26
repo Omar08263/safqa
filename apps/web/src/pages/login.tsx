@@ -219,7 +219,7 @@ export function LoginPage() {
               ))}
             </div>
             <div className="mt-5"><GoogleButton onDone={done} /></div>
-            <p className="mt-3 text-center text-[11px] leading-5 text-muted">
+            <p className="mt-3 text-center text-xs leading-5 text-muted">
               {tr('بالمتابعة أنت توافق على', 'By continuing you agree to the')} <a href="/terms" className="font-semibold text-primary underline-offset-2 hover:underline">{tr('الشروط والأحكام', 'Terms')}</a> {tr('و', 'and')} <a href="/privacy" className="font-semibold text-primary underline-offset-2 hover:underline">{tr('سياسة الخصوصية', 'Privacy Policy')}</a>.
             </p>
             <div className="my-5 flex items-center gap-3 text-xs text-muted"><span className="h-px flex-1 bg-border" />{tr('أو بالبريد الإلكتروني', 'or with email')}<span className="h-px flex-1 bg-border" /></div>

@@ -206,7 +206,7 @@ export function V5ProductPage({ id }: { id: string }) {
                   { k: 'ago', label: tr('آخر تحديث', 'Last checked'), value: p.v5?.checkedAt ? ago(p.v5.checkedAt, ar) : '—', cls: '' },
                 ].map((x) => (
                   <div key={x.k} className="min-w-0 rounded-2xl bg-accent/60 px-2 py-2">
-                    <dt className="truncate text-[11px] leading-4 text-muted">{x.label}</dt>
+                    <dt className="truncate text-xs leading-4 text-muted">{x.label}</dt>
                     <dd className={`num mt-0.5 truncate whitespace-nowrap text-sm font-bold leading-5 tabular-nums ${x.cls}`}><bdi dir="auto">{x.value}</bdi></dd>
                   </div>
                 ))}
@@ -253,7 +253,7 @@ export function V5ProductPage({ id }: { id: string }) {
           {p.offers.map((o, i) => (
             <li key={o.url} className="flex flex-wrap items-center justify-between gap-2 py-3">
               <div className="min-w-0">
-                <p className="font-bold">{i === 0 && o.inStock ? '🏆 ' : ''}{ar ? o.store.nameAr : o.store.nameEn} {o.userReported ? <span className="ms-1 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-900">{tr('سعر بلّغ عنه مستخدم', 'User-reported')}</span> : null}</p>
+                <p className="font-bold">{i === 0 && o.inStock ? '🏆 ' : ''}{ar ? o.store.nameAr : o.store.nameEn} {o.userReported ? <span className="ms-1 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-900">{tr('سعر بلّغ عنه مستخدم', 'User-reported')}</span> : null}</p>
                 <p className="t-meta num">{o.inStock ? tr('متاح', 'In stock') : tr('خلصان', 'Out of stock')} · {ago(o.checkedAt, ar)}</p>
               </div>
               <div className="flex items-center gap-3">
@@ -331,7 +331,7 @@ export function CouponsPage() {
               return (
                 <li key={c.id} className="rounded-3xl border border-dashed border-primary/60 bg-card p-4">
                   <p className="t-meta flex flex-wrap items-center gap-1">{ar ? c.store.nameAr : c.store.nameEn}{c.expires ? ` · ${tr('لحد', 'until')} ${c.expires}` : ''}
-                    {c.worked >= 3 && c.worked / Math.max(1, total) >= 0.7 ? <span data-qa="coupon-verified" className="rounded-full bg-palm/15 px-2 py-0.5 text-[11px] font-bold text-palm">✓ {tr(`اتأكد: اشتغل مع ${c.worked}`, `Verified by ${c.worked}`)}</span> : <span className="rounded-full bg-accent px-2 py-0.5 text-[11px] font-bold text-muted">{tr('لسه متأكدناش منه', 'Not verified yet')}</span>}</p>
+                    {c.worked >= 3 && c.worked / Math.max(1, total) >= 0.7 ? <span data-qa="coupon-verified" className="rounded-full bg-palm/15 px-2 py-0.5 text-xs font-bold text-palm">✓ {tr(`اتأكد: اشتغل مع ${c.worked}`, `Verified by ${c.worked}`)}</span> : <span className="rounded-full bg-accent px-2 py-0.5 text-xs font-bold text-muted">{tr('لسه متأكدناش منه', 'Not verified yet')}</span>}</p>
                   {c.expires && /^\d{4}-\d{2}-\d{2}$/.test(c.expires) && Date.parse(`${c.expires}T23:59:59+02:00`) > Date.now() && Date.parse(`${c.expires}T23:59:59+02:00`) - Date.now() < 7 * 86400_000 ? <div className="mt-2" data-qa="coupon-countdown"><Countdown date={new Date(Date.parse(`${c.expires}T00:00:00+02:00`) + 86400_000 + 2 * 3600_000).toISOString().slice(0, 10)} compact /></div> : null}
                   <p className="mt-1 font-bold">{c.title}</p>
                   {c.code ? <button type="button" onClick={() => { void navigator.clipboard?.writeText(c.code!); toast(tr('الكود اتنسخ ✓', 'Code copied ✓'), 'success'); }} className="press mt-2 inline-flex items-center gap-2 rounded-xl bg-accent px-3 py-2 font-mono font-bold tracking-wider"><Copy className="h-4 w-4" />{c.code}</button> : null}

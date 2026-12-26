@@ -78,7 +78,7 @@ export function RulesPage() {
                 <article key={r.id} className="rounded-2xl border border-border/80 bg-card/85 p-4">
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-mono text-xs font-extrabold text-[#e6ba56]">{r.id}</span>
-                    <span className={'rounded-full border px-2.5 py-0.5 text-[11px] font-bold ' + (SEV_STYLE[r.severity] ?? SEV_STYLE.medium)}>
+                    <span className={'rounded-full border px-2.5 py-0.5 text-xs font-bold ' + (SEV_STYLE[r.severity] ?? SEV_STYLE.medium)}>
                       {ACTION_AR[r.defaultAction] ?? r.defaultAction}
                     </span>
                   </div>

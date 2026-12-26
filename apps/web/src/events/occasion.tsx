@@ -111,7 +111,7 @@ export function OccasionLayer() {
                   {d.image ? <img src={d.image} alt="" loading="lazy" referrerPolicy="no-referrer" className="h-20 w-full rounded-xl bg-white object-contain" onError={(e) => { e.currentTarget.style.visibility = 'hidden'; }} /> : <div className="h-20 rounded-xl bg-accent" />}
                   <span className="mt-1 line-clamp-2 text-xs leading-5">{d.title}</span>
                   <span className="mt-auto text-sm font-bold"><bdi className="tabular-nums">{egp(d.price)}</bdi>{'\u00a0'}ج.م{d.pct ? <span className="ms-1 text-xs text-palm">−<bdi>{Math.round(d.pct)}</bdi>%</span> : null}</span>
-                  {d.store ? <span className="text-[11px] text-muted">{d.store}</span> : null}
+                  {d.store ? <span className="text-xs text-muted">{d.store}</span> : null}
                 </Link>
               ))}
             </div>

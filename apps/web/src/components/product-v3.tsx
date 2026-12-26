@@ -73,14 +73,14 @@ export function Gallery({ media, slug, title }: { media: ProductMedia | null | u
           <img src={cur.full} alt="" className="h-full w-full select-none object-contain p-3 transition duration-300" draggable={false} style={lens && !spin ? { transform: 'scale(2.2)', transformOrigin: `${lens.x}% ${lens.y}%` } : undefined} />
         </div>
         <div aria-hidden="true" className="pointer-events-none absolute start-3 top-3 flex gap-1.5">
-          <span className="rounded-full bg-black/60 px-2.5 py-1 text-[11px] font-semibold text-white">{i + 1}/{n}</span>
-          <span className="rounded-full bg-black/60 px-2.5 py-1 text-[11px] text-white">{tr('صورة من', 'Photo from')} {storeLabel(cur.store, locale)}</span>
+          <span className="rounded-full bg-black/60 px-2.5 py-1 text-xs font-semibold text-white">{i + 1}/{n}</span>
+          <span className="rounded-full bg-black/60 px-2.5 py-1 text-xs text-white">{tr('صورة من', 'Photo from')} {storeLabel(cur.store, locale)}</span>
         </div>
         <div className="absolute end-3 top-3 flex gap-1.5">
           {n > 2 ? <button type="button" onClick={(e) => { e.stopPropagation(); setSpin((s) => !s); }} className={`grid h-9 w-9 place-items-center rounded-full backdrop-blur ${spin ? 'bg-primary text-primary-foreground' : 'bg-black/50 text-white'}`} title={tr('عرض دوّار: اسحب يمين وشمال', 'Spin view: drag left/right')} aria-pressed={spin}><Move3d className="h-4 w-4" /></button> : null}
           <button type="button" onClick={(e) => { e.stopPropagation(); setFull(true); }} className="grid h-9 w-9 place-items-center rounded-full bg-black/50 text-white backdrop-blur" aria-label={tr('ملء الشاشة', 'Fullscreen')}><Expand className="h-4 w-4" /></button>
         </div>
-        {!spin ? <span aria-hidden="true" className="pointer-events-none absolute bottom-3 start-3 flex items-center gap-1 rounded-full bg-black/50 px-2 py-1 text-[11px] text-white opacity-0 transition group-hover:opacity-100"><ZoomIn className="h-3 w-3" />{tr('حرّك الماوس للتكبير', 'Hover to zoom')}</span> : <span className="pointer-events-none absolute bottom-3 start-3 rounded-full bg-primary px-2 py-1 text-[11px] font-bold text-primary-foreground">{tr('↔ اسحب للف المنتج', '↔ Drag to spin')}</span>}
+        {!spin ? <span aria-hidden="true" className="pointer-events-none absolute bottom-3 start-3 flex items-center gap-1 rounded-full bg-black/50 px-2 py-1 text-xs text-white opacity-0 transition group-hover:opacity-100"><ZoomIn className="h-3 w-3" />{tr('حرّك الماوس للتكبير', 'Hover to zoom')}</span> : <span className="pointer-events-none absolute bottom-3 start-3 rounded-full bg-primary px-2 py-1 text-xs font-bold text-primary-foreground">{tr('↔ اسحب للف المنتج', '↔ Drag to spin')}</span>}
         {n > 1 ? (
           <>
             <button type="button" onClick={(e) => { e.stopPropagation(); go(-1); }} className="absolute start-2 top-1/2 grid h-9 w-9 -translate-y-1/2 place-items-center rounded-full bg-white/80 text-black opacity-0 shadow transition group-hover:opacity-100" aria-label={tr('السابقة', 'Previous')}><ChevronRight className="h-5 w-5 ltr:rotate-180" /></button>
@@ -127,7 +127,7 @@ export function AiSummaryCard({ s }: { s: Summary }) {
       <div className="absolute -end-10 -top-10 h-40 w-40 rounded-full bg-primary/20 blur-3xl" aria-hidden />
       <div className="relative flex flex-wrap items-center gap-2">
         <span className="inline-flex items-center gap-1.5 rounded-full bg-primary px-3 py-1 text-xs font-bold text-primary-foreground"><Sparkles className="h-3.5 w-3.5" />{tr('ملخص ذكي', 'Smart summary')}</span>
-        <span className="text-[11px] text-muted">{tr('متولّد تلقائي من مواصفات المتجر وسجل الأسعار الحقيقي — بقواعد ثابتة أوفلاين، مش رأي بشري', 'Generated offline from the store specs and the real price history — rule-based, not a human opinion')}</span>
+        <span className="text-xs text-muted">{tr('متولّد تلقائي من مواصفات المتجر وسجل الأسعار الحقيقي — بقواعد ثابتة أوفلاين، مش رأي بشري', 'Generated offline from the store specs and the real price history — rule-based, not a human opinion')}</span>
       </div>
       <p className="relative mt-3 text-lg font-semibold leading-8">{L(s.what)}</p>
       <div className="relative mt-4 grid gap-3 md:grid-cols-2">
@@ -143,12 +143,12 @@ export function AiSummaryCard({ s }: { s: Summary }) {
       <div className="relative mt-3 rounded-2xl border border-border bg-card p-4">
         <p className="text-base font-bold">{tr('يستاهل سعره؟', 'Worth the price?')} <span className="ms-1">{L(s.verdict)}</span></p>
         <ul className="mt-2 space-y-1 text-sm text-muted">{s.verdict.reasons.map((r) => <li key={r.ar}>• {L(r)}</li>)}</ul>
-        <div className="mt-3 flex flex-wrap items-center gap-2 text-[11px] text-muted">
+        <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-muted">
           <span>{tr('اتبنى على:', 'Based on:')}</span>
           {s.basis.map((b) => <span key={b.ar} className="rounded-full bg-accent px-2 py-0.5">{L(b)}</span>)}
           <span className="rounded-full bg-accent px-2 py-0.5">{tr('ثقة', 'Confidence')} {Math.round(s.confidence * 100)}%</span>
         </div>
-        {s.historyDays < 14 ? <p className="mt-2 text-[11px] text-muted">{tr(`سجل الأسعار الحقيقي بدأ من ${s.historyDays} يوم بس، فالحكم هيبقى أدق كل يوم مع التحديث اليومي.`, `Real price tracking started ${s.historyDays} day(s) ago; the verdict sharpens with each daily update.`)}</p> : null}
+        {s.historyDays < 14 ? <p className="mt-2 text-xs text-muted">{tr(`سجل الأسعار الحقيقي بدأ من ${s.historyDays} يوم بس، فالحكم هيبقى أدق كل يوم مع التحديث اليومي.`, `Real price tracking started ${s.historyDays} day(s) ago; the verdict sharpens with each daily update.`)}</p> : null}
       </div>
     </section>
   );
@@ -170,7 +170,7 @@ export function DescriptionCard({ media }: { media: ProductMedia | null | undefi
         {(more ? lines : short).map((l, k) => (l ? <p key={`${k}-${l.slice(0, 8)}`} className={/:$/.test(l) ? 'mt-2 font-semibold' : l.startsWith('-') ? 'ps-3 text-muted' : ''}>{l}</p> : null))}
       </div>
       {lines.length > short.length ? <button type="button" className="mt-2 text-sm font-semibold text-primary" onClick={() => setMore((m) => !m)}>{more ? tr('اعرض أقل', 'Show less') : tr('اقرا أكتر', 'Read more')}</button> : null}
-      <p className="mt-3 text-[11px] text-muted">{tr('الوصف منقول كما هو من صفحة', 'Description quoted from')} <a href={d.url} target="_blank" rel="noreferrer" className="underline">{storeLabel(d.store, locale)}</a></p>
+      <p className="mt-3 text-xs text-muted">{tr('الوصف منقول كما هو من صفحة', 'Description quoted from')} <a href={d.url} target="_blank" rel="noreferrer" className="underline">{storeLabel(d.store, locale)}</a></p>
     </Card>
   );
 }
@@ -211,7 +211,7 @@ export function SpecsTable({ media, item }: { media: ProductMedia | null | undef
           </tbody>
         </table>
       ) : null}
-      {specs[0] ? <p className="mt-2 text-[11px] text-muted">{tr('المصدر: جدول المواصفات في صفحة', 'Source: the spec table on')} {storeLabel(specs[0].store, locale)}</p> : null}
+      {specs[0] ? <p className="mt-2 text-xs text-muted">{tr('المصدر: جدول المواصفات في صفحة', 'Source: the spec table on')} {storeLabel(specs[0].store, locale)}</p> : null}
     </Card>
   );
 }
@@ -273,7 +273,7 @@ export function ReviewsSection({ item, media }: { item: ProductDetail; media: Pr
                   <span className="flex items-center gap-1"><Stars value={r.value} /><span className="num font-bold">{r.value}</span>{r.count ? <span className="text-xs text-muted">({r.count})</span> : null}<ExternalLink className="h-3 w-3" /></span>
                 </a>
               ))}
-              <p className="mt-2 text-[11px] text-muted">{tr('من بيانات JSON-LD في صفحة المتجر نفسه.', 'From the store page’s own JSON-LD.')}</p>
+              <p className="mt-2 text-xs text-muted">{tr('من بيانات JSON-LD في صفحة المتجر نفسه.', 'From the store page’s own JSON-LD.')}</p>
             </Card>
           ) : null}
           <Card>
@@ -291,7 +291,7 @@ export function ReviewsSection({ item, media }: { item: ProductDetail; media: Pr
                 </button>
               ))}
             </div>
-            <p className="mt-2 text-[11px] text-muted">{tr('التقييمات بتتحفظ على جهازك حاليًا — لسه مفيش سيرفر بيجمعها.', 'Reviews are stored on this device for now — no server collects them yet.')}</p>
+            <p className="mt-2 text-xs text-muted">{tr('التقييمات بتتحفظ على جهازك حاليًا — لسه مفيش سيرفر بيجمعها.', 'Reviews are stored on this device for now — no server collects them yet.')}</p>
           </Card>
         </div>
         <Card>
@@ -323,8 +323,8 @@ export function ReviewsSection({ item, media }: { item: ProductDetail; media: Pr
               const mine = meId ? r.helpful.includes(meId) : false;
               return (
                 <article key={r.id} className="rounded-2xl border border-border p-3">
-                  <div className="flex items-center gap-2"><MemberAvatar m={m} size={32} /><MemberName m={m} /><span className="ms-auto text-[11px] text-muted">{timeAgo(r.at, locale)}</span></div>
-                  <div className="mt-2 flex items-center gap-2"><Stars value={r.stars} />{r.title ? <p className="font-semibold">{r.title}</p> : null}{r.verified ? <span className="inline-flex items-center gap-1 rounded-full bg-[var(--palm)]/15 px-2 py-0.5 text-[11px] font-bold text-palm"><BadgeCheck className="h-3 w-3" />{tr('سجّل إنه اشتراه', 'Logged purchase')}</span> : null}</div>
+                  <div className="flex items-center gap-2"><MemberAvatar m={m} size={32} /><MemberName m={m} /><span className="ms-auto text-xs text-muted">{timeAgo(r.at, locale)}</span></div>
+                  <div className="mt-2 flex items-center gap-2"><Stars value={r.stars} />{r.title ? <p className="font-semibold">{r.title}</p> : null}{r.verified ? <span className="inline-flex items-center gap-1 rounded-full bg-[var(--palm)]/15 px-2 py-0.5 text-xs font-bold text-palm"><BadgeCheck className="h-3 w-3" />{tr('سجّل إنه اشتراه', 'Logged purchase')}</span> : null}</div>
                   <p className="mt-1 whitespace-pre-line text-sm leading-7">{r.text}</p>
                   <Attachments items={r.attachments} size={80} />
                   <button type="button" disabled={!meId || r.authorId === meId} onClick={() => { const s = readCommunity(); const x = s?.reviews.find((y) => y.id === r.id); if (!s || !x || !meId) return; x.helpful = mine ? x.helpful.filter((h) => h !== meId) : [...x.helpful, meId]; if (!mine) grantXp(s, x.authorId, XP.reactionReceived, 'تقييمه مفيد'); writeCommunity(s); }} className={`mt-2 inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs ${mine ? 'bg-primary/20' : 'bg-accent'}`}><ThumbsUp className="h-3.5 w-3.5" />{tr('مفيد', 'Helpful')} <span className="num">{r.helpful.length}</span></button>
@@ -407,11 +407,11 @@ export function QASection({ item, media }: { item: ProductDetail; media: Product
       </Card>
       {qs.map((q) => (
         <Card key={q.id}>
-          <div className="flex items-center gap-2 text-sm"><MemberAvatar m={state?.members[q.authorId]} size={26} /><span className="font-bold">س:</span> {q.text}<span className="ms-auto text-[11px] text-muted">{timeAgo(q.at, locale)}</span></div>
+          <div className="flex items-center gap-2 text-sm"><MemberAvatar m={state?.members[q.authorId]} size={26} /><span className="font-bold">س:</span> {q.text}<span className="ms-auto text-xs text-muted">{timeAgo(q.at, locale)}</span></div>
           <div className="mt-2 space-y-2 border-s-2 border-primary/30 ps-3">
             {q.answers.map((a) => (
               <div key={a.id} className="text-sm">
-                <div className="flex items-center gap-2"><MemberAvatar m={state?.members[a.authorId]} size={22} /><MemberName m={state?.members[a.authorId]} showRank={false} />{a.fromSpecs ? <span className="rounded-full bg-[var(--palm)]/15 px-2 text-[11px] font-bold text-palm">{tr('من المواصفات', 'From specs')}</span> : null}</div>
+                <div className="flex items-center gap-2"><MemberAvatar m={state?.members[a.authorId]} size={22} /><MemberName m={state?.members[a.authorId]} showRank={false} />{a.fromSpecs ? <span className="rounded-full bg-[var(--palm)]/15 px-2 text-xs font-bold text-palm">{tr('من المواصفات', 'From specs')}</span> : null}</div>
                 <p className="mt-0.5 ps-8">{a.text}</p>
               </div>
             ))}
@@ -436,7 +436,7 @@ export function ProductRow({ title, items }: { title: string; items: ProductCard
             <ProductThumb id={p.id} slug={p.category?.slug} className="w-full" seed={k} />
             <p className="mt-2 line-clamp-2 text-xs font-semibold">{localized(locale, { ar: p.titleAr, en: p.titleEn })}</p>
             <p className="num mt-1 text-sm font-bold">{p.lowestPriceEgp ? formatEGP(p.lowestPriceEgp, locale) : '—'}</p>
-            {p.bestOffer?.discountPct && !p.bestOffer.fakeDiscount ? <span className="text-[11px] font-bold text-palm">-{Math.round(p.bestOffer.discountPct)}%</span> : null}
+            {p.bestOffer?.discountPct && !p.bestOffer.fakeDiscount ? <span className="text-xs font-bold text-palm">-{Math.round(p.bestOffer.discountPct)}%</span> : null}
           </Link>
         ))}
       </div>
@@ -560,6 +560,6 @@ export function StickyBuyBar({ item, title }: { item: ProductDetail; title: stri
 }
 
 export function DemoNote({ children }: { children: React.ReactNode }) {
-  return <p className="flex items-center gap-1.5 text-[11px] text-muted"><FlaskConical className="h-3 w-3" />{children}</p>;
+  return <p className="flex items-center gap-1.5 text-xs text-muted"><FlaskConical className="h-3 w-3" />{children}</p>;
 }
 export { RuleChip };

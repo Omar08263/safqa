@@ -50,7 +50,8 @@ export async function verifyGoogleIdToken(
   const [h, p, s] = parts;
   if (!h || !p || !s) throw new Error('malformed');
 
-  const header = JSON.parse(new TextDecoder().decode(b64urlDecode(h))) as { alg?: string; kid?: string };
+  let header: { alg?: string; kid?: string };
+  try { header = JSON.parse(new TextDecoder().decode(b64urlDecode(h))) as { alg?: string; kid?: string }; } catch { throw new Error('malformed'); }
   if (header.alg !== 'RS256' || !header.kid) throw new Error('alg');
 
   let keys = await jwks(false);
@@ -77,7 +78,8 @@ export async function verifyGoogleIdToken(
   );
   if (!ok) throw new Error('signature');
 
-  const c = JSON.parse(new TextDecoder().decode(b64urlDecode(p))) as GoogleClaims;
+  let c: GoogleClaims;
+  try { c = JSON.parse(new TextDecoder().decode(b64urlDecode(p))) as GoogleClaims; } catch { throw new Error('malformed'); }
   const now = opts.now ?? Date.now();
   if (!c.sub || typeof c.sub !== 'string') throw new Error('missing sub');
   if (c.aud !== clientId) throw new Error('audience');

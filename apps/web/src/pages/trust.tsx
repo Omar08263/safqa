@@ -373,7 +373,7 @@ export function UploadPage() {
               {me.uploads.length ? <ul className="mt-2 space-y-2">{me.uploads.map((u) => (
                 <li key={u.id} className="flex items-start gap-2 rounded-2xl bg-accent/50 p-3 text-sm">
                   <span className="flex-none">{u.status === 'published' ? ICON.pass : u.status === 'held' ? ICON.warn : ICON.fail}</span>
-                  <div className="min-w-0 flex-1"><p className="font-semibold">{u.title || tr('(من غير عنوان)', '(untitled)')}</p><p className="break-words text-xs text-muted">{u.reason}</p><p className="text-[11px] text-muted">{cairo(u.created_at)}{u.appeal_status ? ` · ${tr('تظلم', 'appeal')}: ${u.appeal_status}` : ''}</p></div>
+                  <div className="min-w-0 flex-1"><p className="font-semibold">{u.title || tr('(من غير عنوان)', '(untitled)')}</p><p className="break-words text-xs text-muted">{u.reason}</p><p className="text-xs text-muted">{cairo(u.created_at)}{u.appeal_status ? ` · ${tr('تظلم', 'appeal')}: ${u.appeal_status}` : ''}</p></div>
                   {u.status === 'rejected' && !u.appeal_status ? <button type="button" className="flex-none text-xs font-semibold text-primary underline" onClick={() => setAppeal({ id: u.id })}>{tr('تظلم', 'Appeal')}</button> : null}
                 </li>
               ))}</ul> : <p className="mt-2 text-sm text-muted">{tr('لسه مرفعتش حاجة.', 'Nothing yet.')}</p>}

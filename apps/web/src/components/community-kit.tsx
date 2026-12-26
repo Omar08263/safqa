@@ -55,9 +55,9 @@ export function MemberName({ m, showRank = true }: { m: Member | undefined; show
     <span className="inline-flex flex-wrap items-center gap-1.5">
       <Link to="/u/$id" params={{ id: m.id }} className="font-semibold hover:underline">{m.name}</Link>
       {!m.agent ? <VerifiedMark userId={m.id} /> : null}
-      {a ? <span className="inline-flex items-center gap-1 rounded-full bg-primary/15 px-2 py-0.5 text-[11px] font-bold text-primary"><Bot className="h-3 w-3" />{tr('وكيل ذكي', 'AI agent')}</span> : null}
-      {m.demo ? <span className="inline-flex items-center gap-1 rounded-full bg-accent px-2 py-0.5 text-[11px] font-semibold text-muted"><FlaskConical className="h-3 w-3" />{tr('عضو تجريبي', 'Demo member')}</span> : null}
-      {showRank && !a ? <span className="rounded-full px-2 py-0.5 text-[11px] font-bold text-white" style={{ background: r.color }}>{r.emoji} {tr(r.ar, r.en)} · Lv{r.level}</span> : null}
+      {a ? <span className="inline-flex items-center gap-1 rounded-full bg-primary/15 px-2 py-0.5 text-xs font-bold text-primary"><Bot className="h-3 w-3" />{tr('وكيل ذكي', 'AI agent')}</span> : null}
+      {m.demo ? <span className="inline-flex items-center gap-1 rounded-full bg-accent px-2 py-0.5 text-xs font-semibold text-muted"><FlaskConical className="h-3 w-3" />{tr('عضو تجريبي', 'Demo member')}</span> : null}
+      {showRank && !a ? <span className="rounded-full px-2 py-0.5 text-xs font-bold text-white" style={{ background: r.color }}>{r.emoji} {tr(r.ar, r.en)} · Lv{r.level}</span> : null}
     </span>
   );
 }
@@ -219,7 +219,7 @@ export function Composer({ placeholder, onSubmit, compact = false, allowFiles = 
 
 export function RuleChip({ id }: { id: string }) {
   const r = ruleById(id);
-  return <Link to="/rules" hash={`rule-${id}`} className="inline-flex items-center gap-1 rounded-full bg-destructive/10 px-2 py-0.5 text-[11px] font-semibold text-destructive"><Gavel className="h-3 w-3" />{id} {r?.ar}</Link>;
+  return <Link to="/rules" hash={`rule-${id}`} className="inline-flex items-center gap-1 rounded-full bg-destructive/10 px-2 py-0.5 text-xs font-semibold text-destructive"><Gavel className="h-3 w-3" />{id} {r?.ar}</Link>;
 }
 
 export function timeAgo(iso: string, locale: 'ar' | 'en' = 'ar') {

@@ -94,7 +94,10 @@ function meta(html: string, prop: string): string | undefined {
 
 /** Normalised gallery "stem" so we keep images of this product, not of related ones. */
 function stem(url: string): string {
-  let name = decodeURIComponent(url.split('?')[0]?.split('/').pop() ?? '').replace(/\.[a-z0-9]+$/i, '');
+  const rawName = url.split('?')[0]?.split('/').pop() ?? '';
+  let name = rawName;
+  try { name = decodeURIComponent(rawName); } catch { /* keep raw segment */ }
+  name = name.replace(/\.[a-z0-9]+$/i, '');
   name = name.replace(/^[0-9a-f]{32,}_/i, '').replace(/Position_\d+/i, 'Position');
   for (let i = 0; i < 3; i++) name = name.replace(/[-_]\d{1,2}$/, '');
   return name.toLowerCase();

@@ -216,7 +216,7 @@ export function ChatPage({ dm }: { dm?: string }) {
 
       <div className="grid min-h-[600px] overflow-hidden rounded-3xl border border-border bg-card shadow-card md:grid-cols-[260px_1fr] [&>*]:min-w-0">
         <aside className="flex flex-col border-b border-border bg-accent/35 p-3 md:border-b-0 md:border-e">
-          <p className="px-2 text-[11px] font-bold uppercase tracking-wider text-muted">{tr('الغرف العامة', 'Rooms')}</p>
+          <p className="px-2 text-xs font-bold uppercase tracking-wider text-muted">{tr('الغرف العامة', 'Rooms')}</p>
           <div className="mt-1 space-y-0.5">
             {state.rooms.map((r) => (
               <button
@@ -229,12 +229,12 @@ export function ChatPage({ dm }: { dm?: string }) {
               >
                 <span className="text-base">{r.emoji}</span>
                 <span className="flex-1 truncate">{locale === 'ar' ? r.name : r.nameEn}</span>
-                <span className="num text-[11px] text-muted">{(state.messages[r.id] ?? []).length}</span>
+                <span className="num text-xs text-muted">{(state.messages[r.id] ?? []).length}</span>
               </button>
             ))}
           </div>
 
-          <p className="mt-4 px-2 text-[11px] font-bold uppercase tracking-wider text-muted">{tr('كلّم وكيل على الخاص', 'DM an agent')}</p>
+          <p className="mt-4 px-2 text-xs font-bold uppercase tracking-wider text-muted">{tr('كلّم وكيل على الخاص', 'DM an agent')}</p>
           <div className="mt-1 space-y-0.5">
             {agents.map((a) => {
               const k = meId ? dmKey(meId, `agent:${a.id}`) : '';
@@ -254,7 +254,7 @@ export function ChatPage({ dm }: { dm?: string }) {
                   <AgentAvatar agent={a} size={28} />
                   <div className="min-w-0 flex-1">
                     <p className="truncate font-semibold">{locale === 'ar' ? a.name : a.nameEn}</p>
-                    <p className="truncate text-[10px] text-muted">{statusLabel[st][locale === 'ar' ? 0 : 1]}</p>
+                    <p className="truncate text-xs text-muted">{statusLabel[st][locale === 'ar' ? 0 : 1]}</p>
                   </div>
                 </button>
               );
@@ -263,7 +263,7 @@ export function ChatPage({ dm }: { dm?: string }) {
 
           {dms.filter((k) => !k.includes('agent:')).length ? (
             <>
-              <p className="mt-4 px-2 text-[11px] font-bold uppercase tracking-wider text-muted">{tr('الرسايل الخاصة', 'Direct messages')}</p>
+              <p className="mt-4 px-2 text-xs font-bold uppercase tracking-wider text-muted">{tr('الرسايل الخاصة', 'Direct messages')}</p>
               <div className="mt-1 space-y-0.5">
                 {dms
                   .filter((k) => !k.includes('agent:'))
@@ -355,7 +355,7 @@ export function ChatPage({ dm }: { dm?: string }) {
                         ) : (
                           <MemberName m={author} />
                         )}
-                        <span className="text-[11px] text-muted">{timeAgo(m.at, locale)}</span>
+                        <span className="text-xs text-muted">{timeAgo(m.at, locale)}</span>
                         {mine ? <CheckCheck className="h-3.5 w-3.5 text-primary" aria-label="تم التسليم" /> : null}
                       </div>
                       <div className="flex items-center gap-1 opacity-75 group-hover:opacity-100">
@@ -391,7 +391,7 @@ export function ChatPage({ dm }: { dm?: string }) {
                     </div>
 
                     {m.replyTo ? (
-                      <div className="mt-1.5 rounded-xl border-s-2 border-primary bg-black/20 px-2.5 py-1 text-[11px] text-muted">
+                      <div className="mt-1.5 rounded-xl border-s-2 border-primary bg-black/20 px-2.5 py-1 text-xs text-muted">
                         <span className="font-bold text-foreground">{m.replyTo.authorName}: </span>
                         <span>{m.replyTo.excerpt}</span>
                       </div>
@@ -407,7 +407,7 @@ export function ChatPage({ dm }: { dm?: string }) {
                         className="mt-2 flex items-center justify-between gap-2 rounded-xl border border-border bg-card px-3 py-2 text-xs hover:border-primary/50"
                       >
                         <div className="min-w-0">
-                          <span className="text-[10px] font-bold text-primary">{embeddedProduct.bestOffer?.store?.nameAr ?? 'صفقة'}</span>
+                          <span className="text-xs font-bold text-primary">{embeddedProduct.bestOffer?.store?.nameAr ?? 'صفقة'}</span>
                           <p className="truncate font-bold">{embeddedProduct.titleAr || embeddedProduct.titleEn}</p>
                         </div>
                         <span className="num shrink-0 font-extrabold text-amber-300">
@@ -455,7 +455,7 @@ export function ChatPage({ dm }: { dm?: string }) {
                   aria-label="إرفاق صفقة في المحادثة"
                   value={attachProductId}
                   onChange={(e) => setAttachProductId(e.target.value)}
-                  className="h-8 flex-1 rounded-xl border border-border bg-accent/50 px-2.5 text-[11px] outline-none"
+                  className="h-8 flex-1 rounded-xl border border-border bg-accent/50 px-2.5 text-xs outline-none"
                 >
                   <option value="">إرفاق بطاقة صفقة داخل الرسالة (اختياري)</option>
                   {products.slice(0, 15).map((p) => (
@@ -480,7 +480,7 @@ export function ChatPage({ dm }: { dm?: string }) {
           </div>
         </section>
       </div>
-      <p className="flex items-center gap-1 text-[11px] text-muted">
+      <p className="flex items-center gap-1 text-xs text-muted">
         <Users className="h-3 w-3" />
         {tr('محادثات صفقة محمية لحظياً بحارس القوانين وتدعم الاقتباس ومشاركة بطاقات الصفقات الحقيقية.', 'Safqa chats are protected in real time with quote-replies and real deal card embeds.')}
       </p>

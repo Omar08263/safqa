@@ -12,6 +12,7 @@ import { usePrefs } from '../lib/prefs';
 import { canonical, canonLabels } from '../lib/product-intel';
 import { allTools, type Ctx, type Tool, toolById, toolCats, type Values } from '../lib/toolbox';
 import { useTr } from '../lib/tr';
+import { isStaticDemo } from '../lib/local';
 import type { ProductCard } from '@safqa/shared';
 
 const FAV_KEY = 'safqa.toolbox.favs.v1';
@@ -21,16 +22,22 @@ function useFx() {
   return useQuery({
     queryKey: ['fx'],
     queryFn: async () => {
+      if (isStaticDemo) {
+        try {
+          const r = await fetch('/api/fx');
+          if (r.ok) {
+            const j = (await r.json()) as { rates: Record<string, number>; updatedAt: string };
+            localStorage.setItem('safqa.fx.cache.v1', JSON.stringify(j));
+            return j;
+          }
+        } catch {}
+      }
       try {
-        const r = await fetch('/api/fx');
-        if (r.ok) {
-          const j = (await r.json()) as { rates: Record<string, number>; updatedAt: string };
-          localStorage.setItem('safqa.fx.cache.v1', JSON.stringify(j));
-          return j;
-        }
-      } catch {}
-      const c = localStorage.getItem('safqa.fx.cache.v1');
-      return c ? (JSON.parse(c) as { rates: Record<string, number>; updatedAt: string }) : null;
+        const c = localStorage.getItem('safqa.fx.cache.v1');
+        return c ? (JSON.parse(c) as { rates: Record<string, number>; updatedAt: string }) : null;
+      } catch {
+        return null;
+      }
     },
     staleTime: Number.POSITIVE_INFINITY,
   });

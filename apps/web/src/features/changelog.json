@@ -22,7 +22,7 @@
           "cue": "pop",
           "color": "#f0c45c",
           "kind": "new",
-          "image": "whats-new/art/7.0.0-phoenix.jpg"
+          "image": "whats-new/art/7.0.0-phoenix.webp"
         }
       ]
     },
@@ -47,7 +47,7 @@
           "cue": "pop",
           "color": "#e6ba56",
           "kind": "new",
-          "image": "whats-new/art/7.3.1-smooth-60fps.jpg"
+          "image": "whats-new/art/7.3.1-smooth-60fps.webp"
         }
       ]
     },
@@ -71,7 +71,7 @@
           "cue": "pop",
           "color": "#e6ba56",
           "kind": "new",
-          "image": "whats-new/art/7.3.1-smooth-60fps.jpg"
+          "image": "whats-new/art/7.3.1-smooth-60fps.webp"
         },
         {
           "id": "founder-verification-sfqid",
@@ -81,7 +81,7 @@
           "cue": "pop",
           "color": "#f5b524",
           "kind": "new",
-          "image": "whats-new/art/7.3.1-gate-redesign.jpg"
+          "image": "whats-new/art/7.3.1-gate-redesign.webp"
         },
         {
           "id": "governance-rewards-notifications",
@@ -91,7 +91,7 @@
           "cue": "pop",
           "color": "#22c55e",
           "kind": "new",
-          "image": "whats-new/art/7.3.1-smooth-60fps.jpg"
+          "image": "whats-new/art/7.3.1-smooth-60fps.webp"
         }
       ]
     },
@@ -115,7 +115,7 @@
           "cue": "pop",
           "color": "#e6ba56",
           "kind": "fix",
-          "image": "whats-new/art/7.3.1-smooth-60fps.jpg"
+          "image": "whats-new/art/7.3.1-smooth-60fps.webp"
         },
         {
           "id": "embedded-turnstile",
@@ -125,7 +125,7 @@
           "cue": "pop",
           "color": "#22c55e",
           "kind": "better",
-          "image": "whats-new/art/7.3.1-gate-redesign.jpg"
+          "image": "whats-new/art/7.3.1-gate-redesign.webp"
         },
         {
           "id": "ai-sentinel-30",
@@ -159,7 +159,7 @@
           "cue": "pop",
           "color": "#e6ba56",
           "kind": "better",
-          "image": "whats-new/art/7.3.1-gate-redesign.jpg"
+          "image": "whats-new/art/7.3.1-gate-redesign.webp"
         },
         {
           "id": "smooth-60fps",
@@ -169,7 +169,7 @@
           "cue": "pop",
           "color": "#22c55e",
           "kind": "fix",
-          "image": "whats-new/art/7.3.1-smooth-60fps.jpg"
+          "image": "whats-new/art/7.3.1-smooth-60fps.webp"
         },
         {
           "id": "multi-layer-shield",

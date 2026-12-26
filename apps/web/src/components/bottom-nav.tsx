@@ -53,7 +53,7 @@ export function BottomNav({ onMore, moreOpen }: { onMore: () => void; moreOpen: 
                 to={n.to as '/'}
                 data-section={sectionFor(n.to)}
                 onClick={() => feedback('tap')}
-                className={`relative flex h-full flex-col items-center justify-center gap-1 text-[11px] leading-none ${active ? 'font-semibold text-primary' : 'text-muted'}`}
+                className={`relative flex h-full flex-col items-center justify-center gap-1 text-xs leading-none ${active ? 'font-semibold text-primary' : 'text-muted'}`}
                 aria-current={active ? 'page' : undefined}
                 tabIndex={shown ? 0 : -1}
               >
@@ -68,7 +68,7 @@ export function BottomNav({ onMore, moreOpen }: { onMore: () => void; moreOpen: 
           <button
             type="button"
             onClick={() => { feedback('tap'); onMore(); }}
-            className={`flex h-full w-full flex-col items-center justify-center gap-1 text-[11px] leading-none ${moreOpen ? 'font-semibold text-primary' : 'text-muted'}`}
+            className={`flex h-full w-full flex-col items-center justify-center gap-1 text-xs leading-none ${moreOpen ? 'font-semibold text-primary' : 'text-muted'}`}
             aria-expanded={moreOpen}
             tabIndex={shown ? 0 : -1}
           >
@@ -115,7 +115,7 @@ export function NavRail() {
       {primaryNav.map((n) => {
         const active = n.to === '/' ? path === '/' : path.startsWith(n.to);
         return (
-          <Link key={n.to} to={n.to as '/'} data-section={sectionFor(n.to)} onClick={() => feedback('tap')} className={`flex w-[72px] flex-col items-center gap-1 rounded-2xl py-2.5 text-[11px] leading-tight transition ${active ? 'bg-primary/15 font-semibold text-primary' : 'text-muted hover:bg-accent hover:text-foreground'}`} aria-current={active ? 'page' : undefined}>
+          <Link key={n.to} to={n.to as '/'} data-section={sectionFor(n.to)} onClick={() => feedback('tap')} className={`flex w-[72px] flex-col items-center gap-1 rounded-2xl py-2.5 text-xs leading-tight transition ${active ? 'bg-primary/15 font-semibold text-primary' : 'text-muted hover:bg-accent hover:text-foreground'}`} aria-current={active ? 'page' : undefined}>
             <n.icon className="h-[22px] w-[22px]" strokeWidth={active ? 2.3 : 1.8} />
             <span className="text-center">{locale === 'ar' ? n.ar : n.en}</span>
           </Link>

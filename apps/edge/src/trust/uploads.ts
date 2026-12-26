@@ -10,7 +10,7 @@ import type { Authed } from '../auth';
 import { activePenalty, ensureSeed, grantXp, XP } from '../community';
 import { opsLog } from '../autopilot';
 import * as Mod from '../moderation';
-import { cairoDay, type Env, fail, nowIso, rateLimit, str, uid } from '../util';
+import { cairoDay, type Env, fail, nowIso, parseJ, rateLimit, str, uid } from '../util';
 import { activeTier, evaluateUser, revoke } from './badges';
 import { looksExecutable, sniff, stillHasLocation, stripMetadata, dimensions, type Sniffed } from './media';
 import { extractUrls, perksFor, personalData, priceCheck, strikeLevelFor, strikeStep, urlReputation, type UrlVerdict } from './policy';
@@ -300,7 +300,7 @@ export async function decideHeld(env: Env, who: string, id: string, approve: boo
   if (!u) fail(404, 'not_found', 'مش موجود');
   if (u!.status !== 'held' && !(u!.status === 'rejected' && u!.appeal_status === 'pending')) return { ok: true, already: u!.status };
   if (approve) {
-    const media = JSON.parse(u!.media || '[]') as { id: string; name: string; type: string; size: number; url: string; poster?: boolean; stored?: false }[];
+    const media = parseJ<{ id: string; name: string; type: string; size: number; url: string; poster?: boolean; stored?: false }[]>(u!.media, []);
     if (media.some((m) => m.stored === false)) {
       // Rejected files were never stored (privacy): accept the appeal, clear the strike, ask for a re-upload.
       await env.DB.prepare("UPDATE uploads SET appeal_status='accepted', decided_by=?, decided_at=?, reason=? WHERE id=?").bind(who, nowIso(), `التظلم اتقبل — الإنذار اتشال. ارفع المنشور تاني${note ? ` (${note})` : ''}`.slice(0, 500), id).run();
@@ -314,6 +314,6 @@ export async function decideHeld(env: Env, who: string, id: string, approve: boo
     return { ok: true, postId };
   }
   await env.DB.prepare("UPDATE uploads SET status='rejected', decided_by=?, decided_at=?, reason=?, appeal_status=CASE WHEN appeal_status='pending' THEN 'rejected' ELSE appeal_status END WHERE id=?").bind(who, nowIso(), (note || u!.reason || 'رفض المراجع').slice(0, 500), id).run();
-  for (const m of JSON.parse(u!.media || '[]') as { id: string }[]) await env.KV.delete(`umedia:${m.id}`).catch(() => undefined);
+  for (const m of parseJ<{ id: string }[]>(u!.media, [])) await env.KV.delete(`umedia:${m.id}`).catch(() => undefined);
   return { ok: true };
 }

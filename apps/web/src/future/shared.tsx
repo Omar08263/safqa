@@ -32,7 +32,7 @@ export function HitCard({ h, i = 0, badge }: { h: Hit; i?: number; badge?: React
       </div>
       <div className="p-2.5">
         <p className="line-clamp-2 text-[13px] font-semibold leading-5">{h.t}</p>
-        <p className="mt-1 flex items-baseline justify-between gap-2"><b className="text-base text-primary">{egp(h.p)}</b>{h.s ? <span className="truncate text-[11px] text-muted">{h.s}</span> : null}</p>
+        <p className="mt-1 flex items-baseline justify-between gap-2"><b className="text-base text-primary">{egp(h.p)}</b>{h.s ? <span className="truncate text-xs text-muted">{h.s}</span> : null}</p>
       </div>
     </Link>
   );

@@ -11,7 +11,7 @@
 //    per-minute limit, timeout, allowed paths, plus a global kill switch.
 //  • Storage = ONE small JSON row in kstate (config, written only when the owner changes something) and
 //    one counters row flushed at most every 2 minutes and only when something changed (D1 write budget).
-import { cairoDay, type Env, fail, nowIso, uid } from './util';
+import { cairoDay, type Env, fail, nowIso, parseJ, uid } from './util';
 import { isSealed, open, seal } from './security/crypto';
 import { outboundOk } from './security/outbound';
 import { ensureState } from './infra/state';
@@ -145,7 +145,7 @@ export async function readDoc(env: Env, fresh = false, strict = false): Promise<
     await ensureState(env).catch(() => undefined);
     const r = await env.DB.prepare('SELECT value FROM kstate WHERE key=?').bind(CFG_KEY).first<{ value: string }>();
     let doc = emptyDoc();
-    if (r?.value) { const p = JSON.parse(r.value) as Doc; if (p && Array.isArray(p.items)) doc = { v: 1, kill: Boolean(p.kill), wai: p.wai !== false, items: p.items }; }
+    if (r?.value) { const p = parseJ<Doc | null>(r.value, null); if (p && Array.isArray(p.items)) doc = { v: 1, kill: Boolean(p.kill), wai: p.wai !== false, items: p.items }; }
     cache = { at: Date.now(), doc };
     return doc;
   } catch (e) {
@@ -172,7 +172,7 @@ const merge = (a: Rec | undefined, b: Rec | undefined): Rec => {
 async function readUse(env: Env, strict = false): Promise<Record<string, Rec>> {
   try {
     const r = await env.DB.prepare('SELECT value FROM kstate WHERE key=?').bind(USE_KEY).first<{ value: string }>();
-    const p = r?.value ? (JSON.parse(r.value) as { day: string; c: Record<string, Rec> }) : null;
+    const p = r?.value ? parseJ<{ day: string; c: Record<string, Rec> } | null>(r.value, null) : null;
     return p && p.day === cairoDay() ? p.c : {};
   } catch (e) { if (strict) throw e; return {}; }
 }
@@ -255,7 +255,7 @@ export async function buildConn(env: Env, old: Conn | null, input: ConnInput): P
 
   let headersSealed = old?.headersSealed ?? null, headerNames = old?.headerNames ?? [];
   if (input.headers !== undefined) {
-    const keep = old?.headersSealed ? (JSON.parse(await open(env.FIELD_KEYS, `connh:${id}`, old.headersSealed).catch(() => '{}')) as Record<string, string>) : {};
+    const keep = old?.headersSealed ? parseJ<Record<string, string>>(await open(env.FIELD_KEYS, `connh:${id}`, old.headersSealed).catch(() => '{}'), {}) : {};
     const h = cleanHeaders(input.headers, keep);
     headerNames = Object.keys(h);
     headersSealed = headerNames.length ? await seal(env.FIELD_KEYS, `connh:${id}`, JSON.stringify(h)) : null;

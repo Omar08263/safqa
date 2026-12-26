@@ -245,7 +245,7 @@ function ConvView({ id, me, dev, onBack, onDevice }: { id: string; me: { id: str
               <div className={`max-w-[85%] rounded-2xl px-3 py-2 text-sm leading-6 ${mine ? 'bg-primary text-primary-foreground' : 'bg-accent'}`}>
                 {rep ? <div className="mb-1 border-s-2 border-current ps-2 text-xs opacity-80 line-clamp-2">{rep.env?.t ?? '🔒'}</div> : null}
                 {m.env ? <p className="whitespace-pre-wrap break-words">{m.env.t}</p> : <p className="text-xs opacity-80">🔒 الرسالة دي مش متشفّرة لجهازك ده (اتبعتت قبل ما تفتح من هنا)</p>}
-                <div className="mt-1 flex items-center gap-2 text-[11px] opacity-75">
+                <div className="mt-1 flex items-center gap-2 text-xs opacity-75">
                   <bdi>{timeOf(m.at)}</bdi>{mine ? <span role="img" aria-label={m.seq <= readBy ? 'اتقرت' : 'اتبعتت'}>{m.seq <= readBy ? <CheckCheck className="h-3.5 w-3.5" /> : <Check className="h-3.5 w-3.5" />}</span> : null}
                   {Object.entries(rx).filter(([, w]) => w.length).map(([e, w]) => <span key={e} className="rounded-full bg-background/40 px-1.5">{e}<bdi>{w.length > 1 ? w.length : ''}</bdi></span>)}
                 </div>

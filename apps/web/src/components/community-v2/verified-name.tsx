@@ -28,7 +28,7 @@ export function VerificationBadge({
       <span
         title={label}
         aria-label={label}
-        className={`inline-flex items-center gap-1.5 align-middle ${showLabel ? 'safqa-founder-pill rounded-full px-2.5 py-0.5 text-[11px] font-extrabold' : ''}`}
+        className={`inline-flex items-center gap-1.5 align-middle ${showLabel ? 'safqa-founder-pill rounded-full px-2.5 py-0.5 text-xs font-extrabold' : ''}`}
       >
         <span className="safqa-founder-crest shrink-0" style={{ width: px, height: px }}>
           <svg viewBox="0 0 32 32" width={px - 4} height={px - 4} fill="none" aria-hidden="true">
@@ -99,7 +99,7 @@ export function VerificationBadge({
           <path d={cfg.path} />
         </svg>
       </span>
-      {showLabel ? <span className="text-[11px] font-bold text-muted">{label}</span> : null}
+      {showLabel ? <span className="text-xs font-bold text-muted">{label}</span> : null}
     </span>
   );
 }
@@ -123,12 +123,12 @@ export function VerifiedName({
       <span className={isFounder ? 'safqa-founder-name' : 'font-bold'}>{name}</span>
       {verification ? <VerificationBadge type={verification} size={size} showLabel={showRolePill && isFounder} /> : null}
       {showRolePill && verification === 'price_analyst' ? (
-        <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
+        <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-xs font-bold text-emerald-300">
           تحليل موثق
         </span>
       ) : null}
       {showRolePill && verification === 'official_store' ? (
-        <span className="rounded-full bg-blue-500/15 px-2 py-0.5 text-[10px] font-bold text-blue-300">
+        <span className="rounded-full bg-blue-500/15 px-2 py-0.5 text-xs font-bold text-blue-300">
           متجر رسمي
         </span>
       ) : null}
