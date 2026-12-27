@@ -59,8 +59,10 @@ async function waitForDatabase() {
 await waitForDatabase();
 
 const publisher = new Redis(redisUrl);
+publisher.on('error', (err) => console.error('redis publisher error', err.message));
 const crawlQueue = new Queue('safqa-crawl', { connection });
 const debateQueue = new Queue('safqa-debate', { connection });
+const crawlConcurrency = Math.min(16, Math.max(1, Number.parseInt(process.env.WORKER_CONCURRENCY || '2', 10) || 2));
 
 async function publish(userId: string, event: unknown) {
   await publisher.publish(`safqa:user:${userId}`, JSON.stringify(event));
@@ -181,8 +183,10 @@ const worker = new Worker(
     const productId = (job.data as { productId?: string }).productId;
     if (productId) await crawlProduct(productId);
   },
-  { connection, concurrency: Number(process.env.WORKER_CONCURRENCY || 2) },
+  { connection, concurrency: crawlConcurrency },
 );
+worker.on('error', (err) => console.error('crawl worker error', err.message));
+worker.on('failed', (job, err) => console.warn(`crawl job failed id=${job?.id ?? '?'}`, err.message));
 
 const debateWorker = new Worker(
   'safqa-debate',
@@ -215,22 +219,37 @@ const debateWorker = new Worker(
   },
   { connection, concurrency: 1 },
 );
+debateWorker.on('error', (err) => console.error('debate worker error', err.message));
+debateWorker.on('failed', (job, err) => console.warn(`debate job failed id=${job?.id ?? '?'}`, err.message));
 
 await crawlQueue.upsertJobScheduler(
   'safqa-tick',
   { every: 60_000 },
   { name: 'tick', data: {} },
 );
-console.log('Safqa worker listening (polite crawl, no captcha bypass)');
+console.info('Safqa worker listening (polite crawl, no captcha bypass)');
 
+let shuttingDown = false;
 const shutdown = async () => {
-  await worker.close();
-  await debateWorker.close();
-  await crawlQueue.close();
-  await debateQueue.close();
-  await publisher.quit();
-  await database.sql.end();
-  process.exit(0);
+  if (shuttingDown) return;
+  shuttingDown = true;
+  const force = setTimeout(() => process.exit(1), 15_000);
+  force.unref?.();
+  try {
+    await Promise.allSettled([
+      worker.close(),
+      debateWorker.close(),
+      crawlQueue.close(),
+      debateQueue.close(),
+      publisher.quit(),
+      database.sql.end(),
+    ]);
+    clearTimeout(force);
+    process.exit(0);
+  } catch (err) {
+    console.error('worker shutdown error', err);
+    process.exit(1);
+  }
 };
 process.on('SIGINT', () => void shutdown());
 process.on('SIGTERM', () => void shutdown());

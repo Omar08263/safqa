@@ -88,7 +88,7 @@ export function installOffline({ PAGES, VIEWS, post, esc, toast }) {
     if (!('Worker' in window) || !('WebAssembly' in window)) return 'المتصفح مش بيدعم تشغيل الموديل';
     const mem = navigator.deviceMemory || 4;
     if (mem < m.minMem) return `الجهاز ذاكرته (~${mem}GB) قليلة على الموديل ده — اختار موديل أخف`;
-    try { const h = await fetch('/ai/vendor/ort-wasm-simd-threaded.wasm', { method: 'HEAD' }); if (!h.ok || !/wasm/.test(h.headers.get('content-type') || '')) return 'ملفات المشغّل مش مرفوعة على الـ Hub (شغّل scripts/vendor-offline-ai.sh قبل النشر)'; } catch { if (!(await cachedRuntime())) return 'ملفات المشغّل مش متاحة أوفلاين لسه — حمّلها وانت أونلاين'; }
+    try { const h = await fetch('/ai/vendor/ort-wasm-simd-threaded.wasm', { method: 'HEAD', signal: AbortSignal.timeout?.(5_000) }); if (!h.ok || !/wasm/.test(h.headers.get('content-type') || '')) return 'ملفات المشغّل مش مرفوعة على الـ Hub (شغّل scripts/vendor-offline-ai.sh قبل النشر)'; } catch { if (!(await cachedRuntime())) return 'ملفات المشغّل مش متاحة أوفلاين لسه — حمّلها وانت أونلاين'; }
     return null;
   }
   const cachedRuntime = async () => { try { return Boolean(await caches.match('/ai/vendor/ort-wasm-simd-threaded.wasm')); } catch { return false; } };

@@ -191,11 +191,15 @@ function local(): Storage | null {
 }
 
 function saveStateAndNonce(state: string, nonce: string): void {
-  const s = storage();
-  s?.setItem(STATE_KEY, state);
-  s?.setItem(NONCE_KEY, nonce);
+  try {
+    const s = storage();
+    s?.setItem(STATE_KEY, state);
+    s?.setItem(NONCE_KEY, nonce);
+  } catch { /* sessionStorage blocked or full */ }
   // Also persist in localStorage with a short TTL so Android WebView backgrounding during Chrome Custom Tabs never loses state/nonce.
-  local()?.setItem(NATIVE_META_KEY, JSON.stringify({ state, nonce, at: Date.now() }));
+  try {
+    local()?.setItem(NATIVE_META_KEY, JSON.stringify({ state, nonce, at: Date.now() }));
+  } catch { /* localStorage blocked or full */ }
 }
 
 function readAndClearStateAndNonce(): { state: string | null; nonce: string | null } {

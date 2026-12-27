@@ -120,7 +120,7 @@ export function RadarPage() {
           <Card>
             <div className="flex items-center gap-3">{hamsa ? <AgentAvatar agent={hamsa} size={48} /> : null}<div><p className="flex items-center gap-1 font-bold"><Mail className="h-4 w-4" />{tr('الملخص اليومي بالإيميل', 'Daily email digest')}</p><p className="text-xs text-muted">{tr('اشتراك صريح بس — مش هنبعت لحد ماطلبش', 'Explicit opt-in only — we never email anyone who did not ask')}</p></div></div>
             <div className="mt-3 space-y-2 text-sm">
-              <input value={email} onChange={(e) => setEmail(e.target.value)} type="email" placeholder="you@gmail.com" className="h-10 w-full rounded-xl border border-border bg-background px-3" />
+              <input value={email} onChange={(e) => setEmail(e.target.value)} type="email" autoComplete="email" aria-label={tr('البريد الإلكتروني للملخص اليومي', 'Email for daily digest')} placeholder="you@gmail.com" className="h-10 w-full rounded-xl border border-border bg-background px-3" />
               <label className="flex items-start gap-2 text-xs"><input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} className="mt-0.5 accent-[var(--saffron)]" />{tr('موافق أستقبل ملخص عروض يومي على الإيميل ده، وأقدر ألغي في أي وقت.', 'I agree to receive a daily deals digest at this address and can unsubscribe any time.')}</label>
               <a
                 href={consent && /\S+@\S+\.\S+/.test(email) ? `mailto:${DIGEST_INBOX}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}` : undefined}

@@ -125,8 +125,30 @@ for (const d of ['apps/web/src', 'apps/admin/public', 'apps/mobile/src', 'apps/h
 }
 check('client-no-console-log', badLogs.length, badLogs.slice(0, 5).join(', '));
 
+// 11. No sub-12px font-size in apps/web/src CSS files
+const sub12Css = [];
+for (const f of walk(path.join(root, 'apps/web/src'), ['.css'])) {
+  const s = fs.readFileSync(f, 'utf8');
+  if (/font-size:\s*([0-9]|10|11)(\.[0-9]+)?px\b/.test(s)) sub12Css.push(path.relative(root, f));
+}
+check('web-css-min-font-12px', sub12Css.length, sub12Css.slice(0, 5).join(', '));
+
+// 12. Shard /api/v5/budget endpoint requires auth
+const shardSrc = fs.readFileSync(path.join(root, 'apps/shard/src/index.ts'), 'utf8');
+const budgetLine = shardSrc.split('\n').find((l) => l.includes("'/api/v5/budget'")) || '';
+check('edge-shard-budget-auth', budgetLine.includes('authed(') ? 0 : 1, 'GET /api/v5/budget missing authed()');
+
+// 13. Zero Math.random() in apps/edge/src/games.ts
+const gamesSrc = fs.readFileSync(path.join(root, 'apps/edge/src/games.ts'), 'utf8');
+check('edge-games-csprng', (gamesSrc.match(/Math\.random/g) || []).length, 'Math.random found in games.ts');
+
+// 14. redeemUpgrade in payments.ts requires active=1
+const paySrc = fs.readFileSync(path.join(root, 'apps/edge/src/payments.ts'), 'utf8');
+const redeemLine = paySrc.split('\n').find((l) => l.includes('UPDATE codes SET uses=uses+1')) || '';
+check('edge-payments-code-active', redeemLine.includes('active=1') ? 0 : 1, 'redeemUpgrade missing active=1');
+
 if (errors.length) {
   for (const e of errors) console.error(e);
   process.exit(1);
 }
-console.log('OK: All 10 automated quality gates passed.');
+console.log('OK: All 14 automated quality gates passed.');

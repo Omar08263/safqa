@@ -86,11 +86,14 @@ export async function ovWrite(env: Env, items: OvItem[]): Promise<{ ok: boolean;
 export async function ovPeek(env: Env, limit: number): Promise<OvItem[]> {
   await ovEnsure(env);
   const [r] = await neonSql(env, [{ query: 'SELECT store, url, payload FROM ov_items ORDER BY captured_at ASC LIMIT $1', params: [limit] }]);
-  return (r?.rows ?? []).map((row) => ({
-    store: String(row.store),
-    url: String(row.url),
-    ex: (typeof row.payload === 'string' ? JSON.parse(row.payload) : row.payload) as Extracted,
-  }));
+  const out: OvItem[] = [];
+  for (const row of r?.rows ?? []) {
+    try {
+      const ex = (typeof row.payload === 'string' ? JSON.parse(row.payload) : row.payload) as Extracted;
+      out.push({ store: String(row.store), url: String(row.url), ex });
+    } catch { /* skip corrupt overflow payload */ }
+  }
+  return out;
 }
 
 export async function ovDelete(env: Env, items: { store: string; url: string }[]): Promise<void> {

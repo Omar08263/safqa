@@ -111,7 +111,8 @@ export class LiveDealsDO extends DurableObject<Env> {
     const rows = this.ctx.storage.sql.exec('SELECT seq, j FROM deals WHERE seq > ? ORDER BY seq ASC LIMIT ?', pub, KEEP).toArray();
     const due: LiveDeal[] = []; let next = 0; let newPub = pub;
     for (const r of rows) {
-      const d = JSON.parse(String(r.j)) as LiveDeal;
+      let d: LiveDeal;
+      try { d = JSON.parse(String(r.j)) as LiveDeal; } catch { newPub = Math.max(newPub, Number(r.seq)); continue; }
       if (this.held(d, now)) { const t = Date.parse(d.publicAt!); next = next ? Math.min(next, t) : t; break; }
       if (d.publicAt) due.push(d); // no publicAt → published with no hold and already sent to everyone
       newPub = Math.max(newPub, Number(r.seq));
@@ -135,7 +136,12 @@ export class LiveDealsDO extends DurableObject<Env> {
     const m = Math.min(120, Math.max(0, Math.round(Number(min) || 0)));
     this.setMeta('early_min', m === 0 ? -1 : m);
     if (m === 0) { // release everything held right now
-      for (const r of this.ctx.storage.sql.exec('SELECT k, j FROM deals').toArray()) { const d = JSON.parse(String(r.j)) as LiveDeal; if (d.publicAt) { d.publicAt = new Date(0).toISOString(); this.ctx.storage.sql.exec('UPDATE deals SET j=? WHERE k=?', JSON.stringify(d), String(r.k)); } }
+      for (const r of this.ctx.storage.sql.exec('SELECT k, j FROM deals').toArray()) {
+        try {
+          const d = JSON.parse(String(r.j)) as LiveDeal;
+          if (d.publicAt) { d.publicAt = new Date(0).toISOString(); this.ctx.storage.sql.exec('UPDATE deals SET j=? WHERE k=?', JSON.stringify(d), String(r.k)); }
+        } catch { /* skip corrupt row */ }
+      }
     }
     await this.releaseDue();
     await this.hubBump('live-cfg');
@@ -217,12 +223,13 @@ export class LiveDealsDO extends DurableObject<Env> {
     await this.releaseDue(); // safety net if an alarm was missed
     const lim = Math.min(limit, 60);
     let deals: LiveDeal[]; let seq: number;
+    const safeDeal = (raw: unknown): LiveDeal | null => { try { return JSON.parse(String(raw)) as LiveDeal; } catch { return null; } };
     if (early) {
-      deals = this.ctx.storage.sql.exec('SELECT j FROM deals WHERE seq > ? ORDER BY seq DESC LIMIT ?', Math.max(0, since), lim).toArray().map((r) => JSON.parse(String(r.j)) as LiveDeal);
+      deals = this.ctx.storage.sql.exec('SELECT j FROM deals WHERE seq > ? ORDER BY seq DESC LIMIT ?', Math.max(0, since), lim).toArray().map((r) => safeDeal(r.j)).filter((d): d is LiveDeal => d !== null);
       seq = this.meta('seq');
     } else {
       const pub = this.pubSeq();
-      deals = this.ctx.storage.sql.exec('SELECT j FROM deals WHERE seq > ? AND seq <= ? ORDER BY seq DESC LIMIT ?', Math.max(0, since), pub, lim).toArray().map((r) => JSON.parse(String(r.j)) as LiveDeal);
+      deals = this.ctx.storage.sql.exec('SELECT j FROM deals WHERE seq > ? AND seq <= ? ORDER BY seq DESC LIMIT ?', Math.max(0, since), pub, lim).toArray().map((r) => safeDeal(r.j)).filter((d): d is LiveDeal => d !== null);
       seq = pub;
     }
     return {

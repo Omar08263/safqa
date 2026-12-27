@@ -23,6 +23,7 @@ import { issueGameSessionToken, verifyGameSessionToken } from './security/sentin
 type Ctx = { env: Env; req: Request; url: URL; p: string[] };
 type On = (method: string, path: string, h: (c: any) => unknown) => void;
 type Deps = { needAdmin: (c: any) => Promise<string> };
+const csprng = () => { const a = new Uint32Array(1); crypto.getRandomValues(a); return a[0]! / 2 ** 32; };
 
 const TEMP_MSG = 'في مشكلة مؤقتة — جرّب تاني بعد 5 دقائق';
 const WHEEL_TTL_30 = 30;
@@ -117,17 +118,17 @@ async function wheel(c: Ctx) {
     if (demon) await logDemon(c.env, fp, ik, 'wheel-tamper', demon.line, demon.live);
     // Honest refusal (2026-12-09): no fake prize, no fake celebration.
     return {
-      ok: true, granted: false, segment: segmentForPrize('lose', Math.random), prize: 'lose',
+      ok: true, granted: false, segment: segmentForPrize('lose', csprng), prize: 'lose',
       line: villainLine('cheat', f2?.violations ?? 1, { n: f2?.seq_no }),
       demon: demon ?? undefined, ...(sentinel ? { sentinel } : {}), ...expelFields(f2),
     };
   }
   if (expelMode(flag) === 'restricted') {
-    return { ok: true, segment: segmentForPrize('lose', Math.random), prize: 'lose', line: villainLine('cooldown', flag!.violations, { n: flag!.seq_no }), ...expelFields(flag) };
+    return { ok: true, segment: segmentForPrize('lose', csprng), prize: 'lose', line: villainLine('cooldown', flag!.violations, { n: flag!.seq_no }), ...expelFields(flag) };
   }
   // Level 1: games paused for the cooldown — said plainly, answered at once.
   if (expelMode(flag) === 'limited') {
-    return { ok: true, segment: segmentForPrize('lose', Math.random), prize: 'lose', line: villainLine('cooldown', flag!.violations, { n: flag!.seq_no }), ...expelFields(flag) };
+    return { ok: true, segment: segmentForPrize('lose', csprng), prize: 'lose', line: villainLine('cooldown', flag!.violations, { n: flag!.seq_no }), ...expelFields(flag) };
   }
   // Guard v2: only the chosen 'games' path may spin (server-enforced).
   const pg = await gamesPath(c.env, fp, ik);
@@ -147,17 +148,17 @@ async function wheel(c: Ctx) {
   if (b.signals?.webdriver === true) {
     await evaluateRuleViolation(c.env, actorW, bucketW, 'GAME-05', 'webdriver_on_wheel', '/api/v6/access/wheel').catch(() => undefined);
     await recordViolation(c.env, fp, ik, 'automation', 'webdriver signal on wheel').catch(() => undefined);
-    return { ok: true, segment: segmentForPrize('lose', Math.random), prize: 'lose', line: hostLine('wheelLose') };
+    return { ok: true, segment: segmentForPrize('lose', csprng), prize: 'lose', line: hostLine('wheelLose') };
   }
   // Daily limit: 1 spin/day per fingerprint AND per IP. Over the limit (or with
   // a past level-2 flag) the answer says so plainly — no secretly rigged spin.
   const nFp = await bump(c.env, `games:wheel:${day}:${fpValid(fp) ? fp : 'anon'}`, 86400).catch(() => 1);
   const nIp = await bump(c.env, `games:wheel:ip:${day}:${ik}`, 86400).catch(() => 1);
   const overLimit = nFp > 1 || nIp > 1;
-  if (overLimit) return { ok: true, done: true, segment: segmentForPrize('lose', Math.random), prize: 'lose', line: 'خلصت لفّة النهارده… العجلة بتتجدد بكرة 🌙 — وتقدر تجرّب اللغز أو تحدي السعر.' };
-  if (wheelRigged(flag)) return { ok: true, done: true, segment: segmentForPrize('lose', Math.random), prize: 'lose', line: 'العجلة مقفولة لحسابك بسبب مخالفة سابقة — تقدر تدخل بكود دعوة أو تقدّم تظلم من صفحة التقييد.' };
-  const prize: WheelPrize = pickWheelPrize(Math.random);
-  const segment = segmentForPrize(prize, Math.random);
+  if (overLimit) return { ok: true, done: true, segment: segmentForPrize('lose', csprng), prize: 'lose', line: 'خلصت لفّة النهارده… العجلة بتتجدد بكرة 🌙 — وتقدر تجرّب اللغز أو تحدي السعر.' };
+  if (wheelRigged(flag)) return { ok: true, done: true, segment: segmentForPrize('lose', csprng), prize: 'lose', line: 'العجلة مقفولة لحسابك بسبب مخالفة سابقة — تقدر تدخل بكود دعوة أو تقدّم تظلم من صفحة التقييد.' };
+  const prize: WheelPrize = pickWheelPrize(csprng);
+  const segment = segmentForPrize(prize, csprng);
   if (prize === 'lose') {
     const line = flag && flag.level >= 2
       ? villainLine('brokenWheel', flag.violations, { n: flag.seq_no })
@@ -301,7 +302,7 @@ async function pickPriceProduct(env: Env): Promise<PriceProduct | null> {
       if (!cands.length) return null;
       const both = cands.filter((p) => p.amazon != null && p.noon != null && Math.abs(p.amazon - p.noon) / Math.min(p.amazon, p.noon) > 0.03);
       const pool = both.length ? both : cands;
-      return pool[Math.floor(Math.random() * pool.length)]!;
+      return pool[Math.floor(csprng() * pool.length)]!;
     } catch {
       return null;
     }
@@ -328,7 +329,7 @@ async function pickPriceProduct(env: Env): Promise<PriceProduct | null> {
   const both = cands.filter((p) => p.amazon != null && p.noon != null && Math.abs(p.amazon - p.noon) / Math.min(p.amazon, p.noon) > 0.03);
   const pool = both.length ? both : cands.filter((p) => p.amazon != null || p.noon != null);
   if (!pool.length) return null;
-  const p = pool[Math.floor(Math.random() * pool.length)]!;
+  const p = pool[Math.floor(csprng() * pool.length)]!;
   const prices = [p.amazon, p.noon].filter((x): x is number => x != null);
   p.lowest = Math.min(...prices);
   p.cheapest = p.amazon != null && p.amazon === p.lowest ? 'amazon-eg' : p.noon != null && p.noon === p.lowest ? 'noon' : null;
@@ -346,7 +347,7 @@ async function priceIssue(c: Ctx) {
   if (used >= 1) return { ok: true, done: true, line: 'خلصت تحدي السعر النهارده… جرّب بكرة 🌙', points: pg.id.points, target: POINTS_TARGET };
   const p = await pickPriceProduct(c.env);
   if (!p) fail(503, 'temp', 'التحدي مش متاح دلوقتي — جرّب تاني بعد شوية');
-  const mode: 'price' | 'store' = p.amazon != null && p.noon != null && Math.random() < 0.5 ? 'store' : 'price';
+  const mode: 'price' | 'store' = p.amazon != null && p.noon != null && csprng() < 0.5 ? 'store' : 'price';
   const id = uid('pc');
   const now = Math.floor(Date.now() / 1000);
   try {
@@ -376,12 +377,15 @@ async function priceGuess(c: Ctx) {
   const id = typeof b.challengeId === 'string' ? b.challengeId : '';
   let ch: { payload: string; expires_at: number; created_at: number } | null = null;
   try {
-    ch = await c.env.DB.prepare('SELECT payload, expires_at, created_at FROM game_challenges WHERE id=? AND game=?').bind(id, 'price').first<{ payload: string; expires_at: number; created_at: number }>();
+    ch = await c.env.DB.prepare('SELECT payload, expires_at, created_at FROM game_challenges WHERE id=? AND game=? AND fp_hash=?').bind(id, 'price', fpValid(fp) ? fp : 'anon').first<{ payload: string; expires_at: number; created_at: number }>();
+    if (ch) await c.env.DB.prepare('DELETE FROM game_challenges WHERE id=? AND fp_hash=?').bind(id, fpValid(fp) ? fp : 'anon').run();
   } catch { /* ignore */ }
   if (!ch) fail(400, 'bad_challenge', 'التحدي ده مش موجود — اطلب تحدي جديد');
   const nowSec = Math.floor(Date.now() / 1000);
   if (ch.expires_at <= nowSec) fail(400, 'expired', 'انتهى وقت التحدي — اطلب تحدي جديد');
-  const payload = JSON.parse(ch.payload) as { lowest: number; cheapest: string | null; mode: string; issuedAt: number };
+  let payload: { lowest: number; cheapest: string | null; mode: string; issuedAt: number };
+  try { payload = JSON.parse(ch.payload) as { lowest: number; cheapest: string | null; mode: string; issuedAt: number }; }
+  catch { fail(400, 'bad_challenge', 'التحدي ده باظ — اطلب تحدي جديد'); }
   // Instant answer (automation / external search): answered before any human could read.
   const instant = Date.now() - Number(payload.issuedAt ?? 0) < FAST_PRICE_MS;
   if (instant || b.signals?.webdriver === true) {

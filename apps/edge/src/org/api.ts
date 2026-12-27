@@ -199,9 +199,11 @@ export function registerOrg(on: On, d: Deps) {
   // Banner images drafted by «الرسّام» (public: they are marketing drafts with no user data).
   on('GET', '/api/v2/org/img/:id', async (c) => {
     if (!/^img_[a-f0-9]{24}$/.test(c.p[0] ?? '')) fail(404, 'not_found', 'مش موجودة');
-    const b64 = await c.env.KV.get(`org:img:${c.p[0]}`);
+    const b64 = await c.env.KV.get(`org:img:${c.p[0]}`).catch(() => null);
     if (!b64) fail(404, 'not_found', 'مش موجودة');
-    const bytes = Uint8Array.from(atob(b64!), (ch) => ch.charCodeAt(0));
+    let bytes: Uint8Array;
+    try { bytes = Uint8Array.from(atob(b64!), (ch) => ch.charCodeAt(0)); }
+    catch { fail(404, 'not_found', 'مش موجودة'); }
     return new Response(bytes, { headers: { 'content-type': 'image/jpeg', 'cache-control': 'public, max-age=86400' } });
   });
 }

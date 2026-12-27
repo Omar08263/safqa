@@ -5,6 +5,7 @@ import { API_URL } from './api';
 type Flag = { on: boolean; rollout: number; value?: unknown; platforms?: string[] };
 let flags: Record<string, Flag> = {};
 let bucket = 0;
+let timer: ReturnType<typeof setInterval> | null = null;
 export async function initRemote() {
   try {
     let id = await AsyncStorage.getItem('safqa.sid');
@@ -14,7 +15,7 @@ export async function initRemote() {
     if (cached) flags = JSON.parse(cached).flags ?? {};
   } catch {}
   await refreshRemote();
-  setInterval(() => void refreshRemote(), 5 * 60_000);
+  if (!timer) timer = setInterval(() => void refreshRemote(), 5 * 60_000);
 }
 export async function refreshRemote() {
   try {

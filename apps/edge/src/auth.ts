@@ -151,7 +151,7 @@ export async function google(env: Env, body: Record<string, unknown>, ip: string
     c = await verifyGoogleIdToken(credential, env.GOOGLE_CLIENT_ID);
   } catch (e) {
     secEvent('auth_fail', ip, { path: '/api/auth/google', detail: String((e as Error).message).slice(0, 80) });
-    return fail(401, 'invalid_google_token', `Google token rejected: ${String((e as Error).message).slice(0, 80)}`);
+    return fail(401, 'invalid_google_token', 'تعذّر التحقق من حساب جوجل — جرّب الدخول تاني');
   }
   let u = await getUserByEmail(env, c.email);
   if (!u) {

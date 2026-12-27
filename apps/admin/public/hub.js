@@ -173,7 +173,7 @@ export function installHub({ PAGES, VIEWS, api, post, esc, fmt, ago, toast }) {
           const el = v.querySelector('#code');
           if (!v.isConnected || !el) return clearInterval(timer);
           const left = Math.max(0, Math.round((end - Date.now()) / 1000));
-          el.innerHTML = left ? `<div class="digits mono">${r.code.slice(0, 4)} ${r.code.slice(4)}</div><div class="small muted">فاضل ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')} · <a href="safqahub://pair?code=${r.code}">افتح في التطبيق</a></div>` : '<p class="muted">الكود خلص — اعمل واحد جديد</p>';
+          el.innerHTML = left ? `<div class="digits mono">${esc(r.code.slice(0, 4))} ${esc(r.code.slice(4))}</div><div class="small muted">فاضل ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')} · <a href="safqahub://pair?code=${encodeURIComponent(String(r.code || ''))}">افتح في التطبيق</a></div>` : '<p class="muted">الكود خلص — اعمل واحد جديد</p>';
           if (!left) clearInterval(timer);
         };
         draw(); timer = setInterval(draw, 1000);

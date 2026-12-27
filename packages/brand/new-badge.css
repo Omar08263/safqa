@@ -44,7 +44,7 @@
 [dir="rtl"] .nb-ribbon__body::after { animation-name: nb-sweep-rtl; }
 .nb-ribbon::before { /* the fold */ content: ""; position: absolute; inset-block-start: 100%; inset-inline-start: 0; width: 6px; height: 6px; background: var(--foil-4); clip-path: polygon(0 0, 100% 0, 100% 100%); }
 [dir="rtl"] .nb-ribbon::before { clip-path: polygon(0 0, 100% 0, 0 100%); }
-.nb-ribbon .nb-lat { font-size: 9px; }
+.nb-ribbon .nb-lat { font-size: 12px; }
 
 @media (prefers-reduced-motion: reduce) {
   .nb::after, .nb-ribbon__body::after { animation: none; background-position: 0 0, 160% 0; }

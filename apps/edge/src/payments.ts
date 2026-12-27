@@ -64,7 +64,7 @@ export async function redeemUpgrade(env: Env, a: Authed, body: Record<string, un
   const { effectiveTier } = await import('./auth');
   const cur = tierById(effectiveTier(a.user));
   if (cur && cur.rank > (tierById(r.tier)?.rank ?? 0)) fail(400, 'higher_tier', `باقتك الحالية (${cur.ar}) أعلى من الكود ده — احتفظ بيه لحد تاني 😉`);
-  const used = await env.DB.prepare('UPDATE codes SET uses=uses+1 WHERE code=? AND (max_uses IS NULL OR uses < max_uses)').bind(row!.code).run();
+  const used = await env.DB.prepare('UPDATE codes SET uses=uses+1 WHERE code=? AND active=1 AND (max_uses IS NULL OR uses < max_uses)').bind(row!.code).run();
   if (!used.meta.changes) fail(400, 'exhausted', 'الكود خلص');
   await env.DB.prepare('INSERT INTO code_redemptions (id,code,user_id,at) VALUES (?,?,?,?)').bind(uid('cr_'), row!.code, a.user.id, nowIso()).run();
   const until = await setTier(env, a.user.id, r.tier, r.days, 'active');
@@ -162,10 +162,15 @@ export async function submitReceipt(env: Env, a: Authed, id: string, body: Recor
     return fail(409, 'duplicate_txn', 'الإيصال ده اتستخدم قبل كده ❌');
   }
   const status = decision === 'provisional' ? 'provisional' : 'pending';
-  await env.DB.prepare('UPDATE payments SET txn_ref=?, receipt_key=?, extraction=?, checks=?, confidence=?, status=?, submitted_at=? WHERE id=?')
+  const upd = await env.DB.prepare("UPDATE payments SET txn_ref=?, receipt_key=?, extraction=?, checks=?, confidence=?, status=?, submitted_at=? WHERE id=? AND status IN ('awaiting','needs_info')")
     .bind(txnRef, key, await seal(env.FIELD_KEYS, 'extraction', JSON.stringify({ ...x, model: vision.model })), JSON.stringify({ checks: verdict.checks, reasons: verdict.reasons }), verdict.confidence, status, nowIso(), id).run();
+  if (!upd.meta.changes) fail(409, 'already_submitted', 'الإيصال ده اتقدّم قبل كده');
   if (status === 'provisional') {
-    await consumeCode(env, (p.code as string) ?? null, a.user.id, id);
+    const codeOk = await consumeCode(env, (p.code as string) ?? null, a.user.id, id);
+    if (!codeOk) {
+      await env.DB.prepare("UPDATE payments SET status='pending', note=? WHERE id=?").bind('الكود خلص قبل التفعيل المبدئي', id).run();
+      fail(409, 'code_exhausted', 'الكود وصل للحد الأقصى للاستخدام');
+    }
     await setTier(env, a.user.id, String(p.tier), 30 * Number(p.months || 1), 'provisional');
   }
   const out = paymentOut(env, (await env.DB.prepare('SELECT * FROM payments WHERE id=?').bind(id).first())!);
@@ -187,7 +192,10 @@ export async function decidePayment(env: Env, adminEmail: string, id: string, ac
     await restoreTier(env, uidd, String(p.tier), id);
   }
   const status = action === 'approve' ? 'approved' : action === 'reject' ? 'rejected' : 'revoked';
-  await env.DB.prepare('UPDATE payments SET status=?, note=?, decided_at=?, decided_by=? WHERE id=?').bind(status, note || null, nowIso(), adminEmail, id).run();
+  const fin = action === 'approve'
+    ? await env.DB.prepare("UPDATE payments SET status=?, note=?, decided_at=?, decided_by=? WHERE id=? AND status<>'approved'").bind(status, note || null, nowIso(), adminEmail, id).run()
+    : await env.DB.prepare('UPDATE payments SET status=?, note=?, decided_at=?, decided_by=? WHERE id=?').bind(status, note || null, nowIso(), adminEmail, id).run();
+  if (action === 'approve' && !fin.meta.changes) return { ok: true, status: 'approved', already: true };
   const t = tierById(String(p.tier));
   await env.DB.prepare('INSERT INTO alerts (id,user_id,type,title,body,read,created_at) VALUES (?,?,?,?,?,0,?)')
     .bind(uid('al_'), uidd, 'system', action === 'approve' ? `🎉 باقة ${t?.ar} اتفعّلت` : action === 'revoke' ? `⚠️ التفعيل المبدئي لباقة ${t?.ar} اتلغى` : `❌ طلب الدفع اترفض`, action === 'approve' ? `اتأكدنا من تحويلك وباقة ${t?.ar} شغالة. استمتع ${t?.emoji}` : `طلب الدفع ${p.ref_code} ${action === 'revoke' ? 'اتلغى بعد المراجعة' : 'اترفض'}${note ? `: ${note}` : ''}. لو في غلط كلّم الدعم.`, nowIso()).run();

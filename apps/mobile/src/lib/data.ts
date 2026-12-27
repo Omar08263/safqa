@@ -71,8 +71,12 @@ export async function loadSnapshot(): Promise<Loaded> {
   try {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), 12_000);
-    const res = await fetch(`${SNAPSHOT_URL}?t=${Date.now()}`, { signal: ctrl.signal, headers: { Accept: 'application/json' } });
-    clearTimeout(timer);
+    let res: Response;
+    try {
+      res = await fetch(`${SNAPSHOT_URL}?t=${Date.now()}`, { signal: ctrl.signal, headers: { Accept: 'application/json' } });
+    } finally {
+      clearTimeout(timer);
+    }
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const snap = (await res.json()) as Snapshot;
     if (!Array.isArray(snap.all)) throw new Error('bad snapshot');

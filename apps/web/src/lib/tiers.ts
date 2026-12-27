@@ -77,6 +77,7 @@ export const perks: Perk[] = [
   { ar: 'من غير إعلانات', en: 'No ads', values: v(true, true, true, true), live: true },
 ];
 
+import { sget } from './safe-storage';
 export const payUrl = (id: TierId) => `/pay?tier=${id}`;
 
 // ---------- the member's tier, from the server ----------
@@ -85,12 +86,12 @@ interface Cached { tier: TierId; until: string | null; status: string | null; at
 const empty: Cached = { tier: 'free', until: null, status: null, at: '', userId: null };
 function read(): Cached {
   try {
-    return { ...empty, ...(JSON.parse(localStorage.getItem(CACHE_KEY) ?? 'null') ?? {}) };
+    return { ...empty, ...(JSON.parse(sget(CACHE_KEY) ?? 'null') ?? {}) };
   } catch {
     return empty;
   }
 }
-let cache: Cached = typeof localStorage === 'undefined' ? empty : read();
+let cache: Cached = (() => { try { return typeof localStorage === 'undefined' ? empty : read(); } catch { return empty; } })();
 const subs = new Set<() => void>();
 function write(next: Cached) {
   cache = next;

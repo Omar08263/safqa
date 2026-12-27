@@ -153,7 +153,7 @@ export function Shell({ children }: { children: ReactNode }) {
           </Link>
           <form onSubmit={onSearch} className="not-phone min-w-0 flex-1" data-tour="search" role="search">
             <div className="relative mx-auto max-w-md">
-              <input ref={searchRef} name="q" placeholder={coarse ? tr('ابحث عن منتج…', 'Search products…') : tr('ابحث عن منتج… (اضغط /)', 'Search products… (press /)')} className="search-input h-10 w-full rounded-full border border-border bg-card/80 px-4 pe-16 text-sm outline-none transition focus:border-primary focus:ring-4 focus:ring-primary/15" />
+              <input ref={searchRef} name="q" aria-label={tr('ابحث عن منتج', 'Search products')} placeholder={coarse ? tr('ابحث عن منتج…', 'Search products…') : tr('ابحث عن منتج… (اضغط /)', 'Search products… (press /)')} className="search-input h-10 w-full rounded-full border border-border bg-card/80 px-4 pe-16 text-sm outline-none transition focus:border-primary focus:ring-4 focus:ring-primary/15" />
               <button type="button" onClick={() => setPalette(true)} className="kbd-hint absolute end-1.5 top-1/2 flex -translate-y-1/2 items-center gap-1 rounded-full border border-border px-2 py-1 text-xs text-muted" aria-label={tr('لوحة الأوامر', 'Command palette')}>
                 <Command className="h-3 w-3" />K
               </button>
@@ -184,7 +184,7 @@ export function Shell({ children }: { children: ReactNode }) {
             ) : null}
             <div className="relative" data-tour="account">
               {user ? (
-                <button type="button" onClick={() => setUserMenu(!userMenu)} className="flex items-center gap-2 rounded-full p-0.5 hover:bg-accent" aria-haspopup="menu" aria-expanded={userMenu}>
+                <button type="button" onClick={() => setUserMenu(!userMenu)} className="flex items-center gap-2 rounded-full p-0.5 hover:bg-accent" aria-label={tr('حسابي', 'Account menu')} aria-haspopup="menu" aria-expanded={userMenu}>
                   <Avatar name={user.name} />
                 </button>
               ) : (

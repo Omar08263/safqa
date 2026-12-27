@@ -137,8 +137,10 @@ async function robotsAllows(u: URL): Promise<boolean> {
     const m = raw.replace(/#.*/, '').trim().match(/^([a-z-]+)\s*:\s*(.*)$/i); if (!m) continue;
     const k = m[1]!.toLowerCase(); const v = m[2]!.trim();
     if (k === 'user-agent') { active = v === '*' || /safqabot/i.test(v); continue; }
-    if (!active || (k !== 'allow' && k !== 'disallow') || !v) continue;
-    const re = new RegExp('^' + v.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\\\$$/, '$'));
+    if (!active || (k !== 'allow' && k !== 'disallow') || !v || v.length > 128) continue;
+    const norm = v.replace(/\*+/g, '*');
+    if ((norm.match(/\*/g) || []).length > 4) continue;
+    const re = new RegExp('^' + norm.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\\\$$/, '$'));
     if (re.test(path) && (!best || v.length > best.len)) best = { allow: k === 'allow', len: v.length };
   }
   return best ? best.allow : true;

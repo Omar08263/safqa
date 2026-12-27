@@ -123,7 +123,7 @@ export default {
     try {
       let out: unknown;
       if (path === '/' || path === '/health') out = { ok: true, shard: 'safqa2', at: nowIso() };
-      else if (path === '/api/v5/budget' && req.method === 'GET') out = await Budget.report(env);
+      else if (path === '/api/v5/budget' && req.method === 'GET') { authed(env, req); out = await Budget.report(env); }
       else if (path === '/api/v5/hunter/batch' && req.method === 'POST') out = await batch(env, req);
       else if (path === '/api/v5/hunter/plan' && req.method === 'GET') { authed(env, req); out = await plan(env, url); }
       else if (path === '/api/v5/meta' && req.method === 'GET') { authed(env, req); out = await meta(env); }

@@ -77,7 +77,7 @@ import { cairoDay, type Env, fail, HttpError, json, nowIso, parseJ, rateLimit, r
 type Ctx = { req: Request; env: Env; url: URL; p: string[]; exec: ExecutionContext };
 type H = (c: Ctx) => Promise<unknown> | unknown;
 const routes: [string, RegExp, H][] = [];
-const on = (m: string, path: string, h: H) => routes.push([m, new RegExp(`^${path.replace(/:\w+/g, '([^/]+)')}$`), h]);
+const on = (m: string, path: string, h: H) => routes.push([m, new RegExp(`^${path.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/:(\w+)/g, '([^/]+)')}$`), h]);
 
 async function need(c: Ctx): Promise<Authed> {
   const a = await auth.authenticate(c.env, c.req);
@@ -256,8 +256,14 @@ on('POST', '/api/auth/login', async (c) => {
   await formTrap(c, b, 'login');
   return auth.login(c.env, b, clientIp(c.req));
 });
-on('POST', '/api/auth/google', async (c) => auth.google(c.env, await body(c)));
-on('POST', '/api/auth/refresh', async (c) => auth.refresh(c.env, await body(c), clientIp(c.req)));
+on('POST', '/api/auth/google', async (c) => {
+  if (!(await rateLimit(c.env, `gauth:${clientIp(c.req) ?? 'anon'}`, 20, 600))) fail(429, 'rate_limited', 'محاولات كتير — استنى 10 دقايق');
+  return auth.google(c.env, await body(c), clientIp(c.req));
+});
+on('POST', '/api/auth/refresh', async (c) => {
+  if (!(await rateLimit(c.env, `refresh:${clientIp(c.req) ?? 'anon'}`, 60, 600))) fail(429, 'rate_limited', 'محاولات كتير — استنى 10 دقايق');
+  return auth.refresh(c.env, await body(c), clientIp(c.req));
+});
 on('POST', '/api/auth/logout', async (c) => auth.logout(c.env, await body(c)));
 on('POST', '/api/auth/forgot', async () => ({ ok: true, demoCode: null, message: 'لو حسابك متسجل بإيميل Gmail، ادخل بزرار «المواصلة باستخدام Google» بنفس الإيميل وغيّر الباسورد من حسابي.' }));
 on('GET', '/api/auth/me', async (c) => auth.publicUser((await need(c)).user, c.env));
@@ -300,7 +306,7 @@ async function cardOf(env: Env, id: string) {
 }
 on('GET', '/api/watchlist', async (c) => {
   const a = await need(c);
-  const rows = (await c.env.DB.prepare('SELECT * FROM watchlist WHERE user_id=? ORDER BY created_at DESC').bind(a.user.id).all<Record<string, any>>()).results;
+  const rows = (await c.env.DB.prepare('SELECT * FROM watchlist WHERE user_id=? ORDER BY created_at DESC LIMIT 100').bind(a.user.id).all<Record<string, any>>()).results;
   const items = [];
   for (const r of rows) {
     const product = await cardOf(c.env, r.product_id);
@@ -408,7 +414,7 @@ on('POST', '/api/v2/moderation/appeals', async (c) => {
   const b = await body(c);
   const r = await c.env.DB.prepare("UPDATE penalties SET appeal_text=?, appeal_status='pending', appeal_at=? WHERE id=? AND user_id=? AND appeal_status IS NULL").bind(str(b.text, 1000), nowIso(), str(b.penaltyId, 60), a.user.id).run();
   if (!r.meta.changes) fail(400, 'cannot_appeal', 'مينفعش تتظلم على العقوبة دي (أو اتظلمت قبل كده)');
-  c.exec.waitUntil(new Promise((res) => setTimeout(res, 21_000)).then(() => C.judgeAppeals(c.env)));
+  c.exec.waitUntil(new Promise((res) => setTimeout(res, 21_000)).then(() => C.judgeAppeals(c.env)).catch((e) => console.log('judgeAppeals', String(e).slice(0, 120))));
   return { ok: true, messageAr: '⚖️ التظلم وصل للقاضية سلمى (🤖 وكيلة ذكية) وهتحكم فيه خلال دقيقة.' };
 });
 on('POST', '/api/v2/moderation/check', async (c) => {
@@ -480,7 +486,7 @@ on('POST', '/api/v2/community/posts', async (c) => {
     const g = await c.env.DB.prepare('SELECT host FROM groups_ WHERE id=?').bind(str(b.groupId, 40) || 'general').first<{ host: string }>();
     const ans = await agentReply(c.env, g?.host ?? 'hoda', text, { where: 'تعليق على منشور في مجتمع صفقة', userName: a.user.name });
     await c.env.DB.prepare('INSERT INTO comments (id,post_id,author_id,text,agent_id,created_at) VALUES (?,?,?,?,?,?)').bind(uid('c_'), id, `agent:${ans.agentId}`, ans.text, ans.agentId, nowIso()).run();
-  })());
+  })().catch((e) => console.log('post agentReply', String(e).slice(0, 120))));
   return { ok: true, id, warning: verdict?.penalty ?? null };
 });
 on('POST', '/api/v2/community/posts/:id/comments', async (c) => {
@@ -498,7 +504,7 @@ on('POST', '/api/v2/community/posts/:id/comments', async (c) => {
   if (mention && agentById(mention)) c.exec.waitUntil((async () => {
     const ans = await agentReply(c.env, mention, text, { where: 'رد على تعليق في مجتمع صفقة', userName: a.user.name });
     await c.env.DB.prepare('INSERT INTO comments (id,post_id,author_id,text,agent_id,created_at) VALUES (?,?,?,?,?,?)').bind(uid('c_'), c.p[0], `agent:${ans.agentId}`, ans.text, ans.agentId, nowIso()).run();
-  })());
+  })().catch((e) => console.log('comment agentReply', String(e).slice(0, 120))));
   return { ok: true, id, warning: verdict?.penalty ?? null };
 });
 on('DELETE', '/api/v2/community/posts/:id', async (c) => {
@@ -573,7 +579,7 @@ on('POST', '/api/v2/chat/dm/:userId', async (c) => {
 });
 on('GET', '/api/v2/chat/dms', async (c) => {
   const a = await need(c);
-  const rows = (await c.env.DB.prepare("SELECT id FROM rooms WHERE kind='dm' AND id LIKE ?").bind(`%${a.user.id}%`).all<{ id: string }>()).results;
+  const rows = (await c.env.DB.prepare("SELECT id FROM rooms WHERE kind='dm' AND id LIKE ? LIMIT 100").bind(`%${a.user.id}%`).all<{ id: string }>()).results;
   const others = rows.map((r) => r.id.slice(3).split('|').find((x) => x !== a.user.id)!);
   return { items: rows.map((r, i) => ({ id: r.id, with: others[i] })), authors: await C.authorsFor(c.env, others) };
 });
@@ -1067,7 +1073,7 @@ export default {
           if (req.method !== 'GET' && /^\/api\/v2\/(hub|admin|owner)/.test(url.pathname)) { bustMicro(); Strict._clearMem(); } // admin read caches never outlive a write
         }
         if (out instanceof Response && out.status === 101) return out; // websocket upgrade (E2E chat) passes through untouched
-        if (pendingLive()) exec.waitUntil(flushLive(env).then(() => undefined)); // ⚡ drops seen by refresh-on-view etc.
+        if (pendingLive()) exec.waitUntil(flushLive(env).then(() => undefined).catch((e) => console.log('flushLive', String(e).slice(0, 120)))); // ⚡ drops seen by refresh-on-view etc.
         if (Budget.hasPending()) exec.waitUntil(Budget.flush(env).catch(() => undefined));
         const res = out instanceof Response ? out : json(out);
         // Only primary (D1) bodies may become last-good (2026-12-03, audit F-3): saving a

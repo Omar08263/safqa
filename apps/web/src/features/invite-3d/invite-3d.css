@@ -442,7 +442,7 @@
   border-radius: 999px;
   background: var(--inv-pill-bg, rgba(240, 196, 92, 0.11));
   border: 1px solid var(--inv-border, rgba(240, 196, 92, 0.3));
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 600;
   color: var(--inv-accent-2, #fff0bc);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
@@ -479,7 +479,7 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 700;
   color: var(--inv-accent, #f0c45c);
 }
@@ -490,7 +490,7 @@
   border-radius: 50%;
   display: inline-grid;
   place-items: center;
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 900;
   background: var(--inv-accent, #f0c45c);
   color: var(--inv-cta-text, #140d03);
@@ -504,7 +504,7 @@
   border-radius: 8px;
   padding: 3px 9px;
   font-family: inherit;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
   cursor: pointer;
 }
@@ -521,7 +521,7 @@
 
 .inv3d-plaque-validity {
   margin: 5px 0 0;
-  font-size: 11.5px;
+  font-size: 12px;
   color: rgba(248, 241, 224, 0.72);
 }
 
@@ -589,7 +589,7 @@
 
 .inv3d-tap-hint {
   margin: 9px 0 0;
-  font-size: 11.5px;
+  font-size: 12px;
   color: rgba(248, 241, 224, 0.62);
 }
 
@@ -733,7 +733,7 @@
     margin-bottom: 10px;
   }
   .inv3d-pill {
-    font-size: 11px;
+    font-size: 12px;
     padding: 5px 9px;
   }
   .inv3d-plaque {

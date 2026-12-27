@@ -255,7 +255,9 @@ async function radar(env: Env): Promise<Result> {
     if ((ref && r.price < ref * 0.35) || (r.discount ?? 0) > 85 || r.price < 5) suspects.push(r.id);
   }
   const fresh = suspects.filter((s) => !before.includes(s));
-  await env.DB.prepare("INSERT OR REPLACE INTO settings (key,value) VALUES ('price_suspects',?)").bind(JSON.stringify(suspects)).run();
+  if (JSON.stringify(suspects) !== JSON.stringify(before)) {
+    await env.DB.prepare("INSERT OR REPLACE INTO settings (key,value) VALUES ('price_suspects',?)").bind(JSON.stringify(suspects)).run();
+  }
   if (fresh.length) {
     await bustConfig(env);
     await opsLog(env, 'radar', 'pricing', `علّمت ${fresh.length} سعر غريب بـ «⚠️ اتأكد قبل ما تشتري»`, { ids: fresh.slice(0, 30) }, 'warn');
@@ -289,13 +291,13 @@ async function khazna(env: Env): Promise<Result> {
 
 /** 🎨 Curation: deals of the day + a catchy headline (1 AI call, cached by day). */
 async function monasseq(env: Env): Promise<Result> {
-  const suspects = parseJ<string[]>((await env.DB.prepare("SELECT value FROM settings WHERE key='price_suspects'").first<{ value: string }>())?.value, []);
-  const top = (await env.DB.prepare(`SELECT id, title_ar, price, store, ${legacyFrom(env) === 'catalog' ? 'CASE WHEN list_price IS NOT NULL AND list_price > price THEN ROUND((list_price - price) * 100.0 / list_price) ELSE 0 END AS deal_score, CASE WHEN list_price IS NOT NULL AND list_price > price THEN ROUND((list_price - price) * 100.0 / list_price) ELSE 0 END AS discount' : 'deal_score, discount'} FROM ${legacyFrom(env)} WHERE price IS NOT NULL ORDER BY deal_score DESC LIMIT 20`).all<{ id: string; title_ar: string; price: number; store: string | null; deal_score: number; discount: number | null }>()).results.filter((p) => !suspects.includes(p.id)).slice(0, 6);
-  if (!top.length) return { ok: true, note: 'مفيش منتجات', xp: 0 };
   const day = cairoDay();
   const old = parseJ<{ day?: string; slot?: number }>((await env.DB.prepare("SELECT value FROM settings WHERE key='curated'").first<{ value: string }>())?.value, {});
   const slot = Math.floor(((new Date().getUTCHours() + 2) % 24) / 6);
   if (old.day === day && old.slot === slot) return { ok: true, note: 'اختيار اليوم موجود', xp: 0 };
+  const suspects = parseJ<string[]>((await env.DB.prepare("SELECT value FROM settings WHERE key='price_suspects'").first<{ value: string }>())?.value, []);
+  const top = (await env.DB.prepare(`SELECT id, title_ar, price, store, ${legacyFrom(env) === 'catalog' ? 'CASE WHEN list_price IS NOT NULL AND list_price > price THEN ROUND((list_price - price) * 100.0 / list_price) ELSE 0 END AS deal_score, CASE WHEN list_price IS NOT NULL AND list_price > price THEN ROUND((list_price - price) * 100.0 / list_price) ELSE 0 END AS discount' : 'deal_score, discount'} FROM ${legacyFrom(env)} WHERE price IS NOT NULL ORDER BY deal_score DESC LIMIT 20`).all<{ id: string; title_ar: string; price: number; store: string | null; deal_score: number; discount: number | null }>()).results.filter((p) => !suspects.includes(p.id)).slice(0, 6);
+  if (!top.length) return { ok: true, note: 'مفيش منتجات', xp: 0 };
   let headline = `🔥 ${top[0]!.title_ar.slice(0, 50)} بـ ${Math.round(top[0]!.price).toLocaleString('en-US')} ج — أحسن صفقة النهارده`;
   let ai = false;
   if (old.day !== day) {

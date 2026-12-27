@@ -98,12 +98,12 @@ async function completeLogin() {
   } catch { return toast('محاولة دخول غير صالحة — جرّب تاني'); }
   // Boot path: a network failure here must never kill the whole module (eternal boot screen).
   let r, j;
+  const ac = new AbortController(); const to = setTimeout(() => ac.abort(), 15_000);
   try {
-    const ac = new AbortController(); const to = setTimeout(() => ac.abort(), 15_000);
     r = await fetch(`${API}/api/auth/google`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ credential: tok }), signal: ac.signal });
-    clearTimeout(to);
     j = await r.json().catch(() => null);
   } catch { return toast('محاولة دخول غير صالحة — جرّب تاني'); }
+  finally { clearTimeout(to); }
   if (!r.ok) return toast(j?.error?.message || 'فشل الدخول');
   store.set(j.accessToken, j.refreshToken);
 }
@@ -262,7 +262,12 @@ VIEWS.dashboard = async (v) => {
 };
 
 async function receiptImg(id) {
-  try { const r = await api(`/api/v2/admin/payments/${id}/receipt`); return `data:${r.mime};base64,${r.data}`; } catch { return null; }
+  try {
+    const r = await api(`/api/v2/admin/payments/${id}/receipt`);
+    const mime = /^image\/(png|jpe?g|webp|gif)$/i.test(String(r?.mime || '')) ? r.mime : null;
+    if (!mime || !r?.data) return null;
+    return `data:${mime};base64,${r.data}`;
+  } catch { return null; }
 }
 VIEWS.payments = async (v) => {
   const tab = new URLSearchParams(location.hash.split('?')[1]).get('s') || 'review';

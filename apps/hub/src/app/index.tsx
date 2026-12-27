@@ -241,7 +241,7 @@ function Flags() {
 
 function Audit() {
   const [items, setItems] = useState<any[] | null>(null);
-  useEffect(() => { void api('/api/v2/hub/audit').then((r) => setItems(r.items)); }, []);
+  useEffect(() => { void api('/api/v2/hub/audit').then((r) => setItems(r.items ?? [])).catch(() => setItems([])); }, []);
   if (!items) return <T muted style={{ textAlign: 'center', marginTop: 40 }}>جاري التحميل…</T>;
   const SEV: Record<string, string> = { ok: '✅', info: '•', warn: '⚠️', bad: '⛔', error: '⛔' };
   return <Card>{items.map((a) => (<View key={a.id} style={[s.row, { alignItems: 'flex-start', marginBottom: 10, flexWrap: 'nowrap' }]}><Text style={{ width: 22, color: C.ink }}>{SEV[a.severity] ?? '•'}</Text><View style={{ flex: 1 }}><T b size={13}>{a.title}</T><T muted size={11}>{a.actor} · {a.kind} · {ago(a.at)}</T></View></View>))}</Card>;

@@ -83,7 +83,13 @@ export function encodeArg(v: unknown): TArg {
 export function decodeVal(c: { type?: string; value?: unknown } | null | undefined): unknown {
   if (!c || c.type === 'null' || c.value === null || c.value === undefined) return null;
   if (c.type === 'integer' || c.type === 'float') return Number(c.value);
-  if (c.type === 'blob') { const bin = atob(String(c.value)); const u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i); return u8; }
+  if (c.type === 'blob') {
+    let bin: string;
+    try { bin = atob(String(c.value)); } catch { throw new Error('turso invalid blob base64'); }
+    const u8 = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+    return u8;
+  }
   return c.value;
 }
 

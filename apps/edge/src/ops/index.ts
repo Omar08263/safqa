@@ -206,7 +206,7 @@ async function execute(env: Env, a: { type: ActionType; target: string; title?: 
     case 'github.issue': {
       const link = issueLink(a.title ?? a.target, a.body ?? '');
       if (!env.GITHUB_TOKEN) return { ok: true, note: 'مفيش GITHUB_TOKEN — افتح اللينك وابعتها بنفسك', url: link };
-      const r = await fetch(`https://api.github.com/repos/${env.GITHUB_REPO || 'Omar08263/safqa'}/issues`, { method: 'POST', headers: { authorization: `Bearer ${env.GITHUB_TOKEN}`, accept: 'application/vnd.github+json', ...UA, 'content-type': 'application/json' }, body: JSON.stringify({ title: `[ops] ${a.title}`, body: `${a.body}\n\n— filed by Safqa Ops (${agent}), approved by the owner`, labels: ['ops'] }) }).catch(() => null);
+      const r = await fetch(`https://api.github.com/repos/${env.GITHUB_REPO || 'Omar08263/safqa'}/issues`, { method: 'POST', signal: AbortSignal.timeout(10_000), headers: { authorization: `Bearer ${env.GITHUB_TOKEN}`, accept: 'application/vnd.github+json', ...UA, 'content-type': 'application/json' }, body: JSON.stringify({ title: `[ops] ${a.title}`, body: `${a.body}\n\n— filed by Safqa Ops (${agent}), approved by the owner`, labels: ['ops'] }) }).catch(() => null);
       const url = r?.ok ? ((await r.json()) as { html_url?: string }).html_url : undefined;
       return url ? { ok: true, note: 'اتفتحت', url } : { ok: true, note: 'GitHub رفض — افتح اللينك', url: link };
     }

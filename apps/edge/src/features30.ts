@@ -292,7 +292,7 @@ export function registerFeatures30(on: On, d: Deps) {
     const hit = await caches.default.match(key).catch(() => undefined); if (hit) return hit;
     let r: Response | null = null;
     for (let hops = 0; hops < 4; hops++) {
-      r = await fetch(cur, { redirect: 'manual', headers: { 'user-agent': 'SafqaBot/1.0 (+https://safqaeg.pages.dev/about; share-card image)', accept: 'image/*' }, cf: { cacheTtl: 86400 } } as RequestInit);
+      r = await fetch(cur, { redirect: 'manual', signal: AbortSignal.timeout(8_000), headers: { 'user-agent': 'SafqaBot/1.0 (+https://safqaeg.pages.dev/about; share-card image)', accept: 'image/*' }, cf: { cacheTtl: 86400 } } as RequestInit);
       if (r.status >= 300 && r.status < 400) {
         const loc = r.headers.get('location');
         if (!loc) fail(502, 'bad_image', 'image unavailable');

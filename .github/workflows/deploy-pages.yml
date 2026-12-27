@@ -27,7 +27,7 @@ jobs:
           node-version: 22
           cache: pnpm
       - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+        run: pnpm install --frozen-lockfile --ignore-scripts
       - name: Static failover snapshot (reuse live /fb/v5 if <6h old, else build from Turso)
         env:
           # Explicit live catalog (om6r, same as apps/edge/wrangler.toml) so the

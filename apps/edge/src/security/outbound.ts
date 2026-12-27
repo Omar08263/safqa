@@ -18,11 +18,11 @@ export async function safeFetch(url: string, init: RequestInit = {}, hops = 4): 
   let cur = url;
   for (let i = 0; i <= hops; i++) {
     if (!outboundOk(cur)) return null;
-    const r = await fetch(cur, { ...init, redirect: 'manual' }).catch(() => null);
+    const r = await fetch(cur, { signal: AbortSignal.timeout(10_000), ...init, redirect: 'manual' }).catch(() => null);
     if (!r) return null;
     const loc = r.status >= 300 && r.status < 400 ? r.headers.get('location') : null;
     if (!loc) return r;
-    cur = new URL(loc, cur).toString();
+    try { cur = new URL(loc, cur).toString(); } catch { return null; }
   }
   return null;
 }

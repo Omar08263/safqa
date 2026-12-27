@@ -453,12 +453,11 @@
     }
   };
   const offer = (rec) => {
-    if (
-      !rec.url ||
-      sessionStorage.getItem('safqa.native.updateOffered') === rec.tag
-    )
-      return;
-    sessionStorage.setItem('safqa.native.updateOffered', rec.tag);
+    if (!rec.url) return;
+    try {
+      if (sessionStorage.getItem('safqa.native.updateOffered') === rec.tag) return;
+      sessionStorage.setItem('safqa.native.updateOffered', rec.tag);
+    } catch { /* storage blocked */ }
     toast(`فيه نسخة جديدة من التطبيق (${rec.tag})`, {
       label: 'حدّث',
       run: () => {

@@ -68,9 +68,9 @@ export async function upsertCode(env: Env, admin: string, b: Record<string, unkn
 
 // ---------- AI ops agent ----------
 const ACTIONS: Record<string, { destructive: boolean; ar: string }> = {
-  create_code: { destructive: false, ar: 'إنشاء كود خصم' },
-  set_agent: { destructive: false, ar: 'تعديل وكيل (تشغيل/إيقاف/مزاج)' },
-  announce: { destructive: false, ar: 'نشر إعلان' },
+  create_code: { destructive: true, ar: 'إنشاء كود خصم' },
+  set_agent: { destructive: true, ar: 'تعديل وكيل (تشغيل/إيقاف/مزاج)' },
+  announce: { destructive: true, ar: 'نشر إعلان' },
   approve_payment: { destructive: true, ar: 'تأكيد دفع' },
   reject_payment: { destructive: true, ar: 'رفض دفع' },
   set_tier: { destructive: true, ar: 'تغيير باقة عضو' },
